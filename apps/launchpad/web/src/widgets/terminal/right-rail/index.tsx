@@ -10,7 +10,7 @@ import StatsAuditPanel from '@/widgets/coin/stats-audit-panel';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useMarketTrades } from '@/page-modules/token/market-session-context';
 import { cn } from '@/lib/utils';
-import { useTerminalLive } from '../live-context';
+import { useTerminalEarlyHolderCount, useTerminalLive } from '../live-context';
 import { presetIds, useTradePresets, type PresetId } from '../presets-store';
 import { AccordionCard, useAccordion } from './accordion';
 import { PositionSummary } from './position-summary';
@@ -19,18 +19,27 @@ import { QuickTradeCard } from './quick-trade-card';
 import { SimilarSortMenu, SimilarTokensList } from './similar-tokens-list';
 import type { SimilarSort } from './similar-tokens';
 import { WindowStatsCard } from './window-stats-card';
+import type { PoolActivityProjection } from '@/core/market/use-pool-activity';
+import { tradePreviewStatsEnabled } from '@/page-modules/token/trade-preview';
+import type { TerminalCoinPreview } from '../terminal-navigation';
 
 /** Terminal right column: position, presets + trade card, window stats, token data and similar tokens. */
-export default function TerminalRightRail({ poolAddress }: { poolAddress: string }) {
+export default function TerminalRightRail({ poolAddress, preview }: { poolAddress: string; preview?: TerminalCoinPreview | null }) {
   const pool = poolAddress.toLowerCase();
   const live = useTerminalLive(pool);
+  const earlyHolder = useTerminalEarlyHolderCount(pool);
   const trades = useMarketTrades(pool);
   const { session } = live;
   useEffect(() => { if (trades.data) session.mergePage(trades.data.data.items, trades.data.revision); }, [trades.data, session]);
   const snapshot = usePoolSnapshot(pool);
   const stats = live.state.stats ?? snapshot.data?.stats ?? null;
-  const tokenAddress = snapshot.data?.pool.tokenAddress.toLowerCase() ?? null;
-  const symbol = snapshot.data?.token?.symbol?.trim() || snapshot.data?.metadata?.token.symbol?.trim() || null;
+  const activityProjection: PoolActivityProjection = {
+    servedStats: live.session.getStatsBase() ?? snapshot.data?.stats ?? null,
+    previews: tradePreviewStatsEnabled() ? live.allPreviews : [],
+    overlays: live.session.getProjectionOverlays(),
+  };
+  const tokenAddress = snapshot.data?.pool.tokenAddress.toLowerCase() ?? preview?.tokenAddress ?? null;
+  const symbol = snapshot.data?.token?.symbol?.trim() || snapshot.data?.metadata?.token.symbol?.trim() || preview?.symbol?.trim() || null;
 
   const { active, presets, setActive, updatePreset } = useTradePresets();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -69,8 +78,10 @@ export default function TerminalRightRail({ poolAddress }: { poolAddress: string
       </div>
       {!wide || tradeOpen ? (
         <QuickTradeCard
+          key={pool}
           initialSide={side ?? undefined}
           poolAddress={pool}
+          preview={preview}
           preset={presets[active]}
           onSlippageChange={bps => updatePreset(active, { slippageBps: bps })}
         />
@@ -108,10 +119,10 @@ export default function TerminalRightRail({ poolAddress }: { poolAddress: string
         </MobileTradeSheet>
       )}
 
-      <WindowStatsCard stats={stats} />
+      <WindowStatsCard stats={stats} projection={activityProjection} />
 
       <AccordionCard id="security" title="Coin info and safety">
-        <StatsAuditPanel poolAddress={pool} liveStats={stats} />
+        <StatsAuditPanel poolAddress={pool} liveStats={stats} projection={activityProjection} earlyHolderCount={earlyHolder.count} />
       </AccordionCard>
 
       <AccordionCard id="similar" title="Similar coins" trailing={<SimilarSortMenu sort={sort} onChange={setSort} />}>

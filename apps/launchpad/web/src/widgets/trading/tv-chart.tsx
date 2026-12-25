@@ -46,8 +46,9 @@ import { openingScript, startChart, watchChartOpening, type ChartCanvas, type Ch
 import { RULES_AGREED_EVENT } from '@/ui/shared/platform-rules-modal';
 import { chartLibraryPath, chartEntry, loadChartEntry } from './chart-scripts';
 import { claimCoinTap } from './chart-tap';
-import { openingReader, previewTap, previewSnapshot } from './chart-preview';
+import { openingReader, previewTap } from './chart-preview';
 import { chartModeFeed } from './chart-mode-feed';
+import { EMPTY_PREVIEWS, type Preview } from '@/page-modules/token/trade-preview';
 import {
   createReplayUdfDatafeed,
   registerChartReplayTransport,
@@ -68,6 +69,7 @@ export interface TvChartProps {
   poolAddress: string;
   symbol?: string;
   market?: ChartMarketSource;
+  previews?: readonly Preview[];
   /** Controlled chart height; when omitted the persisted height from chart settings is used. */
   height?: number;
   onHeightChange?: (height: number) => void;
@@ -607,6 +609,8 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
   );
 }
 
+// A document can paint the streamed points before the market hydrates.
+// Client navigations insert inert scripts, so use the same guarded callback.
 export function ChartDocuments({ seed }: { seed: ChartSeed }) {
   const host = useContext(RouteCanvas);
   useLayoutEffect(() => {
@@ -630,6 +634,7 @@ export default function TvChart({
   poolAddress,
   symbol,
   market,
+  previews = EMPTY_PREVIEWS,
   height: heightProp,
   onHeightChange,
   stale = false,
@@ -860,6 +865,7 @@ export default function TvChart({
       armStallTimer,
       opening ? openingReader(opening, pool, tap) : undefined
     );
+    replay.setTradePreviews(previews);
     replay.prepareMetadata();
     const datafeed = chartModeFeed(replay, poolAddress);
     datafeed.selectMode(initial.mode, initial.verifiedSupply);
@@ -910,20 +916,13 @@ export default function TvChart({
       opening?.cancel();
       datafeed.dispose();
     };
+  // Preview rows update the existing replay through the effect below. Recreating the chart here would reset its viewport.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, poolAddress, retryGeneration, market, containerRef, route]);
 
-  // Join only the existing five-minute topic. The regular feed owns it
-  // once the frame is ready, including all later resolution changes.
   useEffect(() => {
-    const opening = containerRef.current?.opening;
-    if (!hydrated || frameReady || !opening || interval !== '5' || mode !== 'price' || opening.seed?.bars?.length) return;
-    const pool = poolAddress.toLowerCase();
-    return market?.subscribeCandles?.({
-      topics: ['market.candles.' + pool + '.5m'],
-      onSnapshot: snapshot => previewSnapshot(opening, pool, snapshot),
-      onEvent: () => {},
-    });
-  }, [hydrated, frameReady, interval, mode, poolAddress, market, containerRef]);
+    datafeedRef.current?.setTradePreviews(previews);
+  }, [previews]);
 
   useEffect(() => {
     datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);

@@ -36,7 +36,7 @@ export function useRecentRows(pools: readonly string[]): RecentRowsState {
       const row = buildExploreRow({ poolAddress: pool, rank: index + 1, stats, listing, metadata: token ? metadata.data?.[token] ?? null : null, now });
       // PoolStats.spotPriceWad when the row carries it (null: no trade yet); the reserve price only for a row without the field.
       const served = stats !== null && stats.spotPriceWad !== undefined;
-      return served ? toRecentRow(row, row.price, row.priceReason) : toRecentRow(row, listing?.spotPrice ?? null);
+      return served ? toRecentRow(row, row.price, row.priceReason, true) : toRecentRow(row, listing?.spotPrice ?? null, null, false);
     });
   }, [pools, byPool, details.data, metadata.data]);
 

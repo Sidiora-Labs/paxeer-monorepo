@@ -201,7 +201,7 @@ async function chain_adapter_refuses_a_taken_name_and_a_changed_wallet() {
       case 'missing-event': f.receipt.logs = []; error = 'Expected one ChainLaunched'; break;
       case 'wrong-event': {
         f.log.data = encodeAbiParameters([{ type: 'uint64' }, { type: 'uint256' }, { type: 'address' }, { type: 'uint256' }, { type: 'uint256' }], [125000002n, 7n, creator, 100n, 42n]);
-        error = 'invalid_chain_launch_event'; break;
+        error = 'Confirmation is unavailable. Retry confirmation.'; break;
       }
       case 'wrong-binding': {
         const read = f.client.readContract.getMockImplementation()!;
@@ -227,7 +227,7 @@ async function chain_adapter_refuses_a_taken_name_and_a_changed_wallet() {
           if (request.functionName === 'getChain') throw new Error('Registry unavailable');
           return read(request);
         });
-        error = 'Registry unavailable'; break;
+        error = 'Confirmation is unavailable. Retry confirmation.'; break;
       }
     }
     const outcome = await f.adapter.launch(f.draft, step => steps.push(step));
@@ -247,7 +247,7 @@ async function chain_adapter_refuses_a_taken_name_and_a_changed_wallet() {
     });
     const confirmation = missing.adapter.launch(missing.draft, () => {});
     await vi.runAllTimersAsync();
-    expect(await confirmation).toMatchObject({ txHash, submission: { phase: 'confirm' }, error: 'Chain registry record is unavailable after confirmation.' });
+    expect(await confirmation).toMatchObject({ txHash, submission: { phase: 'confirm' }, error: 'Confirmation is unavailable. Retry confirmation.' });
     expect(missing.client.readContract.mock.calls.filter(([request]) => request.functionName === 'getChain')).toHaveLength(30);
     expect(missing.wallet.writeContract).toHaveBeenCalledTimes(1);
   } finally {

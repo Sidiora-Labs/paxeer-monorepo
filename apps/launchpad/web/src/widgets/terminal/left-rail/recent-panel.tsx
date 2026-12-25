@@ -1,7 +1,6 @@
 'use client';
 import { displayCoinText } from '@/utils/coin-text';
 import { useEffect, useId, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { ChevronLeft, ChevronRight, MoreHorizontal, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { technicalDetail } from '@/core/user-facing-error';
@@ -11,6 +10,7 @@ import { StatDash } from '@/ui/shared/stat-value';
 import { clearRecentPools, recentPoolsLimit, removeRecentPool, useRecentPools } from '../recent-pools';
 import { formatRailPrice, type RecentRow } from './rows';
 import { useRecentRows } from './use-recent-rows';
+import { TerminalCoinLink, type TerminalCoinPreview } from '../terminal-navigation';
 
 export const recentPageSize = 5;
 
@@ -20,19 +20,21 @@ export function pageCount(total: number, size = recentPageSize): number {
 
 function RecentPairRow({ row, active, loadingPrice }: { row: RecentRow; active: boolean; loadingPrice: boolean }) {
   row = { ...row, name: displayCoinText(row.name, row.tokenAddress ?? row.poolAddress), symbol: displayCoinText(row.symbol, row.tokenAddress ?? row.poolAddress) };
+  const preview: TerminalCoinPreview = { poolAddress: row.poolAddress, tokenAddress: row.tokenAddress ?? null, name: row.name, symbol: row.symbol, image: row.image, mcapRaw: row.mcapRaw ?? null, priceRaw: row.priceCurrent ? row.price : null };
   return (
     <li data-pool={row.poolAddress} className={cn('sl-hairline relative grid min-h-9 grid-cols-[minmax(0,1fr)_calc(var(--sl-space)*18)_calc(var(--sl-space)*16)_var(--sl-control-height-sm)] [@media(max-width:834px)]:grid-cols-[minmax(0,1fr)_calc(var(--sl-space)*18)_calc(var(--sl-space)*16)_var(--sl-touch-target-min)] items-center gap-1 px-2 transition-colors duration-fast', active ? 'bg-surface-3' : 'bg-surface-1 hover:bg-surface-hover')}>
       <div className="flex min-w-0 items-center gap-1.5">
         <Avatar src={row.image} name={row.name} size="xs" shape="square" decorative />
-        <Link prefetch={false}
+        <TerminalCoinLink
           href={row.href}
+          preview={preview}
           aria-current={active ? 'page' : undefined}
           title={row.symbol}
           className="min-w-0 flex-1 truncate text-xs font-semibold text-text after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-focus"
         >
           {row.symbol}
           <span className="sr-only">{`, ${row.name}`}</span>
-        </Link>
+        </TerminalCoinLink>
       </div>
       {row.price === null && loadingPrice
         ? <span className="flex justify-end"><Skeleton label="price" className="w-8" /></span>

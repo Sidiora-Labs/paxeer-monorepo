@@ -653,3 +653,38 @@ func (s *PostgresStream) AuthenticateRequest(ctx context.Context, r *http.Reques
 	}
 	return p.StreamPrincipal(), nil
 }
+
+// WakeTradeHeads checks at most the configured socket assignments. A hint
+// conveys no frame or cursor and cannot bypass replay checks or broker acks.
+func (s *PostgresStream) WakeTradeHeads(ctx context.Context, conn *pgx.Conn, f *TopicFanout, topics []string, seen map[string]int64) error {
+	active := make([]string, 0, len(topics))
+	for _, topic := range topics {
+		shard := f.shard(topic)
+		shard.mu.Lock()
+		watched := len(shard.topics[topic]) > 0
+		shard.mu.Unlock()
+		if watched {
+			active = append(active, topic)
+		}
+	}
+	if len(active) == 0 {
+		return nil
+	}
+	rows, err := conn.Query(ctx, "SELECT topic,sequence FROM "+s.table("stream_projection")+" WHERE topic=ANY($1)", active)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var topic string
+		var sequence int64
+		if err := rows.Scan(&topic, &sequence); err != nil {
+			return err
+		}
+		if sequence > seen[topic] {
+			seen[topic] = sequence
+			f.committed(topic)
+		}
+	}
+	return rows.Err()
+}

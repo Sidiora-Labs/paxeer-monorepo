@@ -5,7 +5,7 @@ import type { Duplex } from 'node:stream';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { SdkClient, decodeV2Contract, type V2ContractTypes, type V2StreamEvent, type V2TopicSnapshot, type ReconnectStatus } from '@kindle/sdk';
-import { subscribeMarketTopics, marketTopics, TopicConnectionPolicyError, RANKING_CATEGORIES, PUBLIC_SNAPSHOT_PATH } from './data-stream';
+import { CanonicalDataStream, subscribeMarketTopics, marketTopics, TopicConnectionPolicyError, RANKING_CATEGORIES, PUBLIC_SNAPSHOT_PATH } from './data-stream';
 import { rankingList } from '@/hooks/market/use-ranking';
 
 /**
@@ -163,18 +163,32 @@ describe('public v2 market stream (production wire replay)', () => {
 
   it('enforces the 20-topic connection policy and canonical topic names', () => {
     const many = Array.from({ length: 21 }, (_, index) => marketTopics.trades('0x' + (index + 1).toString(16).padStart(40, '0')));
-    // One subscription above 20 topics violates the Subscribe contract itself.
-    expect(() => subscribeMarketTopics(client(), { topics: many, onEvent: () => {} }, applicationOrigin)).toThrow('more than 20');
+    // One subscription above 20 topics violates the shared connection policy before decoding.
+    expect(() => subscribeMarketTopics(client(), { topics: many, onEvent: () => {} }, applicationOrigin)).toThrow(TopicConnectionPolicyError);
     // A union above 20 across subscribers needs an explicit separate connection.
     const shared = client();
     const first = subscribeMarketTopics(shared, { topics: many.slice(0, 15), onEvent: () => {} }, applicationOrigin);
     try {
       expect(() => subscribeMarketTopics(shared, { topics: many.slice(15), onEvent: () => {} }, applicationOrigin)).toThrow(TopicConnectionPolicyError);
+      expect(() => subscribeMarketTopics(shared, { topics: many.slice(15, 21), unionLimit: 14, onEvent: () => {} }, applicationOrigin)).toThrow(TopicConnectionPolicyError);
     } finally { first(); }
     expect(marketTopics.trades(pool.toUpperCase().replace('0X', '0x'))).toBe(`market.trades.${pool}`);
     expect(RANKING_CATEGORIES.map(category => marketTopics.rankings(category))).toContain('market.rankings.trending');
     expect(() => marketTopics.rankings('hot' as never)).toThrow(TypeError);
     expect(() => marketTopics.stats('0x123')).toThrow(TypeError);
+  });
+
+  it('applies a member union limit before decoding and leaves room for later topics', () => {
+    const topic = (index: number) => marketTopics.trades(`0x${String(index).padStart(40, '0')}`);
+    const held = new CanonicalDataStream(client(), { applicationOrigin, snapshotPath: PUBLIC_SNAPSHOT_PATH }, false, '');
+    const heldRelease = held.subscribe({ topics: Array.from({ length: 6 }, (_, index) => topic(index + 1)), installSnapshot: () => {}, onEvent: () => {} });
+    expect(() => held.subscribe({ topics: Array.from({ length: 12 }, (_, index) => topic(index + 10)), unionLimit: 14, installSnapshot: () => {}, onEvent: () => {} })).toThrow(TopicConnectionPolicyError);
+    heldRelease(); held.dispose();
+
+    const shared = new CanonicalDataStream(client(), { applicationOrigin, snapshotPath: PUBLIC_SNAPSHOT_PATH }, false, '');
+    const first = shared.subscribe({ topics: Array.from({ length: 9 }, (_, index) => topic(index + 1)), unionLimit: 14, installSnapshot: () => {}, onEvent: () => {} });
+    const later = shared.subscribe({ topics: Array.from({ length: 5 }, (_, index) => topic(index + 10)), installSnapshot: () => {}, onEvent: () => {} });
+    later(); first(); shared.dispose();
   });
 
   it('is a no-op without an application origin (server render)', () => {

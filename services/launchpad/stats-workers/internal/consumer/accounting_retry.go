@@ -8,6 +8,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/dbretry"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/projectionstats"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
@@ -74,7 +75,9 @@ func transientAccountingError(err error) bool {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) {
 		switch pg.Code {
-		case "55P03", "40001", "40P01", "08000", "08001", "08003", "08006", "08007", "57P01", "57P02", "57P03":
+		case "55P03", "57014":
+			return dbretry.Timeout(err)
+		case "40001", "40P01", "08000", "08001", "08003", "08006", "08007", "57P01", "57P02", "57P03":
 			return true
 		}
 		return false

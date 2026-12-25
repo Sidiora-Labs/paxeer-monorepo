@@ -12,6 +12,9 @@ import { reportUserFacingError } from '@/core/user-facing-error';
 import { beforeFirstFrameTransport } from '@/core/realtime/topic-snapshot';
 import { getPublicClient } from '@/core/wallet-sdk/client';
 import { HEARTBEAT_LIVENESS_MS } from '@/page-modules/token/market-presentation';
+import type { Preview } from '@/page-modules/token/trade-preview';
+import { tradePreviewChartEnabled } from '@/page-modules/token/trade-preview';
+import { TradePreviewLayer } from './trade-preview-layer';
 import { decodeV2Contract, type V2ContractTypes } from '@kindle/sdk';
 import { parseAbi, type Address } from 'viem';
 import type {
@@ -372,6 +375,23 @@ export function openingPriceBars(page: OpeningPage, earlier?: OpeningPage) {
     items = [...earlier.data.items, ...items];
   }
   return items.map(item => canonicalCandleToDisplayBar(item));
+}
+
+// The preview describes only the page already in hand. It does not establish
+// where the interactive series begins, so a predecessor is unnecessary here.
+export function previewPriceBars(page: OpeningPage) {
+  if (page.quality === 'stale' || !page.watermark) return;
+  const { items } = page.data;
+  // Do not draw a line across a gap or substitute an older close for a missing last one.
+  let start = items.length;
+  while (start > 0) {
+    const candle = items[start - 1];
+    const status = 'completenessStatus' in candle ? candle.completenessStatus : undefined;
+    if (status !== 'live_interval' && status !== 'interval_elapsed' && status !== 'complete_through_watermark') break;
+    start--;
+  }
+  if (start === items.length) return;
+  return items.slice(start).map(item => canonicalCandleToDisplayBar(item));
 }
 
 function canonicalChartContent(value: unknown): string {
@@ -810,6 +830,7 @@ type ReplayChartSubscription = {
   retries: number;
   lastTime: number;
   lastBarKey: string;
+  previewBarTime?: number;
   freshness: ChartFreshness;
 };
 
@@ -1504,6 +1525,23 @@ export function createReplayUdfDatafeed(
     }
   }
   let snapshotStats: V2ContractTypes['PoolStats'] | null = null;
+  const previewLayer = new TradePreviewLayer();
+  let previewWithdrawalTimer: ReturnType<typeof setTimeout> | undefined;
+  function schedulePreviewWithdrawal(refresh: () => void) {
+    if (previewWithdrawalTimer !== undefined) clearTimeout(previewWithdrawalTimer);
+    const now = Date.now();
+    const expiredAt = previewLayer.nextDue();
+    if (expiredAt === undefined) {
+      previewWithdrawalTimer = undefined;
+      return;
+    }
+    previewWithdrawalTimer = setTimeout(() => {
+      previewWithdrawalTimer = undefined;
+      previewLayer.expire(Date.now());
+      refresh();
+      schedulePreviewWithdrawal(refresh);
+    }, Math.max(0, expiredAt - now));
+  }
   const currentStats = () => marketState?.stats ?? snapshotStats;
   let displayMode = mode;
   let displaySupply: CanonicalSupply | undefined;
@@ -1588,6 +1626,39 @@ export function createReplayUdfDatafeed(
   function drawn(candle: CanonicalCandle): Bar | undefined {
     const bar = display(candle);
     return bar && markClose(candle, continuousBar(bar, openingValue(candle)));
+  }
+
+  function previewBars(sub: ReplayChartSubscription, baseOverride?: Bar): Bar[] {
+    const latest = knownBefore(resolutionToWsTimeframe(sub.resolution), Infinity);
+    if (!latest) return [];
+    const interval = resolutionToWsTimeframe(sub.resolution);
+    const base = baseOverride ?? drawn(latest);
+    if (!base) return [];
+    const value = (preview: Preview) => {
+      try {
+        const wad = BigInt(preview.priceWad);
+        return displayMode === 'price' ? Number(wad) / 1e18
+          : displaySupply ? displayRatio(preview.priceWad, '1000000000000000000', displaySupply) : undefined;
+      } catch { return undefined; }
+    };
+    return previewLayer.bars(latest, base, interval, Date.now(), value);
+  }
+
+  function refreshPreview(sub: ReplayChartSubscription) {
+    const latest = knownBefore(resolutionToWsTimeframe(sub.resolution), Infinity);
+    const base = latest ? drawn(latest) : undefined;
+    const bars = previewBars(sub, base);
+    if (bars.length) {
+      sub.previewBarTime = bars.at(-1)!.time;
+      for (const bar of bars) if (bar.time >= sub.lastTime) emitBar(sub, bar, true, false);
+      return;
+    }
+    if (sub.previewBarTime !== undefined) {
+      const hadNewBucket = latest && sub.previewBarTime > Date.parse(latest.start);
+      sub.previewBarTime = undefined;
+      if (hadNewBucket) sub.reset();
+      else if (base) emitBar(sub, base, true);
+    }
   }
   function readStartingReference(origin: string | undefined): Promise<void> {
     if (startingRead) return startingRead;
@@ -1839,7 +1910,20 @@ export function createReplayUdfDatafeed(
       throw error;
     }
   }
-  function emitBar(sub: ReplayChartSubscription, bar: Bar, emit: boolean) {
+  function emitBar(sub: ReplayChartSubscription, bar: Bar, emit: boolean, applyPreview = true) {
+    if (applyPreview && tradePreviewChartEnabled()) {
+      const latest = knownBefore(resolutionToWsTimeframe(sub.resolution), Infinity);
+      if (latest && Date.parse(latest.start) === bar.time) {
+        const layered = previewBars(sub, bar);
+        if (layered.length) {
+          sub.previewBarTime = layered.at(-1)!.time;
+          for (const previewBar of layered) {
+            if (previewBar.time >= sub.lastTime) emitBar(sub, previewBar, emit, false);
+          }
+          return;
+        }
+      }
+    }
     if (bar.time < sub.lastTime) {
       sub.reset();
       return;
@@ -2454,8 +2538,11 @@ export function createReplayUdfDatafeed(
         if (history.items.length) {
           const last = drawn(history.items[history.items.length - 1]);
           if (last && current(sub)) {
-            sub.lastBarKey = barKey(last);
-            sub.tick(last);
+            if (tradePreviewChartEnabled()) emitBar(sub, last, true);
+            else {
+              sub.lastBarKey = barKey(last);
+              sub.tick(last);
+            }
           }
         }
         applyCandle(sub, candle);
@@ -2639,6 +2726,7 @@ export function createReplayUdfDatafeed(
     // A trade is a hint to read committed candles. It cannot establish the
     // bucket's high/low or the order of other fills in the same block.
     if (quoteChanged) refreshQuote();
+    if (previewLayer.previews().length) for (const sub of subscriptions.values()) refreshPreview(sub);
     for (const sub of subscriptions.values()) {
       if (changed) void recover(sub, true);
       if (!changed && newFill && sub.waitingForCandle) {
@@ -2697,7 +2785,10 @@ export function createReplayUdfDatafeed(
       if (unit === 'mcap' && !verified) throw new Error('Market cap requires verified supply');
       displayMode = unit;
       displaySupply = unit === 'mcap' ? verified : undefined;
-      for (const sub of subscriptions.values()) sub.lastBarKey = '';
+      for (const sub of subscriptions.values()) {
+        sub.lastBarKey = '';
+        refreshPreview(sub);
+      }
     },
     canonicalWindow(resolution: string) {
       const interval = resolutionToWsTimeframe(resolution);
@@ -2715,6 +2806,15 @@ export function createReplayUdfDatafeed(
     setSnapshotStats(stats: V2ContractTypes['PoolStats'] | null) {
       snapshotStats = stats;
       if (!marketState?.stats) refreshQuote();
+    },
+    setTradePreviews(previews: readonly Preview[]) {
+      if (!tradePreviewChartEnabled()) return;
+      const next = previews.slice(0, 1024);
+      const now = Date.now();
+      if (previewLayer.previews(now).length === 0 && next.length === 0) return;
+      previewLayer.set(next, now);
+      schedulePreviewWithdrawal(() => { for (const sub of subscriptions.values()) refreshPreview(sub); });
+      for (const sub of subscriptions.values()) refreshPreview(sub);
     },
     onReady: (callback: (config: Record<string, unknown>) => void) =>
       metadata.onReady((config) => callback({ ...config, supports_marks: true })),
@@ -2920,6 +3020,7 @@ export function createReplayUdfDatafeed(
         }
       }
       subscriptions.set(guid, sub);
+      refreshPreview(sub);
       void recover(sub, true);
     },
     unsubscribeBars: (guid: string) => {
@@ -3011,6 +3112,7 @@ export function createReplayUdfDatafeed(
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      if (previewWithdrawalTimer !== undefined) clearTimeout(previewWithdrawalTimer);
       lifetime.abort();
       historyRequests.forEach((controller) => controller.abort());
       historyRequests.clear();

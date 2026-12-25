@@ -277,6 +277,15 @@ func (c *Consumer) RetrySequenceAhead(m *Message) error {
 }
 
 func (c *Consumer) Run(ctx context.Context, consume func(context.Context, *Message) error) error {
+	return c.RunWithRedelivery(ctx, consume, 0, nil)
+}
+
+// RunWithRedelivery requests earlier redelivery of a failed pull when
+// retryable confirms rollback. Zero leaves expiry to the durable.
+func (c *Consumer) RunWithRedelivery(ctx context.Context, consume func(context.Context, *Message) error, delay time.Duration, retryable func(error) bool) error {
+	if delay != 0 && (delay < 100*time.Millisecond || delay > c.config.AckWait || retryable == nil) {
+		return errors.New("invalid redelivery delay")
+	}
 	if consume == nil {
 		return errors.New("natsdriver: transactional consumer required")
 	}
@@ -285,11 +294,18 @@ func (c *Consumer) Run(ctx context.Context, consume func(context.Context, *Messa
 		if err != nil {
 			return err
 		}
-		for _, msg := range messages {
+		for i, msg := range messages {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			if err := consume(ctx, msg); err != nil {
+				if delay > 0 && retryable(err) && ctx.Err() == nil {
+					// Return the untouched suffix too. Leaving it pending can
+					// strand the next sequence until the full acknowledgement wait.
+					if releaseErr := c.releasePull(messages[i:], delay); releaseErr != nil {
+						err = errors.Join(err, releaseErr)
+					}
+				}
 				return fmt.Errorf("natsdriver: transactional consume: %w", err)
 			}
 		}
@@ -320,4 +336,17 @@ func (m *Message) BrokerPosition() (delivery.BrokerPosition, error) {
 		return position, delivery.ErrIntegrity
 	}
 	return delivery.BrokerPosition{Stream: metadata.Stream, Sequence: metadata.Sequence.Stream, Subject: m.msg.Subject(), EventID: eventID, WireSHA256: delivery.Hash(wire)}, nil
+}
+
+func (c *Consumer) releasePull(messages []*Message, delay time.Duration) error {
+	var failure error
+	for _, m := range messages {
+		if m.Deliveries >= uint64(c.config.MaxDeliver-1) {
+			continue
+		}
+		if err := m.msg.NakWithDelay(delay); err != nil {
+			failure = errors.Join(failure, err)
+		}
+	}
+	return failure
 }

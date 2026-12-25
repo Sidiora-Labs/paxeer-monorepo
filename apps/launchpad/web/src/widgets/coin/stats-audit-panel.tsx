@@ -1,11 +1,11 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, CircleHelp, CircleQuestionMark, CircleX } from 'lucide-react';
 import { PairedBar, PairedBarPlaceholder, SegmentedControl, Skeleton, Tooltip, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats } from '@/core/market/pool-resolver';
-import { usePoolActivity, windowActivity } from '@/core/market/use-pool-activity';
+import { usePoolActivity, windowActivity, type PoolActivityProjection } from '@/core/market/use-pool-activity';
 import { countNumber } from '@/core/market/market-units';
 import { formatShare, statsChange, statsShare, type StatValue } from '@/core/market/pool-stats-display';
 import { StatChange } from '@/ui/shared/stat-value';
@@ -179,7 +179,7 @@ function HolderCountRow({ served, fromRisk }: { served: number | null; fromRisk:
 /** Two columns: three cannot hold "Creator holdings" and its help mark on one line in the side card. */
 const auditGridClass = 'grid grid-cols-2 gap-x-3 gap-y-3';
 
-function AuditRows({ risk, stats, now }: { risk: RiskBreakdown; stats: PoolStats | null; now: number }) {
+function AuditRows({ risk, stats, now, holderCount }: { risk: RiskBreakdown; stats: PoolStats | null; now: number; holderCount?: number | null }) {
   const { details } = risk;
   const levelVerdict: Verdict = risk.riskLevel === 'low' ? 'pass' : 'fail';
   const age = details.ageSeconds === null ? null : relativeAge(now - details.ageSeconds * 1000, now);
@@ -190,7 +190,7 @@ function AuditRows({ risk, stats, now }: { risk: RiskBreakdown; stats: PoolStats
       <ShareCheckRow label="Creator holdings" share={shareFigure(details.creatorHoldingsPct, statsShare(stats, 'creator'))} limit={20} />
       <CheckRow label="Creator sold" verdict={details.hasCreatorSold === null ? 'unknown' : details.hasCreatorSold ? 'fail' : 'pass'} value={details.hasCreatorSold === null ? 'Creator sale status was not provided' : details.hasCreatorSold ? 'Yes' : 'No'} />
       <CheckRow label="New coin" verdict={details.isNew === null ? 'unknown' : details.isNew ? 'fail' : 'pass'} value={details.isNew === null ? 'Coin age status was not provided' : details.isNew ? 'Yes' : 'No'} />
-      <HolderCountRow served={countNumber(stats?.holderCount)} fromRisk={details.holderCount} />
+      <HolderCountRow served={holderCount ?? countNumber(stats?.holderCount)} fromRisk={details.holderCount} />
       <CheckRow label="Age" verdict={age === null || details.isNew === null ? 'unknown' : details.isNew ? 'fail' : 'pass'} value={age} />
       {risk.riskFactors.length ? <AuditPair label="Factors" verdict="unknown" wide value={<ul className="flex flex-wrap gap-1.5 text-xs font-semibold">{risk.riskFactors.map((code, index) => <li key={`${code}-${index}`} className="rounded-pill bg-surface-3 px-2 py-0.5 text-text-muted">{riskFactorLabel(code)}</li>)}</ul>} /> : null}
     </dl>
@@ -214,7 +214,7 @@ function ServedAuditRows({ audit, now }: { audit: ServedAudit; now: number }) {
   );
 }
 
-function AuditTab({ poolAddress, now }: { poolAddress: string; now: number }) {
+function AuditTab({ poolAddress, now, liveStats, earlyHolderCount }: { poolAddress: string; now: number; liveStats: PoolStats | null; earlyHolderCount?: number | null }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const pool = snapshot.data?.pool.poolAddress ?? null;
   const statsHost = statsApiOrigin() !== null;
@@ -225,15 +225,73 @@ function AuditTab({ poolAddress, now }: { poolAddress: string; now: number }) {
     staleTime: 30_000,
     retry: false,
   });
+  const riskReadAt = useRef(0);
+  const riskHeight = useRef<string | null>(null);
+  const riskPool = useRef(pool);
+  const pendingHeight = useRef<string | null>(null);
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshRisk = () => {
+    if (document.visibilityState !== 'visible' || !pendingHeight.current || risk.isFetching) return;
+    const height = pendingHeight.current;
+    pendingHeight.current = null;
+    riskReadAt.current = Date.now();
+    riskHeight.current = height;
+    void risk.refetch({ cancelRefetch: false });
+  };
+  useEffect(() => {
+    if (riskPool.current !== pool) {
+      riskPool.current = pool;
+      riskReadAt.current = 0;
+      riskHeight.current = null;
+      pendingHeight.current = null;
+    }
+    if (riskReadAt.current === 0 && risk.dataUpdatedAt > 0) riskReadAt.current = risk.dataUpdatedAt;
+    const pageHeight = snapshot.data?.stats?.watermark.height;
+    if (riskHeight.current === null && typeof pageHeight === 'string' && /^\d+$/.test(pageHeight)) riskHeight.current = pageHeight;
+    const height = liveStats?.watermark.height;
+    if (pool === null || !statsHost || typeof height !== 'string' || !/^\d+$/.test(height) || (riskHeight.current !== null && BigInt(height) <= BigInt(riskHeight.current))) return;
+    pendingHeight.current = height;
+    if (document.visibilityState !== 'visible') return;
+    const wait = Math.max(0, 10_000 - (Date.now() - riskReadAt.current));
+    if (wait === 0) {
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      refreshTimer.current = null;
+      refreshRisk();
+    } else if (refreshTimer.current === null) {
+      refreshTimer.current = setTimeout(() => { refreshTimer.current = null; refreshRisk(); }, wait);
+    }
+  }, [liveStats?.watermark.height, pool, risk, snapshot.data?.stats?.watermark.height, statsHost]);
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') {
+        if (refreshTimer.current) clearTimeout(refreshTimer.current);
+        refreshTimer.current = null;
+        return;
+      }
+      if (pendingHeight.current) {
+        const wait = Math.max(0, 10_000 - (Date.now() - riskReadAt.current));
+        refreshTimer.current = setTimeout(() => { refreshTimer.current = null; refreshRisk(); }, wait);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      refreshTimer.current = null;
+    };
+  }, [risk]);
+  useEffect(() => {
+    if (risk.dataUpdatedAt > 0) riskReadAt.current = risk.dataUpdatedAt;
+  }, [risk.dataUpdatedAt]);
   if (snapshot.isPending || (pool && statsHost && risk.isPending)) return <Skeleton variant="rows" rows={5} label="audit checks" />;
   if (snapshot.isError || !snapshot.data) return <UnavailableState variant="inline" title="Audit" operation="IF_POOL_STATS" status={null} />;
-  if (risk.data) return <AuditRows risk={risk.data} stats={snapshot.data.stats} now={now} />;
+  const stats = liveStats ?? snapshot.data.stats;
+  if (risk.data) return <AuditRows risk={risk.data} stats={stats} now={now} holderCount={earlyHolderCount} />;
   const marker = !statsHost ? unsupported('GET /stats/{p}/risk', null, 'No stats host is configured on this deployment') : risk.error ? toUnsupported('GET /stats/{p}/risk', risk.error) : null;
-  const stats = snapshot.data.stats;
   // Without the risk breakdown, the v2 pool statistics still serve holders and the top-10 and creator shares.
   return (
     <div className="flex flex-col gap-2">
-      {stats ? <ServedAuditRows audit={auditFromStats(stats, snapshot.data.createdAt, now)} now={now} /> : null}
+      {stats ? <ServedAuditRows audit={{ ...auditFromStats(stats, snapshot.data.createdAt, now), holderCount: earlyHolderCount ?? auditFromStats(stats, snapshot.data.createdAt, now).holderCount }} now={now} /> : null}
       {marker ? <UnavailableState variant="inline" title={stats ? 'Risk checks' : 'Audit'} operation={marker.operation} status={marker.status} notServed={marker.notServed} error={marker.error} /> : null}
       {risk.error && !marker ? <p role="alert" className="text-sm text-danger">Risk checks can&apos;t load right now. {userFacingMessage(risk.error)}</p> : null}
       {!stats && !marker && !risk.error ? <UnavailableState variant="inline" title="Audit" operation={snapshot.data.unavailable.stats?.operation ?? 'IF_STATS'} status={snapshot.data.unavailable.stats?.status ?? null} /> : null}
@@ -256,11 +314,11 @@ function StatsPair({ label, value, loading, tone = 'text-text', rule }: { label:
   );
 }
 
-function StatsBody({ poolAddress, window: selected, liveStats }: { poolAddress: string; window: Window; liveStats: PoolStats | null }) {
+function StatsBody({ poolAddress, window: selected, liveStats, projection }: { poolAddress: string; window: Window; liveStats: PoolStats | null; projection?: PoolActivityProjection }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const stats = liveStats ?? snapshot.data?.stats ?? null;
-  const activity = usePoolActivity(stats);
-  const totals = windowActivity(stats, activity.data, selected);
+  const activity = usePoolActivity(stats, projection);
+  const totals = windowActivity(stats, activity.data, selected, projection);
   const loading = !stats && snapshot.isPending;
   const traders = selected === '24h' && stats ? countNumber(stats.uniqueTraders24h) : null;
   const txns = selected === '24h' && stats ? countNumber(stats.txCount24h) : null;
@@ -316,7 +374,7 @@ const sectionTitleClass = 'text-base font-semibold text-text';
  * Two sections of the side card: "Stats" (period and its change at the right of the title, four label-over-value
  * pairs, then the buy and sell split) and "Audit" (checks as label-over-value pairs in two columns). No tabs.
  */
-export default function StatsAuditPanel({ poolAddress, liveStats }: { poolAddress: string; liveStats: PoolStats | null }) {
+export default function StatsAuditPanel({ poolAddress, liveStats, projection, earlyHolderCount }: { poolAddress: string; liveStats: PoolStats | null; projection?: PoolActivityProjection; earlyHolderCount?: number | null }) {
   const [range, setRange] = useState<Window>('24h');
   const now = useMinuteClock();
   return (
@@ -329,11 +387,11 @@ export default function StatsAuditPanel({ poolAddress, liveStats }: { poolAddres
             <SegmentedControl<Window> options={windowOptions} value={range} onChange={setRange} shape="sm" label="Stats window" size="sm" />
           </div>
         </div>
-        <StatsBody poolAddress={poolAddress} window={range} liveStats={liveStats} />
+        <StatsBody poolAddress={poolAddress} window={range} liveStats={liveStats} projection={projection} />
       </section>
       <section data-coin-section="audit" aria-labelledby="coin-audit-title" className={sectionClass}>
         <h2 id="coin-audit-title" className={sectionTitleClass}>Audit</h2>
-        <AuditTab poolAddress={poolAddress} now={now} />
+        <AuditTab poolAddress={poolAddress} now={now} liveStats={liveStats} earlyHolderCount={earlyHolderCount} />
       </section>
     </>
   );

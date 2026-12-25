@@ -61,7 +61,7 @@ export function DiscoveryPanel({ title, category, activePool, className }: Disco
       <>
         {visible.length === 0
           ? <EmptyState variant="inline" announce title="No coins match this filter" className="px-2 py-3" />
-          : <ul aria-labelledby={headingId}>{visible.map(row => <PairRow key={row.poolAddress} row={row} active={row.poolAddress === active} now={now} />)}</ul>}
+          : <ul ref={state.visiblePoolRootRef} aria-labelledby={headingId}>{visible.map(row => <PairRow key={row.poolAddress} row={row} active={row.poolAddress === active} now={now} />)}</ul>}
         {state.stats.state === 'unsupported' || state.stats.state === 'error'
           ? <p role="status" title={statsDetail ?? undefined} data-operation={statsDetail ?? undefined} className="px-2 py-1 text-2xs text-text-faint">{state.stats.state === 'error' ? "Changes can't load right now" : 'Changes are not available yet'}</p>
           : null}

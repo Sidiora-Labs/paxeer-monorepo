@@ -563,6 +563,7 @@ func Run(parent context.Context) error {
 		go app.streamRelay.Run(ctx, logger)
 	}
 	if cfg.NodeEnv == literalProduction && cfg.APIRole == literalSockets {
+		go app.watchTradeHeads(ctx)
 		for _, consumer := range app.streamConsumers {
 			consumer := consumer
 			go func() {

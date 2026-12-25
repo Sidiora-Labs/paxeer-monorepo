@@ -28,6 +28,8 @@ import (
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/checked"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/kernel"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/preview"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/receipt"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
@@ -66,6 +68,7 @@ import (
 
 // App is a fully-wired, ready-to-run indexer service.
 type App struct {
+	streamStop      context.CancelFunc
 	runStop         context.CancelFunc
 	workers         *runtimeWorkers
 	pauseWorkers    *runtimeWorkers
@@ -655,6 +658,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		deps.InventoryProjectionVersion = d.InventoryProjectionVersion
 		deps.LegacyProjection = doc.Realm == valueProduction
 	}
+	overlay := configureStream(cfg.EventEmitterAddress, &deps, logger)
 	proc := processor.New(deps)
 	if cfg.NodeEnv == valueProduction {
 		secretChecks["ingestion"] = proc.Ready
@@ -687,9 +691,15 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	if err := tracker.SetReady(); err != nil {
 		return nil, err
 	}
+	var streamStop context.CancelFunc
+	if overlay != nil {
+		var streamCtx context.Context
+		streamCtx, streamStop = context.WithCancel(ctx)
+		go overlay.Run(streamCtx, kernel.Reader{URL: os.Getenv("KERNEL_STREAM_URL"), Token: os.Getenv("KERNEL_STREAM_TOKEN")})
+	}
 	secretOwned = true
 	return &App{workers: workers, pauseWorkers: pauseWorkers, canonicalSource: canonicalSource, history: history, webhook: webhook, archive: typedArchive, rawArchive: rawArchive, replay: replay, lifecycle: lifecycle, transport: webhookTransport, secretStop: secretStop, tracker: tracker,
-		runtimeRPC: runtimeRPC, runtimeRPCClose: runtimeRPCClose, nats: nc, relay: relay,
+		runtimeRPC: runtimeRPC, runtimeRPCClose: runtimeRPCClose, nats: nc, relay: relay, streamStop: streamStop,
 		Router:    runtimeHandlerWithIngestionState(tracker, router, metrics, proc.LeaseState),
 		Processor: proc,
 		Backfill:  backfill,
@@ -703,8 +713,20 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}, nil
 }
 
+func configureStream(emitter string, deps *processor.Deps, logger *slog.Logger) *preview.Overlay {
+	if os.Getenv("KERNEL_STREAM_URL") == "" || deps.QualifiedBatchSource == nil {
+		return nil
+	}
+	overlay := preview.New(emitter, logger)
+	deps.AfterCommit = overlay.Commit
+	return overlay
+}
+
 // Close releases all resources.
 func (a *App) Close() {
+	if a.streamStop != nil {
+		a.streamStop()
+	}
 	drain, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if a.runStop != nil {

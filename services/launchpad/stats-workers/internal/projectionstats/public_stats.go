@@ -277,10 +277,15 @@ func (p *PublicStatsProjector) refreshPoolTx(ctx context.Context, tx pgx.Tx, anc
 		}
 	}
 	doc, last, err := p.poolStatsTx(ctx, tx, anchor, emitters, pool, token, creator, created, end)
-	if err != nil {
-		return false, false, err
+	// The holder catch-up and the periodic sweep can see different snapshots.
+	// Let the next refresh publish the verified figures, keeping the price
+	// stream independent of a pending transfer.
+	var appended bool
+	if errors.Is(err, errPendingTransfer) {
+		err = nil
+	} else if err == nil {
+		appended, err = p.appendTx(ctx, tx, anchor, doc, observedAt)
 	}
-	appended, err := p.appendTx(ctx, tx, anchor, doc, observedAt)
 	if err != nil {
 		return false, false, err
 	}
@@ -698,9 +703,11 @@ type anchorHoldings struct {
 	top10       *big.Int
 }
 
+var errPendingTransfer = errors.New("holder projection has pending transfers")
+
 // holdingsAtAnchorTx reconstructs the token's holdings at the anchor
 // (inclusive_indexed_supply_v1), or returns nil when holdings coverage cannot
-// prove them: incomplete/quarantined coverage, holdings behind the anchor, or
+// prove them: incomplete/quarantined coverage, a missing cursor, or
 // too many post-anchor transfers to reverse. top10 and creator exclude the
 // pool contract's own balance (the bonding-curve token reserve).
 func (p *PublicStatsProjector) holdingsAtAnchorTx(ctx context.Context, tx pgx.Tx, anchor publicAnchor, token, pool, creator string) (*anchorHoldings, error) {
@@ -742,6 +749,9 @@ func (p *PublicStatsProjector) holdingsAtAnchorTx(ctx context.Context, tx pgx.Tx
 		return nil, err
 	}
 	if behind {
+		if lastPosition[0] != "-1" {
+			return nil, errPendingTransfer
+		}
 		return nil, nil
 	}
 	rows, err := tx.Query(ctx, "SELECT from_address,to_address,amount_raw::text FROM "+transfers+" WHERE chain_id=125 AND token=$1 AND (height,transaction_index,log_index)>($2::bigint,$3::bigint,$4::bigint) AND (height,transaction_index,log_index)<=($5::bigint,$6::bigint,$7::bigint) LIMIT $8", token, anchor.Height, anchor.TransactionIndex, anchor.LogIndex, lastPosition[0], lastPosition[1], lastPosition[2], publicStatsMaxReversals+1)
@@ -1053,7 +1063,7 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 	}
 	holdings, err := p.holdingsAtAnchorTx(ctx, tx, anchor, token, pool, creator)
 	if err != nil {
-		return doc, nil, err
+		return doc, last, err
 	}
 	decimals := -1
 	if holdings != nil {

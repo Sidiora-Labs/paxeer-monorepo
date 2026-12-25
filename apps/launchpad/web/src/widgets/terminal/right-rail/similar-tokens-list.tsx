@@ -1,11 +1,11 @@
 'use client';
 import { displayCoinText } from '@/utils/coin-text';
-import Link from 'next/link';
 import { ArrowDownUp } from 'lucide-react';
 import { AgeChip, Avatar, Button, DropdownMenu, EmptyState, ErrorState, Tooltip, UnavailableState } from '@/ui/primitives';
 import { formatCompactUsd } from '@/utils/format';
 import { sortSimilar, useSimilarTokens, type SimilarRow, type SimilarSort } from './similar-tokens';
 import { userFacingMessage } from '@/core/user-facing-error';
+import { TerminalCoinLink, type TerminalCoinPreview } from '../terminal-navigation';
 
 const sortLabels: Record<SimilarSort, string> = { liq: 'Liquidity', vol: 'Volume', mc: 'Market cap' };
 
@@ -22,9 +22,10 @@ function Figure({ raw, unit, name, reason }: { raw: string | null; unit: string;
 
 function Row({ row, liqReason }: { row: SimilarRow; liqReason: string }) {
   row = { ...row, name: displayCoinText(row.name, row.tokenAddress ?? row.poolAddress), symbol: displayCoinText(row.symbol, row.tokenAddress ?? row.poolAddress) };
+  const preview: TerminalCoinPreview = { poolAddress: row.poolAddress, tokenAddress: row.tokenAddress, name: row.name, symbol: row.symbol, image: row.image, mcapRaw: row.mcapRaw, liquidityRaw: row.liquidityRaw, volumeRaw: row.volumeRaw, priceRaw: row.price ?? null, change24h: row.change24h ?? null, createdAtMs: row.createdAtMs };
   return (
     <li className="sl-hairline">
-      <Link prefetch={false} href={row.href} className="flex items-center gap-2 bg-surface-1 p-2 transition-colors duration-fast hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+      <TerminalCoinLink href={row.href} preview={preview} className="flex items-center gap-2 bg-surface-1 p-2 transition-colors duration-fast hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
         <Avatar src={row.image} name={row.symbol} size="lg" shape="square" decorative />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0 items-baseline gap-1">
@@ -38,7 +39,7 @@ function Row({ row, liqReason }: { row: SimilarRow; liqReason: string }) {
           <Figure raw={row.volumeRaw} unit="Vol." name="Volume" reason="Volume is not available yet" />
           <Figure raw={row.mcapRaw} unit="Mkt cap" name="Market cap" reason="Market cap is not available yet" />
         </span>
-      </Link>
+      </TerminalCoinLink>
     </li>
   );
 }

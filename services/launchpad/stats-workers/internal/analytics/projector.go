@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/dbretry"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/jackc/pgx/v5"
@@ -250,42 +251,57 @@ func (p *Projector) RunExpiry(ctx context.Context, interval time.Duration, batch
 			return ctx.Err()
 		case <-ticker.C:
 			progress, _ := p.Authority.table("analytics_progress")
-			rows, err := p.Authority.Pool.Query(ctx, "SELECT pool FROM "+progress+" WHERE pool>$1 ORDER BY pool LIMIT $2", after, batch)
-			if err != nil {
-				return err
-			}
-			pools := []string{}
-			for rows.Next() {
-				var pool string
-				if err = rows.Scan(&pool); err != nil {
-					rows.Close()
+			var pools []string
+			err := dbretry.Retry(ctx, func() error {
+				rows, err := p.Authority.Pool.Query(ctx, "SELECT pool FROM "+progress+" WHERE pool>$1 ORDER BY pool LIMIT $2", after, batch)
+				if err != nil {
 					return err
 				}
-				pools = append(pools, pool)
+				defer rows.Close()
+				pools = pools[:0]
+				for rows.Next() {
+					var pool string
+					if err := rows.Scan(&pool); err != nil {
+						return err
+					}
+					pools = append(pools, pool)
+				}
+				return rows.Err()
+			})
+			if dbretry.Timeout(err) {
+				continue
 			}
-			rows.Close()
-			if err = rows.Err(); err != nil {
+			if err != nil {
 				return err
 			}
 			if len(pools) == 0 {
 				after = ""
 				continue
 			}
-			after = pools[len(pools)-1]
 			for _, pool := range pools {
-				tx, err := p.Authority.Pool.Begin(ctx)
-				if err != nil {
+				err := dbretry.Retry(ctx, func() error {
+					tx, err := p.Authority.Pool.Begin(ctx)
+					if err != nil {
+						return err
+					}
+					defer rollbackTransaction(context.WithoutCancel(ctx), tx)
+					// Active fills refresh the same pool. Defer busy pools to
+					// the next sweep without blocking required updates.
+					var locked bool
+					if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))", p.Authority.Schema+":analytics:"+pool).Scan(&locked); err != nil || !locked {
+						return err
+					}
+					if err := p.RecomputeExpiryTx(ctx, tx, pool); err != nil {
+						return err
+					}
+					return tx.Commit(ctx)
+				})
+				// Expiry is a sweep. Revisit timed-out pools next pass without
+				// starving later pools or stopping other workers.
+				if err != nil && !dbretry.Timeout(err) {
 					return err
 				}
-				err = p.RecomputeExpiryTx(ctx, tx, pool)
-				if err == nil {
-					err = tx.Commit(ctx)
-				} else {
-					rollbackTransaction(ctx, tx)
-				}
-				if err != nil {
-					return err
-				}
+				after = pool
 			}
 		}
 	}

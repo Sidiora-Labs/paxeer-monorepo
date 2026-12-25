@@ -414,12 +414,19 @@ describe('explore table', () => {
     expect(note.closest('table')).toBeNull();
   });
 
-  it('hides a falling series when the day is up and no prior close is available', async () => {
+  it('restores a young pool launch point before checking the day direction', async () => {
     const node = await mount(<rowModule.GraphCell closes={[160, 135, 125]} change={ok(25)} />);
-    expect(node.querySelector('svg')).toBeNull();
+    expect(node.querySelector('path.stroke-candle-up')).not.toBeNull();
     const anchored = await mount(<rowModule.GraphCell startPrice={100} closes={[160, 135, 125]} change={ok(25)} />);
     const line = anchored.querySelector('path.stroke-candle-up');
     expect(line?.getAttribute('d')).toMatch(/^M0.00,38.50 .*L110.00,23.08$/);
+  });
+
+  it('draws one-candle gains and losses from the inferred launch point', async () => {
+    expect((await mount(<rowModule.GraphCell closes={[125]} change={ok(25)} />)).querySelector('path.stroke-candle-up')).not.toBeNull();
+    expect((await mount(<rowModule.GraphCell closes={[80]} change={ok(-20)} />)).querySelector('path.stroke-candle-down')).not.toBeNull();
+    expect((await mount(<rowModule.GraphCell closes={[100]} change={ok(0)} />)).querySelector('path.stroke-candle-up, path.stroke-candle-down')).toBeNull();
+    expect((await mount(<rowModule.GraphCell startPrice={100} closes={[80]} change={ok(25)} />)).querySelector('svg')).toBeNull();
   });
 
   it('graphCellIsSoftFilledOrOneFlatLine', async () => {

@@ -38,5 +38,5 @@ export function ConnectionPill({ poolAddress }: { poolAddress: string | null }) 
   const online = useOnline();
   const live = useOptionalTerminalLive(poolAddress);
   const { readFailed } = useRuntimeAuthority();
-  return <Pill status={connectionStatus({ online, stream: live ? live.state.stream : null, freshness: live ? live.freshness : null, authorityFailing: readFailed === true })} />;
+  return <Pill status={connectionStatus({ online, stream: live ? live.state.stream : null, freshness: live ? live.freshness : null, wasLive: live?.state.wasLive, sharedLineLive: live?.state.sharedLineLive, circuitOpen: live?.state.circuitOpen, authorityFailing: readFailed === true })} />;
 }

@@ -1,7 +1,6 @@
 'use client';
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { SearchX } from 'lucide-react';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { PoolNotFoundError, type PoolSnapshot } from '@/core/market/pool-resolver';
@@ -16,6 +15,8 @@ import TerminalRightRail from './right-rail';
 import TerminalStatusBar from './status-bar';
 import { recordRecentPool } from './recent-pools';
 import { TerminalLiveProvider } from './live-context';
+import { navigateTerminalPath, terminalPreview } from './terminal-navigation';
+import { displayCoinText } from '@/utils/coin-text';
 
 export { TerminalLiveProvider, useTerminalLive } from './live-context';
 
@@ -31,8 +32,8 @@ export type CoinTarget =
  * unknown address is "not found", any other resolver failure still renders
  * the pool so every panel shows its own real error.
  */
-export function coinTarget(requested: string, query: { status: 'pending' | 'error' | 'success'; data?: PoolSnapshot; error?: unknown }): CoinTarget {
-  if (query.status === 'pending') return { kind: 'pending' };
+export function coinTarget(requested: string, query: { status: 'pending' | 'error' | 'success'; data?: PoolSnapshot; error?: unknown }, preview?: { poolAddress: string }): CoinTarget {
+  if (query.status === 'pending') return preview?.poolAddress.toLowerCase() === requested ? { kind: 'render', pool: requested } : { kind: 'pending' };
   if (query.status === 'error') return query.error instanceof PoolNotFoundError ? { kind: 'not-found' } : { kind: 'render', pool: requested };
   const pool = query.data?.pool.poolAddress.toLowerCase() ?? requested;
   return pool === requested ? { kind: 'render', pool } : { kind: 'redirect', pool };
@@ -65,23 +66,28 @@ function CenterSkeleton() {
 /** The terminal coin view: discovery rail, token strip + chart + activity, position and trading rail, status bar. */
 export default function TerminalCoinView({ poolAddress }: { poolAddress: string }) {
   const requested = poolAddress.toLowerCase();
-  const router = useRouter();
+  const preview = terminalPreview(requested);
   const snapshot = usePoolSnapshot(requested);
-  const current = coinTarget(requested, snapshot);
+  const current = coinTarget(requested, snapshot, preview ?? undefined);
   const [settled, setSettled] = useState<CoinTarget>(current);
   if (current.kind !== 'pending' && !sameTarget(current, settled)) setSettled(current);
   const target = heldCoinTarget(settled, current);
 
   const redirectTo = target.kind === 'redirect' ? target.pool : null;
   useEffect(() => {
-    if (redirectTo) router.replace(terminalPoolPath(redirectTo));
-  }, [redirectTo, router]);
+    if (redirectTo) navigateTerminalPath(terminalPoolPath(redirectTo), undefined, true);
+  }, [redirectTo]);
 
   const pool = target.kind === 'render' ? target.pool : null;
   const recentPool = target.kind === 'render' ? target.pool : null;
+  const title = snapshot.data?.metadata?.displayName ?? snapshot.data?.token?.name ?? preview?.name ?? null;
   useEffect(() => {
-    if (recentPool) recordRecentPool(recentPool);
-  }, [recentPool]);
+    if (recentPool && snapshot.status !== 'pending') recordRecentPool(recentPool);
+  }, [recentPool, snapshot.status]);
+  useEffect(() => {
+    if (!title) return;
+    document.title = `${displayCoinText(title, requested)} | incipio`;
+  }, [title, requested]);
 
   const left = <TerminalLeftRail activePool={recentPool} />;
   const status = <TerminalStatusBar poolAddress={pool} />;
@@ -117,12 +123,12 @@ export default function TerminalCoinView({ poolAddress }: { poolAddress: string 
         left={left}
         center={(
           <>
-            <TerminalTokenStrip poolAddress={pool} />
+            <TerminalTokenStrip poolAddress={pool} preview={preview} />
             <TerminalChartCard poolAddress={pool} />
             <TerminalActivityTabs poolAddress={pool} />
           </>
         )}
-        right={<TerminalRightRail poolAddress={pool} />}
+        right={<TerminalRightRail poolAddress={pool} preview={preview} />}
         status={status}
       />
     </TerminalLiveProvider>

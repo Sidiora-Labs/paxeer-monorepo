@@ -57,6 +57,15 @@ export function beginRecovery(hint?: string, routes?: Routes): RecoveryFlight {
       document.cookie = '__Host-kindle_csrf=; Path=/; Secure; Max-Age=0; SameSite=Lax';
       return;
     }
+    // Announce the live bearer while the origin lock is still held so other
+    // documents can update their in-memory scope before their first read.
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const channel = new BroadcastChannel('incipio-access-' + session.sessionId);
+        channel.postMessage(data);
+        channel.close();
+      } catch {}
+    }
     return data;
   };
   window.addEventListener('pagehide', cancel);

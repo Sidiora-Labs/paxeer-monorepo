@@ -64,23 +64,17 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
   const origins = backendConfiguration().origins;
   if (!origins) return { data: null, failure: null };
   const operations = new Operations(coinClients(origins, referrer).client);
-  const queries = new QueryClient();
   try {
-    const data = await queries.fetchQuery({
-      queryKey: queryKeys.poolSnapshot(poolAddress),
-      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, (pool, stats) => {
-        chartStream(poolAddress).resolve(pool, stats);
-        // Overlap these with metadata. The page awaits this same request-scoped promise.
-        void readPanels(pool, referrer, true).catch(() => undefined);
-      }),
-      ...marketCachePolicy.poolSnapshot,
+    const data = await resolvePoolSnapshot(poolAddress, { operations }, undefined, (pool, stats) => {
+      chartStream(poolAddress).resolve(pool, stats);
+      // Overlap these with metadata. The page awaits this same request-scoped promise.
+      void readPanels(pool, referrer, true).catch(() => undefined);
     });
     return { data, failure: null };
   } catch (error) {
     return { data: null, failure: snapshotFailure(error) };
   } finally {
     chartStream(poolAddress).resolve(null);
-    queries.clear();
   }
 });
 
