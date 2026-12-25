@@ -42,6 +42,18 @@ def git(*args):
     ).stdout
 
 
+def without_png_text(content):
+    """Drop only the text chunks of a PNG; image data and every other chunk stay byte for byte."""
+    assert content[:8] == b"\x89PNG\r\n\x1a\n"
+    kept, at = [content[:8]], 8
+    while at < len(content):
+        end = at + 12 + int.from_bytes(content[at:at + 4], "big")
+        if content[at + 4:at + 8] not in {b"tEXt", b"zTXt", b"iTXt"}:
+            kept.append(content[at:end])
+        at = end
+    return b"".join(kept)
+
+
 class HTMLLinks(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -145,7 +157,11 @@ def test_code_specs_dot_directories_and_assets_are_preserved():
         actual = hashlib.sha1(
             b"blob " + str(len(content)).encode() + b"\0" + content
         ).hexdigest()
-        assert actual == oid, relative
+        if actual != oid and relative.endswith(".png"):
+            # The export account and document details were taken out of the pictures.
+            assert content == without_png_text(git("cat-file", "blob", oid)), relative
+        else:
+            assert actual == oid, relative
         checked += 1
     assert checked > 10_000
 
