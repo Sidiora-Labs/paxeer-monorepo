@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { fetchWithPolicy as fetch } from "@paxeer-network/paxeer-backend/core/net/fetch";
-import type { Address, ContractFunctionReturnType } from "viem";
+import {
+  formatUnits,
+  type Address,
+  type ContractFunctionReturnType,
+  type PublicClient,
+} from "viem";
 import { getConnectedAddress } from "@paxeer-network/paxeer-backend/core/viem/clients";
 import { makeError } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { PerpsPrecompileABI } from "@paxeer-network/paxeer-backend/core/network/abi/PerpsPrecompile";
@@ -66,6 +71,29 @@ const openPositionQuoteSchema = z.object({
 
 export function decodeOpenPositionQuote(result: unknown): OpenPositionQuote {
   return openPositionQuoteSchema.parse(result);
+}
+
+/** Mark price read at a transaction block. This avoids waiting for refreshed page state. */
+export async function readMarkPriceAtBlock(
+  marketId: bigint,
+  blockNumber: bigint,
+  client?: PublicClient,
+): Promise<number> {
+  const call = {
+    address: PRECOMPILES.perps,
+    abi: PerpsPrecompileABI,
+    functionName: "getMarkPriceDetails",
+    args: [marketId],
+    blockNumber,
+  } as any;
+  const result = (await (client
+    ? client.readContract(call)
+    : readContract(call))) as readonly [bigint, bigint, bigint, boolean];
+  if (!result[3]) throw new Error("Mark price is not fresh at the close block");
+  const value = Number(formatUnits(result[0], 18));
+  if (!Number.isFinite(value) || value <= 0)
+    throw new Error("Invalid mark price");
+  return value;
 }
 
 /** The exact descriptors quoteMarket dispatches, built anew for every request. */

@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   batchErrors: [] as any[],
   quoteErrors: [] as any[],
   quoteNames: [] as any[],
+  freshMark: 10,
   active: true,
   fundingReads: [] as any[],
   closeGate: null as (() => void) | null,
@@ -114,6 +115,7 @@ vi.mock("@paxeer-network/paxeer-backend/core/errors/classify", () => ({
   precompileErrorName: () => state.quoteNames.shift() ?? null,
 }));
 vi.mock("@paxeer-network/paxeer-backend/nativeTrading", () => ({
+  nativeMarketId: () => 0n,
   planNativeOrder: () => ({ sizeUsd: 50n }),
   nativeOrderFunding: (plan: any, freeMargin: any, wallet: any) => {
     state.fundingReads.push({ plan, freeMargin, wallet });
@@ -124,6 +126,7 @@ vi.mock("@paxeer-network/paxeer-backend/nativeTrading", () => ({
     if (error) throw error;
     return { id: "quote-1", plan: { sizeUsd: 50n }, closeOnly: false };
   }),
+  refreshNativeMarkPrice: vi.fn(async () => state.freshMark),
 }));
 vi.mock("@paxeer-network/paxeer-backend/nativeMetadata", () => ({
   nativeLotSize: () => 1n,
@@ -132,6 +135,11 @@ vi.mock("@paxeer-network/paxeer-backend/runtime", () => ({
   getNativeSnapshot: () => state.snapshot,
 }));
 vi.mock("@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats", () => ({
+  readClosedStateAt: vi.fn(async () => ({
+    positions: state.positionRead.positions,
+    freeCollateral: state.accountReads.shift() ?? 100,
+    markPrice: 10,
+  })),
   readPositionsAt: vi.fn(async () => state.positionRead),
   readFreeCollateralAt: vi.fn(async () => state.accountReads.shift() ?? 100),
 }));
@@ -165,6 +173,7 @@ beforeEach(() => {
   state.batchErrors = [];
   state.quoteErrors = [];
   state.quoteNames = [];
+  state.freshMark = 10;
   state.active = true;
   state.fundingReads.length = 0;
   state.closeGate = null;
@@ -293,7 +302,7 @@ describe("native reverse sequence", () => {
     });
     expect(state.calls).toHaveLength(1);
     expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
-      "positions.reverse.nothingChanged:{\"reason\":\"The mark price is older than the block.\"}",
+      'positions.reverse.nothingChanged:{"reason":"The mark price is older than the block."}',
     );
   });
 
@@ -310,7 +319,7 @@ describe("native reverse sequence", () => {
     });
     expect(state.calls).toHaveLength(2);
     expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
-      "positions.reverse.closedNothing:{\"reason\":\"The slippage bound was exceeded.\"}",
+      'positions.reverse.closedNothing:{"reason":"The slippage bound was exceeded."}',
     );
   });
 
@@ -352,6 +361,110 @@ describe("native reverse sequence", () => {
     });
     expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
       expect.stringContaining("positions.reverse.closedNothing"),
+    );
+  });
+
+  it("retries once after a conclusive preflight slippage refusal", async () => {
+    state.openResults = [
+      {
+        error: Object.assign(new Error("slippage"), {
+          submissionPhase: "preflight",
+        }),
+      },
+    ];
+    state.quoteNames = ["PerpsSlippageExceeded"];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(3);
+  });
+
+  it("does not retry a second slippage refusal", async () => {
+    state.openResults = [
+      {
+        error: Object.assign(new Error("slippage"), {
+          submissionPhase: "preflight",
+        }),
+      },
+      {
+        error: Object.assign(new Error("slippage"), {
+          submissionPhase: "preflight",
+        }),
+      },
+    ];
+    state.quoteNames = ["PerpsSlippageExceeded", "PerpsSlippageExceeded"];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(3);
+  });
+
+  it.each([
+    [
+      "unknown outcome",
+      { code: "RPC_SUBMISSION_TIMEOUT" },
+      "PerpsSlippageExceeded",
+    ],
+    ["wallet decline", { code: "WALLET_USER_REJECTED" }, undefined],
+  ])("does not retry after %s", async (_label, error, name) => {
+    state.openResults = [{ error }];
+    if (name) state.quoteNames = [name];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(2);
+  });
+
+  it("does not retry when the fresh price moved beyond twice the slippage", async () => {
+    state.openResults = [
+      {
+        error: Object.assign(new Error("slippage"), {
+          submissionPhase: "preflight",
+        }),
+      },
+    ];
+    state.quoteNames = ["PerpsSlippageExceeded"];
+    state.freshMark = 10.3;
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(2);
+  });
+
+  it("counts a confirmed split opening before retrying the remaining part", async () => {
+    state.openResults = [
+      {
+        data: {
+          rows: [
+            { data: { filled_quantity: "100", filled_quantity_known: true } },
+          ],
+        },
+      },
+      {
+        error: Object.assign(new Error("slippage"), {
+          submissionPhase: "preflight",
+        }),
+      },
+      {
+        data: {
+          rows: [
+            { data: { filled_quantity: "50", filled_quantity_known: true } },
+          ],
+        },
+      },
+    ];
+    state.quoteNames = ["PerpsSlippageExceeded"];
+    const { result } = renderReverse({ position_qty: 150 });
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(4);
+    expect(state.calls[2].orders[0].native_free_collateral).toBe(
+      state.calls[3].orders[0].native_free_collateral,
     );
   });
 
@@ -426,8 +539,15 @@ describe("native reverse sequence", () => {
   });
 
   it("opens nothing for another wallet", async () => {
-    const { readPositionsAt } =
+    const { readClosedStateAt, readPositionsAt } =
       await import("@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats");
+    vi.mocked(readClosedStateAt).mockImplementationOnce(async () => {
+      state.snapshot = {
+        ...state.snapshot,
+        address: "0x0000000000000000000000000000000000000002",
+      };
+      return { positions: [], freeCollateral: 100, markPrice: 10 };
+    });
     vi.mocked(readPositionsAt).mockImplementationOnce(async () => {
       state.snapshot = {
         ...state.snapshot,
