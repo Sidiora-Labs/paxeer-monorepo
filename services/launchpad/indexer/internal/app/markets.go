@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/checked"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/receipt"
@@ -160,7 +161,9 @@ func (s *recoveringQualifiedSource) FetchQualifiedBatch(ctx context.Context, fro
 	if !s.historical && (durable == math.MaxUint64 || from != durable+1) {
 		return store.CanonicalBatch{}, nil, receipt.ErrBinding
 	}
+	partStart := time.Now()
 	authority, err := s.newAuthority(ctx)
+	source.RecordReadPart(ctx, "authority", time.Since(partStart))
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
@@ -168,13 +171,18 @@ func (s *recoveringQualifiedSource) FetchQualifiedBatch(ctx context.Context, fro
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
+	partStart = time.Now()
 	markets, err := recoverBatchMarkets(ctx, s.inventory, addresses, to)
+	source.RecordReadPart(ctx, "recoverMarkets", time.Since(partStart))
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
+	partStart = time.Now()
 	if err = authority.Rehydrate(ctx, markets); err != nil {
+		source.RecordReadPart(ctx, "rehydrate", time.Since(partStart))
 		return store.CanonicalBatch{}, nil, fmt.Errorf("indexer: recover batch markets: %w", err)
 	}
+	source.RecordReadPart(ctx, "rehydrate", time.Since(partStart))
 	var batch store.CanonicalBatch
 	var qualified []*receipt.QualifiedReceipt
 	if s.historical {
@@ -226,7 +234,9 @@ func (s *recoveringQualifiedSource) marketAddresses(ctx context.Context, from, t
 
 func (s *recoveringQualifiedSource) marketAddressesWithAuthority(ctx context.Context, authority *receipt.RPCQualification, from, to uint64) ([]common.Address, map[uint64]source.BlockRecord, error) {
 	if authority != nil {
+		partStart := time.Now()
 		reads, err := authority.ReadBatch(ctx, from, to)
+		source.RecordReadPart(ctx, "readBatch", time.Since(partStart))
 		if err != nil {
 			if errors.Is(err, receipt.ErrQualification) {
 				return nil, nil, receipt.ErrBinding

@@ -43,15 +43,24 @@ func (s *Store) ReconcileCanonicalCommit(ctx context.Context, b CanonicalBatch) 
 		defer cancel()
 		_ = tx.Rollback(rollbackCtx)
 	}()
+	var foundChain int32
+	var foundStream, foundBatch string
 	var previous, last int64
 	var blockHash string
 	var recordCount, outboxCount int
-	err = tx.QueryRow(ctx, `SELECT previous_height,last_complete_height,block_hash,record_count,outbox_count FROM indexer.indexer_ingest_commits WHERE chain_id=$1 AND stream_id=$2 AND batch_id=$3`, b.ChainID, b.StreamID, b.BatchID).Scan(&previous, &last, &blockHash, &recordCount, &outboxCount)
+	err = tx.QueryRow(ctx, `SELECT chain_id,stream_id,batch_id,previous_height,last_complete_height,block_hash,record_count,outbox_count
+ FROM indexer.indexer_ingest_commits
+ WHERE (chain_id,stream_id,batch_id)>=($1,$2,$3)
+ ORDER BY chain_id,stream_id,batch_id
+ LIMIT 1`, b.ChainID, b.StreamID, b.BatchID).Scan(&foundChain, &foundStream, &foundBatch, &previous, &last, &blockHash, &recordCount, &outboxCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
+	}
+	if foundChain != b.ChainID || foundStream != b.StreamID || foundBatch != b.BatchID {
+		return false, nil
 	}
 	final := b.Blocks[len(b.Blocks)-1]
 	if previous != b.PreviousHeight || last != final.Height || blockHash != final.Hash || recordCount != len(b.Records) {

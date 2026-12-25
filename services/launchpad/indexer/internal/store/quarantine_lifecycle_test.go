@@ -189,6 +189,10 @@ func TestCommittedHeadsAndReadinessRequireCurrentEpochAndLease(t *testing.T) {
 	if err := st.RetainCommittedHead(ctx, "canonical", 101, raw.BlockHash, "source"); err != nil {
 		t.Fatal(err)
 	}
+	var setting string
+	if err := pool.QueryRow(ctx, `SELECT current_setting('synchronous_commit')`).Scan(&setting); err != nil || setting != "on" {
+		t.Fatalf("pooled synchronous_commit leaked: %q %v", setting, err)
+	}
 	if err := st.RetainCommittedHead(ctx, "canonical", 101, raw.BlockHash, "source"); err != nil {
 		t.Fatal(err)
 	}

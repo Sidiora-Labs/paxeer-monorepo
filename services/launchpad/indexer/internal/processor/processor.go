@@ -138,10 +138,12 @@ type Processor struct {
 	canonicalRenewed time.Time
 	leaseLost        <-chan struct{}
 	stopHeartbeat    func()
+	stopCompleteness func()
 	pendingCanonical *store.CanonicalBatch
 	deps             Deps
 	monitored        []string
 	nftCache         map[string]*int64
+	completeness     *completenessRuns
 
 	standingHeightPasses *atomic.Uint64
 }
@@ -161,10 +163,11 @@ func New(d Deps) *Processor {
 		d.CanonicalReadTimeout = 120 * time.Second
 	}
 	return &Processor{
-		readyFence: new(atomic.Int64),
-		deps:       d,
-		monitored:  []string{strings.ToLower(d.EventEmitterAddress)},
-		nftCache:   map[string]*int64{},
+		readyFence:   new(atomic.Int64),
+		deps:         d,
+		monitored:    []string{strings.ToLower(d.EventEmitterAddress)},
+		nftCache:     map[string]*int64{},
+		completeness: newCompletenessRuns(),
 
 		standingHeightPasses: new(atomic.Uint64),
 	}
@@ -225,6 +228,8 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 	defer finishPass()
 	snapshotsStarted := false
 	retriedHeight := int64(-1)
+	qualificationRetryHeight := int64(-1)
+	qualificationRetries := 0
 	var dbRetries int
 	for {
 		finishPass()
@@ -260,6 +265,8 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 			last = checkpoint
 			size = p.deps.BatchSize
+			p.resetCompletenessRun()
+			p.startCompletenessWarmup(ctx)
 		}
 		if p.deps.QualifiedBatchSource != nil && p.leaseLost == nil {
 			p.startHeartbeat(ctx, progress)
@@ -305,7 +312,8 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 		}
 		started := time.Now()
-		head, err := p.deps.Head.Head(ctx)
+		headCtx := source.WithHeadWriteTiming(ctx, func(duration time.Duration) { times.headWrite = duration })
+		head, err := p.deps.Head.Head(headCtx)
 		times.head = time.Since(started)
 		if err != nil {
 			p.deps.Logger.Error("get head failed, retrying", slog.String("err", err.Error()))
@@ -325,7 +333,12 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			continue
 		}
 		if p.deps.QualifiedBatchSource != nil {
-			size = min(size, source.LiveRangeLimit(budget, time.Since(started)))
+			liveLimit := source.LiveRangeLimit(budget, time.Since(started))
+			// Let a genuinely large backlog use the measured backlog capacity.
+			// A near node with only a small queue keeps the base range limit.
+			if head-last <= int64(liveLimit) {
+				size = min(size, liveLimit)
+			}
 		}
 		sizeInt64, conversionErr := checked.Convert[int64](size)
 		if conversionErr != nil {
@@ -351,13 +364,31 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 				p.clearCanonicalLease()
 				delay = canonicalLeaseRetryInterval
 			} else if p.pendingCanonical == nil {
-				size = max(1, attempted/2)
 				var se *source.SourceError
 				timeout := errors.Is(err, context.DeadlineExceeded) || errors.As(err, &se) && se.Kind == source.TimeoutError
 				refused := errors.Is(err, receipt.ErrQualification) || se != nil && (se.Kind == source.RangeLimitError || se.Kind == source.OversizeError)
+				transient := receipt.IsTransientQualification(err)
+				if transient {
+					// A node can briefly expose the head before its state arrives.
+					// Retry a few times at the same range, then use the normal delay.
+					if qualificationRetryHeight != from {
+						qualificationRetryHeight, qualificationRetries = from, 0
+					}
+					if qualificationRetries < 3 {
+						qualificationRetries++
+						progress.record(p.deps.Logger, &times, size)
+						if !sleep(ctx, p.deps.PollInterval) {
+							return ctx.Err()
+						}
+						continue
+					}
+					qualificationRetryHeight, qualificationRetries = -1, 0
+				} else {
+					size = max(1, attempted/2)
+				}
 				// Give a transient single-height refusal one immediate retry.
 				// A persistent refusal still observes the normal backoff.
-				if (timeout || refused) && (attempted > 1 || retriedHeight != from) {
+				if !transient && (timeout || refused) && (attempted > 1 || retriedHeight != from) {
 					if attempted == 1 {
 						retriedHeight = from
 					}
@@ -388,11 +419,12 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			continue
 		}
 		if p.deps.QualifiedBatchSource != nil {
-			size = nextLiveSize(size, attempted, p.deps.BatchSize, time.Since(batchStart), budget)
+			size = nextLiveSizeWithWaiting(size, attempted, p.deps.BatchSize, time.Since(batchStart), budget, head-last)
 		} else {
 			size = min(p.deps.BatchSize, size*2)
 		}
 		last = to
+		qualificationRetryHeight, qualificationRetries = -1, 0
 		dbRetries = 0
 		lastPassMs := time.Since(started).Milliseconds()
 		progress.record(p.deps.Logger, &times, size)
@@ -410,8 +442,28 @@ func batchDatabaseTimeout(err error) bool {
 // A clipped pass can only demonstrate capacity for the heights it read.
 // Include commit time as a conservative allowance for local contention.
 func nextLiveSize(size, attempted, limit int, elapsed, budget time.Duration) int {
+	return nextLiveSizeWithWaiting(size, attempted, limit, elapsed, budget, 0)
+}
+
+// backlogRange is the range a slow but successful pass is not cut below while more blocks wait.
+const backlogRange = 16
+
+// nextLiveSizeWithWaiting favors draining an observed backlog. A slow remote
+// node often has a fixed per-pass round-trip cost, so a one-block pass can be
+// expanded while a genuinely expensive multi-block pass still shrinks.
+func nextLiveSizeWithWaiting(size, attempted, limit int, elapsed, budget time.Duration, waiting int64) int {
 	if elapsed >= budget*3/4 {
+		if waiting > int64(attempted) && attempted > 0 {
+			// The pass was slow but it succeeded. Below backlogRange the time is mostly
+			// round trips, so a smaller range would only fall further behind.
+			return min(limit, max(attempted/2, min(attempted*4, backlogRange)))
+		}
 		return max(1, attempted/2)
+	}
+	if waiting > int64(attempted) && attempted > 0 {
+		// Fixed per-pass latency is amortized gradually. Never jump by more
+		// than four times the range that just ran.
+		return min(limit, max(size+1, size*4))
 	}
 	if elapsed <= budget/3 {
 		return min(limit, max(size, attempted*2))
@@ -453,6 +505,8 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 			p.canonicalFence = fence
 			p.readyFence.Store(fence)
 			p.canonicalRenewed = time.Now()
+			p.resetCompletenessRun()
+			p.startCompletenessWarmup(ctx)
 		} else if err := p.renewStandalone(ctx); err != nil {
 			return err
 		}
@@ -478,7 +532,7 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 		batch, receipts, err := p.fetchQualifiedWithLease(ctx, fromUint64, toUint64)
 		if times != nil {
 			// Pins overlap the block fetch. Only charge the exposed wait.
-			times.receipts += time.Since(readStart) - times.reads.Blocks
+			times.receipts += time.Since(readStart) - times.reads.Snapshot().Blocks
 		}
 		if err != nil {
 			if errors.Is(err, store.ErrFenced) {
@@ -1179,6 +1233,9 @@ func (p *Processor) clearCanonicalLease() {
 	p.canonicalFence = 0
 	p.readyFence.Store(0)
 	p.canonicalRenewed = time.Time{}
+	if p.completeness != nil {
+		p.completeness.invalidate(p.deps.CanonicalStreamID)
+	}
 }
 
 // LeaseState reports the ingestion role exposed by the readiness endpoint.

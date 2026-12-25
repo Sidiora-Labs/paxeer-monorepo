@@ -522,15 +522,24 @@ func (a *RPCQualification) Rehydrate(ctx context.Context, markets []DiscoveredMa
 		}
 		known[market.Token], known[market.Pool] = true, true
 		source, err := base.address(read, market.Token, "deploymentFactory()", head)
-		if err != nil || source != factory {
+		if err != nil {
+			return qualificationRead(err, qualificationRefusal(valueSidioraERC20, generation.discoveryKind(valueSidioraERC20), market.Token, "identity"))
+		}
+		if source != factory {
 			return qualificationRefusal(valueSidioraERC20, generation.discoveryKind(valueSidioraERC20), market.Token, "identity")
 		}
 		registered, err := base.word(read, registry, "isRegisteredPool(address)", head, market.Pool)
-		if err != nil || new(big.Int).SetBytes(registered).Cmp(big.NewInt(1)) != 0 {
+		if err != nil {
+			return qualificationRead(err, qualificationRefusal(valueSidioraPool, generation.discoveryKind(valueSidioraPool), market.Pool, "identity"))
+		}
+		if new(big.Int).SetBytes(registered).Cmp(big.NewInt(1)) != 0 {
 			return qualificationRefusal(valueSidioraPool, generation.discoveryKind(valueSidioraPool), market.Pool, "identity")
 		}
 		linked, err := base.address(read, registry, "getPoolByToken(address)", head, market.Token)
-		if err != nil || linked != market.Pool {
+		if err != nil {
+			return qualificationRead(err, qualificationRefusal(valueSidioraPool, generation.discoveryKind(valueSidioraPool), market.Pool, "identity"))
+		}
+		if linked != market.Pool {
 			return qualificationRefusal(valueSidioraPool, generation.discoveryKind(valueSidioraPool), market.Pool, "identity")
 		}
 	}
