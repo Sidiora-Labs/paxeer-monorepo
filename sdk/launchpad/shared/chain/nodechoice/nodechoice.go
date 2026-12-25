@@ -50,6 +50,7 @@ type Choice struct {
 	logger           *slog.Logger
 	now              func() time.Time
 	chosen           atomic.Int32
+	openingDone      chan struct{}
 	late             atomic.Int64
 	mu               sync.Mutex
 	lateReads        int
@@ -79,7 +80,7 @@ type committedLagSample struct {
 func New(first, second string, options Options) *Choice {
 	firstURL, _ := url.Parse(first)
 	secondURL, _ := url.Parse(second)
-	c := &Choice{first: firstURL, second: secondURL, logger: options.Logger, now: options.Now, committedHeight: options.CommittedHeight}
+	c := &Choice{first: firstURL, second: secondURL, logger: options.Logger, now: options.Now, committedHeight: options.CommittedHeight, openingDone: make(chan struct{})}
 	if c.logger == nil {
 		c.logger = slog.Default()
 	}
@@ -111,6 +112,33 @@ func (c *Choice) SetCommittedHeight(fn func() uint64) {
 
 func (c *Choice) usable() bool {
 	return c != nil && c.first != nil && c.second != nil && c.second.String() != "" && c.second.String() != c.first.String()
+}
+
+// WaitOpening waits for the first complete pair of node probes. The opening
+// decision is intentionally bounded by the caller so a dead fallback cannot
+// delay service startup indefinitely. A single-node configuration is ready
+// immediately.
+func (c *Choice) WaitOpening(ctx context.Context) bool {
+	if c == nil || !c.usable() {
+		return true
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case <-c.openingDone:
+		return true
+	case <-ctx.Done():
+		// A simultaneous reading may already have committed the decision.
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.openingReadyLocked() {
+			return true
+		}
+		// First is the default until a complete pair selects otherwise.
+		close(c.openingDone)
+		return false
+	}
 }
 
 // Transport wraps base and rewrites only requests addressed to the first endpoint.
@@ -240,6 +268,33 @@ func (c *Choice) apply(first, second struct {
 	if c.firstMoved.IsZero() || first.err == nil && first.reading.height > c.firstTop {
 		c.firstTop, c.firstMoved = max(c.firstTop, first.reading.height), now
 	}
+	if !c.openingReadyLocked() {
+		// The opening pair decides immediately. A healthy, on-chain second node
+		// is safe to use when the first is beyond the normal lateness limit. The
+		// regular three-reading transition remains in force after this point.
+		if errors.Is(second.err, errWrongChain) {
+			c.secondChain = false
+			c.setChosenLocked("first", behind)
+			close(c.openingDone)
+			return
+		}
+		if first.err != nil || second.err != nil {
+			// A timeout or transport error is inconclusive. Keep the opening
+			// available for the next pair of readings.
+			return
+		}
+		c.secondChain = true
+		c.firstHeight = first.reading.height
+		c.secondHeight = second.reading.height
+		c.secondSeen = now
+		if behind > lateToSecond && second.reading.height >= first.reading.height {
+			c.setChosenLocked("second", behind)
+		} else {
+			c.setChosenLocked("first", behind)
+		}
+		close(c.openingDone)
+		return
+	}
 	if !c.forcedFirstUntil.IsZero() {
 		// The hold prefers a slow first node to a farther one. It ends early when the first
 		// node brings no new block at all, whether it stands still or no longer answers.
@@ -365,6 +420,15 @@ func (c *Choice) apply(first, second struct {
 	}
 }
 
+func (c *Choice) openingReadyLocked() bool {
+	select {
+	case <-c.openingDone:
+		return true
+	default:
+		return false
+	}
+}
+
 func (c *Choice) resetSecondLocked() {
 	c.secondChain = false
 	c.secondFails = 0
@@ -395,7 +459,14 @@ func probe(ctx context.Context, endpoint *url.URL, needChain bool) (reading, err
 		}
 		if err := rpcCall(ctx, client, endpoint, body, func(raw json.RawMessage) error {
 			var chain string
-			if err := json.Unmarshal(raw, &chain); err != nil || strings.ToLower(chain) != "0x7d" {
+			if err := json.Unmarshal(raw, &chain); err != nil {
+				return err
+			}
+			id, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(chain), "0x"), 16, 64)
+			if err != nil || !strings.HasPrefix(strings.ToLower(chain), "0x") {
+				return errors.New("invalid chain id")
+			}
+			if id != 125 {
 				return errWrongChain
 			}
 			return nil
