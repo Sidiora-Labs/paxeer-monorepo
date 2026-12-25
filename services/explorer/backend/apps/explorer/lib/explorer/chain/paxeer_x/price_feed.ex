@@ -264,6 +264,7 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
       end)
 
     Repo.transaction(fn ->
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended('paxeer_x_price_updates', 0))")
       {deleted, _} = Repo.delete_all(from(update in PriceUpdate, where: update.block_number == ^number))
       {count, _} = Repo.insert_all(PriceUpdate, update_rows)
       Repo.insert_all(PriceObservation, observation_rows)
