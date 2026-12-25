@@ -185,6 +185,7 @@ func TestUpgradesSequencerInitialisesAllMergeStores(t *testing.T) {
 	_, err := a.mergeUpgradePlan(ctx, upgradetypes.Plan{Name: MergeUpgrade, Height: mergeHeight, Info: activationInfo(t)}, currentVersions)
 	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
 	require.ErrorContains(t, err, "upgrade with name v7.0 has already been completed")
+	require.ErrorContains(t, err, "executing plan:")
 	require.Equal(t, committed, snapshotMergeStores(t, a, ctx))
 	require.Equal(t, currentVersions, a.UpgradeKeeper.GetModuleVersionMap(ctx))
 	require.Equal(t, mergeHeight, a.UpgradeKeeper.GetDoneHeight(ctx, MergeUpgrade))

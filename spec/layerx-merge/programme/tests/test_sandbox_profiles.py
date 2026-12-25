@@ -6,7 +6,13 @@ MANIFEST = Path(__file__).resolve().parents[1] / "data/sandbox-profiles.kvx"
 
 
 def test_manifest_lists_eleven_profiles() -> None:
-    profiles = load(MANIFEST)
+    manifest = load(MANIFEST)
+    assert manifest["meta"] == {"format_version": 1}
+    profiles = {
+        name: row
+        for name, row in manifest.items()
+        if name != "meta" and not name.startswith("needs.")
+    }
     assert set(profiles) == {
         "profile.go",
         "profile.go-cgo",

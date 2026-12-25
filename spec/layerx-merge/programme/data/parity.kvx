@@ -69,6 +69,7 @@ source_paths = ["tests/state/lxp_test_grants.c", "tests/state/lxp_test_revocatio
 wave = 2
 owner_domain = 2
 selectors = ["modules/layerxauth/keeper/execute_test.go::TestAuthExecuteIdempotentReplay", "modules/layerxauth/keeper/execute_test.go::TestAuthExecuteSequenceReused", "modules/layerxauth/keeper/sessions_test.go::TestGrantSession", "modules/layerxauth/keeper/sessions_test.go::TestGrantSessionSuccessor", "modules/layerxauth/keeper/capability_test.go::TestGrantCapability", "modules/layerxauth/keeper/capability_test.go::TestGrantCapabilityRefusesOwnKey", "modules/layerxauth/keeper/revoke_test.go::TestRevokeGrantAdvancesRevocation", "modules/layerxauth/keeper/revoke_test.go::TestRevokeGrantRefusesOtherGrantor", "modules/layerxauth/keeper/views_test.go::TestAuthGrantViews", "modules/layerxauth/keeper/views_test.go::TestAuthIsLive", "modules/layerxauth/keeper/views_test.go::TestAuthCheckActivity", "modules/layerxauth/keeper/retire_test.go::TestAuthModuleStoreHasNoIdempotencyKeys"]
+dropped = ["modules/layerxauth/keeper/views_test.go::TestAuthResultByIdempotency"]
 reason = "Replaced the retired idempotency read case with TestAuthModuleStoreHasNoIdempotencyKeys, which proves the module retains no idempotency keys."
 planned_by = ["2.6.4", "2.7.1", "2.7.2", "2.7.3", "2.7.4"]
 
@@ -88,6 +89,7 @@ source_paths = ["tests/modules/test_budget_create.c", "tests/modules/test_budget
 wave = 2
 owner_domain = 2
 selectors = ["modules/layerxpay/keeper/budget_create_test.go::TestBudgetCreateAndFund", "modules/layerxpay/keeper/budget_create_test.go::TestBudgetNativeVariantsAndAmend", "modules/layerxpay/keeper/budget_spend_test.go::TestBudgetSpendWithinPeriodLimit", "modules/layerxpay/keeper/budget_spend_test.go::TestBudgetDelegateSpendDerivedKey", "modules/layerxpay/keeper/budget_pull_test.go::TestBudgetPullIsRetired", "modules/layerxpay/keeper/budget_pull_test.go::TestBudgetPullRefusesMalformedGrant", "modules/layerxpay/keeper/budget_close_test.go::TestBudgetCloseDrainsToOwner", "modules/layerxpay/keeper/budget_close_test.go::TestBudgetDefundAndRevoke", "modules/layerxpay/keeper/budget_views_test.go::TestBudgetViewsReadKernelRecord"]
+dropped = ["modules/layerxpay/keeper/budget_pull_test.go::TestBudgetPullWithPayerGrant"]
 reason = "Replaced the retired payer-grant budget pull case with TestBudgetPullIsRetired in the same file."
 planned_by = ["2.24.1", "2.24.2", "2.24.3", "2.24.4", "2.24.5"]
 
@@ -331,6 +333,7 @@ source_paths = ["modules/layerxpay/keeper/budget_test.go"]
 wave = 2
 owner_domain = 2
 selectors = ["modules/layerxpay/keeper/budget_create_test.go::TestBudgetCreateAndFund", "modules/layerxpay/keeper/budget_create_test.go::TestBudgetNativeVariantsAndAmend", "modules/layerxpay/keeper/budget_spend_test.go::TestBudgetSpendWithinPeriodLimit", "modules/layerxpay/keeper/budget_spend_test.go::TestBudgetDelegateSpendDerivedKey", "modules/layerxpay/keeper/budget_pull_test.go::TestBudgetPullIsRetired", "modules/layerxpay/keeper/budget_pull_test.go::TestBudgetPullRefusesMalformedGrant", "modules/layerxpay/keeper/budget_close_test.go::TestBudgetCloseDrainsToOwner", "modules/layerxpay/keeper/budget_close_test.go::TestBudgetDefundAndRevoke", "modules/layerxpay/keeper/budget_views_test.go::TestBudgetViewsReadKernelRecord"]
+dropped = ["modules/layerxpay/keeper/budget_pull_test.go::TestBudgetPullWithPayerGrant"]
 reason = "Replaced the retired payer-grant budget pull case with TestBudgetPullIsRetired in the same file."
 planned_by = ["2.24.1", "2.24.2", "2.24.3", "2.24.4", "2.24.5"]
 

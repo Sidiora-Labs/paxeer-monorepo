@@ -1,7 +1,7 @@
 from functools import cache
 from pathlib import Path
 
-from programme.decisions import load_index, render_record
+from programme.decisions import load_index, render_record, strip_review_marks
 from programme.kvx import KvxValue, load
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -40,13 +40,15 @@ def test_records_1_to_11_match_index() -> None:
         assert set(entry["binds"]) == bound_tasks
         assert all(f"task.{task}" in spec for task in entry["binds"])
         record = (ROOT / entry["record"]).read_bytes()
-        assert record == render_record(entry, spec).encode("utf-8"), entry["record"]
+        assert strip_review_marks(record.decode("utf-8"), entry["record"], ROOT) == strip_review_marks(render_record(entry, spec), entry["record"], ROOT), entry["record"]
         text = record.decode("utf-8")
-        assert f"Carry status: `{entry['carry']}`." in text
-        assert f"## Value\n\n{decision['value']}\n\n" in text
-        assert (
+        normalized = strip_review_marks(text, entry["record"], ROOT)
+        assert strip_review_marks(f"Carry status: `{entry['carry']}`.", entry["record"], ROOT) in normalized
+        assert strip_review_marks(f"## Value\n\n{decision['value']}\n\n", entry["record"], ROOT) in normalized
+        expected_basis = (
             f"## Code basis\n\nBasis revision: `{entry['basis_revision']}`.\n\n"
             f"{entry['basis']}\n\n"
-        ) in text
-        assert f"Basis revision: `{entry['basis_revision']}`." in text
-        assert all(f"- `task.{task}`\n" in text for task in entry["binds"])
+        )
+        assert strip_review_marks(expected_basis, entry["record"], ROOT) in normalized
+        assert strip_review_marks(f"Basis revision: `{entry['basis_revision']}`.", entry["record"], ROOT) in normalized
+        assert all(strip_review_marks(f"- `task.{task}`\n", entry["record"], ROOT) in normalized for task in entry["binds"])

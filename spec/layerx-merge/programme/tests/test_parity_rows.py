@@ -76,10 +76,10 @@ def test_inventory_reference_is_the_frozen_original() -> None:
 def test_kernel_replay_corpus_row_selects_the_qualification_replay() -> None:
     sections = load(DATA)
     replay = sections["construct.existing-kernel-replay-corpus"]
-    assert replay["selectors"] == ["tests/test_qual_replay.c::main"]
+    assert replay["selectors"] == ["tests/test_qual_replay_tail.c::main"]
     assert re.search(
         r"(?m)^int\s+main\s*\(",
-        (ROOT / "tests/test_qual_replay.c").read_text(encoding="utf-8"),
+        (ROOT / "tests/test_qual_replay_tail.c").read_text(encoding="utf-8"),
     )
     assert "tests/test_replay_crossarch.c::main" in replay["dropped"]
 
@@ -88,7 +88,7 @@ def test_kernel_replay_corpus_row_selects_the_qualification_replay() -> None:
     assert web["selectors"] == [
         f"{web_tests}/submit.rs::the_kernel_network_id_is_read_from_the_xweb_precompile",
         f"{web_tests}/submit.rs::fulfil_calldata_and_the_signed_transaction_match_an_independent_encoder",
-        f"{web_tests}/payment.rs::a_pending_draw_recovers_from_the_sequencer_receipt_and_releases_once",
+        f"{web_tests}/payment.rs::a_pending_exact_payment_recovers_from_the_sequencer_receipt_and_releases_once",
         f"{web_tests}/attest.rs::the_watcher_follows_requested_logs_to_the_confirmation_depth",
         f"{web_tests}/attest.rs::scanned_requests_stay_journalled_across_restart_until_retired",
         f"{web_tests}/api.rs::the_api_payload_codec_matches_every_pinned_vector_and_refusal",
@@ -114,7 +114,8 @@ def test_kernel_replay_corpus_row_selects_the_qualification_replay() -> None:
         f"{mirror_tests}/publish.rs::confirms_and_retrieves_the_same_archive_on_both_test_networks",
         f"{mirror_tests}/publish.rs::publishes_pure_archives_without_custody_semantics",
         f"{mirror_tests}/sequencer_vectors.rs::every_shared_receipted_case_verifies_in_the_mirror",
-        f"{mirror_tests}/sequencer_vectors.rs::every_shared_refusal_case_is_refused_by_the_mirror",
+        f"{mirror_tests}/sequencer_vectors.rs::every_shared_v3_case_is_classified_at_the_signature_only_boundary",
+        f"{mirror_tests}/sequencer_vectors.rs::shared_signature_and_decode_refusals_reach_the_mirror_consumer",
         f"{mirror_tests}/committed_freshness.rs::freshness_reports_committed_lag_in_blocks",
     ]
     assert (

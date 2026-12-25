@@ -6,7 +6,7 @@ from pathlib import Path
 from programme.kvx import load
 
 ROOT = Path(__file__).resolve().parents[4]
-LEDGER_PREFIX_SHA256 = "62c2e85d9216a27a365cf2ec96e10ccb3ccb0d931b56d9af6c64f5d80463e5f5"
+LEDGER_PREFIX_SHA256 = "b77714ec6122e70c3087b1c1e63184b549e6fea404988d55a7252f1efea09971"
 
 
 def test_new_entries_follow_ledger_format(tmp_path: Path) -> None:

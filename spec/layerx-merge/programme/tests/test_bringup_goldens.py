@@ -1,3 +1,4 @@
+from collections import Counter
 import re
 import shlex
 from pathlib import Path
@@ -11,6 +12,14 @@ REFUSALS = {
     "lastseq": "want 0",
     "no-key": "pins no receipt key for first sequenced height",
     "bad-genesis": "sequencer genesis",
+    "wrong-height": "is not running at height",
+    "scheduled-mismatch": "executing plan differs from scheduled plan",
+    "replay": "executing plan:",
+    "role-surfaces": "launchpad role surfaces",
+    "schedules": "Programs schedules",
+    "anchor-failure": "retire anchor",
+    "custody-failure": "release custody",
+    "explicit-activation": "pins no receipt key for first sequenced height",
 }
 CASE_TESTS = {
     "accepted": "TestMergePlanRequiresKeyForFirstSequencedHeight",
@@ -18,30 +27,43 @@ CASE_TESTS = {
     "lastseq": "TestUpgradesSequencerGenesisAtActivation",
     "no-key": "TestMergePlanRefusesKeyCoveringOnlyActivationHeight",
     "bad-genesis": "TestUpgradesSequencerGenesisAtActivation",
+    "wrong-height": "TestFullGenesisSelectsTheV6120Set",
+    "scheduled-mismatch": "TestFullGenesisSelectsTheV6120Set",
+    "replay": "TestUpgradesSequencerInitialisesAllMergeStores",
+    "role-surfaces": "TestMergeUpgradeRollsBackFailedRoleSurfaces",
+    "schedules": "TestMergeUpgradeInstallsProgramsSchedules",
+    "anchor-failure": "TestMergePlanReturnsGuarantorBonds",
+    "custody-failure": "TestMergePlanReturnsGuarantorBonds",
+    "explicit-activation": "TestUpgradesSequencerGenesisAtActivation",
+    "custody-release": "TestReleaseRetiredMovesEveryCustodiedBalanceToTheAuthority",
+    "anchor-retired": "TestEveryAnchorSelectorRetired",
+}
+PACKAGES = {
+    "custody-release": "./modules/layerxcustody/keeper",
+    "anchor-retired": "./precompiles/layerxanchor",
 }
 
 
 def test_golden_cases_cover_every_refusal() -> None:
     goldens = load(GOLDEN_PATH)
     assert set(goldens) == {f"golden.{case}" for case in CASE_TESTS}
-    domain_tests = (ROOT / "node/upgrades_sequencer_test.go").read_text(
-        encoding="utf-8"
-    )
     for case, test in CASE_TESTS.items():
+        package = PACKAGES.get(case, "./node")
         row = goldens[f"golden.{case}"]
         assert row["test"] == test, case
         assert shlex.split(row["command"]) == [
             "go",
             "test",
-            "./node",
+            package,
             "-run",
             f"^{test}$",
             "-count=1",
+            *(["-v"] if case in PACKAGES else []),
         ], case
-        assert re.search(
-            rf"^func {re.escape(test)}\(t \*testing\.T\) \{{",
-            domain_tests,
-            re.MULTILINE,
+        declaration = re.compile(rf"^func {re.escape(test)}\(t \*testing\.T\) \{{", re.M)
+        assert any(
+            declaration.search(path.read_text(encoding="utf-8"))
+            for path in (ROOT / package).glob("*_test.go")
         ), case
         assert type(row["expect_exit"]) is int, case
         assert row["expect_exit"] == 0, case
@@ -91,7 +113,22 @@ def test_refusal_texts_match_handler() -> None:
     handler = "\n".join(handlers.values())
     assert "func (app *App) mergeUpgradePlan(" in handler
     messages = re.findall(r'(?:fmt\.Errorf|\.Wrapf)\("([^"\n]*)"', handler)
-    assert len(messages) == 8
+    # Three genesis failures share a format. Keep both key-coverage branches.
+    assert Counter(messages) == Counter({
+        "upgrade %s: plan %s at height %d is not running at height %d": 1,
+        "upgrade %s: executing plan differs from scheduled plan": 1,
+        "upgrade %s: executing plan: %w": 1,
+        "upgrade %s: launchpad role surfaces: %w": 1,
+        "upgrade %s: Programs schedules: %w": 1,
+        "upgrade %s: sequencer genesis: %w": 3,
+        "upgrade %s pins no receipt key for first sequenced height %d: sequencer genesis: %w": 1,
+        "upgrade %s carries no leader list": 1,
+        "upgrade %s carries lastSeq %d, want 0": 1,
+        "upgrade %s pins no receipt key for first sequenced height %d": 1,
+        "upgrade %s: retire anchor: %w": 1,
+        "upgrade %s: release custody: %w": 1,
+    })
+    assert all(any(text in message for text in REFUSALS.values()) for message in messages)
     for case, text in REFUSALS.items():
         expect_text = goldens[f"golden.{case}"]["expect_text"]
         assert expect_text == text, case
