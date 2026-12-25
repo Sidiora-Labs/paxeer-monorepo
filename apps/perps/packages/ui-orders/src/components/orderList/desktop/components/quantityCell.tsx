@@ -32,6 +32,7 @@ import { InnerInput } from "../editOrder/innerInput";
 import { openOrderQuantity } from "../../editOrderQuantity";
 import { discardNativeOrderReplacement } from "@paxeer-network/paxeer-backend/nativeTrading";
 import { useEditOrderMaxQty } from "../../mobile/editSheet/hooks/useEditOrderMaxQty";
+import { replacementNotice } from "../../../../utils/util";
 
 export const QuantityCell = (props: {
   order: API.OrderExt | API.AlgoOrder;
@@ -54,7 +55,7 @@ export const QuantityCell = (props: {
   const { onUpdateOrder: onUpdateTPSLOrder, position } =
     useTPSLOrderRowContext();
 
-  const { base_dp, base, base_tick } = useSymbolContext();
+  const { base_dp, quote_dp, base, base_tick } = useSymbolContext();
 
   const setQuantity = async (qty: string, maxQty?: number): Promise<void> => {
     setValue(qty);
@@ -225,6 +226,17 @@ export const QuantityCell = (props: {
                 quantity: result.data.filled_quantity,
               }),
             );
+          } else {
+            const notice = replacementNotice(order, {
+              quantity: value,
+              price:
+                order.type === "MARKET"
+                  ? t("common.marketPrice")
+                  : (order.price ?? ""),
+              quoteDp: quote_dp,
+              baseDp: base_dp,
+            });
+            toast.success(t(notice.key, notice.values));
           }
           if (!result?.data?.replacement_pending) {
             closePopover();

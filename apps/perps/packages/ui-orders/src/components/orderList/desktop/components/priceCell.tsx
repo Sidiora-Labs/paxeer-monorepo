@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { API } from "@paxeer-network/types";
 import { OrderType } from "@paxeer-network/types";
-import { inputFormatter, Popover, toast } from "@paxeer-network/ui";
+import { Flex, inputFormatter, Popover, Text, toast } from "@paxeer-network/ui";
+import { commifyOptional } from "@paxeer-network/utils";
 import { EditType } from "../../../../type";
 import { getOrderStatus } from "../../../../utils/util";
 import { useSymbolContext } from "../../../provider/symbolContext";
@@ -15,10 +16,12 @@ import { EditableCellInput } from "./editableCellInput";
 import { PreviewCell } from "./previewCell";
 import { openOrderQuantity } from "../../editOrderQuantity";
 import { discardNativeOrderReplacement } from "@paxeer-network/paxeer-backend/nativeTrading";
+import { isStopLimitOrder, replacementNotice } from "../../../../utils/util";
 
 export const PriceCell = (props: {
   order: API.OrderExt;
   disabled?: boolean;
+  pending?: boolean;
 }) => {
   const { order } = props;
   const { t } = useTranslation();
@@ -162,9 +165,18 @@ export const PriceCell = (props: {
               quantity: result.data.filled_quantity,
             }),
           );
+        } else {
+          const notice = replacementNotice(order, {
+            quantity: openOrderQuantity(order),
+            price: value,
+            quoteDp: quote_dp,
+          });
+          toast.success(t(notice.key, notice.values));
         }
-        closeEdit();
-        setValue(value);
+        if (!result?.data?.replacement_pending) {
+          closeEdit();
+          setValue(value);
+        }
       })
       .catch((err: any) => {
         toast.error(errorMessageForDisplay(err));
@@ -174,7 +186,8 @@ export const PriceCell = (props: {
 
   const isAlgoMarketOrder = order.algo_order_id && order.type == "MARKET";
 
-  if (isAlgoOrder || isAlgoMarketOrder || value === "Market") {
+  // a waiting stop limit order carries algo_order_id and has a price of its own
+  if (isAlgoMarketOrder || value === "Market") {
     return <span>{t("common.marketPrice")}</span>;
   }
 
@@ -186,6 +199,7 @@ export const PriceCell = (props: {
           status={getOrderStatus(order)}
           setEditing={setEditing}
           disabled={props.disabled}
+          className="oui-max-w-full oui-whitespace-nowrap"
         />
       );
     }
@@ -227,7 +241,17 @@ export const PriceCell = (props: {
         }}
         ref={containerRef}
       >
-        {renderContent()}
+        {props.pending && isStopLimitOrder(order) ? (
+          <Flex direction="column" itemAlign="start" gap={0}>
+            {renderContent()}
+            <Text size="2xs" intensity={54}>
+              {t("common.triggerPrice")}:{" "}
+              {commifyOptional(order.trigger_price, { fix: quote_dp })}
+            </Text>
+          </Flex>
+        ) : (
+          renderContent()
+        )}
       </div>
     </Popover>
   );

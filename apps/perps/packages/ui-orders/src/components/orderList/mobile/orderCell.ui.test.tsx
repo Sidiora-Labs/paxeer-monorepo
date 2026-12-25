@@ -78,4 +78,16 @@ describe("mobile pending order card", () => {
     );
     expect(getByTestId("TriggerPrice")).toBeTruthy();
   });
+
+  it("keeps the trigger field for an algo stop limit", () => {
+    const { getByTestId } = render(
+      <Body
+        {...{
+          ...state("pending"),
+          item: { type: "LIMIT", algo_type: "STOP" },
+        }}
+      />,
+    );
+    expect(getByTestId("TriggerPrice")).toBeTruthy();
+  });
 });

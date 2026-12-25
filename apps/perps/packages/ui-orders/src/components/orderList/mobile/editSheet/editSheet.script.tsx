@@ -5,7 +5,11 @@ import { useTranslation } from "@paxeer-network/i18n";
 import { API, OrderEntity, OrderType } from "@paxeer-network/types";
 import { AlgoOrderRootType } from "@paxeer-network/types";
 import { toast } from "@paxeer-network/ui";
-import { convertApiOrderTypeToOrderEntryType } from "../../../../utils/util";
+import {
+  convertApiOrderTypeToOrderEntryType,
+  isStopLimitOrder,
+  replacementNotice,
+} from "../../../../utils/util";
 import { OrderCellState } from "../orderCell.script";
 import { useEditOrderEntry } from "./hooks/useEditOrderEntry";
 import { useEditOrderMaxQty } from "./hooks/useEditOrderMaxQty";
@@ -30,8 +34,9 @@ export const useEditSheetScript = (props: {
 
   const isStopMarket = order?.type === "MARKET" && isAlgoOrder;
   const isTrailingStop = order.algo_type === OrderType.TRAILING_STOP;
+  const isStopLimit = isStopLimitOrder(order);
 
-  const showTriggerPrice = isAlgoOrder && !isTrailingStop;
+  const showTriggerPrice = (isAlgoOrder || isStopLimit) && !isTrailingStop;
 
   const orderType = useMemo(
     () => convertApiOrderTypeToOrderEntryType(order),
@@ -117,17 +122,27 @@ export const useEditSheetScript = (props: {
 
         const result = await future;
         const filled = result?.data?.filled_quantity;
-        if (filled && Number(filled) > 0) {
-          if (result?.data?.replacement_pending) {
-            toast.error(
-              t("orders.editOrder.cancelledDuring", { quantity: filled }),
-            );
-            if (result.data.replacement_quantity) {
-              setOrderValue("order_quantity", result.data.replacement_quantity);
-            }
-          } else {
-            toast.success(t("orders.editOrder.filled", { quantity: filled }));
+        if (result?.data?.replacement_pending) {
+          toast.error(
+            t("orders.editOrder.cancelledDuring", { quantity: filled }),
+          );
+          if (result.data.replacement_quantity) {
+            setOrderValue("order_quantity", result.data.replacement_quantity);
           }
+        } else if (filled && Number(filled) > 0) {
+          toast.success(t("orders.editOrder.filled", { quantity: filled }));
+        } else {
+          const notice = replacementNotice(order, {
+            quantity: values.order_quantity ?? order.quantity ?? "",
+            price:
+              order.type === "MARKET"
+                ? t("common.marketPrice")
+                : (values.order_price ?? order.price ?? ""),
+            triggerPrice: values.trigger_price,
+            baseDp: state.base_dp,
+            quoteDp: state.quote_dp,
+          });
+          toast.success(t(notice.key, notice.values));
         }
         if (!result?.data?.replacement_pending) closeSheet();
       } catch (err: any) {
@@ -188,6 +203,7 @@ export const useEditSheetScript = (props: {
     ...state,
     markPrice,
     isStopMarket,
+    isStopLimit,
     isTrailingStop,
     showTriggerPrice,
     formattedOrder,
