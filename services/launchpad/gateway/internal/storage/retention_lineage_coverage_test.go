@@ -34,7 +34,10 @@ func TestConnectedLineageRetentionAndIdempotentBindings(t *testing.T) {
 		object LineageObject
 	}{
 		{"short original retention", LineageObject{Hash: hash, Key: "private/short-retention", Kind: originalKind, RetainUntil: time.Now().Add(24 * time.Hour)}},
-		{"conflicting hold", LineageObject{Hash: hash, Key: variantKey, Kind: variantKind, RetainUntil: until, LegalHold: true}},
+		{"conflicting original hold", LineageObject{Hash: hash, Key: "private/owned-original", Kind: originalKind, RetainUntil: until, LegalHold: true}},
+		{"conflicting temporary retention", LineageObject{Hash: hash, Key: "temporary/owned-preview", Kind: "temporary", RetainUntil: until.Add(time.Hour)}},
+		{"conflicting recording hold", LineageObject{Hash: hash, Key: "private/recordings/owned-recording", Kind: "recording", RetainUntil: until, LegalHold: true}},
+		{"conflicting kind", LineageObject{Hash: hash, Key: "private/recordings/owned-recording", Kind: originalKind, RetainUntil: until}},
 		{"unsafe object path", LineageObject{Hash: hash, Key: "temporary/../asset", Kind: "temporary", RetainUntil: until}},
 		{"incorrect digest", LineageObject{Hash: strings.Repeat("f", 64), Key: variantKey, Kind: variantKind, RetainUntil: until}},
 		{"unrecognized kind", LineageObject{Hash: hash, Key: "temporary/owned-preview", Kind: "other", RetainUntil: until}},

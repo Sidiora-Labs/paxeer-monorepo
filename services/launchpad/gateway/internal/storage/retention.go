@@ -114,7 +114,18 @@ func (a *Authority) RegisterLineage(ctx context.Context, object LineageObject) e
 	if e = tx.QueryRow(ctx, "SELECT kind,legal_hold,retain_until FROM "+a.table("lineage")+" WHERE hash=$1 AND object_key=$2", object.Hash, object.Key).Scan(&kind, &hold, &until); e != nil {
 		return ErrUnavailable
 	}
-	if kind != object.Kind || hold != object.LegalHold || !until.Equal(object.RetainUntil) {
+	if kind != object.Kind {
+		return ErrConflict
+	}
+	// Coin variants are shared across uploads. The hash lock serializes this
+	// comparison with other registrations. Avoid an UPDATE on every cache hit.
+	if kind == variantKind && strings.HasPrefix(object.Key, approvedPrefix+object.Hash+"/") {
+		if until.Before(object.RetainUntil) || (!hold && object.LegalHold) {
+			if _, e = tx.Exec(ctx, "UPDATE "+a.table("lineage")+" SET retain_until=GREATEST(retain_until,$3),legal_hold=legal_hold OR $4 WHERE hash=$1 AND object_key=$2 AND kind='variant'", object.Hash, object.Key, object.RetainUntil, object.LegalHold); e != nil {
+				return ErrUnavailable
+			}
+		}
+	} else if hold != object.LegalHold || !until.Equal(object.RetainUntil) {
 		return ErrConflict
 	}
 	if e = tx.Commit(ctx); e != nil {
@@ -128,7 +139,7 @@ type DeleteWorker struct {
 	Stores    map[string]*sharedstorage.Client
 }
 
-func (w DeleteWorker) RunOne(ctx context.Context) (bool, error) {
+func (w DeleteWorker) RunOne(ctx context.Context) (worked bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if w.Authority == nil || len(w.Stores) == 0 {
@@ -140,14 +151,19 @@ func (w DeleteWorker) RunOne(ctx context.Context) (bool, error) {
 		return false, ErrUnavailable
 	}
 	defer cleanup.Rollback(context.WithoutCancel(ctx), tx)
-	var id, hash string
-	e = tx.QueryRow(ctx, "SELECT id::text,hash FROM "+a.table("operations")+" WHERE kind='delete' AND state IN ('requested','accepted') ORDER BY requested_at,id LIMIT 1 FOR UPDATE SKIP LOCKED").Scan(&id, &hash)
+	var id, hash, assetID string
+	e = tx.QueryRow(ctx, "SELECT op.id::text,op.hash,COALESCE((SELECT asset.id::text FROM "+a.metadata("assets")+" asset WHERE asset.hash=op.hash ORDER BY asset.id LIMIT 1),'') FROM "+a.table("operations")+" op WHERE kind='delete' AND state IN ('requested','accepted') ORDER BY requested_at,id LIMIT 1 FOR UPDATE SKIP LOCKED").Scan(&id, &hash, &assetID)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if e != nil {
 		return false, ErrUnavailable
 	}
+	defer func() {
+		if err != nil {
+			err = &AssetError{ID: assetID, Err: err}
+		}
+	}()
 	var tombstone bool
 	if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM "+a.table("tombstones")+" WHERE hash=$1)", hash).Scan(&tombstone); e != nil {
 		return true, ErrUnavailable
@@ -176,6 +192,9 @@ func (w DeleteWorker) RunOne(ctx context.Context) (bool, error) {
 	}
 	for _, object := range keys {
 		key := object.key
+		if id, ok := strings.CutPrefix(key, "quarantine/"); ok {
+			assetID = id
+		}
 		store := w.Stores[object.kind]
 		if store == nil {
 			return true, ErrUnavailable
@@ -209,7 +228,7 @@ func (w DeleteWorker) RunOne(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func (w DeleteWorker) ExpireOriginal(ctx context.Context) (bool, error) {
+func (w DeleteWorker) ExpireOriginal(ctx context.Context) (worked bool, err error) {
 	if w.Authority == nil || w.Stores[originalKind] == nil {
 		return false, ErrUnavailable
 	}
@@ -219,14 +238,22 @@ func (w DeleteWorker) ExpireOriginal(ctx context.Context) (bool, error) {
 		return false, ErrUnavailable
 	}
 	defer cleanup.Rollback(context.WithoutCancel(ctx), tx)
-	var hash, key string
-	e = tx.QueryRow(ctx, "SELECT hash,object_key FROM "+a.table("lineage")+" WHERE kind='original' AND NOT legal_hold AND removed_at IS NULL AND retain_until<=clock_timestamp()"+a.currentHoldPredicate()+" ORDER BY retain_until LIMIT 1 FOR UPDATE SKIP LOCKED").Scan(&hash, &key)
+	var hash, key, assetID string
+	e = tx.QueryRow(ctx, "SELECT hash,object_key,COALESCE((SELECT asset.id::text FROM "+a.metadata("assets")+" asset WHERE asset.hash="+a.table("lineage")+".hash ORDER BY asset.id LIMIT 1),'') FROM "+a.table("lineage")+" WHERE kind='original' AND NOT legal_hold AND removed_at IS NULL AND retain_until<=clock_timestamp()"+a.currentHoldPredicate()+" ORDER BY retain_until LIMIT 1 FOR UPDATE SKIP LOCKED").Scan(&hash, &key, &assetID)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if e != nil {
 		return false, ErrUnavailable
 	}
+	if id, ok := strings.CutPrefix(key, "quarantine/"); ok {
+		assetID = id
+	}
+	defer func() {
+		if err != nil {
+			err = &AssetError{ID: assetID, Err: err}
+		}
+	}()
 	bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
 	e = w.Stores[originalKind].Delete(bounded, key)
 	cancel()
