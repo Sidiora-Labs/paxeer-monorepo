@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type Observation struct {
@@ -65,6 +67,12 @@ func (m *Metrics) Snapshot() map[string]Observation {
 type measuredWriter struct {
 	http.ResponseWriter
 	status int
+}
+
+func (w *measuredWriter) logDependencyError(err error, id uuid.UUID) {
+	if logger, ok := w.ResponseWriter.(dependencyErrorLogger); ok {
+		logger.logDependencyError(err, id)
+	}
 }
 
 func (w *measuredWriter) WriteHeader(status int) {
