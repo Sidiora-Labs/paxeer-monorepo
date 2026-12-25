@@ -207,6 +207,8 @@ async function query(sql: string, values: unknown[] = []) {
     statement !== 'select 1' &&
     !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(statement) &&
     !statement.startsWith('select pg_advisory_xact_lock') &&
+    !statement.startsWith('select pg_advisory_lock') &&
+    !statement.startsWith('select pg_advisory_unlock') &&
     !statement.startsWith('select a.id,a.principal from wallet_lx_approvals') &&
     !statement.startsWith('delete from nonce_outstanding')
   ) {

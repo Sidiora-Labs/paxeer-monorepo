@@ -49,6 +49,10 @@ export interface RecoveryEntry {
   };
 }
 
+/** The session lock that keeps one retained approval or send with one process at a time. */
+export const recoveryLock = (domain: RecoveryEntry['domain'], id: string): string =>
+  `wallet-approval:${domain}:${id}`;
+
 export class ApprovalRecovery {
   constructor(readonly pool: Pool) {}
   async initialize(): Promise<void> {
@@ -88,7 +92,7 @@ export class ApprovalRecovery {
     work: (client: PoolClient) => Promise<T>
   ): Promise<T> {
     const client = await this.pool.connect();
-    const lock = `wallet-approval:${domain}:${id}`;
+    const lock = recoveryLock(domain, id);
     let held = false;
     try {
       await client.query('select pg_advisory_lock(hashtextextended($1,0))', [lock]);

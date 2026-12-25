@@ -453,6 +453,8 @@ export async function signRoutes(
     const client = await pool.connect();
     let completed: Completed;
     let dailyReservationId: string | null = null;
+    let sending = null as string | null;
+    let discard = false;
     let transactionOpen = false;
     try {
       let sw = await loadWalletForSigning(client, ctx.subject);
@@ -582,12 +584,18 @@ export async function signRoutes(
               );
               const signatureId = reservation.rows[0]?.signature_id;
               if (!signatureId) throw new Error('send signature accounting is missing');
+              await humanSends.hold(signatureId, client);
+              sending = signatureId;
               await humanSends.retain(signatureId, signed.value, client);
             }
             return signed;
           },
         };
-        return work({ client, sw: sw!, signer, lease });
+        try {
+          return await work({ client, sw: sw!, signer, lease });
+        } finally {
+          if (sending !== null) discard = !(await humanSends.finished(sending, client));
+        }
       };
       completed = ctx.sendTx
         ? await nonces.withSigningLock(client, sw.row.address, async (lease) => {
@@ -653,7 +661,7 @@ export async function signRoutes(
         : await execute();
     } catch (err) {
       if (transactionOpen) await client.query('ROLLBACK').catch(() => undefined);
-      client.release(err instanceof NonceLockReleaseError);
+      client.release(discard || err instanceof NonceLockReleaseError);
       if (ctx.sendTx) {
         req.log.warn({ err, route: ctx.route }, 'send refused');
         if (err instanceof NonceGapError)
@@ -709,7 +717,7 @@ export async function signRoutes(
         detail: (err as Error).message,
       });
     }
-    client.release();
+    client.release(discard);
 
     if (completed.signatureLog && dailyReservationId === null) {
       await logSignature(completed.signatureLog);

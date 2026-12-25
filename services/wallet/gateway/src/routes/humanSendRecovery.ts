@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { keccak256, parseTransaction, recoverTransactionAddress, type Hex } from 'viem';
 import { env } from '../env.js';
 import { RpcTimeoutError, RpcResponseError, type RpcPool } from '../rpc/pool.js';
-import { ApprovalRecovery, type RecoveryEntry } from './approvalRecovery.js';
+import { ApprovalRecovery, recoveryLock, type RecoveryEntry } from './approvalRecovery.js';
 
 export class HumanSendRecovery {
   private readonly store: ApprovalRecovery;
@@ -13,6 +13,27 @@ export class HumanSendRecovery {
     private readonly rpc: RpcPool
   ) {
     this.store = new ApprovalRecovery(pool);
+  }
+  /**
+   * Keeps recovery, in this process or another, away from a send whose own request still runs: a second
+   * copy taken beside it would turn the answer the person reads into a refusal of a payment that went out.
+   */
+  async hold(signatureId: string, connection: PoolClient): Promise<void> {
+    await connection.query('select pg_advisory_lock(hashtextextended($1,0))', [
+      recoveryLock('human', signatureId),
+    ]);
+  }
+  /** Ends hold(). False when the connection may still carry the lock and must not return to the pool. */
+  async finished(signatureId: string, connection: PoolClient): Promise<boolean> {
+    try {
+      await connection.query('select pg_advisory_unlock(hashtextextended($1,0))', [
+        recoveryLock('human', signatureId),
+      ]);
+      return true;
+    } catch (error) {
+      this.app.log.warn({ err: error, signature: signatureId }, 'human send lock not released');
+      return false;
+    }
   }
   async retain(signatureId: string, raw: Hex, connection?: PoolClient): Promise<void> {
     const hash = keccak256(raw);
