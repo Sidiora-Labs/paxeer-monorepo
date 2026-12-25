@@ -18,6 +18,11 @@ const latestCounts = new Map<string, number>();
 const broadcasts: Hex[] = [];
 const lookups: Hex[] = [];
 let broadcastError = 'nonce too low';
+let estimateError: string | null = null;
+let dropEstimate = false;
+let balance: bigint | null = null;
+let loseReply = false;
+const accepted: Hex[] = [];
 let hashLookupFails = false;
 let heldViaReceipt = false;
 let replayReceipt: 'receipted' | 'committed' | 'submitted' | null = null;
@@ -44,7 +49,9 @@ beforeAll(async () => {
         result = `0x${(latestCounts.get(body.params[0]!.toLowerCase()) ?? 0).toString(16)}`;
         break;
       case 'eth_estimateGas':
-        result = '0x5208';
+        if (dropEstimate) return res.destroy();
+        if (estimateError) error = { code: -32000, message: estimateError };
+        else result = '0x5208';
         break;
       case 'eth_getBlockByNumber':
         result = { number: '0x64', baseFeePerGas: '0x3b9aca00' };
@@ -55,13 +62,23 @@ beforeAll(async () => {
       case 'eth_sendRawTransaction': {
         const raw = body.params[0]!;
         broadcasts.push(raw);
-        const accepted = !broadcastError || broadcastError === 'ok';
-        if (accepted || broadcastError === 'nonce too low') {
+        if (balance !== null) {
+          const tx = parseTransaction(raw);
+          if ((tx.value ?? 0n) + tx.gas! * tx.maxFeePerGas! > balance) {
+            error = { code: -32000, message: 'insufficient funds for gas * price + value' };
+            break;
+          }
+        }
+        const taken = !broadcastError || broadcastError === 'ok';
+        if (taken || broadcastError === 'nonce too low') {
           const sender = await recoverTransactionAddress({ serializedTransaction: raw });
           latestCounts.set(sender.toLowerCase(), (parseTransaction(raw).nonce ?? 0) + 1);
         }
-        if (accepted) result = keccak256(raw);
-        else error = { code: -32000, message: broadcastError };
+        if (taken) {
+          accepted.push(raw);
+          if (loseReply) return res.destroy();
+          result = keccak256(raw);
+        } else error = { code: -32000, message: broadcastError };
         break;
       }
       case 'eth_getTransactionByHash':
@@ -113,6 +130,11 @@ afterAll(async () => {
 
 beforeEach(() => {
   broadcastError = 'nonce too low';
+  estimateError = null;
+  dropEstimate = false;
+  balance = null;
+  loseReply = false;
+  accepted.length = 0;
   hashLookupFails = false;
   heldViaReceipt = false;
   replayReceipt = null;
@@ -478,7 +500,7 @@ test('(f) a definite chain refusal can be retried once with the same key', async
   replayReceipt = 'receipted';
   const retried = await ownerFund(fixture, { amount: '1' }, 'retry-key');
   const retriedRaw = broadcasts[1]!;
-  expect(refused.statusCode).toBe(502);
+  expect(refused.statusCode).toBe(422);
   expect(retried.statusCode).toBe(200);
   expect(broadcasts).toHaveLength(2);
   expect(retried.json().tx_hash).toBe(keccak256(retriedRaw));
@@ -569,7 +591,7 @@ test('a refused sweep can be sent again with the same key', async () => {
   const fixture = await ownerFixture('owner-sweep-rejected-retry');
   broadcastError = 'insufficient funds for gas * price + value';
   const refused = await ownerSweep(fixture, { amount: '1' }, 'sweep-retry-key');
-  expect(refused.statusCode).toBe(502);
+  expect(refused.statusCode).toBe(422);
   expect(await signatureCount(fixture.agentWallet.id)).toBe(0);
   broadcastError = 'ok';
   replayReceipt = 'receipted';
@@ -607,4 +629,151 @@ test('the server names the transfer key and lets the wallet page send it', async
     },
   });
   expect(String(allowed.headers['access-control-allow-headers']).toLowerCase()).toContain('idempotency-key');
+});
+
+async function reservationCount(walletId: string): Promise<number> {
+  const { rows } = await database.query<{ count: number }>(
+    'select count(*)::int as count from wallet_signature_reservations where wallet_id = $1',
+    [walletId]
+  );
+  return rows[0]!.count;
+}
+
+for (const route of ['sweep', 'fund'] as const) {
+  const send = route === 'fund' ? ownerFund : ownerSweep;
+  const sender = (fixture: OwnerFixture) =>
+    route === 'fund' ? fixture.ownerWallet : fixture.agentWallet;
+
+  test(`${route} refuses the whole balance twice and accepts one smaller transfer`, async () => {
+    const fixture = await ownerFixture(`owner-balance-${route}`);
+    const wallet = sender(fixture);
+    balance = 10n ** 18n;
+    broadcastError = 'ok';
+    const body = { amount: balance.toString() };
+    for (const attempt of [1, 2]) {
+      const response = await send(fixture, body, 'whole-balance');
+      expect(response.statusCode).toBe(422);
+      expect(response.json()).toEqual({
+        error: 'insufficient_funds',
+        message: expect.stringMatching(/nothing was sent.*PAX.*fee/i),
+      });
+      expect(response.body).not.toContain('gas * price');
+      expect(broadcasts).toHaveLength(attempt);
+      expect(accepted).toHaveLength(0);
+      expect(await reservationCount(wallet.id)).toBe(0);
+      expect(await signatureCount(wallet.id)).toBe(0);
+    }
+    const tx = parseTransaction(broadcasts[0]!);
+    const smaller = balance - tx.gas! * tx.maxFeePerGas!;
+    const sent = await send(fixture, { amount: smaller.toString() }, 'less-fee');
+    expect(sent.statusCode).toBe(200);
+    expect(broadcasts).toHaveLength(3);
+    expect(accepted).toHaveLength(1);
+    expect(sent.json().tx_hash).toBe(keccak256(accepted[0]!));
+    const from = await recoverTransactionAddress({ serializedTransaction: accepted[0]! });
+    expect(from.toLowerCase()).toBe(wallet.address.toLowerCase());
+    expect(parseTransaction(accepted[0]!).value).toBe(smaller);
+  });
+
+  test(`${route} keeps the node's final rejection private`, async () => {
+    const fixture = await ownerFixture(`owner-rejection-${route}`);
+    broadcastError = 'intrinsic gas too low: private diagnostic';
+    const response = await send(fixture, { amount: '1' }, 'chain-refusal');
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({
+      error: 'send_rejected',
+      message: expect.stringMatching(/nothing was sent/i),
+    });
+    expect(response.body).not.toContain(broadcastError);
+    expect(await reservationCount(sender(fixture).id)).toBe(0);
+  });
+
+  test.each([
+    ['insufficient funds for transfer', 422, 'insufficient_funds'],
+    ['execution reverted: private diagnostic', 422, 'simulation_failed'],
+    ['server busy', 503, 'rpc_unavailable'],
+  ] as const)(`${route} handles %s before signing`, async (message, status, code) => {
+    const fixture = await ownerFixture(`owner-estimate-${route}`);
+    estimateError = message;
+    const response = await send(fixture, { amount: '1' }, 'estimate-error');
+    expect(response.statusCode).toBe(status);
+    expect(response.json()).toEqual({
+      error: code,
+      message: status === 422
+        ? expect.stringMatching(/nothing was sent/i)
+        : 'RPC nodes unavailable. Please try again.',
+    });
+    expect(response.body).not.toContain(message);
+    expect(broadcasts).toHaveLength(0);
+    expect(await signatureCount(sender(fixture).id)).toBe(0);
+    expect(await reservationCount(sender(fixture).id)).toBe(0);
+  });
+
+  test(`${route} returns 503 when the estimate connection drops`, async () => {
+    const fixture = await ownerFixture(`owner-offline-${route}`);
+    dropEstimate = true;
+    try {
+      const response = await send(fixture, { amount: '1' }, 'estimate-offline');
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toEqual({
+        error: 'rpc_unavailable',
+        message: 'RPC nodes unavailable. Please try again.',
+      });
+      expect(broadcasts).toHaveLength(0);
+      expect(await reservationCount(sender(fixture).id)).toBe(0);
+    } finally {
+      dropEstimate = false;
+      await rpc.sharedRpcPool().checkHealth();
+    }
+  });
+
+  test(`${route} never resubmits after the node accepts but drops the reply`, async () => {
+    const fixture = await ownerFixture(`owner-lost-${route}`);
+    broadcastError = 'ok';
+    loseReply = true;
+    const first = await send(fixture, { amount: '1' }, 'lost-answer');
+    loseReply = false;
+    estimateError = 'insufficient funds';
+    const again = await send(fixture, { amount: '1' }, 'lost-answer');
+    expect(broadcasts).toHaveLength(1);
+    expect(accepted).toHaveLength(1);
+    expect(await reservationCount(sender(fixture).id)).toBe(1);
+    for (const response of [first, again]) {
+      expect(response.statusCode).toBe(202);
+      expect(response.json()).toMatchObject({
+        error: 'outcome_unknown',
+        tx_hash: keccak256(accepted[0]!),
+        retry: 'poll_receipt',
+        must_not_resubmit: true,
+      });
+    }
+  });
+}
+
+test('the owner can sweep after freeze, read_only reset and removal of all rules', async () => {
+  const fixture = await ownerFixture('owner-frozen-sweep');
+  const { agent: { did }, ownerId } = fixture;
+  const agents = await import('../src/db/agents.js');
+  expect(await agents.setPrincipalFrozen(did, false, ownerId)).toBe(true);
+  await agents.upsertPolicy(did, { mode: 'full' }, ownerId, ownerId);
+  const rule = await agents.addRule(
+    { did, effect: 'allow', subject: 'selector', value: '0x12345678', createdBy: ownerId },
+    ownerId
+  );
+  expect(await agents.setPrincipalFrozen(did, true, ownerId)).toBe(true);
+  await agents.upsertPolicy(did, { mode: 'read_only' }, ownerId, ownerId);
+  expect(await agents.deleteRule(did, rule!.id, ownerId)).toBe(true);
+  expect((await agents.findPrincipal(did))?.is_frozen).toBe(true);
+  expect((await agents.getPolicy(did))?.mode).toBe('read_only');
+  expect(await agents.listRules(did)).toEqual([]);
+
+  broadcastError = 'ok';
+  const swept = await ownerSweep(fixture, { amount: '1' }, 'frozen-sweep');
+  expect(swept.statusCode).toBe(200);
+  expect(accepted).toHaveLength(1);
+  expect(swept.json()).toMatchObject({
+    from: fixture.agentWallet.address,
+    to: fixture.ownerWallet.address,
+    tx_hash: keccak256(accepted[0]!),
+  });
 });

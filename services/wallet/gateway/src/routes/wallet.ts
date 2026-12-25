@@ -127,10 +127,34 @@ async function walletIdentityBinding(
   });
 }
 
+// Only the advisory zero-address probe is shared. Never cache wallet state,
+// identity, or an unavailable result. Count request time against the age limit.
+function kernelProbe() {
+  const readings = new Map<
+    string,
+    { started: number; result: ReturnType<typeof readKernelAvailability> }
+  >();
+  return (walletId: string, rpc: RpcPool) => {
+    const started = performance.now();
+    const prior = readings.get(walletId);
+    if (prior && started - prior.started < 2_000) return prior.result;
+    readings.delete(walletId);
+    if (readings.size >= 1024) readings.delete(readings.keys().next().value!);
+    const result = readKernelAvailability(rpc).then((state) => {
+      if (state.state === 'unavailable' && readings.get(walletId)?.result === result)
+        readings.delete(walletId);
+      return state;
+    });
+    readings.set(walletId, { started, result });
+    return result;
+  };
+}
+
 export async function walletRoutes(
   app: FastifyInstance,
   opts: WalletRoutesOptions = {},
 ): Promise<void> {
+  const kernelForWallet = kernelProbe();
   const deps = (): ProvisionDeps | null =>
     opts.provision !== undefined ? opts.provision : provisionDepsFromEnv();
 
@@ -242,7 +266,7 @@ export async function walletRoutes(
     }
     const unified = await unifiedColumns(wallet.id);
     const provision = deps();
-    const kernel = await readKernelAvailability(provision ? provision.rpc : sharedRpcPool());
+    const kernel = await kernelForWallet(wallet.id, provision ? provision.rpc : sharedRpcPool());
     const identityBinding = await walletIdentityBinding(provision, userId, wallet, unified);
     let capsContext: Record<string, unknown> | null = null;
     if (identityBinding && provision?.identityBinding) {

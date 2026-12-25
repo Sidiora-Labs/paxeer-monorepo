@@ -32,13 +32,14 @@ import {
   logSignature,
   type WalletRow,
 } from '../db/wallets.js';
+import { encodeErc20Transfer, getErc20Balance, getNativeBalance } from '../chainReads.js';
 import {
-  encodeErc20Transfer,
-  getErc20Balance,
-  getNativeBalance,
-  resolveGas,
-} from '../chainReads.js';
-import { NonceConflictError, sharedRpcPool, TransactionRejectedError } from '../rpc/pool.js';
+  NonceConflictError,
+  RpcResponseError,
+  RpcUnavailableError,
+  sharedRpcPool,
+  TransactionRejectedError,
+} from '../rpc/pool.js';
 import { broadcastReserved } from '../nonce/store.js';
 import { getPool, query } from '../db/pool.js';
 import { removeRefusedSendReservation } from '../db/signatureAccounting.js';
@@ -130,10 +131,52 @@ function neverPaid(error: unknown): boolean {
   );
 }
 
-function ownerRefusalBody(body: Record<string, unknown>): Record<string, unknown> {
-  const copy = { ...body };
-  delete copy.outcome_url;
-  return copy;
+const insufficientFunds = /insufficient funds|out\s*of\s*funds|exceeds transaction sender account balance/i;
+
+// Only pre-signing reads may use node text to establish a refusal. After signing
+// the pool must positively identify a TransactionRejectedError.
+class OwnerPreparationError extends Error {
+  constructor(readonly rpc: RpcResponseError | RpcUnavailableError) {
+    super(rpc.message, { cause: rpc });
+  }
+}
+
+function ownerSendFailure(req: FastifyRequest, reply: FastifyReply, err: unknown) {
+  if (err instanceof CustodyAuthorityError)
+    return reply.code(503).send({ error: err.code, replication_pending: true });
+  if (err instanceof AttestorError)
+    return reply.code(attestorErrorStatus(err)).send(attestorErrorBody(err));
+  const refusal = custodyRefusal(err);
+  if (refusal) {
+    const body = { ...refusal.body };
+    delete body.outcome_url;
+    return reply.code(refusal.status).send(body);
+  }
+
+  const route = req.routeOptions.url;
+  if (err instanceof OwnerPreparationError || err instanceof TransactionRejectedError) {
+    const rpc = err instanceof OwnerPreparationError ? err.rpc : err;
+    req.log.warn(
+      { route, message: sharedRpcPool().simulationLogMessage(rpc.message) },
+      'owner transfer refused'
+    );
+    if (rpc instanceof RpcUnavailableError)
+      return reply.code(503).send({
+        error: 'rpc_unavailable',
+        message: 'RPC nodes unavailable. Please try again.',
+      });
+
+    const shortfall = insufficientFunds.test(rpc.message);
+    const code = err instanceof TransactionRejectedError ? 'send_rejected' : 'simulation_failed';
+    return reply.code(422).send({
+      error: shortfall ? 'insufficient_funds' : code,
+      message: shortfall
+        ? 'Nothing was sent. The wallet needs enough PAX for the amount and the network fee.'
+        : 'Nothing was sent. The network rejected this transfer.',
+    });
+  }
+  req.log.error({ err, route }, 'owner transfer failed');
+  return reply.code(502).send({ error: 'send_failed', detail: (err as Error).message });
 }
 
 async function replicateOwnerMutation(reply: FastifyReply): Promise<boolean> {
@@ -200,15 +243,18 @@ async function sendFromWallet(
         activityPrincipalDid,
       }
     );
-    const gas = await resolveGas({
-      from: wallet.address,
-      to: args.to,
-      value: args.value,
-      data: args.data,
-    });
-    const nonce = await lease.next();
     let signedHash: Hex | null = null;
+    let phase: 'estimate' | 'nonce' | 'sign' = 'estimate';
     try {
+      const gas = await sharedRpcPool().prepareGas({
+        from: wallet.address,
+        to: args.to,
+        value: args.value,
+        data: args.data,
+      });
+      phase = 'nonce';
+      const nonce = await lease.next();
+      phase = 'sign';
       const raw = await account.signTransaction({
         type: 'eip1559',
         chainId: hyperPaxeer.id,
@@ -227,8 +273,18 @@ async function sendFromWallet(
       return { ...sent, replayed: false } as const;
     } catch (error) {
       // Nothing was signed, so nothing can be paid: the same key may ask again.
-      if (signedHash === null)
-        await removeRefusedSendReservation(wallet.user_id, wallet.id, requestHash, null);
+      if (signedHash === null) {
+        if (phase === 'sign')
+          await removeRefusedSendReservation(wallet.user_id, wallet.id, requestHash, null);
+        if (error instanceof RpcUnavailableError) throw new OwnerPreparationError(error);
+        if (
+          phase === 'estimate' &&
+          error instanceof RpcResponseError &&
+          (error.code === 3 || /\brevert(?:ed)?\b/i.test(error.message) || insufficientFunds.test(error.message))
+        ) {
+          throw new OwnerPreparationError(error);
+        }
+      }
       throw error;
     }
   });
@@ -713,14 +769,7 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
         );
       }
     } catch (err) {
-      if (err instanceof CustodyAuthorityError)
-        return reply.code(503).send({ error: err.code, replication_pending: true });
-      if (err instanceof AttestorError)
-        return reply.code(attestorErrorStatus(err)).send(attestorErrorBody(err));
-      const refusal = custodyRefusal(err);
-      if (refusal) return reply.code(refusal.status).send(ownerRefusalBody(refusal.body));
-      req.log.error({ err }, 'fund agent failed');
-      return reply.code(502).send({ error: 'send_failed', detail: (err as Error).message });
+      return ownerSendFailure(req, reply, err);
     }
 
     if (!sent.replayed) {
@@ -808,14 +857,7 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
         );
       }
     } catch (err) {
-      if (err instanceof CustodyAuthorityError)
-        return reply.code(503).send({ error: err.code, replication_pending: true });
-      if (err instanceof AttestorError)
-        return reply.code(attestorErrorStatus(err)).send(attestorErrorBody(err));
-      const refusal = custodyRefusal(err);
-      if (refusal) return reply.code(refusal.status).send(ownerRefusalBody(refusal.body));
-      req.log.error({ err }, 'sweep agent failed');
-      return reply.code(502).send({ error: 'send_failed', detail: (err as Error).message });
+      return ownerSendFailure(req, reply, err);
     }
 
     // Owner-privileged sweep: tag with principal_did for the agent's audit trail.

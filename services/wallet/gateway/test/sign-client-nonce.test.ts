@@ -139,16 +139,17 @@ async function refusesOutstandingClientNonceOnSendAndTracksTheHashOfAFailedSend(
   const below = await asUser(user, '/v1/wallet/send', { tx: tx(6) });
   expect(below.statusCode).toBe(409);
   expect(below.json()).toEqual({
-    error: 'nonce_below_latest',
-    nonce: 6,
-    latest: 7,
+    error: 'nonce_used',
+    legacy_code: 'nonce_below_latest',
+    message: 'The supplied nonce has already been used.',
+    expected_nonce: 7,
     request_id: expect.any(String),
   });
   expect(broadcasts).toEqual([]);
 
   for (const [clientNonce, expectedNonce] of [
-    [10, 10],
-    [undefined, 7],
+    [7, 7],
+    [undefined, 8],
   ] as const) {
     const countBefore = broadcasts.length;
     const failed = await asUser(user, '/v1/wallet/send', { tx: tx(clientNonce) });
@@ -175,8 +176,9 @@ async function refusesOutstandingClientNonceOnSendAndTracksTheHashOfAFailedSend(
     const retry = await asUser(user, '/v1/wallet/send', { tx: tx(expectedNonce) });
     expect(retry.statusCode).toBe(409);
     expect(retry.json()).toEqual({
-      error: 'nonce_outstanding',
-      nonce: expectedNonce,
+      error: 'send_in_progress',
+      legacy_code: 'nonce_outstanding',
+      message: 'A send is already in progress for this wallet.',
       request_id: expect.any(String),
     });
     expect(broadcasts).toHaveLength(countBefore + 1);
