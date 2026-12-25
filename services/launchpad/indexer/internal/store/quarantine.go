@@ -271,7 +271,8 @@ func (s *Store) RetainCommittedHead(ctx context.Context, stream string, height i
 	}
 	defer checked.Rollback(tx, context.WithoutCancel(ctx))
 	var healthy bool
-	err = tx.QueryRow(ctx, `INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,$1,$2,$3,'healthy',$4) ON CONFLICT(chain_id,stream_id,height) DO UPDATE SET integrity=CASE WHEN indexer_committed_heads.block_hash=EXCLUDED.block_hash THEN indexer_committed_heads.integrity ELSE 'quarantined' END,observed_at=clock_timestamp() RETURNING integrity='healthy'`, stream, height, hash, sourceID).Scan(&healthy)
+	var synchronousCommit string
+	err = tx.QueryRow(ctx, `INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,$1,$2,$3,'healthy',$4) ON CONFLICT(chain_id,stream_id,height) DO UPDATE SET integrity=CASE WHEN indexer_committed_heads.block_hash=EXCLUDED.block_hash THEN indexer_committed_heads.integrity ELSE 'quarantined' END,observed_at=clock_timestamp() RETURNING integrity='healthy',set_config('synchronous_commit',CASE WHEN integrity='healthy' THEN 'off' ELSE 'on' END,true)`, stream, height, hash, sourceID).Scan(&healthy, &synchronousCommit)
 	if err != nil {
 		return err
 	}

@@ -28,11 +28,14 @@ func New(t *testing.T) (string, *pgxpool.Pool) {
 	t.Helper()
 	base := os.Getenv("L06_POSTGRES_DSN")
 	if base == "" {
+		base = os.Getenv("INDEXER_TEST_POSTGRES_URL")
+	}
+	if base == "" {
 		t.Fatal("L06_POSTGRES_DSN is required for actual PostgreSQL tests")
 	}
 	u, err := url.Parse(base)
-	if err != nil || u.Host != "127.0.0.1:25432" || u.Path != "/kindle_fixture" {
-		t.Fatal("expected approved local fixture DSN")
+	if err != nil || u.Hostname() != "127.0.0.1" || (u.Port() != "25432" && u.Port() != "25575") || (u.Path != "/kindle_fixture" && u.Path != "/postgres") {
+		t.Fatal("expected approved local fixture or job rig DSN")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

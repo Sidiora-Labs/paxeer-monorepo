@@ -1,6 +1,7 @@
 package receipt
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -23,6 +24,77 @@ func qualificationLabel(value string) string {
 type qualificationIdentityError struct {
 	role, kind, cause string
 	address           common.Address
+}
+
+// qualificationReadError preserves a failed RPC read as distinct from a
+// verified value mismatch. keepRange is only true when the node has not made
+// the requested block or state available yet.
+type qualificationReadError struct {
+	err       error
+	keepRange bool
+}
+
+func (e *qualificationReadError) Error() string {
+	return fmt.Sprintf("%s: read failed: %v", ErrQualification, e.err)
+}
+
+func (e *qualificationReadError) Unwrap() error { return errors.Join(ErrQualification, e.err) }
+
+func qualificationRead(err error, fallback error) error {
+	if err == nil {
+		return fallback
+	}
+	var existing *qualificationReadError
+	if errors.As(err, &existing) {
+		return err
+	}
+	if isQualificationRefusal(err) {
+		return fallback
+	}
+	return &qualificationReadError{err: err, keepRange: isMissingBlockOrState(err)}
+}
+
+// IsTransientQualification reports a qualification refusal caused by an RPC
+// read that did not produce a value. The processor retries it without shrinking
+// the requested range.
+func IsTransientQualification(err error) bool {
+	var readErr *qualificationReadError
+	return errors.As(err, &readErr) && readErr.keepRange
+}
+
+func isMissingBlockOrState(err error) bool {
+	lower := strings.ToLower(err.Error())
+	for _, phrase := range []string{"state unavailable", "state not available", "missing block", "unknown block", "block not found", "header not found", "pruned", "not found", "incomplete"} {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+// The contract answered with a refusal or an unusable value. These outcomes
+// must never be retried as if the node had failed to answer.
+func isQualificationRefusal(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	if !errors.Is(err, ErrQualification) {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	for _, phrase := range []string{"execution reverted", "revert", "empty", "malformed", "invalid response", "decode"} {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	// A bare ErrQualification is produced for empty, malformed, or wrong
+	// contract values. Only a named transport/state reason is retryable.
+	for _, phrase := range []string{"connection", "network", "eof", "reset", "broken pipe", "dial", "timeout", "range limit", "range_limit", "oversize", "oversized_body", "response exceeds", "state unavailable", "not found", "pruned"} {
+		if strings.Contains(lower, phrase) {
+			return false
+		}
+	}
+	return true
 }
 
 func (e *qualificationIdentityError) Error() string {

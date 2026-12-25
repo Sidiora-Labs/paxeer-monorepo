@@ -121,6 +121,8 @@ type CommittedOptions struct {
 	// endpoint; an unanswered attempt is retried within the bulk deadline
 	// (0: default 8s; at most the bulk deadline).
 	HistoricalAttemptTimeout time.Duration `json:"-"`
+	// Transport wraps the live endpoint transport. Archives and test callers leave it nil.
+	Transport func(http.RoundTripper) http.RoundTripper `json:"-"`
 }
 type committedEndpoint struct {
 	id, url        string
@@ -209,7 +211,11 @@ func NewCommittedSource(ctx context.Context, o CommittedOptions) (*CommittedSour
 	transport.MaxIdleConns = 256
 	transport.MaxIdleConnsPerHost = max(32, o.HistoricalConcurrency)
 	transport.MaxConnsPerHost = max(32, o.HistoricalConcurrency)
-	s := &CommittedSource{opts: o, client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect denied") }}, cache: map[common.Hash]BlockRecord{}, accepted: map[uint64]common.Hash{}, incidents: map[uint64]IntegrityIncident{}, lifecycle: newSourceLifecycle()}
+	clientTransport := http.RoundTripper(transport)
+	if o.Transport != nil {
+		clientTransport = o.Transport(transport)
+	}
+	s := &CommittedSource{opts: o, client: &http.Client{Transport: clientTransport, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect denied") }}, cache: map[common.Hash]BlockRecord{}, accepted: map[uint64]common.Hash{}, incidents: map[uint64]IntegrityIncident{}, lifecycle: newSourceLifecycle()}
 	var pruned []*committedEndpoint
 	for _, group := range []struct {
 		endpoints  map[string]string
