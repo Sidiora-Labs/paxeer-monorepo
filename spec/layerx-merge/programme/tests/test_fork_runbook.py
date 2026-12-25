@@ -26,11 +26,10 @@ def test_rehearsal_section_names_every_step() -> None:
     assert positions == sorted(positions), "runbook must preserve rehearsal step order"
 
     command = (
-        "python3 -m pytest spec/layerx-merge/programme/tests/test_rehearsal_run.py::"
+        "PYTHONPATH=spec/layerx-merge python3 -m pytest spec/layerx-merge/programme/tests/test_rehearsal_run.py::"
         "test_rehearsal_passes_on_merged_revision -q"
     )
     assert f"```sh\n{command}\n```" in section
-    assert "programme.rehearsal.run_steps" in section
     assert "spec/layerx-merge/programme/data/rehearsal.kvx" in section
-    assert "Any failed step is a no-go" in section
-    assert "stop the go decision" in section
+    assert "All four steps must pass." in section
+    assert "A missing step or a nonzero exit is a no-go." in section

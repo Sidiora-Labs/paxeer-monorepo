@@ -4,12 +4,14 @@ import re
 
 
 ROOT = Path(__file__).resolve().parents[4]
-DOCUMENTS = (
-    "docs/site/paxeer-docs/src/app/receipts/page.tsx",
-    "docs/site/paxeer-docs/src/app/program-workspace/page.tsx",
-    "docs/wiki/SdkTerminalVerification.md",
-    "docs/wiki/ProgramsWorkspace.md",
-)
+SITE = "docs/site/paxeer-docs/src/app"
+VERIFICATION = "docs/wiki/SdkTerminalVerification.md"
+DOCUMENTS = {
+    f"{SITE}/receipts/page.tsx": "pax_sequencerReceipt",
+    f"{SITE}/program-workspace/page.tsx": "verify deployment and execution receipts",
+    VERIFICATION: "pax_sequencerReceipt",
+    "docs/wiki/ProgramsWorkspace.md": "[SDK terminal verification](SdkTerminalVerification.md)",
+}
 VECTORS = (
     "vector-v1-receipted-positive.json",
     "vector-v2-receipted-revert.json",
@@ -19,21 +21,25 @@ VECTORS = (
 
 
 def test_docs_name_no_retired_paths() -> None:
-    retired_page = ROOT / "docs/site/paxeer-docs/src/app/relay-archive/page.tsx"
-    assert retired_page.is_file(), "the relay/archive route must retain its retirement notice"
-    assert "Relay/archive is retired" in retired_page.read_text(encoding="utf-8")
+    archive = (ROOT / SITE / "relay-archive/page.tsx").read_text(encoding="utf-8")
+    for required in ("paxd", "--mode full", "--mode archive", "eth_getTransactionReceipt"):
+        assert required in archive, required
     navigation = (ROOT / "docs/site/paxeer-docs/src/components/nav.ts").read_text(encoding="utf-8")
-    assert "Relay archive (retired)" in navigation, "relay/archive navigation must identify its retirement"
+    assert "title: 'Relay archive (retired)', href: '/relay-archive'" in navigation
 
-    for name in DOCUMENTS:
+    for name, description in DOCUMENTS.items():
         document = (ROOT / name).read_text(encoding="utf-8")
+        assert description in document, name
         for retired in ("terminal-v4.test.py", "receipt-programs"):
             assert retired not in document, f"{name}: retired reference {retired}"
-        assert "daemon/committed-fixture/vectors/" in document, (
-            f"{name}: missing sequencer vector source"
-        )
-        for vector in VECTORS:
-            assert vector in document, f"{name}: missing sequencer vector {vector}"
+
+    # The verification guide owns the fixture inventory. The workspace links to it.
+    guide = (ROOT / VERIFICATION).read_text(encoding="utf-8")
+    source = "daemon/committed-fixture/vectors/"
+    assert source in guide
+    for vector in VECTORS:
+        assert vector in guide, vector
+        assert (ROOT / source / vector).is_file(), vector
 
 
 def test_no_docs_page_links_retired_relay_archive() -> None:
@@ -49,14 +55,19 @@ def test_no_docs_page_links_retired_relay_archive() -> None:
     )
 
 
+def page_text(name: str) -> str:
+    source = (ROOT / name).read_text(encoding="utf-8")
+    return " ".join(unescape(re.sub(r"<[^>]+>", "", source)).split())
+
+
 def test_inbound_pages_describe_sequencer_receipt_verification() -> None:
-    pages = (
-        "docs/wiki/PortableVerifier.md",
-        "docs/site/paxeer-docs/src/app/proofs/page.tsx",
-        "docs/site/paxeer-docs/src/app/agents/page.tsx",
-        "docs/site/paxeer-docs/src/app/sdk/page.tsx",
-        "docs/site/paxeer-docs/src/app/programs/page.tsx",
-    )
+    pages = {
+        "docs/wiki/PortableVerifier.md": "[SDK sequencer receipt verification](SdkTerminalVerification.md)",
+        f"{SITE}/proofs/page.tsx": "Verify the node receipt key’s Ed25519 signature",
+        f"{SITE}/agents/page.tsx": "receipted verifies execution, and committed verifies inclusion",
+        f"{SITE}/sdk/page.tsx": "Verify receipt signatures and committed inclusion",
+        f"{SITE}/programs/page.tsx": "verify the submitted transaction and its committed receipt",
+    }
     retired_descriptions = (
         "CALL terminal decoder",
         "Program CALL terminal",
@@ -64,23 +75,21 @@ def test_inbound_pages_describe_sequencer_receipt_verification() -> None:
         "SdkTerminalVerification.md:50-62",
         "SdkTerminalVerification.md:57-58",
     )
-    for name in pages:
-        document = " ".join(unescape(re.sub(r"<[^>]+>", "", (ROOT / name).read_text(encoding="utf-8"))).split())
-        assert "SDK sequencer receipt verification" in document, (
-            f"{name}: missing sequencer receipt verification description"
-        )
+    for name, description in pages.items():
+        document = page_text(name)
+        assert description in document, f"{name}: missing receipt verification guidance"
         for retired in retired_descriptions:
             assert retired not in document, f"{name}: retired reference {retired}"
 
 
 def test_custody_credit_docs_are_retired() -> None:
-    pages = (
-        "docs/wiki/Bridge.md",
-        "docs/wiki/Programs.md",
-        "docs/site/paxeer-docs/src/app/programs/page.tsx",
-        "docs/wiki/Custody.md",
-        "docs/site/paxeer-docs/src/app/custody/page.tsx",
-    )
+    pages = {
+        "docs/wiki/Bridge.md": "has no custody-credit activity",
+        "docs/wiki/Programs.md": "kernel custody credit activity and its light client are retired",
+        f"{SITE}/programs/page.tsx": "a principal funds it through an ordinary transfer",
+        "docs/wiki/Custody.md": "funding a per-asset ledger account affect different balances",
+        f"{SITE}/custody/page.tsx": "layerxcustody precompile at 0x0000000000000000000000000000000000001013 is disabled",
+    }
     retired_references = (
         "lxp_bridge_credit",
         "lxp_bridge_light",
@@ -89,12 +98,8 @@ def test_custody_credit_docs_are_retired() -> None:
         "custody-credit-profile/v1",
         "custody-issued:",
     )
-    for name in pages:
-        document = " ".join(unescape(re.sub(r"<[^>]+>", "", (ROOT / name).read_text(encoding="utf-8"))).split())
-        assert (
-            "kernel custody credit activity and its light client are retired" in document
-        ), (
-            f"{name}: missing kernel custody credit and light client retirement notice"
-        )
+    for name, description in pages.items():
+        document = page_text(name)
+        assert description in document, f"{name}: missing current funding or retirement guidance"
         for retired in retired_references:
             assert retired not in document, f"{name}: retired reference {retired}"
