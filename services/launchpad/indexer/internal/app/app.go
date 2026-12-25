@@ -49,6 +49,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/chain"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/chain/nodechoice"
 	shareddb "github.com/Sidiora-Technologies/KindleLaunch/shared/db"
 	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
 	sharedlog "github.com/Sidiora-Technologies/KindleLaunch/shared/log"
@@ -80,6 +81,7 @@ type App struct {
 	replay          *processor.ReplayRunner
 	lifecycle       lifecycleRuntimeDocument
 	transport       *http.Transport
+	choiceCancel    context.CancelFunc
 
 	runtimeRPC      *ethclient.Client
 	runtimeRPCClose func()
@@ -173,13 +175,19 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			_ = rdb.Close()
 		}
 	}()
-	chainClient, err := chain.NewClient(ctx, cfg.RPCURL, cfg.RPCURLFallback)
+	choiceCtx, choiceCancel := context.WithCancel(ctx)
+	choice := nodechoice.New(cfg.RPCURL, cfg.RPCURLFallback, nodechoice.Options{Logger: logger})
+	go choice.Run(choiceCtx)
+
+	chainClient, err := chain.NewClientWithTransport(ctx, cfg.RPCURL, cfg.RPCURLFallback, choice.Transport(nil))
 	if err != nil {
+		choiceCancel()
 		return nil, err
 	}
 
 	defer func() {
 		if !secretOwned {
+			choiceCancel()
 			chainClient.Close()
 		}
 	}()
@@ -289,7 +297,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if err != nil {
 			return nil, err
 		}
-		runtimeRPC, runtimeRPCClose, err = receipt.NewBoundedRPCClientWithArchive(ctx, cfg.RPCURL, cfg.HistoricalRPCURL, receipt.ArchiveOptions{Concurrency: archiveTuning.Concurrency, AttemptTimeout: archiveTuning.AttemptTimeout, ThrottleBudget: archiveTuning.ThrottleBudget})
+		runtimeRPC, runtimeRPCClose, err = receipt.NewBoundedRPCClientWithArchive(ctx, cfg.RPCURL, cfg.HistoricalRPCURL, receipt.ArchiveOptions{Concurrency: archiveTuning.Concurrency, AttemptTimeout: archiveTuning.AttemptTimeout, ThrottleBudget: archiveTuning.ThrottleBudget, Transport: choice.Transport})
 		if err != nil {
 			return nil, err
 		}
@@ -420,6 +428,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		lifecycle.Committed.HistoricalConcurrency = archiveTuning.Concurrency
 		lifecycle.Committed.HistoricalReadahead = archiveTuning.Readahead
 		lifecycle.Committed.HistoricalAttemptTimeout = archiveTuning.AttemptTimeout
+		lifecycle.Committed.Transport = choice.Transport
 		if len(lifecycle.SourceSelectionKeys) > 0 {
 			selectionAuthority, e = source.NewSelectionAuthority(d.CanonicalStreamID, lifecycle.SourceSelectionKeys)
 			if e != nil {
@@ -448,6 +457,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			return nil, conversionErr
 		}
 		durableHeight.Store(watermarkUint64)
+		choice.SetCommittedHeight(durableHeight.Load)
 		runtimeHead = &canonicalRuntimeHead{source: history.RPC, store: st, stream: d.CanonicalStreamID, height: &durableHeight}
 		deps.Head = runtimeHead
 		deps.Source = history.RPC
@@ -547,7 +557,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			}
 			persistentPublisher = fixturePublishBarrier{Publisher: brokerPublisher, Path: cfg.FixturePubAckBarrier}
 		}
-		relay = &delivery.Relay{Store: durable, Publisher: persistentPublisher, Owner: d.Owner, Batch: 32, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 5}
+		relay = &delivery.Relay{Store: durable, Publisher: persistentPublisher, Owner: d.Owner, Batch: 32, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 5, Optimized: true}
 		replay = &processor.ReplayRunner{Store: st, Source: historicalQualified, Deliveries: durable, Owner: d.Owner, DeliverySchema: d.Schema, BatchSize: lifecycle.ReplayBatchSize, ReadTimeout: canonicalReadTimeout}
 		if lifecycle.Archive.Enabled {
 			catalog := doc.Production.CatalogJSON
@@ -680,6 +690,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		status.Progress = runtimeIngestionProgress(proc, runtimeHead)
 	}
 	httpapi.RegisterStatus(router, status)
+	if overlay != nil && os.Getenv("KERNEL_STREAM_SHADOW") == "false" {
+		overlay.EnableDisplay()
+		router.Handle("/internal/trade-preview", overlay)
+	}
 
 	router.Handle("/internal/ranking-evidence", pauses)
 	if selectionAuthority != nil {
@@ -698,7 +712,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		go overlay.Run(streamCtx, kernel.Reader{URL: os.Getenv("KERNEL_STREAM_URL"), Token: os.Getenv("KERNEL_STREAM_TOKEN")})
 	}
 	secretOwned = true
-	return &App{workers: workers, pauseWorkers: pauseWorkers, canonicalSource: canonicalSource, history: history, webhook: webhook, archive: typedArchive, rawArchive: rawArchive, replay: replay, lifecycle: lifecycle, transport: webhookTransport, secretStop: secretStop, tracker: tracker,
+	return &App{workers: workers, pauseWorkers: pauseWorkers, canonicalSource: canonicalSource, history: history, webhook: webhook, archive: typedArchive, rawArchive: rawArchive, replay: replay, lifecycle: lifecycle, transport: webhookTransport, choiceCancel: choiceCancel, secretStop: secretStop, tracker: tracker,
 		runtimeRPC: runtimeRPC, runtimeRPCClose: runtimeRPCClose, nats: nc, relay: relay, streamStop: streamStop,
 		Router:    runtimeHandlerWithIngestionState(tracker, router, metrics, proc.LeaseState),
 		Processor: proc,
@@ -724,6 +738,9 @@ func configureStream(emitter string, deps *processor.Deps, logger *slog.Logger) 
 
 // Close releases all resources.
 func (a *App) Close() {
+	if a.choiceCancel != nil {
+		a.choiceCancel()
+	}
 	if a.streamStop != nil {
 		a.streamStop()
 	}
@@ -1355,6 +1372,8 @@ func (h *canonicalRuntimeHead) Head(ctx context.Context) (int64, error) {
 	if conversionErr != nil {
 		return 0, conversionErr
 	}
+	writeStart := time.Now()
+	defer func() { source.RecordHeadWrite(ctx, time.Since(writeStart)) }()
 	if err = h.store.RetainCommittedHead(ctx, h.stream, headHeightInt64, strings.ToLower(head.Hash.Hex()), head.SourceID); err != nil {
 		return 0, err
 	}

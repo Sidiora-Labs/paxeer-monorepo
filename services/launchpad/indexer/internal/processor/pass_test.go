@@ -3,6 +3,7 @@ package processor
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -40,7 +41,8 @@ func TestPassWindow(t *testing.T) {
 	for k, v := range map[string]float64{
 		"passes": 2, "batchPasses": 2, "limit": 8, "maxWaiting": 11,
 		"passMs": 190, "headMs": 3, "leaseMs": 4, "blocksLogsMs": 6, "receiptsPinnedMs": 8,
-		"commitMs": 10, "commitRoundTrips": 14, "publicationMs": 12, "otherMs": 147,
+		"headWriteMs": 0,
+		"commitMs":    10, "commitRoundTrips": 14, "publicationMs": 12, "otherMs": 147,
 		"lastPassMs": 90, "lastPassBlocks": 2, "backgroundRenewMs": 7,
 	} {
 		if line[k] != v {
@@ -49,7 +51,7 @@ func TestPassWindow(t *testing.T) {
 	}
 	slow := line["slowest"].(map[string]any)
 	for k, v := range map[string]float64{
-		"passMs": 100, "headMs": 1, "leaseMs": 2, "blocksLogsMs": 3, "receiptsPinnedMs": 4,
+		"passMs": 100, "headMs": 1, "headWriteMs": 0, "leaseMs": 2, "blocksLogsMs": 3, "receiptsPinnedMs": 4,
 		"commitMs": 5, "commitRoundTrips": 7, "publicationMs": 6, "otherMs": 78,
 		"blocks": 2, "waiting": 9, "limitBefore": 2, "limitAfter": 4,
 	} {
@@ -92,5 +94,18 @@ func TestPassSlowWarning(t *testing.T) {
 	}
 	if line["level"] != "WARN" || line["blocks"] != float64(3) || line["commitMs"] != float64(900) || line["limitBefore"] != float64(4) || line["limitAfter"] != float64(1) {
 		t.Fatal(line)
+	}
+}
+
+func BenchmarkPassRecord(b *testing.B) {
+	c := newCommitProgress()
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	for i := 0; i < b.N; i++ {
+		now := time.Now()
+		sample := passTimes{start: now.Add(-time.Millisecond)}
+		sample.reads.RecordReadPart("blocksLogs", time.Microsecond)
+		sample.reads.RecordReadPart("qualifiedBatch", time.Microsecond)
+		c.now = func() time.Time { return now }
+		c.record(logger, &sample, 1)
 	}
 }

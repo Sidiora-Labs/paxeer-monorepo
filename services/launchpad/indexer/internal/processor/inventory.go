@@ -79,6 +79,10 @@ type inventoryCandidate struct {
 }
 
 func planInventory(ctx context.Context, c store.CanonicalTx, b store.CanonicalBatch, generation, version string, wait int64) ([]inventoryPlan, error) {
+	return planInventoryWithRun(ctx, c, b, generation, version, wait, nil)
+}
+
+func planInventoryWithRun(ctx context.Context, c store.CanonicalTx, b store.CanonicalBatch, generation, version string, wait int64, runs *completenessRuns) ([]inventoryPlan, error) {
 	if wait <= 0 || len(b.Blocks) == 0 {
 		return nil, errors.New("inventory wait bound and canonical blocks required")
 	}
@@ -115,7 +119,7 @@ func planInventory(ctx context.Context, c store.CanonicalTx, b store.CanonicalBa
 			// is this one.
 			continue
 		}
-		enrichment, prior, err := qualifiedInventoryEnrichment(ctx, c, b, fill, generation, version)
+		enrichment, prior, err := qualifiedInventoryEnrichmentWithRun(ctx, c, b, fill, generation, version, runs)
 		contiguous := false
 		if err == nil {
 			contiguous, err = inventoryPartitionContiguous(ctx, c.Tx, version, key, fill, prior, planned[key])

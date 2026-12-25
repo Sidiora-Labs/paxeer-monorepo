@@ -1,6 +1,7 @@
 package receipt
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -20,6 +21,54 @@ func assertQualificationRefusal(t *testing.T, err error, role, kind string, addr
 	want := "role=" + role + " kind=" + kind + " address=" + strings.ToLower(address.Hex()) + " cause=" + cause
 	if !strings.HasSuffix(err.Error(), want) {
 		t.Fatalf("refusal = %q, want suffix %q", err.Error(), want)
+	}
+}
+
+func TestQualificationReadPreservesUnderlyingFailure(t *testing.T) {
+	root := errors.New("state unavailable")
+	err := qualificationRead(root, qualificationRefusal("SidioraPool", "surface", common.HexToAddress("0x1"), "identity"))
+	if !IsTransientQualification(err) || !errors.Is(err, root) || !strings.Contains(err.Error(), "state unavailable") {
+		t.Fatalf("transient read = %v", err)
+	}
+	wrong := qualificationRefusal("SidioraPool", "surface", common.HexToAddress("0x1"), "identity")
+	if IsTransientQualification(wrong) {
+		t.Fatal("verified identity mismatch marked transient")
+	}
+}
+
+func TestQualificationReadClassifiesReadOutcomes(t *testing.T) {
+	fallback := qualificationRefusal("SidioraPool", "surface", common.HexToAddress("0x1"), "identity")
+	for _, tc := range []struct {
+		name      string
+		err       error
+		keepRange bool
+	}{
+		{name: "transport", err: errors.New("connection reset by peer")},
+		{name: "timeout", err: context.DeadlineExceeded},
+		{name: "range", err: errors.Join(ErrQualification, errors.New("source rpc: range_limit"))},
+		{name: "oversize", err: errors.Join(ErrQualification, errors.New("source rpc: oversized_body"))},
+		{name: "missing state", err: errors.New("state unavailable"), keepRange: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := qualificationRead(tc.err, fallback)
+			if IsTransientQualification(got) != tc.keepRange {
+				t.Fatalf("transient=%v, want %v: %v", IsTransientQualification(got), tc.keepRange, got)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{name: "revert", err: errors.Join(ErrQualification, errors.New("execution reverted"))},
+		{name: "empty", err: ErrQualification},
+		{name: "malformed", err: errors.Join(ErrQualification, errors.New("malformed response"))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := qualificationRead(tc.err, fallback); got != fallback || IsTransientQualification(got) {
+				t.Fatalf("got %v, want verified refusal", got)
+			}
+		})
 	}
 }
 

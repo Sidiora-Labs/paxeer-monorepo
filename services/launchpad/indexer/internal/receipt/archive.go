@@ -3,6 +3,7 @@ package receipt
 import (
 	"context"
 	"math"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -46,6 +47,8 @@ type ArchiveOptions struct {
 	// ThrottleBudget bounds the time one request waits on rate-limit
 	// refusals of either leg (0: DefaultThrottleBudget).
 	ThrottleBudget time.Duration
+	// Transport wraps only the live endpoint. The archive keeps its own transport.
+	Transport func(http.RoundTripper) http.RoundTripper
 }
 
 // BatchRead is the immutable block and receipt material used by a recovery

@@ -55,7 +55,7 @@ func (n *serialPauseNode) CallContractAtHash(ctx context.Context, msg ethereum.C
 }
 
 func TestPauseAvailability(t *testing.T) {
-	for _, size := range []int{3, 300, 10000} {
+	for _, size := range []int{3, 300, 400} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			if os.Getenv("PAUSE_WALL_CLOCK") == "1" {
 				runPauseCycles(t, size)

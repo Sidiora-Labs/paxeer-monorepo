@@ -90,9 +90,19 @@ func TestCanonicalPostgres(t *testing.T) {
 		t.Fatalf("committed batch reconciliation: %t %v", matched, reconcileErr)
 	}
 	unknown := b
-	unknown.BatchID = "not-committed"
+	unknown.BatchID = "batch100"
 	if matched, reconcileErr := st.ReconcileCanonicalCommit(ctx, unknown); reconcileErr != nil || matched {
 		t.Fatalf("unknown batch reconciliation: %t %v", matched, reconcileErr)
+	}
+	otherStream := b
+	otherStream.StreamID = "other-stream"
+	if matched, reconcileErr := st.ReconcileCanonicalCommit(ctx, otherStream); reconcileErr != nil || matched {
+		t.Fatalf("other stream reconciliation: %t %v", matched, reconcileErr)
+	}
+	afterLast := b
+	afterLast.BatchID = "zzzz-after-last"
+	if matched, reconcileErr := st.ReconcileCanonicalCommit(ctx, afterLast); reconcileErr != nil || matched {
+		t.Fatalf("batch after last reconciliation: %t %v", matched, reconcileErr)
 	}
 	changedBlock := b
 	changedBlock.Blocks = append([]BlockCompleteness(nil), b.Blocks...)
