@@ -101,7 +101,7 @@ def test_generated_system_pages_match_sources_and_reference_existing_files():
             assert (ROOT / "docs/system" / target).is_file(), target
 
     _, routes = generator.gen_routes()
-    assert "# Hosted route catalogue\n" in routes
+    assert routes.startswith("# Network and hosted service routes\n")
     assert "Router routes" not in routes
     index = (ROOT / "docs/system/INDEX.md").read_text(encoding="utf-8")
     assert "[Hosted route catalogue](routes.md)" in index

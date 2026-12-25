@@ -1838,6 +1838,7 @@ Served at `0x1015` from `v6.12.0`, replacing the legacy exchange ABI. Orders and
 - `OrderExpired(uint256 indexed orderId, address indexed user, uint256 indexed marketId)`
 - `OrderOptions(uint256 indexed orderId, uint8 timeInForce, bool reduceOnly, uint256 limitPrice, uint256 acceptablePrice, uint64 deadline, bytes16 cloid)`
 - `OrderPlaced(uint256 indexed orderId, address indexed user, uint256 indexed marketId, uint8 orderType, bool isLong, uint256 triggerPrice, uint256 sizeUsd)`
+- `OrderTriggerRejected(uint256 indexed orderId, uint8 orderType)`
 - `OrderTriggered(uint256 indexed orderId, uint256 indexed marketId, uint256 markPrice)`
 - `PositionClosed(uint256 indexed positionId, address indexed user, uint256 indexed marketId, uint256 closedSizeUsd, uint256 exitPrice, int256 realizedPnl, bool isFullClose)`
 - `PositionEntryPriceChanged(uint256 indexed positionId, uint256 oldEntryPrice, uint256 newEntryPrice)`

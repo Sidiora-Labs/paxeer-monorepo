@@ -17,13 +17,17 @@ This reference covers the wallet package, the agent TypeScript and Python SDKs, 
 
 ## Wallet (`sdk/wallet`)
 
-Package [`@sidioralabs/paxeer-wallet`](../../sdk/wallet/package.json) has three public entry points:
+Package [`@sidioralabs/paxeer-wallet`](../../sdk/wallet/package.json) has 7 public entry points:
 
 | Import | Source | Surface |
 |---|---|---|
 | `@sidioralabs/paxeer-wallet` | [`src/index.ts`](../../sdk/wallet/src/index.ts) | `PaxeerWallet`, EVM review types, and re-exports of the modules below |
-| `@sidioralabs/paxeer-wallet/provider` | [`src/provider.ts`](../../sdk/wallet/src/provider.ts) | `PaxeerProvider`, `PaxeerProviderConfig`, `TokenSupplier`, `ConfirmRequest`, `BindingRefusedError`, `PAXEER_CHAIN_ID`, `LEDGER_PRECOMPILE_LOG_FLOOR`, `ledgerLogFloor` |
+| `@sidioralabs/paxeer-wallet/provider` | [`src/gateway-provider.ts`](../../sdk/wallet/src/gateway-provider.ts) | `GATEWAY_CODES`, `GatewayCode`, `GatewayProviderError`, `GatewayPendingOutcome`, `GatewayProviderOptions`, `GatewayProvider`, `createGatewayProvider`, `GatewayOwnerOptions`, `createOwnerClient` |
+| `@sidioralabs/paxeer-wallet/receipt` | [`src/receipt.ts`](../../sdk/wallet/src/receipt.ts) | `readReceiptKeyPins`, `encodeKernelReceipt`, `AuthenticatedSequencerReceiptAnswer`, `requireAuthenticatedReceipt`, `decodeSequencerReceipt`, `authenticateSequencerReceipt`, `matchReceiptTransaction`, `readSequencerReceipt`, `ReceiptTimeoutError`, `WaitForSequencerReceiptOptions`, `waitForSequencerReceipt` |
+| `@sidioralabs/paxeer-wallet/types` | [`src/types.ts`](../../sdk/wallet/src/types.ts) | `PaxeerWalletConfig`, `PublicWallet`, `ChainInfo`, `TxRequest`, `SignTxResponse`, `SubmittedSendTxResponse`, `SendTxOutcomeUnknown`, `SendTxHeld`, `SendTxResponse`, `assertSendTxResponse`, `SignMessageResponse`, `PaxeerWalletError`, `FundedUnsupportedError`, `FundedDenyCode`, `FundedAccountStatus`, `FundedWhitelistEntry`, `FundedTier`, `FundedAccount`, `FundedTierSummary`, `FundedBalances`, `FundedSelfResponse`, `FundedFundingTxHashes`, `FundedProvisionResponse`, `FundedDenyDetail`, `JsonRpcParams`, `JsonRpcCall`, `JsonRpcErrorObject`, `JsonRpcOutcome`, `UnifiedAccountDocument`, `ChainAccount`, `BankBalance`, `Balances`, `BankAsset`, `AssetPage`, `Capabilities`, `KernelReason`, `ConsensusHead`, `NetworkHead`, `HistoryAssetMetadata`, `HistoryItem`, `HistoryPage`, `ChainHistoryItem`, `ChainHistoryPage`, `HistoryQuery`, `KernelBackendName`, `KernelAvailable`, `KernelUnavailableState`, `KernelAvailabilityState`, `KernelRead`, `KernelDocument`, `HumanMoney`, `IntentEndpointKind`, `IntentEndpoint`, `IntentDomain`, `PlanIntentRequest`, `IntentLeg`, `IntentSigningRequirement`, `IntentPlan`, `IntentLegBinding`, `SubmitPlanRequest`, `JourneyState`, `IntentSubmission`, `EvidenceClass`, `VerificationLevel`, `EvidenceRef`, `JourneyStage`, `JourneyKind`, `Journey`, `HumanErrorBody`, `ExplorerRung`, `SequencerRung`, `SequencerReceiptView`, `SequencerReceiptAnswer`, `ReceiptKeyPin`, `ExplorerTransactionStatus`, `Hex`, `RequestArguments`, `ProviderEvent`, `ProviderListener`, `Eip1193Provider`, `ProviderConnectInfo`, `TransactionParams`, `UintInput`, `SponsoredCall`, `SponsorQuote`, `SponsoredBatchConstruction`, `Eip7702AuthorizationConstruction`, `DigestConstruction`, `WireSponsoredBatch`, `WireEip7702Authorization`, `WireDigestConstruction`, `SignTypedDataResponse`, `SignDigestResponse`, `TypedDataPayload`, `SponsoredSubmitRequest`, `SponsoredSubmitResponse` |
+| `@sidioralabs/paxeer-wallet/owner` | [`src/owner.ts`](../../sdk/wallet/src/owner.ts) | `AgentMode`, `AgentPolicy`, `AgentPolicyPatch`, `AgentRuleInput`, `AgentRule`, `AgentBudgetInput`, `AgentBudgetCreated`, `AgentBudget`, `OwnedAgentSummary`, `OwnedAgent`, `AgentFundingInput`, `AgentSweepInput`, `AgentTreasuryResult`, `AgentActivity`, `OwnerClientOptions`, `OwnerClient` |
 | `@sidioralabs/paxeer-wallet/react` | [`src/react.ts`](../../sdk/wallet/src/react.ts) | Optional React hooks and their result/options interfaces; React 18 or later is a peer dependency |
+| `@sidioralabs/paxeer-wallet/agent-client` | [`src/agent-client.ts`](../../sdk/wallet/src/agent-client.ts) | `AgentChallengeRequest`, `AgentChallengeResponse`, `AgentVerifyRequest`, `AgentTokenResponse`, `AgentVerifyResponse`, `AgentWallet`, `AgentWhoamiResponse`, `AgentMeResponse`, `AgentProvisionRequest`, `AgentProvisionResponse`, `AgentBalancesResponse`, `AgentTransactionRequest`, `AgentTransactionBody`, `AgentSimulationResponse`, `AgentAllowanceQuery`, `AgentAllowanceResponse`, `AgentTransactionReceipt`, `AgentSignResponse`, `AgentGatewayReceipt`, `AgentSendResponse`, `AgentBroadcastOutcomeUnknown`, `AgentBroadcastResponse`, `AgentSignMessageRequest`, `AgentSignTypedDataRequest`, `AgentTransferRequest`, `AgentApproveRequest`, `AgentAllowanceAndCallRequest`, `AgentActionStatus`, `AgentActionPhase`, `AgentActionErrorCode`, `AgentActionError`, `AgentActionResponse`, `AgentSigningOptions`, `AgentClient` |
 
 ### Wallet authentication and signing
 
@@ -951,6 +955,7 @@ Distribution `sidioralabs-layerx-sdk`, import `layerx_sdk`, entry point [`__init
 - `PxPaxeerHead`
 - `PxResolvedIdentities`
 - `PxRpcError`
+- `RETIRED_OPERATION_NAMES`
 - `ReceiptFailureCode`
 - `ReceiptKey`
 - `ReceiptVerification`
