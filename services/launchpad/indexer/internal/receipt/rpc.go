@@ -517,7 +517,12 @@ func (t *boundedRPCTransport) archiveExchange(window context.Context, request *h
 			cancel()
 			return nil, nil, err
 		}
-		response, encoded, err = t.exchangeVia(read, t.archive, retry, limit, method)
+		// A nil *http.Transport in the interface would not read as nil in exchangeVia.
+		var archive http.RoundTripper
+		if t.archive != nil {
+			archive = t.archive
+		}
+		response, encoded, err = t.exchangeVia(read, archive, retry, limit, method)
 		cancel()
 		overloaded := err == nil && (response.StatusCode == http.StatusBadGateway || response.StatusCode == http.StatusServiceUnavailable || response.StatusCode == http.StatusGatewayTimeout)
 		if overloaded {
