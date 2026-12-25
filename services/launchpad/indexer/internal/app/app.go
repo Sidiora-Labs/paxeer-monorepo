@@ -178,6 +178,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	choiceCtx, choiceCancel := context.WithCancel(ctx)
 	choice := nodechoice.New(cfg.RPCURL, cfg.RPCURLFallback, nodechoice.Options{Logger: logger})
 	go choice.Run(choiceCtx)
+	// Make the initial committed reads observe the chooser's opening decision.
+	// The timeout preserves the legacy first-node startup when the fallback is
+	// absent or unavailable.
+	openingCtx, openingCancel := context.WithTimeout(ctx, 3*time.Second)
+	choice.WaitOpening(openingCtx)
+	openingCancel()
 
 	chainClient, err := chain.NewClientWithTransport(ctx, cfg.RPCURL, cfg.RPCURLFallback, choice.Transport(nil))
 	if err != nil {
@@ -448,9 +454,6 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, fmt.Errorf("indexer: source-issued canonical bootstrap checkpoint unavailable: %w", e)
 		}
-		if e = verifyCanonicalRuntimeCheckpoint(ctx, pool, history.RPC, d.CanonicalStreamID, watermark, lifecycle); e != nil {
-			return nil, e
-		}
 		var durableHeight atomic.Uint64
 		watermarkUint64, conversionErr := checked.Convert[uint64](watermark)
 		if conversionErr != nil {
@@ -463,7 +466,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		deps.Source = history.RPC
 		sources.Log = history
 		sources.Head = deps.Head
-		if _, e = deps.Head.Head(ctx); e != nil {
+		if e = startCanonicalHead(ctx, pool, runtimeHead, watermark, lifecycle, time.Second, 15*time.Second); e != nil {
 			return nil, e
 		}
 		var historicalQualified processor.QualifiedBatchSource = &source.HistoricalQualifiedSource{History: history, Authority: qualified, DurableHeight: durableHeight.Load}
@@ -1361,6 +1364,9 @@ func (h *canonicalRuntimeHead) Head(ctx context.Context) (int64, error) {
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
 		}
+		if !source.IsHeadContradiction(err) {
+			return 0, err
+		}
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
 		return 0, errors.Join(err, h.store.QuarantineCommittedHead(cleanup, h.stream))
@@ -1549,6 +1555,43 @@ func captureArchiveBatch(ctx context.Context, pool *pgxpool.Pool, st *store.Stor
 	}
 	_, _, err = raw.Capture(ctx, next, to)
 	return err
+}
+
+// Both startup reads share one catch-up budget. Keep the last lag error if
+// that budget expires, including when it expires during an RPC.
+func startCanonicalHead(parent context.Context, pool *pgxpool.Pool, head *canonicalRuntimeHead, watermark int64, doc lifecycleRuntimeDocument, interval, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(parent, limit)
+	defer cancel()
+	var lag error
+	for {
+		err := verifyCanonicalRuntimeCheckpoint(ctx, pool, head.source, head.stream, watermark, doc)
+		var behind bool
+		if err != nil {
+			behind = head.source.CheckpointBehind(ctx, err, head.height.Load())
+		} else {
+			_, err = head.Head(ctx)
+			var failure *source.SourceError
+			behind = errors.As(err, &failure) && failure.Kind == source.BehindError
+		}
+		if parent.Err() != nil {
+			return parent.Err()
+		}
+		if ctx.Err() != nil && lag != nil {
+			return lag
+		}
+		if !behind {
+			return err
+		}
+		lag = err
+		select {
+		case <-ctx.Done():
+			if parent.Err() != nil {
+				return parent.Err()
+			}
+			return lag
+		case <-time.After(interval):
+		}
+	}
 }
 
 func verifyCanonicalRuntimeCheckpoint(ctx context.Context, pool *pgxpool.Pool, provider *source.CommittedSource, stream string, height int64, doc lifecycleRuntimeDocument) error {
