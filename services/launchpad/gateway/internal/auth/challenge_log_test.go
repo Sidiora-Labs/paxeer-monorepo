@@ -26,17 +26,17 @@ func captureChallengeLogs(t *testing.T) *bytes.Buffer {
 }
 
 func TestChallengeIngress(t *testing.T) {
-	trusted := []netip.Prefix{netip.MustParsePrefix("10.10.0.0/16"), netip.MustParsePrefix("2001:db8:1::/48")}
+	trusted := []netip.Prefix{netip.MustParsePrefix("10.10.0.0/16"), netip.MustParsePrefix("fd00::/8")}
 	for _, tc := range []struct {
 		name, peer                           string
 		fields                               []string
 		real, classes, match, source, client string
 		trusted                              bool
 	}{
-		{"ipv4", "10.10.1.1:8000", []string{"192.0.2.1, 192.168.0.2", "10.10.1.2"}, "::ffff:192.168.0.2", "public,private,trusted", "1", "forwarded", "192.168.0.2", true},
-		{"ipv6", "[2001:db8:1::1]:8000", []string{"2001:db8:2::4,2001:db8:1::2"}, "2001:db8:2::4", "public,trusted", "0", "forwarded", "2001:db8:2::4", true},
+		{"ipv4", "10.10.1.1:8000", []string{"192.0.2.1, 192.168.0.2", "10.10.1.2"}, "::ffff:192.168.0.2", "public,private,trusted", "1", "connection", "10.10.1.1", true},
+		{"ipv6", "[fd00::1]:8000", []string{"2001:db8:2::4,2001:db8:1::2"}, "2001:db8:2::4", "public,public", "0", "forwarded", "2001:db8:2::", true},
 		{"malformed", "10.10.1.1:8000", []string{"192.0.2.1,,secret-text,fe80::1%zone"}, "192.0.2.3", "public,bad,bad,bad", "none", "connection", "10.10.1.1", true},
-		{"real", "10.10.1.1:8000", nil, "2001:db8:2::5", "", "none", "real-ip", "2001:db8:2::5", true},
+		{"real", "10.10.1.1:8000", nil, "2001:db8:2::5", "", "none", "connection", "10.10.1.1", true},
 		{"untrusted", "192.0.2.1:8000", []string{"10.10.1.2,203.0.113.2"}, "", "trusted,public", "none", "connection", "192.0.2.1", false},
 		{"all trusted", "10.10.1.1:8000", []string{"10.10.1.2"}, "203.0.113.3", "trusted", "none", "connection", "10.10.1.1", true},
 	} {
@@ -49,7 +49,7 @@ func TestChallengeIngress(t *testing.T) {
 				}
 				w.WriteHeader(201)
 			})
-			handler := ObserveChallenges(router, trusted)
+			handler := ObserveChallenges(router, trusted, nil)
 			for range 2 {
 				req := httptest.NewRequest("POST", "/v2/auth/challenges", nil)
 				req.RemoteAddr = tc.peer
@@ -70,7 +70,14 @@ func TestChallengeIngress(t *testing.T) {
 			if tc.classes != "" {
 				classes = strings.Split(tc.classes, ",")
 			}
-			want := map[string]any{"level": "INFO", "msg": "identity challenge ingress", "xff_hops": len(classes), "xff_classes": classes, "real_ip_present": tc.real != "", "real_ip_hop": tc.match, "peer_trusted": tc.trusted, "counted_source": tc.source}
+			peerClass := "private"
+			if tc.name == "ipv6" {
+				peerClass = "unique-local IPv6"
+			}
+			if !tc.trusted {
+				peerClass = "public"
+			}
+			want := map[string]any{"peer_class": peerClass, "level": "INFO", "msg": "identity challenge ingress", "xff_hops": len(classes), "xff_classes": classes, "real_ip_present": tc.real != "", "real_ip_hop": tc.match, "peer_trusted": tc.trusted, "counted_source": tc.source}
 			got, _ := json.Marshal(actual)
 			expected, _ := json.Marshal(want)
 			if !bytes.Equal(got, expected) {
@@ -101,7 +108,7 @@ func TestChallengeUnavailableLog(t *testing.T) {
 				}
 				recordChallengeError(r.Context(), challengeUnavailable(tc.err, fallback))
 				w.WriteHeader(503)
-			}), nil)
+			}), nil, nil)
 			for range 2 {
 				handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/v2/auth/challenges", nil))
 			}

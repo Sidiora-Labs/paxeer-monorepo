@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -121,14 +122,42 @@ type Config struct {
 	MaxUploadBytes int64 `env:"MAX_UPLOAD_BYTES" envDefault:"6291456"` // 6 MiB
 
 	// ── Public ingress rate limiting (i12) ──────────────────────────────────
-	RateLimitMax           int `env:"RATE_LIMIT_MAX" envDefault:"120"`
-	RateLimitWindowSeconds int `env:"RATE_LIMIT_WINDOW_SECONDS" envDefault:"60"`
+	// Only private site relays that forward the edge-sanitized visitor pair.
+	IdentityWebProxyCIDRs  string `env:"GATEWAY_IDENTITY_WEB_PROXY_CIDRS"`
+	RateLimitMax           int    `env:"RATE_LIMIT_MAX" envDefault:"120"`
+	RateLimitWindowSeconds int    `env:"RATE_LIMIT_WINDOW_SECONDS" envDefault:"60"`
 
 	// Optional CORS allowlist (comma-separated). Empty/"*" allows all (dev).
 	CORSAllowedOrigins string `env:"CORS_ALLOWED_ORIGINS"`
 }
 
 var validLevels = map[string]struct{}{"debug": {}, "info": {}, "warn": {}, "error": {}}
+
+// IdentityWebProxies does not extend trust for unrelated gateway routes.
+func (c Config) IdentityWebProxies() ([]netip.Prefix, error) {
+	if c.IdentityWebProxyCIDRs == "" {
+		return nil, nil
+	}
+	var proxies []netip.Prefix
+	for raw := range strings.SplitSeq(c.IdentityWebProxyCIDRs, ",") {
+		p, err := netip.ParsePrefix(strings.TrimSpace(raw))
+		if err != nil || p != p.Masked() || p.Addr().Is4In6() || len(proxies) >= 16 || !privateProxyRange(p) {
+			return nil, errors.New("GATEWAY_IDENTITY_WEB_PROXY_CIDRS requires up to 16 private network prefixes")
+		}
+		proxies = append(proxies, p)
+	}
+	return proxies, nil
+}
+
+func privateProxyRange(p netip.Prefix) bool {
+	for _, block := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7", "127.0.0.0/8", "::1/128"} {
+		network := netip.MustParsePrefix(block)
+		if network.Contains(p.Addr()) && network.Bits() <= p.Bits() {
+			return true
+		}
+	}
+	return false
+}
 
 // Load parses the process environment into a validated Config.
 func Load() (Config, error) {
@@ -223,6 +252,9 @@ func (c *Config) Validate() error {
 	}
 	if c.MaxUploadBytes <= 0 {
 		errs = append(errs, fmt.Errorf("MAX_UPLOAD_BYTES %d must be positive", c.MaxUploadBytes))
+	}
+	if _, err := c.IdentityWebProxies(); err != nil {
+		errs = append(errs, err)
 	}
 	if c.RateLimitMax <= 0 {
 		errs = append(errs, fmt.Errorf("RATE_LIMIT_MAX %d must be positive", c.RateLimitMax))

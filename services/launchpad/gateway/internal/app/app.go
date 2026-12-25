@@ -97,6 +97,10 @@ type App struct {
 // with health endpoints, rate-limited public routes, the auth + social tunnel,
 // the media serve edge, and the guarded upload.
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, error) {
+	webProxies, proxyErr := cfg.IdentityWebProxies()
+	if proxyErr != nil {
+		return nil, proxyErr
+	}
 	secretCheck, secretStop, secretErr := cfg.ResolveProductionSecrets(ctx)
 	if secretErr != nil {
 		return nil, secretErr
@@ -431,7 +435,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	secretOwned = true
 	result := &App{secretStop: secretStop, tracker: tracker, Router: runtimeHandler(tracker, publicGatewayHandler(mux, cfg), metrics), identity: identity, rpc: identityRPC, pool: pool, controlPool: controlPool, controlBatchPool: controlBatch, redis: rdb, logger: logger}
-	result.Router = auth.ObserveChallenges(result.Router, trustedProxies)
+	result.Router = auth.ObserveChallenges(result.Router, webProxies, trustedProxies)
 	result.devIdentity = devIdentity
 	if connected != nil {
 		result.privateRouter = privateRouter
