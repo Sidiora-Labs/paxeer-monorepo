@@ -146,6 +146,11 @@
       "status": "versioned"
     },
     {
+      "name": "pmmmath",
+      "origin": "precompiles/pmmmath/abi/abi.json",
+      "status": "versioned"
+    },
+    {
       "name": "layerxledger",
       "origin": "precompiles/layerxledger/abi.json",
       "status": "merge"
@@ -5132,6 +5137,25 @@
         }
       ],
       "anonymous": false
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "orderId",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint8",
+          "name": "orderType",
+          "type": "uint8"
+        }
+      ],
+      "name": "OrderTriggerRejected",
+      "type": "event"
     },
     {
       "anonymous": false,
@@ -28736,6 +28760,23 @@
     },
     {
       "type": "function",
+      "name": "quoteSwap",
+      "stateMutability": "pure",
+      "inputs": [
+        {
+          "name": "input",
+          "type": "bytes"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "type": "function",
       "name": "reschedule",
       "stateMutability": "nonpayable",
       "inputs": [
@@ -29215,6 +29256,105 @@
       "outputs": [
         {
           "name": "jobId",
+          "type": "uint256"
+        }
+      ]
+    },
+    {
+      "type": "function",
+      "name": "solveTarget",
+      "stateMutability": "pure",
+      "inputs": [
+        {
+          "name": "v",
+          "type": "uint256"
+        },
+        {
+          "name": "surplus",
+          "type": "uint256"
+        },
+        {
+          "name": "piWad",
+          "type": "uint256"
+        },
+        {
+          "name": "kWad",
+          "type": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "v0",
+          "type": "uint256"
+        }
+      ]
+    },
+    {
+      "type": "function",
+      "name": "solveTrade",
+      "stateMutability": "pure",
+      "inputs": [
+        {
+          "name": "v0",
+          "type": "uint256"
+        },
+        {
+          "name": "v1",
+          "type": "uint256"
+        },
+        {
+          "name": "delta",
+          "type": "uint256"
+        },
+        {
+          "name": "piWad",
+          "type": "uint256"
+        },
+        {
+          "name": "kWad",
+          "type": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "v2",
+          "type": "uint256"
+        }
+      ]
+    },
+    {
+      "type": "function",
+      "name": "integrate",
+      "stateMutability": "pure",
+      "inputs": [
+        {
+          "name": "v0",
+          "type": "uint256"
+        },
+        {
+          "name": "v1",
+          "type": "uint256"
+        },
+        {
+          "name": "v2",
+          "type": "uint256"
+        },
+        {
+          "name": "piWad",
+          "type": "uint256"
+        },
+        {
+          "name": "kWad",
+          "type": "uint256"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "amountDown",
+          "type": "uint256"
+        },
+        {
+          "name": "amountUp",
           "type": "uint256"
         }
       ]

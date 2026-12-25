@@ -85,9 +85,11 @@ records its `name`, repository `origin` (or Go file and ABI constant), and `stat
 
 - `versioned`: ABI files declared by `precompileInfoSources` in the node's
   [precompile registry](../../../../precompiles/setup.go), including bank, staking,
-  launchpad, perps, pricefeed and spot. The generator checks the
+  launchpad, perps, pricefeed and spot, plus the `pmmmath` ABI embedded by its
+  served `GetPrecompileInfoE` branch. The generator checks the
   `GetCustomPrecompilesE` constructors and the `v6120Contracts` version switch in
-  [node/app.go](../../../../node/app.go).
+  [node/app.go](../../../../node/app.go), and derives embedded ABI paths from
+  their Go source.
 - `merge`: ABIs selected by `MergeAddressTable`, including ledger, pay, auth,
   programs and chains, plus the served ABI constants in
   [layerxagent](../../../../precompiles/layerxagent). Constructor ABIs include

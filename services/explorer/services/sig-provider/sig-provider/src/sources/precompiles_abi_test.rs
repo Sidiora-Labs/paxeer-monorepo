@@ -1,4 +1,5 @@
 use super::PrecompileSource;
+use crate::SignatureSource;
 #[path = "abi_inventory_test_support.rs"]
 mod inventory;
 use std::collections::{BTreeSet, HashMap};
@@ -53,4 +54,29 @@ fn embedded_table_matches_abi_files() {
         expected_events,
         "embedded events must equal the versioned and historical ABI union"
     );
+}
+
+#[tokio::test]
+async fn pmmmath_abi_selectors_are_locally_resolved() {
+    let contract = ethabi::Contract::load(
+        include_bytes!("../../../../../../../precompiles/pmmmath/abi/abi.json").as_slice(),
+    )
+    .unwrap();
+    let source = PrecompileSource::new();
+    for name in ["integrate", "solveTrade", "solveTarget", "quoteSwap"] {
+        let function = contract.function(name).unwrap();
+        let selector = hex::encode(function.short_signature());
+        let expected = canonical_signature(
+            name,
+            function.inputs.iter().map(|input| input.kind.to_string()),
+        );
+        assert!(
+            source
+                .get_function_signatures(&selector)
+                .await
+                .unwrap()
+                .contains(&expected),
+            "missing local signature for {name} ({selector})"
+        );
+    }
 }

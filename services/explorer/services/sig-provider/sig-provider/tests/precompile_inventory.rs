@@ -132,7 +132,9 @@ async fn precompile_table_coverage_matches_versioned_node_inventory() {
         let abi: Vec<Value> = serde_json::from_str(&raw).unwrap();
         expected.extend(
             abi.into_iter()
-                .filter(|item| item["type"] == "function" || item["type"] == "event")
+                .filter(|item| {
+                    item["type"] == "function" || item["type"] == "event" || item["type"] == "error"
+                })
                 .map(canonical_abi_entry),
         );
     }
@@ -149,6 +151,7 @@ async fn precompile_table_coverage_matches_versioned_node_inventory() {
     );
     for name in [
         "perps",
+        "pmmmath",
         "pricefeed",
         "spot_pecor",
         "spot_orders",

@@ -33,7 +33,43 @@ def generate():
     app = (ROOT / "node/app.go").read_text()
     switch = app.split("func (app *App) v6120Contracts()", 1)[1].split("\n}\n", 1)[0]
     node_sources = "\n".join(path.read_text() for path in sorted((ROOT / "node").glob("*.go")) if not path.name.endswith("_test.go"))
-    imports = dict(re.findall(r'(\w+)\s+"github.com/Sidiora-Labs/Paxeer-X-Network/(precompiles/[^"\n]+)"', node_sources))
+
+    def imported_packages(source):
+        # Go uses the final path component as the package name when no alias is
+        # present. Keep both forms so constructor checks cover either spelling.
+        imports = {}
+        for match in re.finditer(
+            r'(?m)^\s*(?:(\w+)\s+)?"github.com/Sidiora-Labs/Paxeer-X-Network/(precompiles/[^"\n]+)"',
+            source,
+        ):
+            alias, path = match.groups()
+            imports[alias or path.rsplit("/", 1)[-1]] = path
+        return imports
+
+    imports = imported_packages(node_sources)
+    setup_imports = imported_packages(setup)
+
+    # pmmmath is served by GetPrecompileInfoE rather than the metadata map. Read
+    # its name and embedded ABI path from that branch, just as registry entries
+    # are read from precompileInfoSources.
+    served = []
+    for package_alias in re.findall(r'if name == (\w+)\.PrecompileName\s*\{', setup):
+        package = setup_imports.get(package_alias)
+        if not package:
+            raise ValueError(f"served producer {package_alias} has no import")
+        package_root = ROOT / package
+        package_code = "\n".join(path.read_text() for path in package_root.glob("**/*.go"))
+        name_match = re.search(r'PrecompileName\s*=\s*"([^"]+)"', package_code)
+        embeds = re.findall(r'//go:embed\s+([^\s]+\.json)', package_code)
+        if not name_match or len(embeds) != 1:
+            raise ValueError(f"served producer {package} must expose one embedded ABI")
+        abi_path = next(
+            path
+            for path in package_root.glob("**/*.go")
+            if re.search(r'//go:embed\s+' + re.escape(embeds[0]) + r'\b', path.read_text())
+        )
+        served.append((name_match.group(1), str((abi_path.parent / embeds[0]).relative_to(ROOT / "precompiles"))))
+    sources.extend((name, path) for name, path in served if (name, path) not in sources)
     packages = {path.split("/")[0] for _, path in sources}
     custom = setup.split("func GetCustomPrecompilesE(", 1)[1].split("\n}\n", 1)[0]
     for package in set(re.findall(r'(\w+)\.GetVersioned\(', custom)):

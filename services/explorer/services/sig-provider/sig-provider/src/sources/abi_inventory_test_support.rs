@@ -59,6 +59,36 @@ fn code(paths: &[PathBuf]) -> String {
         .join("\n")
 }
 
+fn recursive_files(directory: &Path) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            paths.extend(recursive_files(&path));
+        } else if path.extension().is_some_and(|ext| ext == "go") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    paths
+}
+
+fn imported_packages(code: &str) -> BTreeMap<String, String> {
+    code.lines()
+        .filter_map(|line| {
+            let marker = "\"github.com/Sidiora-Labs/Paxeer-X-Network/";
+            let (prefix, remainder) = line.split_once(marker)?;
+            let path = remainder.split('\"').next()?.to_owned();
+            let alias = prefix
+                .split_whitespace()
+                .last()
+                .map(str::to_owned)
+                .unwrap_or_else(|| path.rsplit('/').next().unwrap().to_owned());
+            Some((alias, path))
+        })
+        .collect()
+}
+
 fn receiver_names<'a>(code: &'a str, call: &str) -> BTreeSet<&'a str> {
     code.split(call)
         .collect::<Vec<_>>()
@@ -77,7 +107,7 @@ fn receiver_names<'a>(code: &'a str, call: &str) -> BTreeSet<&'a str> {
 pub fn declared_abi_inventory() -> Value {
     let embedded: Value = serde_json::from_str(include_str!("precompiles.json")).unwrap();
     let setup = fs::read_to_string(root().join("precompiles/setup.go")).unwrap();
-    let sources: Vec<_> = block(&setup, "var precompileInfoSources =")
+    let mut sources: Vec<_> = block(&setup, "var precompileInfoSources =")
         .lines()
         .filter(|line| line.trim_start().starts_with('"'))
         .map(|row| {
@@ -86,6 +116,73 @@ pub fn declared_abi_inventory() -> Value {
         })
         .collect();
     assert!(!sources.is_empty(), "declared ABI registry must be present");
+    let setup_imports = imported_packages(&setup);
+    for line in setup
+        .lines()
+        .filter(|line| line.contains("if name ==") && line.contains(".PrecompileName"))
+    {
+        let alias = line
+            .split_once("if name ==")
+            .unwrap()
+            .1
+            .trim()
+            .split('.')
+            .next()
+            .unwrap();
+        let package = setup_imports
+            .get(alias)
+            .unwrap_or_else(|| panic!("served producer {alias} has no import"));
+        let package_root = root().join(package);
+        let files = recursive_files(&package_root);
+        let package_code = code(&files);
+        let name = package_code
+            .lines()
+            .find_map(|line| {
+                line.split_once("PrecompileName").and_then(|(_, rest)| {
+                    rest.split_once('=')
+                        .map(|(_, value)| value.trim().trim_matches('"').to_owned())
+                })
+            })
+            .unwrap();
+        let embeds: Vec<_> = files
+            .iter()
+            .filter_map(|path| {
+                let source = fs::read_to_string(path).unwrap();
+                source.lines().find_map(|line| {
+                    line.split_once("//go:embed ")
+                        .map(|(_, value)| value.trim().to_owned())
+                        .filter(|value| value.ends_with(".json"))
+                })
+            })
+            .collect();
+        assert_eq!(
+            embeds.len(),
+            1,
+            "served producer must expose one embedded ABI"
+        );
+        let abi_path = files
+            .iter()
+            .find(|path| {
+                fs::read_to_string(path)
+                    .unwrap()
+                    .contains(&format!("//go:embed {}", embeds[0]))
+            })
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join(&embeds[0]);
+        let path = abi_path
+            .strip_prefix(root().join("precompiles"))
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if !sources
+            .iter()
+            .any(|(candidate, origin)| candidate == &name && origin == &path)
+        {
+            sources.push((name, path));
+        }
+    }
     let packages: BTreeSet<_> = sources
         .iter()
         .map(|(_, path)| path.split('/').next().unwrap())
@@ -95,7 +192,14 @@ pub fn declared_abi_inventory() -> Value {
         ".GetVersioned(",
     ) {
         assert!(
-            packages.contains(package),
+            packages.contains(
+                package
+                    .strip_prefix("precompiles/")
+                    .unwrap_or(package)
+                    .split('/')
+                    .next()
+                    .unwrap()
+            ),
             "registered producer {package} has no ABI inventory"
         );
     }
@@ -121,25 +225,24 @@ pub fn declared_abi_inventory() -> Value {
     let app = fs::read_to_string(root().join("node/app.go")).unwrap();
     let switch = block(&app, "func (app *App) v6120Contracts()");
     let node_code = code(&go_files(&root().join("node")));
-    let imports: BTreeMap<_, _> = node_code
-        .lines()
-        .filter_map(|line| {
-            let (alias, remainder) = line.split_once('"')?;
-            let path = remainder.split('"').next()?;
-            path.strip_prefix("github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/")
-                .map(|path| (alias.trim(), path))
-        })
-        .collect();
+    let imports = imported_packages(&node_code);
     let mut historical = BTreeSet::new();
     for alias in receiver_names(switch, ".NewPrecompile(")
         .union(&receiver_names(switch, ".NewPrecompileWithKeeper("))
     {
-        let package = imports[alias];
+        let package = imports.get(*alias).unwrap();
         if package.contains("/legacy/") {
-            historical.insert(format!("precompiles/{package}/abi.json"));
+            historical.insert(format!("{package}/abi.json"));
         } else {
             assert!(
-                packages.contains(package),
+                packages.contains(
+                    package
+                        .strip_prefix("precompiles/")
+                        .unwrap_or(package)
+                        .split('/')
+                        .next()
+                        .unwrap()
+                ),
                 "versioned producer {package} has no ABI inventory"
             );
         }
@@ -155,7 +258,9 @@ pub fn declared_abi_inventory() -> Value {
         let abi: Vec<Value> = serde_json::from_str(&raw).unwrap();
         expected.extend(
             abi.into_iter()
-                .filter(|item| item["type"] == "function" || item["type"] == "event")
+                .filter(|item| {
+                    item["type"] == "function" || item["type"] == "event" || item["type"] == "error"
+                })
                 .map(|item| canonical(item).to_string()),
         );
         inventory.push(json!({"name":name,"origin":origin,"status":status}));
