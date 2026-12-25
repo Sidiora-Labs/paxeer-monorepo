@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 from programme import decisions
+from programme.decisions import strip_review_marks
 from programme.kvx import load
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -55,6 +56,10 @@ def test_index_rows_and_records_complete() -> None:
 
         if identifier in RECORD_IDS:
             record = (ROOT / entry["record"]).read_text(encoding="utf-8")
+            if identifier <= 33:
+                assert strip_review_marks(record, entry["record"], ROOT) == strip_review_marks(
+                    decisions.render_record(entry, spec), entry["record"], ROOT
+                )
             assert record.splitlines()[0] == f"# D{identifier}: {decision['title']}"
             assert f"Programme carry status: **{entry['carry']}**" in record
             assert f"source carry: `{decision['carry']}`" in record
@@ -64,9 +69,10 @@ def test_index_rows_and_records_complete() -> None:
             for affected in decision["affects"]:
                 assert f"\n- {affected}\n" in record
             for name, resolution in resolutions:
+                contract = resolution["contract"]
                 assert (
                     f"| `{name}` | {resolution['title']} | "
-                    f"{resolution['contract']} | "
+                    f"[{contract}](../../{contract}) | "
                     f"{', '.join(resolution['applies_to'])} |"
                 ) in record
             assert "[Decision index](INDEX.md)" in record

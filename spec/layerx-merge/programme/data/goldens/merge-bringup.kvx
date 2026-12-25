@@ -47,3 +47,51 @@ expect_exit = 0
 test = "TestEveryAnchorSelectorRetired"
 command = "go test ./precompiles/layerxanchor -run '^TestEveryAnchorSelectorRetired$' -count=1 -v"
 expect_exit = 0
+
+[golden.wrong-height]
+test = "TestFullGenesisSelectsTheV6120Set"
+command = "go test ./node -run '^TestFullGenesisSelectsTheV6120Set$' -count=1"
+expect_exit = 0
+expect_text = "is not running at height"
+
+[golden.scheduled-mismatch]
+test = "TestFullGenesisSelectsTheV6120Set"
+command = "go test ./node -run '^TestFullGenesisSelectsTheV6120Set$' -count=1"
+expect_exit = 0
+expect_text = "executing plan differs from scheduled plan"
+
+[golden.replay]
+test = "TestUpgradesSequencerInitialisesAllMergeStores"
+command = "go test ./node -run '^TestUpgradesSequencerInitialisesAllMergeStores$' -count=1"
+expect_exit = 0
+expect_text = "executing plan:"
+
+[golden.role-surfaces]
+test = "TestMergeUpgradeRollsBackFailedRoleSurfaces"
+command = "go test ./node -run '^TestMergeUpgradeRollsBackFailedRoleSurfaces$' -count=1"
+expect_exit = 0
+expect_text = "launchpad role surfaces"
+
+[golden.schedules]
+test = "TestMergeUpgradeInstallsProgramsSchedules"
+command = "go test ./node -run '^TestMergeUpgradeInstallsProgramsSchedules$' -count=1"
+expect_exit = 0
+expect_text = "Programs schedules"
+
+[golden.anchor-failure]
+test = "TestMergePlanReturnsGuarantorBonds"
+command = "go test ./node -run '^TestMergePlanReturnsGuarantorBonds$' -count=1"
+expect_exit = 0
+expect_text = "retire anchor"
+
+[golden.custody-failure]
+test = "TestMergePlanReturnsGuarantorBonds"
+command = "go test ./node -run '^TestMergePlanReturnsGuarantorBonds$' -count=1"
+expect_exit = 0
+expect_text = "release custody"
+
+[golden.explicit-activation]
+test = "TestUpgradesSequencerGenesisAtActivation"
+command = "go test ./node -run '^TestUpgradesSequencerGenesisAtActivation$' -count=1"
+expect_exit = 0
+expect_text = "pins no receipt key for first sequenced height"

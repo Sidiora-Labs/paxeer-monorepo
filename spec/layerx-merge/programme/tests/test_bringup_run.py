@@ -18,6 +18,20 @@ def test_bringup_goldens_pass_on_merged_revision(tmp_path: Path) -> None:
         "golden.lastseq",
         "golden.no-key",
         "golden.bad-genesis",
+        "golden.wrong-height",
+        "golden.scheduled-mismatch",
+        "golden.replay",
+        "golden.role-surfaces",
+        "golden.schedules",
+        "golden.anchor-failure",
+        "golden.custody-failure",
+        "golden.explicit-activation",
+        "golden.custody-release",
+        "golden.anchor-retired",
+    }
+    packages = {
+        "golden.custody-release": "./modules/layerxcustody/keeper",
+        "golden.anchor-retired": "./precompiles/layerxanchor",
     }
     selected_tests: dict[str, list[str]] = {}
     for section, fields in goldens.items():
@@ -26,12 +40,17 @@ def test_bringup_goldens_pass_on_merged_revision(tmp_path: Path) -> None:
         command = fields["command"]
         assert isinstance(command, str)
         arguments = shlex.split(command)
-        assert arguments == ["go", "test", "./node", "-run", f"^{test}$", "-count=1"]
+        package = packages.get(section, "./node")
+        expected = ["go", "test", package, "-run", f"^{test}$", "-count=1"]
+        if section in packages:
+            expected.append("-v")
+        assert arguments == expected
         selected_tests[section] = [test]
         if section == "golden.accepted":
             selected_tests[section].append(REHEARSAL)
             arguments[4] = f"^({test}|{REHEARSAL})$"
-        arguments.append("-v")
+        if section not in packages:
+            arguments.append("-v")
         fields["command"] = shlex.join(arguments)
 
     revision = subprocess.run(

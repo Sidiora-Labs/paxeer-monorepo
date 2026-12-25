@@ -133,6 +133,7 @@ func TestMergeUpgradeInstallsProgramsSchedules(t *testing.T) {
 			upgradetypes.Plan{Name: MergeUpgrade, Height: mergeHeight, Info: activationInfo(t)},
 			other.app.UpgradeKeeper.GetModuleVersionMap(cached))
 		require.ErrorContains(t, err, "history exists without its active row")
+		require.ErrorContains(t, err, "Programs schedules")
 		require.Nil(t, otherStore.Get([]byte(hostedProgramsGuestABIKey)))
 		require.Zero(t, other.app.UpgradeKeeper.GetDoneHeight(other.ctx, MergeUpgrade))
 	})
