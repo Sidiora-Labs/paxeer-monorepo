@@ -9,7 +9,9 @@ SPEC = load(ROOT / "spec/layerx-merge/spec.kvx")
 
 
 def test_d12_basis_cites_the_enforcing_code() -> None:
-    basis = load_index()[12]["basis"]
+    entry = load_index()[12]
+    basis = entry["basis"]
+    revision = entry["basis_revision"]
     assert "spec/layerx-merge/spec.kvx" not in basis
     declarations = (
         ("modules/xweb/types/observation.go", 11, "ObservationMaxSignatures = 16"),
@@ -20,9 +22,12 @@ def test_d12_basis_cites_the_enforcing_code() -> None:
         assert f"{path}:{line_number}" in basis
         assert declaration.removeprefix("const ") in basis
         source = subprocess.check_output(
-            ["git", "show", f"HEAD:{path}"], cwd=ROOT, text=True
+            ["git", "show", f"{revision}:{path}"], cwd=ROOT, text=True
         )
         assert " ".join(source.splitlines()[line_number - 1].split()) == declaration
+        # Line numbers belong to the cited revision. Check the live cap by name.
+        current = (ROOT / path).read_text(encoding="utf-8")
+        assert declaration in {" ".join(line.split()) for line in current.splitlines()}
 
     assert "modules/xweb/keeper/program_fulfil.go:41, :47" in basis
     assert (

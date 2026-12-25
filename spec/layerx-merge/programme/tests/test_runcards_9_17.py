@@ -10,12 +10,12 @@ DOMAINS = {
     9: ("agent", "rust"),
     10: ("human", "rust"),
     11: ("interop", "rust"),
-    12: ("wallet", "mixed"),
+    12: ("wallet", "node"),
     13: ("programs", "rust"),
     14: ("web-explorer-bridge", "node"),
-    15: ("cosmos-fork", "go"),
-    16: ("tools-ops", "mixed"),
-    17: ("programme", "mixed"),
+    15: ("cosmos-fork", "go-cgo"),
+    16: ("tools-ops", "python"),
+    17: ("programme", "python"),
 }
 
 

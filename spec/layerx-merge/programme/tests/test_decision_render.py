@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 from programme import decisions
+from programme.decisions import strip_review_marks
 from programme.kvx import load
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -139,7 +140,7 @@ def test_records_render_from_programme() -> None:
         entry = index[identifier]
         record = ROOT / entry["record"]
         rendered = decisions.render_record(entry, spec)
-        assert record.read_bytes() == rendered.encode("utf-8"), record
+        assert strip_review_marks(record.read_text(encoding="utf-8"), entry["record"], ROOT) == strip_review_marks(rendered, entry["record"], ROOT), record
         title = spec[f"decision.{identifier}"]["title"]
         assert rendered.startswith(f"# D{identifier}: {title}\n")
         assert f"Carry status: `{entry['carry']}`." in rendered

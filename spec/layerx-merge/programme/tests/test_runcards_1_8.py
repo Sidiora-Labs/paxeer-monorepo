@@ -10,7 +10,7 @@ DOMAINS = (
     ("kernel", "go-cgo"),
     ("ledger-auth-pay", "go-cgo"),
     ("markets", "go"),
-    ("launchpad", "mixed"),
+    ("launchpad", "go"),
     ("node-runtime", "go-cgo"),
     ("chain-modules", "go"),
     ("rpc-api", "go"),

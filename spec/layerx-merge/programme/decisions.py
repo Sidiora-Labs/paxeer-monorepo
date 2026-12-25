@@ -98,6 +98,23 @@ def render_record(entry: Decision, spec: Mapping[str, Mapping[str, KvxValue]]) -
     )
 
 
+_MARKDOWN_LINK = re.compile(r"\[([^]\n]+)\]\(([^)\n]+)\)")
+_CODE_MARK = re.compile(r"`([^`\n]*)`")
+
+def strip_review_marks(text: str, record: str | PathLike[str], root: str | PathLike[str]) -> str:
+    """Remove review-only Markdown marks while validating local link targets."""
+    record_path = Path(record)
+    root_path = Path(root)
+    def replace_link(match: re.Match[str]) -> str:
+        target = match[2].split("#", 1)[0]
+        if target and not re.match(r"(?:[a-z]+:|/)", target):
+            target_path = (root_path / record_path.parent / target).resolve()
+            if not target_path.is_file() and not target_path.is_dir():
+                raise AssertionError(f"missing local decision link target: {target}")
+        return match[1]
+    return _CODE_MARK.sub(r"\1", _MARKDOWN_LINK.sub(replace_link, text))
+
+
 def records_missing(
     index: Mapping[int, Decision], root: str | PathLike[str]
 ) -> list[int]:

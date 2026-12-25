@@ -55,7 +55,7 @@ symbols = ["getIntent", "requestSettlement", "GetIntentCount", "ProveState", "re
 owner_domain = 3
 refusal = "ErrRetired"
 deleted_trees = []
-replacement = "read orders and positions through 0x1015 getOrder and getPosition (direct state reads); getIntent and requestSettlement return LXP_MODULE_DISABLED after the plan height while intentNonce stays"
+replacement = "read orders and positions through 0x1015 getOrder and getPosition (direct state reads); getIntent and requestSettlement refuse with ErrRetired code 14 LXP_EXCHANGE_RETIRED after v6.12.0 while intentNonce stays"
 refusal_code = 14
 refusal_reason = "LXP_EXCHANGE_RETIRED"
 retired_since = "v6.12.0"
@@ -73,7 +73,7 @@ req = "11009"
 symbols = ["finality_authority", "lxp_handover", "receipt_authority", "authority_replica", "handover_history", "layerx-handover", "lxp_daemon_evidence"]
 owner_domain = 5
 refusal = "deleted"
-deleted_trees = ["cmd/layerxd/lxp_daemon_finality_authority.c", "cmd/layerx-handover", "src/protocol/lxp_handover.c"] # retired pre-merge paths
+deleted_trees = ["cmd/layerxd/lxp_daemon_finality_authority.c", "cmd/layerx-handover", "src/protocol/lxp_handover.c", "cmd/layerxd", "cmd/layerx-verify"] # retired pre-merge paths
 replacement = "leader selection and standby recovery belong to the node's integrated sequencing path and WAL; receipt keys are governed chain parameters valid over pinned height ranges, while finality comes from the committed block"
 
 [component.eth-relay]
@@ -97,7 +97,7 @@ req = "11012"
 symbols = ["lxp_replica", "lxp_replay", "relay_archive", "relay-archive", "lxp_daemon_replica", "lxp_divergence", "replica_ingest"]
 owner_domain = 1
 refusal = "deleted"
-deleted_trees = ["src/replica", "services/platform/relay_archive"]
+deleted_trees = ["src/replica", "services/platform/relay_archive", "docker/relay-archive"]
 replacement = "full and archive paxd nodes serve chain history; a configured standby follows the integrated node WAL for recovery, and the pre-merge relay archive entries are removed"
 
 [component.idempotency]
@@ -169,7 +169,7 @@ req = "11021"
 symbols = ["lni", "LNI", "layerx_lni", "LniArchiveSource", "LniFailure", "lxp_daemon_lni", "lni_"]
 owner_domain = 9
 refusal = "deleted"
-deleted_trees = ["services/agent/crates/layerx-client/src/lni", "services/agent/include/layerx_lni_abi.h", "cmd/layerxd/lxp_daemon_lni.c"] # retired pre-merge paths
+deleted_trees = ["services/agent/crates/layerx-client/src/lni", "services/agent/include/layerx_lni_abi.h", "cmd/layerxd/lxp_daemon_lni.c", "cmd/layerxd"] # retired pre-merge paths
 replacement = "submit signed EVM transactions with eth_sendRawTransaction directly to a public node's root JSON-RPC endpoint on chain id 125; read precompile views with eth_call at an explicit committed height, or use native gRPC queries at that height where available"
 
 [component.paxeer-verifier]
@@ -241,7 +241,7 @@ req = "11030"
 symbols = ["layerx_wire::activity", "wire-differential"]
 owner_domain = 9
 refusal = "deleted"
-deleted_trees = ["services/agent/tools/wire-differential", "services/agent/crates/layerx-wire"]
+deleted_trees = ["services/agent/tools/wire-differential"]
 replacement = "encode the operation as an EIP-1559 transaction with the existing RLP encoder; the differential runs against go-ethereum types"
 
 [component.indexer-kernel-half]
@@ -258,14 +258,14 @@ symbols = ["lni", "LNI"]
 owner_domain = 16
 refusal = "removed"
 deleted_trees = []
-replacement = "configure layerxctl --rpc-url with a direct node root endpoint such as https://api1.mainnet-beta.paxeer.network on chain id 125; read-state uses eth_call and submit sends signed EIP-1559 transaction bytes through eth_sendRawTransaction; the binary, its build target and its images stay"
+replacement = "configure layerxctl --rpc-url with a direct node root endpoint on chain id 125; read-state uses eth_call and submit sends signed EIP-1559 transaction bytes through eth_sendRawTransaction; the binary, its build target and its images stay"
 
 [component.intent-ingester]
 req = "11033"
 symbols = ["layerx-intent-ingester", "intent-ingester"]
 owner_domain = 11
 refusal = "deleted"
-deleted_trees = ["services/interop/crates/layerx-intent-ingester"]
+deleted_trees = ["services/interop/crates/layerx-intent-ingester", "docker/intent-ingester"]
 replacement = "0x1015 executes synchronously in the transaction, so the ingester and its workspace, image, rollout and CI entries are removed"
 
 [component.intent-vocabulary]
@@ -358,7 +358,7 @@ replacement = "read layerxpay getBudget, layerxledger getPayerGrant, layerxauth 
 
 [component.router-joins]
 req = "11045"
-symbols = ["px_getUnifiedHistory", "px_getNetwork", "px_listAssets"]
+symbols = []
 owner_domain = 8
 refusal = "kernel joins removed; methods retained with chain-only answers"
 deleted_trees = []

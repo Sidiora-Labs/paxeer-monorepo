@@ -28,6 +28,7 @@ def test_parity_doc_matches_render() -> None:
             line
             for line in section.splitlines()
             if line.startswith(f"| {row['title']} |")
+            and ("selectors" not in row or "; ".join(f"`{test}`" for test in row["selectors"]) in line)
         )
         cells = line.strip("| ").split(" | ")
         assert cells[1] == "; ".join(f"`{path}`" for path in row["source_paths"])
@@ -43,6 +44,8 @@ def test_parity_doc_matches_render() -> None:
                 line
                 for line in sections[4].splitlines()
                 if line.startswith(f"| {row['title']} |")
+                and "; ".join(f"`{test}`" for test in row["dropped"]) in line
+                and f"| {row['source_section']} | {row['owner_domain']} | {row['wave']} |" in line
             )
             dropped_cells = dropped_line.strip("| ").split(" | ")
             assert dropped_cells[1] == "; ".join(

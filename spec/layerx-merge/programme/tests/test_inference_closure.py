@@ -16,17 +16,15 @@ def test_inference_closure_requires_peer_loss_recovery() -> None:
     recovery = "22.38.20"
     assert recovery in tasks[closure]["requires"]
     assert {
-        "22.38.37",
-        "22.38.38",
         "22.38.33",
         "22.38.34",
         "22.38.35",
         "22.38.32",
-        "22.38.13",
         "22.38.22",
         "22.38.29",
         "22.38.30",
     } <= set(tasks[closure]["requires"])
+    assert not {"22.38.37", "22.38.38", "22.38.13"} & set(tasks[closure]["requires"])
     assert tasks[recovery]["wave"] == 5
     assert tasks[closure]["wave"] == 9
 

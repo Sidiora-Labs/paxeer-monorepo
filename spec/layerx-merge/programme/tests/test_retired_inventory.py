@@ -12,7 +12,7 @@ def test_inventory_matches_retired_callers_json(tmp_path: Path) -> None:
 
     source = json.loads(RETIRED_CALLERS.read_text(encoding="utf-8"))
     components = load_components()
-    assert len(components) == len(source["components"]) == 47
+    assert len(components) == len(source["components"]) == 48
     for name, component in components.items():
         original = source["components"][name]
         assert component["req"] == original["req"], name
