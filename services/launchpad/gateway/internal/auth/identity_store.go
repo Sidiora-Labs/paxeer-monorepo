@@ -40,19 +40,21 @@ func (s *Identity) IssueLogin(ctx context.Context, r ChallengeRequest, ip string
 	return s.issue(ctx, w, loginOperation, "", "", "", ip)
 }
 func (s *Identity) issue(ctx context.Context, w, purpose, account, session, link, ip string) (Challenge, error) {
-	tx, e := s.pool.Begin(ctx)
-	if e != nil {
-		return Challenge{}, unavailable()
-	}
-	defer cleanup.Rollback(ctx, tx)
-	c, e := s.issueTx(ctx, tx, w, purpose, account, session, link, ip)
-	if e != nil {
-		return Challenge{}, e
-	}
-	if e = tx.Commit(ctx); e != nil {
-		return Challenge{}, unavailable()
-	}
-	return c, nil
+	return withChallengeWait(ctx, s, ip, func(ctx context.Context) (Challenge, error) {
+		tx, e := s.pool.Begin(ctx)
+		if e != nil {
+			return Challenge{}, unavailable()
+		}
+		defer cleanup.Rollback(ctx, tx)
+		c, e := s.issueTx(ctx, tx, w, purpose, account, session, link, ip)
+		if e != nil {
+			return Challenge{}, e
+		}
+		if e = commitChallenge(ctx, tx); e != nil {
+			return Challenge{}, unavailable()
+		}
+		return c, nil
+	})
 }
 func (s *Identity) issueTx(ctx context.Context, tx pgx.Tx, w, purpose, account, session, link, ip string) (Challenge, error) {
 	now := s.now().UTC().Truncate(time.Millisecond)
@@ -65,6 +67,7 @@ func (s *Identity) issueTx(ctx context.Context, tx pgx.Tx, w, purpose, account, 
 	if e != nil {
 		return c, e
 	}
+	// All issuers lock wallet first, then IP, after any idempotency lock.
 	for _, k := range []struct {
 		key string
 		n   int
@@ -74,7 +77,7 @@ func (s *Identity) issueTx(ctx context.Context, tx pgx.Tx, w, purpose, account, 
 		var n int
 		e = tx.QueryRow(ctx, `INSERT INTO identity_limits(key_hash,window_at,requests) VALUES($1,$2,1) ON CONFLICT(key_hash) DO UPDATE SET requests=CASE WHEN identity_limits.window_at<=$2-interval '60 seconds' THEN 1 ELSE identity_limits.requests+1 END,window_at=CASE WHEN identity_limits.window_at<=$2-interval '60 seconds' THEN $2 ELSE identity_limits.window_at END RETURNING requests`, mac.Sum(nil), now).Scan(&n)
 		if e != nil {
-			return Challenge{}, unavailable()
+			return Challenge{}, challengeLockFailure(e)
 		}
 		if n > k.n {
 			x := identityError("RATE_LIMITED", 429).(*PublicError)
@@ -87,14 +90,14 @@ func (s *Identity) issueTx(ctx context.Context, tx pgx.Tx, w, purpose, account, 
 	var n int
 	e = tx.QueryRow(ctx, `SELECT count(*) FROM identity_challenges WHERE wallet=$1 AND consumed_at IS NULL AND expires_at>$2`, w, now).Scan(&n)
 	if e != nil {
-		return Challenge{}, unavailable()
+		return Challenge{}, challengeUnavailable(e, "other")
 	}
 	if n >= 10 {
 		return Challenge{}, identityError("RATE_LIMITED", 429)
 	}
 	_, e = tx.Exec(ctx, `INSERT INTO identity_challenges(challenge_id,wallet,nonce_hash,message,message_hash,domain,uri,purpose,account_id,session_id,link_id,issued_at,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, c.ChallengeID, w, digest(nonce), c.Message, digest(c.Message), c.Domain, c.URI, purpose, nullableID(account), nullableID(session), nullableID(link), now, c.ExpiresAt)
 	if e != nil {
-		return Challenge{}, unavailable()
+		return Challenge{}, challengeUnavailable(e, "other")
 	}
 	s.observe("issued")
 	return c, nil
@@ -319,27 +322,30 @@ func (s *Identity) IssueLink(ctx context.Context, p Principal, r WalletLinkChall
 	if e != nil || r.ChainID != "125" || (r.Visibility != privateVisibility && r.Visibility != publicOptInVisibility) || net.ParseIP(ip) == nil {
 		return Challenge{}, "", invalid()
 	}
-	tx, e := s.pool.Begin(ctx)
-	if e != nil {
-		return Challenge{}, "", unavailable()
-	}
-	defer cleanup.Rollback(ctx, tx)
-	if e = s.fresh(ctx, p, tx); e != nil {
-		return Challenge{}, "", e
-	}
-	link := uuid.NewString()
-	_, e = tx.Exec(ctx, `INSERT INTO identity_wallet_links(link_id,account_id,chain_id,wallet,visibility,state) VALUES($1,$2,125,$3,$4,'pending')`, link, p.accountID, w, r.Visibility)
-	if e != nil {
-		return Challenge{}, "", unavailable()
-	}
-	c, e := s.issueTx(ctx, tx, w, "link_wallet", p.accountID, p.sessionID, link, ip)
-	if e != nil {
-		return Challenge{}, "", e
-	}
-	if e = tx.Commit(ctx); e != nil {
-		return Challenge{}, "", unavailable()
-	}
-	return c, link, nil
+	data, err := withChallengeWait(ctx, s, ip, func(ctx context.Context) (LinkChallengeData, error) {
+		tx, e := s.pool.Begin(ctx)
+		if e != nil {
+			return LinkChallengeData{}, unavailable()
+		}
+		defer cleanup.Rollback(ctx, tx)
+		if e = s.fresh(ctx, p, tx); e != nil {
+			return LinkChallengeData{}, e
+		}
+		link := uuid.NewString()
+		_, e = tx.Exec(ctx, `INSERT INTO identity_wallet_links(link_id,account_id,chain_id,wallet,visibility,state) VALUES($1,$2,125,$3,$4,'pending')`, link, p.accountID, w, r.Visibility)
+		if e != nil {
+			return LinkChallengeData{}, unavailable()
+		}
+		c, e := s.issueTx(ctx, tx, w, "link_wallet", p.accountID, p.sessionID, link, ip)
+		if e != nil {
+			return LinkChallengeData{}, e
+		}
+		if e = commitChallenge(ctx, tx); e != nil {
+			return LinkChallengeData{}, unavailable()
+		}
+		return LinkChallengeData{c, link}, nil
+	})
+	return data.Challenge, data.LinkID, err
 }
 func (s *Identity) VerifyLink(ctx context.Context, p Principal, r WalletLinkVerifyRequest) (WalletLink, error) {
 	c, e := s.verifyChallenge(ctx, r.ChallengeID, r.Proof, "link_wallet", p.accountID, p.sessionID, r.LinkID)
@@ -722,50 +728,52 @@ func (s *Identity) IssueLoginIdempotent(ctx context.Context, r ChallengeRequest,
 		return Challenge{}, invalid()
 	}
 	hash := sha256.Sum256(body)
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Challenge{}, unavailable()
-	}
-	defer cleanup.Rollback(ctx, tx)
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, wallet+":"+key); err != nil {
-		return Challenge{}, unavailable()
-	}
-	if _, err = tx.Exec(ctx, `DELETE FROM identity_challenge_requests WHERE wallet=$1 AND request_id=$2 AND retain_until<=clock_timestamp()`, wallet, key); err != nil {
-		return Challenge{}, unavailable()
-	}
-	var prior, raw []byte
-	err = tx.QueryRow(ctx, `SELECT body_hash,response FROM identity_challenge_requests WHERE wallet=$1 AND request_id=$2`, wallet, key).Scan(&prior, &raw)
-	if err == nil {
-		if !bytes.Equal(prior, hash[:]) {
-			return Challenge{}, identityError("IDEMPOTENCY_CONFLICT", 409)
+	return withChallengeWait(ctx, s, ip, func(ctx context.Context) (Challenge, error) {
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			return Challenge{}, challengeUnavailable(err, "pool")
 		}
-		var challenge Challenge
-		if json.Unmarshal(raw, &challenge) != nil {
-			return Challenge{}, unavailable()
+		defer cleanup.Rollback(ctx, tx)
+		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, wallet+":"+key); err != nil {
+			return Challenge{}, challengeLockFailure(err)
 		}
-		if err = tx.Commit(ctx); err != nil {
-			return Challenge{}, unavailable()
+		if _, err = tx.Exec(ctx, `DELETE FROM identity_challenge_requests WHERE wallet=$1 AND request_id=$2 AND retain_until<=clock_timestamp()`, wallet, key); err != nil {
+			return Challenge{}, challengeUnavailable(err, "other")
+		}
+		var prior, raw []byte
+		err = tx.QueryRow(ctx, `SELECT body_hash,response FROM identity_challenge_requests WHERE wallet=$1 AND request_id=$2`, wallet, key).Scan(&prior, &raw)
+		if err == nil {
+			if !bytes.Equal(prior, hash[:]) {
+				return Challenge{}, identityError("IDEMPOTENCY_CONFLICT", 409)
+			}
+			var challenge Challenge
+			if err = json.Unmarshal(raw, &challenge); err != nil {
+				return Challenge{}, challengeUnavailable(err, "other")
+			}
+			if err = tx.Commit(ctx); err != nil {
+				return Challenge{}, challengeUnavailable(err, "other")
+			}
+			return challenge, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return Challenge{}, challengeUnavailable(err, "other")
+		}
+		challenge, err := s.issueTx(ctx, tx, wallet, loginOperation, "", "", "", ip)
+		if err != nil {
+			return Challenge{}, err
+		}
+		raw, err = json.Marshal(challenge)
+		if err != nil {
+			return Challenge{}, challengeUnavailable(err, "other")
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO identity_challenge_requests(wallet,request_id,body_hash,response,retain_until) VALUES($1,$2,$3,$4::jsonb,clock_timestamp()+interval '24 hours')`, wallet, key, hash[:], raw); err != nil {
+			return Challenge{}, challengeUnavailable(err, "other")
+		}
+		if err = commitChallenge(ctx, tx); err != nil {
+			return Challenge{}, challengeUnavailable(err, "other")
 		}
 		return challenge, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return Challenge{}, unavailable()
-	}
-	challenge, err := s.issueTx(ctx, tx, wallet, loginOperation, "", "", "", ip)
-	if err != nil {
-		return Challenge{}, err
-	}
-	raw, err = json.Marshal(challenge)
-	if err != nil {
-		return Challenge{}, unavailable()
-	}
-	if _, err = tx.Exec(ctx, `INSERT INTO identity_challenge_requests(wallet,request_id,body_hash,response,retain_until) VALUES($1,$2,$3,$4::jsonb,clock_timestamp()+interval '24 hours')`, wallet, key, hash[:], raw); err != nil {
-		return Challenge{}, unavailable()
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return Challenge{}, unavailable()
-	}
-	return challenge, nil
+	})
 }
 
 func (s *Identity) refreshCSRFSecret(secret string) string {

@@ -89,26 +89,28 @@ func (s *Identity) IssueLinkIdempotent(ctx context.Context, p Principal, r Walle
 	if err != nil || net.ParseIP(ip) == nil || r.ChainID != "125" || (r.Visibility != privateVisibility && r.Visibility != publicOptInVisibility) {
 		return nil, invalid()
 	}
-	result, mutationErr := s.ownerMutation(ctx, p, key, "link.challenge", body, func(tx pgx.Tx) (any, error) {
-		if err := s.fresh(ctx, p, tx); err != nil {
-			return nil, err
-		}
-		var owned bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM identity_wallet_links WHERE chain_id=125 AND wallet=$1 AND state='verified')`, wallet).Scan(&owned); err != nil {
-			return nil, unavailable()
-		}
-		if owned {
-			return nil, conflict()
-		}
-		link := uuid.NewString()
-		if _, err := tx.Exec(ctx, `INSERT INTO identity_wallet_links(link_id,account_id,chain_id,wallet,visibility,state) VALUES($1,$2,125,$3,$4,'pending')`, link, p.accountID, wallet, r.Visibility); err != nil {
-			return nil, unavailable()
-		}
-		challenge, err := s.issueTx(ctx, tx, wallet, "link_wallet", p.accountID, p.sessionID, link, ip)
-		if err != nil {
-			return nil, err
-		}
-		return LinkChallengeData{challenge, link}, nil
+	result, mutationErr := withChallengeWait(ctx, s, ip, func(ctx context.Context) (json.RawMessage, error) {
+		return s.ownerMutation(ctx, p, key, "link.challenge", body, func(tx pgx.Tx) (any, error) {
+			if err := s.fresh(ctx, p, tx); err != nil {
+				return nil, err
+			}
+			var owned bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM identity_wallet_links WHERE chain_id=125 AND wallet=$1 AND state='verified')`, wallet).Scan(&owned); err != nil {
+				return nil, unavailable()
+			}
+			if owned {
+				return nil, conflict()
+			}
+			link := uuid.NewString()
+			if _, err := tx.Exec(ctx, `INSERT INTO identity_wallet_links(link_id,account_id,chain_id,wallet,visibility,state) VALUES($1,$2,125,$3,$4,'pending')`, link, p.accountID, wallet, r.Visibility); err != nil {
+				return nil, unavailable()
+			}
+			challenge, err := s.issueTx(ctx, tx, wallet, "link_wallet", p.accountID, p.sessionID, link, ip)
+			if err != nil {
+				return nil, err
+			}
+			return LinkChallengeData{challenge, link}, nil
+		})
 	})
 	if mutationErr != nil {
 		if auditErr := s.recordIdentityDenial(ctx, p, "wallet_link_denied"); auditErr != nil {

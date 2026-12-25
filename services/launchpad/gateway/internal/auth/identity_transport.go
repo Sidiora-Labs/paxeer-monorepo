@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"sort"
 	"strconv"
@@ -270,12 +269,9 @@ func (s *Identity) RegisterV2Routes(router chi.Router, cfg IdentityHTTPConfig) e
 			s.writeIdentityError(w, identityError("SCOPE_DENIED", 403))
 			return
 		}
-		ip, _, err := net.SplitHostPort(r.RemoteAddr)
+		challenge, err := s.IssueLoginIdempotent(r.Context(), req, identityClientIP(r), r.Header.Get("Idempotency-Key"), raw)
 		if err != nil {
-			ip = r.RemoteAddr
-		}
-		challenge, err := s.IssueLoginIdempotent(r.Context(), req, ip, r.Header.Get("Idempotency-Key"), raw)
-		if err != nil {
+			recordChallengeError(r.Context(), err)
 			s.writeIdentityError(w, err)
 			return
 		}
