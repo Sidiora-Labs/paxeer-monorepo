@@ -69,7 +69,8 @@ methods then refuse.
 
 These are golden test expectations, not evidence of a live activation.
 Run each command from the repository root and check its expected exit.
-Refusal tests exit successfully when the handler rejects the bad plan.
+For refusal cases, the Go test checks the handler error and exits zero
+when its assertions pass. The error need not appear in the test output.
 
 ### accepted
 
@@ -139,7 +140,7 @@ Test: `TestReleaseRetiredMovesEveryCustodiedBalanceToTheAuthority`. Expected tes
 go test ./modules/layerxcustody/keeper -run '^TestReleaseRetiredMovesEveryCustodiedBalanceToTheAuthority$' -count=1 -v
 ```
 
-Expected outcome: the merge plan is accepted.
+The authority receives every retired custody balance.
 
 ### anchor-retired
 
@@ -149,14 +150,103 @@ Test: `TestEveryAnchorSelectorRetired`. Expected test exit: `0`.
 go test ./precompiles/layerxanchor -run '^TestEveryAnchorSelectorRetired$' -count=1 -v
 ```
 
-Expected outcome: the merge plan is accepted.
+After anchor store deletion, every anchor selector reverts.
+
+### wrong-height
+
+Test: `TestFullGenesisSelectsTheV6120Set`. Expected test exit: `0`.
+
+```sh
+go test ./node -run '^TestFullGenesisSelectsTheV6120Set$' -count=1
+```
+
+Expected handler error contains: `is not running at height`.
+
+### scheduled-mismatch
+
+Test: `TestFullGenesisSelectsTheV6120Set`. Expected test exit: `0`.
+
+```sh
+go test ./node -run '^TestFullGenesisSelectsTheV6120Set$' -count=1
+```
+
+Expected handler error contains: `executing plan differs from scheduled plan`.
+
+### replay
+
+Test: `TestUpgradesSequencerInitialisesAllMergeStores`. Expected test exit: `0`.
+
+```sh
+go test ./node -run '^TestUpgradesSequencerInitialisesAllMergeStores$' -count=1
+```
+
+Expected handler error contains: `executing plan:`.
+
+### role-surfaces
+
+Test: `TestMergeUpgradeRollsBackFailedRoleSurfaces`. Expected test exit: `0`.
+
+```sh
+go test ./node -run '^TestMergeUpgradeRollsBackFailedRoleSurfaces$' -count=1
+```
+
+Expected handler error contains: `launchpad role surfaces`.
+
+### schedules
+
+Test: `TestMergeUpgradeInstallsProgramsSchedules`. Expected test exit: `0`.
+
+```sh
+go test ./node -run '^TestMergeUpgradeInstallsProgramsSchedules$' -count=1
+```
+
+Expected handler error contains: `Programs schedules`.
+
+### anchor-failure
+
+Test: `TestMergePlanReturnsGuarantorBonds`. Expected test exit: `0`.
+
+```sh
+go test ./node -run '^TestMergePlanReturnsGuarantorBonds$' -count=1
+```
+
+Expected handler error contains: `retire anchor`.
+
+### custody-failure
+
+Test: `TestMergePlanReturnsGuarantorBonds`. Expected test exit: `0`.
+
+```sh
+go test ./node -run '^TestMergePlanReturnsGuarantorBonds$' -count=1
+```
+
+Expected handler error contains: `release custody`.
+
+### explicit-activation
+
+Test: `TestUpgradesSequencerGenesisAtActivation`. Expected test exit: `0`.
+
+```sh
+go test ./node -run '^TestUpgradesSequencerGenesisAtActivation$' -count=1
+```
+
+Expected handler error contains: `pins no receipt key for first sequenced height`.
 
 ## Refusals
 
-The merge handler refuses invalid sequencer genesis, an empty leader
-list, a nonzero lastSeq, or missing receipt-key coverage at H_act + 1.
+The merge handler rejects a plan at the wrong block height or a replay of
+a completed upgrade. If a plan is scheduled, its name, height and info
+must match the executing plan.
+
+Sequencer genesis must be valid, with a nonempty leader list and zero
+`lastSeq`. A receipt key must cover the first sequenced height (the plan
+height plus one), even when genesis sets an explicit activation height.
+
+If anchor retirement, custody release, launchpad role installation or
+Programs schedule installation fails, the handler discards the cached changes.
 A refusal stops the block that would apply the plan.
-The four golden error fragments are:
+
+Each refusal case below lists the expected fragment of the handler error.
 
 | Case | Handler error contains |
 | --- | --- |
@@ -164,3 +254,11 @@ The four golden error fragments are:
 | lastseq | `want 0` |
 | no-key | `pins no receipt key for first sequenced height` |
 | bad-genesis | `sequencer genesis` |
+| wrong-height | `is not running at height` |
+| scheduled-mismatch | `executing plan differs from scheduled plan` |
+| replay | `executing plan:` |
+| role-surfaces | `launchpad role surfaces` |
+| schedules | `Programs schedules` |
+| anchor-failure | `retire anchor` |
+| custody-failure | `release custody` |
+| explicit-activation | `pins no receipt key for first sequenced height` |

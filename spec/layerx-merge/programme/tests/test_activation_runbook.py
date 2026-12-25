@@ -23,6 +23,14 @@ def test_runbook_matches_render() -> None:
         "bad-genesis",
         "custody-release",
         "anchor-retired",
+        "wrong-height",
+        "scheduled-mismatch",
+        "replay",
+        "role-surfaces",
+        "schedules",
+        "anchor-failure",
+        "custody-failure",
+        "explicit-activation",
     )
 
     assert RUNBOOK_PATH.read_bytes() == rendered.encode("utf-8")
@@ -82,7 +90,7 @@ def test_runbook_matches_render() -> None:
         for line in rendered.splitlines()
         if line.startswith("### ")
     ) == expected_goldens
-    assert sum("expect_text" in fields for fields in goldens.values()) == 4
+    assert sum("expect_text" in fields for fields in goldens.values()) == 12
     for section, fields in goldens.items():
         assert f"\n### {section.removeprefix('golden.')}\n" in rendered
         assert fields["command"] in rendered
