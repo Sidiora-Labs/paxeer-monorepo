@@ -7,7 +7,11 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { paxeerChain } from "../chain";
 import { PerpsPrecompileABI } from "../network/abi/PerpsPrecompile";
-import { readChainOpenOrders, readChainOpenPositions } from "./chainLists";
+import {
+  endpointAtBlock,
+  readChainOpenOrders,
+  readChainOpenPositions,
+} from "./chainLists";
 
 vi.mock("../viem/clients", () => ({ getPublicClient: vi.fn() }));
 
@@ -161,6 +165,60 @@ function makeClient(state: Fixture) {
 }
 
 describe("chain open lists with a real viem client", () => {
+  it("polls each endpoint at most once per 200ms while waiting for a block", async () => {
+    vi.useFakeTimers();
+    try {
+      let calls = 0;
+      const client = {
+        getBlockNumber: vi.fn(async () => {
+          calls += 1;
+          return calls >= 3 ? 10n : 9n;
+        }),
+      } as any;
+      const pending = endpointAtBlock([client], 10n);
+      await vi.advanceTimersByTimeAsync(399);
+      expect(client.getBlockNumber).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(pending).resolves.toMatchObject({
+        client,
+        blockNumber: 10n,
+      });
+      expect(client.getBlockNumber).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops asking the other endpoints once one has the block", async () => {
+    vi.useFakeTimers();
+    try {
+      const current = { getBlockNumber: vi.fn(async () => 10n) } as any;
+      const behind = { getBlockNumber: vi.fn(async () => 9n) } as any;
+      await expect(
+        endpointAtBlock([behind, current], 10n),
+      ).resolves.toMatchObject({ client: current });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(behind.getBlockNumber).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks every endpoint at most 25 times during the five-second budget", async () => {
+    vi.useFakeTimers();
+    try {
+      const first = { getBlockNumber: vi.fn(async () => 9n) } as any;
+      const second = { getBlockNumber: vi.fn(async () => 8n) } as any;
+      const pending = endpointAtBlock([first, second], 10n);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(pending).resolves.toBeUndefined();
+      expect(first.getBlockNumber).toHaveBeenCalledTimes(25);
+      expect(second.getBlockNumber).toHaveBeenCalledTimes(25);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reads two orders and one position at one snapshot with bounded direct calls", async () => {
     const fixture = makeClient({
       block: 12n,
