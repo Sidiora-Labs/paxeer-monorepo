@@ -4,11 +4,11 @@
 
 The additional stage-2 plan is `GOAL2_PLAN_NAME` (`v7.3.0`), separate from
 the historical `v7.0` inventory below. It is unreleased and unscheduled;
-the implementation has no assigned commit hash or activation height yet.
+the implementation is on main and has no activation height yet.
 
 | Revision | Consensus change | Paths | Coordinated plan |
 | --- | --- | --- | --- |
-| Pending commit | Enable V2Live and optional first-in-block aggregation from validated plan info; serve pricefeed v2 and PMM math; add PMM fast-path fallback; wire aggregate synthetic receipts | `node/upgrades_goal2.go`, `node/upgrades.go`, `node/tags`, `node/precompiles_goal2.go`, `node/giga_goal2.go`, `node/app.go`, `precompiles/setup.go`, `modules/pricefeed/abci.go` | `GOAL2_PLAN_NAME` (`v7.3.0`), height unassigned |
+| `9adad9481704f169f162a911044ed5d16b5acd66` | Enable V2Live and optional first-in-block aggregation from validated plan info; serve pricefeed v2 and PMM math; add PMM fast-path fallback; wire aggregate synthetic receipts. Outside the counted paths it also changes `node/upgrades_goal2.go`, `node/upgrades.go`, `node/tags`, `node/precompiles_goal2.go`, `node/giga_goal2.go`, `precompiles/setup.go` and `modules/pricefeed/abci.go` | `modules/evm/keeper/abci.go`, `modules/evm/keeper/pricefeed_logs.go`, `modules/evm/keeper/synthetic_receipts.go`, `modules/pricefeed/keeper/aggregate.go`, `modules/pricefeed/keeper/aggregate_log.go`, `modules/pricefeed/keeper/goal2_store.go`, `modules/pricefeed/keeper/keeper.go`, `modules/pricefeed/keeper/open_aggregate.go`, `modules/pricefeed/types/goal2.go`, `node/app.go`, `node/sequencer/apply_check.go`, `node/sequencer/consensus_source.go`, `node/sequencer/executor.go`, `node/sequencer/follower.go`, `node/sequencer/price_lane.go` | `GOAL2_PLAN_NAME` (`v7.3.0`), height unassigned |
 
 The [draft Goal 2 notes](goal-2-release-notes.md) describe plan info and
 required release qualification. This entry schedules and releases nothing.
@@ -116,7 +116,7 @@ The v7.0.0 inventory uses
 | `2888be80def09b4b83a63d930bd0035df7673ab4` | Build the layerxanchor module with the upgrade reader and route the gated msg server | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `0ab6b99623d5dadcef4d72a397ed6167cfff9a9d` | Adopt the sealed block in FinalizeBlock and store the decided votes | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `27f40329f2eb8a4a0fe32dfd764e014f56c0dde5` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
-| `4b596e6ea8314343f8bb33876e333f90bdbbb0b7` | Drop the unused distrKeeper from the tokenfactory keeper | `node/app.go` | `v7.0` (`MergeUpgrade`) |
+| `4b596e6ea8314343f8bb33876e333f90bdbbb0b7` | Drop the unused distrKeeper from the tokenfactory keeper | `modules/tokenfactory/keeper/keeper.go`, `modules/tokenfactory/types/expected_keepers.go`, `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `0b66c4e6012786e16a978a5e4980e69c37a73b4d` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `f288cd755ab108e205f0daff1dc47f4593dee316` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `d34d5ea8db5c87f8f4335db03fcbd0f94ee647f5` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
@@ -144,7 +144,7 @@ The v7.0.0 inventory uses
 | `536f72a9469316d757941e46c5c88af35018ab91` | Export and import the shared host store in genesis before every host-writing module | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `c7fdb284e57582e8b2dc7323bcb51211488a18ba` | A failing commit listener fails Commit instead of being recovered and logged | `node/app.go`, `node/sequencer/driver.go`, `node/sequencer/node_start.go` | `v7.0` (`MergeUpgrade`) |
 | `ab66e8cc9862b34b10f840c51b41e49fae5af751` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
-| `1503627359a03044ac5e3ef39e1080bff94043e8` | Check buf generate reproduces the checked-in Go for api and sdk/proto | `modules/layerxcustody/types/genesis.pb.go`, `modules/layerxcustody/types/params.pb.go`, `modules/layerxcustody/types/proposal.pb.go`, `modules/layerxcustody/types/state.pb.go`, `modules/layerxcustody/types/tx.pb.go` | `v7.0` (`MergeUpgrade`) |
+| `1503627359a03044ac5e3ef39e1080bff94043e8` | Check buf generate reproduces the checked-in Go for api and sdk/proto | `modules/epoch/types/epoch.pb.go`, `modules/epoch/types/genesis.pb.go`, `modules/epoch/types/params.pb.go`, `modules/epoch/types/query.pb.go`, `modules/epoch/types/tx.pb.go`, `modules/evm/types/config.pb.go`, `modules/evm/types/enums.pb.go`, `modules/evm/types/ethtx/tx.pb.go`, `modules/evm/types/genesis.pb.go`, `modules/evm/types/gov.pb.go`, `modules/evm/types/params.pb.go`, `modules/evm/types/query.pb.go`, `modules/evm/types/receipt.pb.go`, `modules/evm/types/tx.pb.go`, `modules/evm/types/types.pb.go`, `modules/layerxanchor/types/tx.pb.go`, `modules/layerxbridge/types/proposal.pb.go`, `modules/layerxbridge/types/tx.pb.go`, `modules/layerxcustody/types/genesis.pb.go`, `modules/layerxcustody/types/params.pb.go`, `modules/layerxcustody/types/proposal.pb.go`, `modules/layerxcustody/types/state.pb.go`, `modules/layerxcustody/types/tx.pb.go`, `modules/layerxexchange/types/genesis.pb.go`, `modules/layerxexchange/types/state.pb.go`, `modules/layerxexchange/types/tx.pb.go`, `modules/layerxgov/types/proposal.pb.go`, `modules/mint/types/genesis.pb.go`, `modules/mint/types/gov.pb.go`, `modules/mint/types/mint.pb.go`, `modules/mint/types/query.pb.go`, `modules/oracle/types/genesis.pb.go`, `modules/oracle/types/oracle.pb.go`, `modules/oracle/types/query.pb.go`, `modules/tokenfactory/types/params.pb.go`, `sdk/x/bank/types/authz.pb.go`, `sdk/x/bank/types/bank.pb.go`, `sdk/x/bank/types/genesis.pb.go`, `sdk/x/bank/types/tx.pb.go` | `v7.0` (`MergeUpgrade`) |
 | `6805e86162937254115f0a8dcacc10e69bc8f852` | Release the next OPEN without waiting inside ABCI Commit for the standby's commit of the same height | `node/sequencer/driver.go`, `node/sequencer/node_start.go`, `node/sequencer/standby.go` | `v7.0` (`MergeUpgrade`) |
 | `450177d9e3847c10e24a2a9bdc3969d3ff8b6fe7` | Send the EVM RPC start signal when FinalizeBlocker adopts a sealed block | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `13684186846693a1f94fde12f6e51baf1df62cc5` | Keep the anchor keeper and its store mounted in the binary that applies the v7.0 plan | `node/app.go` | `v7.0` (`MergeUpgrade`) |
@@ -163,28 +163,28 @@ The v7.0.0 inventory uses
 | `819e3bd4999a7d11517da4f7b77a27c8e968cd67` | Accept a deposit-root registration on the deposit root authority's signature, not on the checkpoint submitter | `modules/layerxcustody/keeper/deposit_root.go` | `v7.0` (`MergeUpgrade`) |
 | `290ac0b03df7c03199a972dd29b5f6907f273ad5` | Wire the chain registry module into the application and its merge store upgrade | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `dd59c88fc6a75eec061b13d51c794ba4140fa34e` | Partition block admission by chain allowance | `node/app.go`, `node/sequencer/executor.go`, `node/sequencer/limits.go` | `v7.0` (`MergeUpgrade`) |
-| `e576fb4452bca51b3db98441a05545bf9bd5ac88` | Index chain transactions, adjust each chain's base fee and pay the operator share at end of block | `node/app.go` | `v7.0` (`MergeUpgrade`) |
+| `e576fb4452bca51b3db98441a05545bf9bd5ac88` | Index chain transactions, adjust each chain's base fee and pay the operator share at end of block | `modules/evm/keeper/abci.go`, `modules/evm/keeper/chains_binding.go`, `modules/evm/keeper/msg_server.go`, `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `6bd5fa59da94925203fabb708ec410dbd50e4564` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `e4631bb1816d5e485ab8b6dcbaf34d4566eb1a6f` | Serve the chain registry precompile and gate it on the module | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `9acf8949148a3c64d250496bd8f6a6d14975229a` | Integrate sequencer config | `node/sequencer/config.go`, `node/sequencer/receiptkey.go` | `v7.0` (`MergeUpgrade`) |
-| `e684aac095c61dfb9de16c4dab0b32ecc1642ca0` | Integrate perps errors | `modules/perps/keeper/account.go`, `modules/perps/keeper/adl.go`, `modules/perps/keeper/book.go`, `modules/perps/keeper/matching.go`, `modules/perps/keeper/orders.go`, `modules/perps/keeper/triggers.go` | `v7.0` (`MergeUpgrade`) |
+| `e684aac095c61dfb9de16c4dab0b32ecc1642ca0` | Integrate perps errors | `modules/perps/keeper/account.go`, `modules/perps/keeper/adl.go`, `modules/perps/keeper/book.go`, `modules/perps/keeper/matching.go`, `modules/perps/keeper/orders.go`, `modules/perps/keeper/triggers.go`, `modules/perps/types/errors.go` | `v7.0` (`MergeUpgrade`) |
 | `b4db752c64066e1c9e8f361115686155aab7032f` | Integrate sequencer WAL | `node/sequencer/dial.go`, `node/sequencer/failover.go`, `node/sequencer/handover.go`, `node/sequencer/standby.go` | `v7.0` (`MergeUpgrade`) |
-| `992919ea83fc616cfc149511fff4d32d2263f3b9` | Integrate perps 0x1015 | `modules/perps/keeper/keeper.go` | `v7.0` (`MergeUpgrade`) |
+| `992919ea83fc616cfc149511fff4d32d2263f3b9` | Integrate perps 0x1015 | `modules/perps/keeper/keeper.go`, `modules/perps/types/expected_keepers.go`, `modules/perps/types/params.go` | `v7.0` (`MergeUpgrade`) |
 | `76d1d6c21a2f500ab162abd5679a643d5c812167` | Integrate node genesis | `node/app.go` | `v7.0` (`MergeUpgrade`) |
-| `401182b1f7b405c32dff76c0c2b91aa8a8e89769` | Integrate sequencer module | `node/app.go` | `v7.0` (`MergeUpgrade`) |
+| `401182b1f7b405c32dff76c0c2b91aa8a8e89769` | Integrate sequencer module | `modules/sequencer/keeper/activation.go`, `modules/sequencer/keeper/keeper.go`, `modules/sequencer/keeper/leaders_param.go`, `modules/sequencer/keeper/receipt_keys.go`, `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `65d7f4bb9443272d1b49c29427a8f9500772e8d7` | Integrate perps governance | `modules/perps/keeper/msg_server.go`, `modules/perps/keeper/pause.go` | `v7.0` (`MergeUpgrade`) |
 | `143889db56bf587948feec0b3cdf968deaa45f71` | Integrate retirement | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `e3d6107cb9aeb4ac9c10cbaddd49f880ef44a477` | Integrate 0x1013 layerxcustody | `modules/layerxcustody/keeper/msg_server.go`, `modules/layerxcustody/keeper/release.go`, `modules/layerxcustody/keeper/retire.go` | `v7.0` (`MergeUpgrade`) |
 | `a72bf127bc3fcdc476036e3edb4cd177a90c51b4` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
-| `4b58d257c94647b8543df7c1fd97803b792c95dc` | Integrate module keeper | `node/app.go` | `v7.0` (`MergeUpgrade`) |
+| `4b58d257c94647b8543df7c1fd97803b792c95dc` | Integrate module keeper | `modules/launchpad/keeper/genesis.go`, `modules/launchpad/keeper/market.go`, `modules/launchpad/keeper/price_history.go`, `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `fccf43f01490242f1ad22717a1f737830424ad8b` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `b77dcc007a9955f56949e9393bd075163a7ae505` | Integrate config | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `9097a7fa584972ed140444cbb604dd61f4784622` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
-| `01611e2eca6c1b5f988b6ceb3010688bf152d07c` | Integrate go exported modules spot keeper | `node/app.go` | `v7.0` (`MergeUpgrade`) |
+| `01611e2eca6c1b5f988b6ceb3010688bf152d07c` | Integrate go exported modules spot keeper | `modules/spot/keeper/execute.go`, `modules/spot/keeper/genesis.go`, `modules/spot/keeper/orders.go`, `modules/spot/keeper/stoporders.go`, `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `2c85937758de927de3156f949e5b7835fbfe22f2` | Integrate node go API | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `3d01fcb29f13fc9c46749e4a48b5a125ade80a56` | Integrate node ABCI | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `62108d89d8ac6f9911878af0f6eaaa765c9ce738` | Integrate sequencer executor | `node/sequencer/config.go`, `node/sequencer/executor.go`, `node/sequencer/fee.go`, `node/sequencer/receipt.go`, `node/sequencer/receiptkey.go`, `node/sequencer/standby.go` | `v7.0` (`MergeUpgrade`) |
-| `ec287c0eac5484249c31bf5b7cd7699a4110d870` | Resolve chain operators through the EVM association for bond, fund and refund | `node/app.go` | `v7.0` (`MergeUpgrade`) |
+| `ec287c0eac5484249c31bf5b7cd7699a4110d870` | Resolve chain operators through the EVM association for bond, fund and refund | `modules/layerxchains/keeper/keeper.go`, `modules/layerxchains/types/expected_keepers.go`, `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `098f561a06d7ba51ff2557437ebfc38129ba4954` | Perps ADL refusals, margin encoding and spot errors. | `precompiles/perps/testdata/v69_vectors.json` | `v7.0` (`MergeUpgrade`) |
 | `1208b0754634b208295a6731854f7fc22b9b397c` | Return the committed block's own id from LastBlockID | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `2f080287b7c12433126fc3ddb02085724d55c50b` | Integrate sequencer receipt | `node/sequencer/accepter.go`, `node/sequencer/follower.go`, `node/sequencer/log_feed.go`, `node/sequencer/receipt_source.go` | `v7.0` (`MergeUpgrade`) |
@@ -192,7 +192,7 @@ The v7.0.0 inventory uses
 | `202fc37075d5fbff509cd6ca49d807a8d82e550a` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `75a1d648ba66ef5a4687997b128bc65ffaa4eb3e` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `839aba41da4cd87aaeb320da9e88be2005d10bc8` | Treat an unset Block.MaxGasWanted as unbounded at admission. | `node/sequencer/limits.go` | `v7.0` (`MergeUpgrade`) |
-| `50deffff99af2bad3fd9db811562fc963e2c7628` | one block of root and chain transactions end to end, including restart recovery. | `node/app.go`, `node/sequencer/accept.go` | `v7.0` (`MergeUpgrade`) |
+| `50deffff99af2bad3fd9db811562fc963e2c7628` | one block of root and chain transactions end to end, including restart recovery. | `modules/evm/keeper/msg_server.go`, `node/app.go`, `node/sequencer/accept.go` | `v7.0` (`MergeUpgrade`) |
 | `8f81a8be091bfb1e8338d827950dc8bca0653b44` | Cancel the attached take-profit and stop-loss pair whenever a perps position is removed | `modules/perps/keeper/positions.go`, `modules/perps/keeper/triggers.go` | `v7.0` (`MergeUpgrade`) |
 | `75256e3897053527589ab3fc26ee00cee9eec532` | Name the payment asset in the sequencer receipt and carry the fee denomination separately | `node/sequencer/receipt.go`, `node/sequencer/standby_role.go` | `v7.0` (`MergeUpgrade`) |
 | `740605d0ffa5f6e7a2896fc90399b822c80fb831` | Publish committed state roots in new-head subscriptions. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
@@ -216,7 +216,7 @@ The v7.0.0 inventory uses
 | `311c57868f6517011f3c06222dea95784cf9951a` | Validate receipt-signing key material. | `node/sequencer/receiptkey.go` | `v7.0` (`MergeUpgrade`) |
 | `90f4829d366a509c270bc0d18085fcece25b5fa8` | Governed custody-bank transfer authority. | `modules/layerxcustody/keeper/keeper.go` | `v7.0` (`MergeUpgrade`) |
 | `b8dd8df90baa744439fe410a9243051b61784e5c` | CosmWasm configuration in node setup. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
-| `da61cc5f62a00ab375fcb87768288e82a4bd4ba2` | Native ledger keeper integration in the node. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
+| `da61cc5f62a00ab375fcb87768288e82a4bd4ba2` | Native ledger keeper integration in the node. | `modules/layerxledger/keeper/assets.go`, `modules/layerxledger/keeper/genesis.go`, `modules/layerxledger/keeper/issuer_binding.go`, `modules/layerxledger/keeper/keeper.go`, `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `9ae50fb7f181a446e992fb85e6fc1c3b6102c27c` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `99a76e154286fefe6da0c854c0a7f236d162f0cd` | Reconcile the consensus AppHash with the application commit hash across a node restart | `node/sequencer/driver.go`, `node/sequencer/executor.go`, `node/sequencer/node_start.go` | `v7.0` (`MergeUpgrade`) |
 | `a929232089889e2357e5b5b336c2598d75ec464c` | Node integration of native execution, module state and sequencing. | `node/app.go` | `v7.0` (`MergeUpgrade`) |
@@ -269,7 +269,7 @@ The v7.0.0 inventory uses
 | `4e8eb39c783cbf697bab73dd5b8d5e55cd112daa` | Refuse generation 1 genesis state and stop writing or exporting it | `modules/launchpad/keeper/genesis.go`, `modules/launchpad/types/genesis.go` | `v7.0` (`MergeUpgrade`) |
 | `0bd553fa64c41bade5eda441e5527a8d8b4b4642` | Serve a market's price history from the keeper | `modules/launchpad/keeper/price_history.go` | `v7.0` (`MergeUpgrade`) |
 | `ad6e509c6169d55c51caa93add25b64113e643f8` | Export the surface runtime from the keeper and alias it in the precompile | `modules/launchpad/keeper/market.go`, `modules/launchpad/keeper/migrate_v6120.go`, `modules/launchpad/keeper/surfaces.go` | `v7.0` (`MergeUpgrade`) |
-| `265868e304c74c899153d6b1db1c1ef13e96d3f6` | Delete the uncalled generation 1 native airdrop functions | `modules/launchpad/keeper/fees.go` | `v7.0` (`MergeUpgrade`) |
+| `265868e304c74c899153d6b1db1c1ef13e96d3f6` | Delete the uncalled generation 1 native airdrop functions | `modules/launchpad/keeper/fees.go`, `modules/launchpad/keeper/history.go` | `v7.0` (`MergeUpgrade`) |
 | `37bfcddc4e0ce00bd102f4be7ff1af749ed58af9` | Delete the generation 1 keeper accessors and the per-market protocol counter | `modules/launchpad/keeper/keeper.go` | `v7.0` (`MergeUpgrade`) |
 | `8952e9957217a0006ccef720f87ea5fde6364fa4` | Freeze the kernel result-code mapping of the layerxledger and layerxauth keepers | `modules/layerxauth/keeper/kernel_codes.go`, `modules/layerxledger/keeper/kernel_codes.go` | `v7.0` (`MergeUpgrade`) |
 | `3353406052d2ae0e669cfd5bede44a4068773eb1` | Retire the keeper-level idempotency keys of layerxauth | `modules/layerxauth/types/keys.go` | `v7.0` (`MergeUpgrade`) |
@@ -428,7 +428,7 @@ The v7.0.0 inventory uses
 | `191413b1190b412298f9e3a0f8e75f0767bce749` | Bind each registered ledger asset to a tokenfactory denom and mirror its pause state | `modules/layerxledger/keeper/issuer_binding.go`, `modules/layerxledger/types/expected_keepers.go` | `v7.0` (`MergeUpgrade`) |
 | `c83339b445828f0b324445e6a576d0c9ea3cbd85` | Code bank staticcall and delegatecall refusals | `precompiles/bank/bank.go` | `v7.0` (`MergeUpgrade`) |
 | `1782d2d2946ca36285bbbc793aab563b505ebe7b` | Code sendNative zero-value and malformed-receiver refusals | `precompiles/bank/bank.go` | `v7.0` (`MergeUpgrade`) |
-| `27b1faa0663e5b6604c39909e63fbd332837c90c` | Retire the launchpad bank balance-change hook and holding history | `modules/launchpad/keeper/` | `v7.0` (`MergeUpgrade`) |
+| `27b1faa0663e5b6604c39909e63fbd332837c90c` | Retire the launchpad bank balance-change hook and holding history | `modules/launchpad/keeper/history.go` | `v7.0` (`MergeUpgrade`) |
 | `ebfccf28bbd098d9dfd6b92316673f32c4db830c` | a layerxledger-registered denom carries its issuer DID and pause. | `modules/layerxledger/keeper/issuer_binding.go` | `v7.0` (`MergeUpgrade`) |
 | `94bae91dc5dd8a64a5f7ed8558a93576ebf35869` | Delete the generation 1 key builders and keep their prefixes reserved | `modules/launchpad/types/keys.go` | `v7.0` (`MergeUpgrade`) |
 | `5a618ee5ffe0124de05f97c0c598a73fdea991d4` | Preserve registered error codes across AirdropEpoch queries | `modules/launchpad/keeper/grpc_query_airdrop_epoch.go`, `modules/launchpad/types/query_validate.go` | `v7.0` (`MergeUpgrade`) |
@@ -574,6 +574,24 @@ The v7.0.0 inventory uses
 | `7659fd0a0d2bac04ae4d648840d05efa5dff1727` | Bind the trades of a market to its home chain | `modules/launchpad/keeper/homechain.go`, `modules/launchpad/keeper/market.go`, `modules/launchpad/keeper/swap.go`, `modules/layerxchains/types/context.go` | `v7.0` (`MergeUpgrade`) |
 | `a88bcef98913a2d938d6ac88e90ef5d9e9f55ea5` | Check the occupancy debit of a program call at the call | `node/app.go` | `v7.0` (`MergeUpgrade`) |
 | `1454eb8efd887404ce280227ac20d5c4c09d8444` | Update consensus state and behavior in `programs/crates/layerx-programs-market/src/arbitration.rs` | `programs/crates/layerx-programs-market/src/arbitration.rs`, `programs/crates/layerx-programs-market/src/attest.rs`, `programs/crates/layerx-programs-market/src/lib.rs`, `programs/crates/layerx-programs-market/src/settle.rs`, `programs/crates/layerx-programs-market/src/stake.rs` | `v7.0` (`MergeUpgrade`) |
+| `5523362988281659e5aeaa7c716a23c44cad66e8` | Accept a pay stream in a token without a custody mapping: native and ledger denominations resolve to their asset and the kernel checks it | `modules/layerxpay/keeper/internal/streamassetfixture/records.go`, `modules/layerxpay/keeper/stream_agent.go` | `v7.0` (`MergeUpgrade`) |
+| `48c4ca655fef4f188d7b371e08d8ce561247639f` | Clear the first 16 bytes of the stream identifier in the pay precompile (`precompiles/layerxpay/stream.go`), so the stored and returned identifier has one form; the counted `node/app.go` lines are a comment and an RPC option | `modules/layerxpay/keeper/stream_open.go`, `node/app.go` | `v7.0` (`MergeUpgrade`) |
+| `b316f635eb58e61e0dd5c8dfb2ce32d4cffa5188` | Serve store iteration in the ordinary deliver step of the concurrent block path, so a transaction that iterates a store ends with its ordinary result | `node/app.go` | `v7.0` (`MergeUpgrade`) |
+
+## v7.1.0 caller payment
+
+Five of these commits have no plan check in the code: they act as soon as the
+7.1.0 binary runs, which is why a 7.0.1 and a 7.1.0 node must not run side by
+side. The [7.1.0 notes](7.1.0-release-notes.md) list the differences.
+
+| Full commit hash | State-machine change | Non-test consensus paths | Coordinated upgrade |
+| --- | --- | --- | --- |
+| `ee63e262b0148356dd27c30cda035360fb622e45` | Charge 20000 storage gas in the fast path when the parameter holds no value, as the ordinary path does; gas used is part of the block results hash | `modules/evm/keeper/evm.go`, `modules/evm/keeper/msg_server.go`, `modules/evm/keeper/params.go`, `modules/evm/keeper/pointer_upgrade.go`, `modules/layerxagent/keeper/scheduler.go`, `node/app.go` | 7.1.0 binary, from its first start; carried by the `v7.1.0` (`CallerPaymentUpgrade`) release |
+| `a1651a8a37cd30d0c586797500a16772b08ed98e` | Use the minimum base fee of the ordinary keeper in the fast path when the parameter holds no value, and accept an unset storage gas setting in the host | `node/app.go` | 7.1.0 binary, from its first start; carried by the `v7.1.0` (`CallerPaymentUpgrade`) release |
+| `5f3f87a068d2171c2ac8912da7a90f2926454aae` | Read the default for a decimal parameter that the stored parameter set does not hold | `modules/evm/keeper/params.go`, `node/app.go` | 7.1.0 binary, from its first start; carried by the `v7.1.0` (`CallerPaymentUpgrade`) release |
+| `e85a29de9ee07bc818fbf56d7b123de41f7077bd` | Read the leader schedule that decides which proposer is accepted from committed state | `node/app.go` | 7.1.0 binary, from its first start; carried by the `v7.1.0` (`CallerPaymentUpgrade`) release |
+| `20a177a41a373f709cc9f03edffe4e65ee0d6096` | Set the live version after a state-sync restore, so the first end block of a restored node runs every module | `node/app.go` | 7.1.0 binary, from its first start; carried by the `v7.1.0` (`CallerPaymentUpgrade`) release |
+| `17b279fe2275de3056a46b688d79c883f0ef6b00` | Take the payment of a launchpad order from its caller without a token approval | `modules/launchpad/keeper/custody.go`, `modules/launchpad/keeper/order_payment.go` | `v7.1.0` (`CallerPaymentUpgrade`), checked in the code |
 
 ## v6.12.0 ledger
 
@@ -590,10 +608,36 @@ its coordinated upgrade record.
 
 ## Coverage check
 
-`python3 tools/ci/consensus_commit_gate.py <base> <head>` checks consensus-changing commits in the base-to-head range against the table at the head revision. It covers `CONSENSUS_PATHS` and native module keeper/type paths, excludes `_test.go` files, and reports unlisted commits with their paths.
+`python3 tools/ci/consensus_commit_gate.py <base> <head>` checks consensus-changing commits in the base-to-head range against the table at the head revision. It covers `CONSENSUS_PATHS` and native module keeper/type paths, excludes `_test.go`, `.md` and `.kvx` files, and reports unlisted commits with their paths. A commit that touches a counted path without changing what a validator computes belongs in the reviewed table at the end, with its reason.
 
 ## v7.2.0 maker protection
 
 | Full commit hash | State-machine change | Non-test consensus paths | Coordinated upgrade |
 | --- | --- | --- | --- |
-| `f4f8b76f2c67a674f62cf14d5631f5e3a75f7f73` | Allow a match to settle when a resting maker trigger is rejected and report that leg | `modules/perps/keeper/matching.go`, `modules/perps/keeper/triggers.go`, `modules/perps/types/events.go`, `precompiles/perps/Perps.sol`, `precompiles/perps/abi/abi.json` | [v7.2.0](7.2.0-operator-runbook.md) |
+| `f4f8b76f2c67a674f62cf14d5631f5e3a75f7f73` | Allow a match to settle when a resting maker trigger is rejected and report that leg | `modules/perps/keeper/matching.go`, `modules/perps/keeper/triggers.go`, `modules/perps/types/events.go`, `precompiles/perps/Perps.sol`, `precompiles/perps/abi/abi.json`, `precompiles/perps/testdata/abi_golden.txt` | [v7.2.0](7.2.0-operator-runbook.md) |
+
+## v7.2.1 perps v2
+
+This plan is on main, separate from the v7.2.0 release, and is unscheduled.
+
+| Full commit hash | State-machine change | Non-test consensus paths | Coordinated upgrade |
+| --- | --- | --- | --- |
+| `2334ada61d61a2d4636b347ae55a49dab2f7cf31` | Cancel all orders of an account in one call and pull resting orders by page | `modules/evm/keeper/keeper.go`, `modules/perps/keeper/genesis.go`, `modules/perps/keeper/pull.go`, `modules/perps/types/genesis.go`, `node/app.go`, `precompiles/perps/PerpsV2.sol`, `precompiles/perps/abi/pull.go`, `precompiles/perps/abi/pull.json`, `precompiles/perps/pull.go` | `v7.2.1` (`PerpsV2Upgrade`), height unassigned |
+| `623db3aceb1b8731e2ea4f6dab7bafeeaac7fa8f` | Give quotes a lease that cancels all orders of the account when it runs out | `modules/perps/keeper/book.go`, `modules/perps/keeper/endblock.go`, `modules/perps/keeper/genesis.go`, `modules/perps/keeper/invariants.go`, `modules/perps/keeper/orders.go`, `modules/perps/keeper/pull.go`, `modules/perps/keeper/quote_expiry.go`, `modules/perps/keeper/quote_genesis.go`, `modules/perps/keeper/quote_lease.go`, `modules/perps/types/genesis.go`, `modules/perps/types/quote_genesis.go`, `node/app.go`, `precompiles/perps/PerpsV2.sol`, `precompiles/perps/abi/lease.go`, `precompiles/perps/abi/lease.json`, `precompiles/perps/abi/pack.go`, `precompiles/perps/abi/pull.go`, `precompiles/perps/pull.go`, `precompiles/perps/quote_lease.go` | `v7.2.1` (`PerpsV2Upgrade`), height unassigned |
+
+## Reviewed commits without a state-machine change
+
+These commits touch counted paths and change nothing a validator computes: no
+stored state, and no code, data, gas wanted or gas used of a transaction result.
+
+| Full commit hash | What it changes | Non-test consensus paths | Why no computed result changes |
+| --- | --- | --- | --- |
+| `cd2cf18d47445c40c5af32607a5c9b8b95f2e64c` | Log, events and codespace of a failed fast-path transaction | `node/app.go` | The results hash holds only code, data, gas wanted and gas used; all four stay the same |
+| `75f6c97672c39b1b896282cfef4a2b2e1e86ea82` | Forward receipt requests to the node that holds the receipt | `node/app.go`, `node/sequencer/node.go` | RPC answers only |
+| `31a807e2e1aee462ea31e1b9510a02314ff7927c` | Merge of the receipt forwarding | `node/app.go` | Its `node/app.go` joins the lines of both parents and adds none; the scheduler line is listed under `b316f635eb58` |
+| `50ad4330a87b79e5ea6584bf79a1e66f4a539711` | Setting and log line for how long the sequencer holds a transaction | `node/sequencer/config.go`, `node/sequencer/node.go` | Admission before a block is proposed; execution is untouched |
+| `5fea9e3f73b14d1069f5ae9106f5e57546498417` | Admission and release of transactions the sequencer holds | `node/app.go`, `node/sequencer/node.go`, `node/sequencer/nonce_admission.go`, `node/sequencer/nonce_queue.go` | Admission before a block is proposed; the `node/app.go` line is a comment |
+| `a2f077b9c57d73ae8b10b1b6e0aa8081419d885b` | Lease renewal and log of a standalone sequencer | `node/sequencer/accepter.go`, `node/sequencer/lease.go`, `node/sequencer/lease_log.go`, `node/sequencer/lease_renew.go`, `node/sequencer/node.go` | Works on the local write-ahead log, not on chain state |
+| `a30afb8657ae0e2c382f14d23dfa598dec05e495` | Offline `paxd applycheck` command | `node/sequencer/apply_check.go` | The command reads a copy of the data; no running node calls it |
+| `5b6bfa8409868d62c4eee73fb4d863e30af75ea2` | Offline `paxd applycheck` command | `node/sequencer/apply_check.go`, `node/sequencer/receiptkey.go` | The command reads a copy of the data; no running node calls it |
+| `84be9ac3494f5233797a7bdaa2b33ec7ceb85461` | Receipt key state for the offline `paxd applycheck` command | `modules/sequencer/keeper/receipt_keys.go`, `node/sequencer/apply_check.go` | `InitReceiptKeyState` is called by that command only |

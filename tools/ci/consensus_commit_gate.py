@@ -19,6 +19,8 @@ CONSENSUS_PATHS = (
 )
 CONSENSUS_MODULE_PATH = re.compile(r"^modules/[^/]+/(?:keeper|types)/")
 DEFAULT_LIST = "docs/release/consensus-commits.md"
+# Tests, pages and task records are never compiled into the node.
+IGNORED_SUFFIXES = ("_test.go", ".md", ".kvx")
 HISTORY_ARGS = (
     "log",
     "--format=%H",
@@ -75,7 +77,7 @@ def consensus_changes_from_history(history):
         path = next(fields, None)
         if not path:
             raise ValueError("Missing raw consensus history path")
-        if not path.endswith("_test.go") and (
+        if not path.endswith(IGNORED_SUFFIXES) and (
             CONSENSUS_MODULE_PATH.match(path)
             or any(
                 path.startswith(prefix) if prefix.endswith("/") else path == prefix

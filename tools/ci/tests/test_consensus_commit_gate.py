@@ -123,6 +123,8 @@ def test_listed_or_test_only_commit_passes(tmp_path):
         "precompiles/perps/positions_test.go",
         "node/sequencer/source_test.go",
         "docs/consensus-notes.md",
+        "modules/perps/keeper/record.kvx",
+        "precompiles/perps/README.md",
         "node/app.go.backup",
         "modules/layerxcustody/keepers/claims.go",
     ):
@@ -192,31 +194,42 @@ def test_v7_ledger_covers_history_from_latest_v6120_commit():
     unlisted = module.unlisted_consensus_commits(ROOT, base, "HEAD", LIST_PATH)
     assert unlisted == {}, unlisted
     document = (ROOT / LIST_PATH).read_text(encoding="utf-8")
-    current, historical = document.split("## Historical v6.12.0 ledger\n", 1)
-    assert base in historical
-    assert base in current
-    assert "tools/ci/consensus_ledger_rows.py" in current
-    assert module._table_commits(historical) == SEEDED_COMMITS - {
-        "12fbbeb80389f9021d791db00d3f32101ea51668"
+    assert "tools/ci/consensus_ledger_rows.py" in document
+    sections = {
+        section.split("\n", 1)[0]: [
+            line
+            for line in section.splitlines()
+            if line.startswith("| `")
+            and len(line.split("|")[1].strip(" `")) == 40
+        ]
+        for section in document.split("\n## ")[1:]
     }
     preserved = "12fbbeb80389f9021d791db00d3f32101ea51668"
+    historical = sections.pop("v6.12.0 ledger")
+    assert module._table_commits("\n".join(historical)) == SEEDED_COMMITS - {
+        preserved
+    }
     git(ROOT, "merge-base", "--is-ancestor", preserved, base)
     history = module._git(ROOT, *module.HISTORY_ARGS, f"{base}..HEAD", "--")
     changes = {
         preserved: module.consensus_paths_touched(ROOT, preserved),
         **module.consensus_changes_from_history(history),
     }
-    expected = {sha for sha, paths in changes.items() if paths}
-    rows = [
-        line
-        for line in current.splitlines()
-        if line.startswith("| `")
-        and len(line.split("|")[1].strip(" `")) == 40
-    ]
+    plans = {
+        "Goal 2 draft ledger": "v7.3.0",
+        "v7.0.0 ledger": "`MergeUpgrade`",
+        "v7.1.0 caller payment": "`CallerPaymentUpgrade`",
+        "v7.2.0 maker protection": "v7.2.0",
+        "v7.2.1 perps v2": "`PerpsV2Upgrade`",
+        "Reviewed commits without a state-machine change": "",
+    }
+    assert {name for name, rows in sections.items() if rows} == set(plans)
+    rows = [row for section in sections.values() for row in section]
     actual = [line.split("|")[1].strip(" `") for line in rows]
-    assert set(actual) == expected
-    assert len(actual) == len(expected)
-    assert rows[0] == (
+    assert len(actual) == len(set(actual))
+    assert {sha for sha, paths in changes.items() if paths} <= set(actual)
+    assert set(actual) <= set(changes)
+    assert sections["v7.0.0 ledger"][0] == (
         f"| `{preserved}` | Read the sequenced flag from chain state and the "
         "applied merge-plan height, so node-local configuration cannot change "
         "the accepted block format. | `node/app.go`, "
@@ -224,11 +237,12 @@ def test_v7_ledger_covers_history_from_latest_v6120_commit():
         "upgrade through `MergeUpgrade` (`v7.0`); sequenced blocks activate "
         "as recorded in chain state. |"
     )
-    for row in rows:
-        assert len(row.split("|")) == 6, row
-        sha = row.split("|")[1].strip(" `")
-        assert row.split("|")[3].strip() == ", ".join(
-            f"`{path}`" for path in changes[sha]
-        )
-        assert "v7.0" in row.split("|")[4]
-        assert "MergeUpgrade" in row.split("|")[4]
+    for name, plan in plans.items():
+        for row in sections[name]:
+            cells = [cell.strip() for cell in row.split("|")]
+            assert len(cells) == 6 and all(cells[1:5]), row
+            assert plan in cells[4], row
+            # Rows of commits that hold only records name a directory instead.
+            paths = changes[cells[1].strip("`")]
+            if paths:
+                assert cells[3] == ", ".join(f"`{path}`" for path in paths), row
