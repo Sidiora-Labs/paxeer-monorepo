@@ -11,6 +11,8 @@ services:
     environment:
       - ID=0
       - CLUSTER_SIZE=4
+      - LOCALNODE_DISPOSABLE
+      - LOCALNODE_RUN_ID
       - NUM_ACCOUNTS
       - SKIP_BUILD
       - INVARIANT_CHECK_INTERVAL
@@ -43,6 +45,8 @@ services:
     environment:
       - ID=1
       - CLUSTER_SIZE=4
+      - LOCALNODE_DISPOSABLE
+      - LOCALNODE_RUN_ID
       - NUM_ACCOUNTS
       - SKIP_BUILD
       - INVARIANT_CHECK_INTERVAL
@@ -70,6 +74,8 @@ services:
     environment:
       - ID=2
       - CLUSTER_SIZE=4
+      - LOCALNODE_DISPOSABLE
+      - LOCALNODE_RUN_ID
       - NUM_ACCOUNTS
       - SKIP_BUILD
       - INVARIANT_CHECK_INTERVAL
@@ -101,6 +107,8 @@ services:
     environment:
       - ID=3
       - CLUSTER_SIZE=4
+      - LOCALNODE_DISPOSABLE
+      - LOCALNODE_RUN_ID
       - NUM_ACCOUNTS
       - SKIP_BUILD
       - INVARIANT_CHECK_INTERVAL
