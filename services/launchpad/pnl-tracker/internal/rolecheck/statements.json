@@ -7908,15 +7908,20 @@
     "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
-      "pnl.l18_dispatch"
+      "pnl.l18_dispatch",
+      "pnl.l18_funding"
     ],
     "sequences": [],
     "functions": [],
     "columns": [
+      "asset",
+      "day",
+      "funded",
+      "program",
       "reason",
       "singleton"
     ],
-    "sha256": "e2724d7d3f4cf040931ec3c2cea72fa007500e5482ad9ae208d9a058fb986423"
+    "sha256": "e9c805ad0052ff12242db8faed1cf71468a080f48b1b21cc0f1cff9fb3bc876e"
   },
   {
     "id": "internal/production/l18/payout_contract.go:ConfigureDispatcher:1",
