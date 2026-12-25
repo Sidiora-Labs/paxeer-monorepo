@@ -194,7 +194,9 @@ func (l *adaptiveLimit) current() int {
 }
 
 // throttledAnswer reports a rate-limit refusal: HTTP 429, or a JSON-RPC
-// -32005 error naming a request rate limit.
+// -32005 error naming a request rate limit, or -32000 when its message says
+// the request was rejected for a rate limit. Other -32000 errors are chain
+// answers and must continue through normal qualification.
 func throttledAnswer(response *http.Response, encoded []byte) bool {
 	if response == nil {
 		return false
@@ -208,11 +210,18 @@ func throttledAnswer(response *http.Response, encoded []byte) bool {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if json.Unmarshal(encoded, &envelope) != nil || envelope.Error == nil || envelope.Error.Code != -32005 {
+	if json.Unmarshal(encoded, &envelope) != nil || envelope.Error == nil {
 		return false
 	}
 	message := strings.ToLower(envelope.Error.Message)
-	return strings.Contains(message, "rate limit") || strings.Contains(message, "too many requests")
+	switch envelope.Error.Code {
+	case -32005:
+		return strings.Contains(message, "rate limit") || strings.Contains(message, "too many requests")
+	case -32000:
+		return strings.Contains(message, "rejected due to rate limit")
+	default:
+		return false
+	}
 }
 
 // throttleDelay is the wait before asking again: the node's Retry-After when

@@ -64,7 +64,7 @@ func IsTransientQualification(err error) bool {
 
 func isMissingBlockOrState(err error) bool {
 	lower := strings.ToLower(err.Error())
-	for _, phrase := range []string{"state unavailable", "state not available", "missing block", "unknown block", "block not found", "header not found", "pruned", "not found", "incomplete"} {
+	for _, phrase := range []string{"state unavailable", "state not available", "missing block", "unknown block", "block not found", "header not found", "pruned", "not found", "incomplete", "rate limit", "too many requests", "status code 429", "http 429"} {
 		if strings.Contains(lower, phrase) {
 			return true
 		}
@@ -89,7 +89,7 @@ func isQualificationRefusal(err error) bool {
 	}
 	// A bare ErrQualification is produced for empty, malformed, or wrong
 	// contract values. Only a named transport/state reason is retryable.
-	for _, phrase := range []string{"connection", "network", "eof", "reset", "broken pipe", "dial", "timeout", "range limit", "range_limit", "oversize", "oversized_body", "response exceeds", "state unavailable", "not found", "pruned"} {
+	for _, phrase := range []string{"connection", "network", "eof", "reset", "broken pipe", "dial", "timeout", "range limit", "range_limit", "oversize", "oversized_body", "response exceeds", "state unavailable", "not found", "pruned", "rate limit", "too many requests", "status code 429", "http 429"} {
 		if strings.Contains(lower, phrase) {
 			return false
 		}

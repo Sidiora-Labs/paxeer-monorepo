@@ -47,6 +47,9 @@ func TestQualificationReadClassifiesReadOutcomes(t *testing.T) {
 		{name: "timeout", err: context.DeadlineExceeded},
 		{name: "range", err: errors.Join(ErrQualification, errors.New("source rpc: range_limit"))},
 		{name: "oversize", err: errors.Join(ErrQualification, errors.New("source rpc: oversized_body"))},
+		{name: "json rpc rate limit", err: errors.Join(ErrQualification, errors.New("-32000: rejected due to rate limit: server busy")), keepRange: true},
+		{name: "json rpc rate limit exceeded", err: errors.Join(ErrQualification, errors.New("-32005: rate limit exceeded")), keepRange: true},
+		{name: "http 429", err: errors.Join(ErrQualification, errors.New("unexpected HTTP status: 429 Too Many Requests")), keepRange: true},
 		{name: "missing state", err: errors.New("state unavailable"), keepRange: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
