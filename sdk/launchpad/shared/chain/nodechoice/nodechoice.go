@@ -30,6 +30,8 @@ const (
 	recoverToFirst = int64(3)
 	recoverWindow  = time.Minute
 	stillWindow    = 10 * time.Second
+	// committedLagMinimum ignores small growth that stays below the ten-second chain delay.
+	committedLagMinimum = uint64(60)
 )
 
 // Options allows tests and services to supply the logger and clock without adding a dependency.
@@ -395,7 +397,7 @@ func (c *Choice) apply(first, second struct {
 			} else if found {
 				c.harmSince = time.Time{}
 			}
-			if !c.harmSince.IsZero() && now.Sub(c.harmSince) >= 20*time.Second {
+			if !c.harmSince.IsZero() && distance >= committedLagMinimum && now.Sub(c.harmSince) >= 20*time.Second {
 				c.forcedFirstUntil = now.Add(5 * time.Minute)
 				c.harmSince = time.Time{}
 				c.logger.Warn("returning to first node: second node is falling behind committed height", slog.Uint64("second_height", second.reading.height), slog.Uint64("committed_height", committed), slog.Uint64("distance", distance))
