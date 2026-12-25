@@ -4129,7 +4129,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.refreshPage_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4146,7 +4146,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.refreshPage_2",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4171,7 +4171,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.refreshPage_3",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4213,7 +4213,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.anchorTx_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4237,7 +4237,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.anchorTx_2",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4257,7 +4257,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.emittersTx_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4284,7 +4284,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.swapPriceTx_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4306,7 +4306,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.syncEventsTx_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4334,7 +4334,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.syncEventsTx_2",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4354,7 +4354,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.syncEventsTx_3",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4385,7 +4385,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.latestFillTx_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4409,7 +4409,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.realUsdlTx_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4432,7 +4432,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4455,7 +4455,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_2",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4481,7 +4481,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_3",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4503,7 +4503,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_4",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4524,7 +4524,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_5",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4545,7 +4545,7 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_6",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
@@ -4581,7 +4581,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.poolStatsTx_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/query.go",
@@ -9174,7 +9174,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.openingPriceTx_1",
-      "source_sha256": "c7e37f68790a151c9b77211a8637bb1fbbe4a68b323ddd3874a30031dd857227"
+      "source_sha256": "b4b16568856af5c2f12cc16503452ef21fae4074aad043416b374d3101f15181"
     },
     {
       "file": "services/launchpad/stats-workers/internal/search/social_policy.go",
