@@ -357,6 +357,8 @@ run-local-node: kill-pax-node build-docker-node
 	-v $(GO_PKG_PATH)/mod:/root/go/pkg/mod:Z \
 	-v $(shell go env GOCACHE):/root/.cache/go-build:Z \
 	--platform linux/x86_64 \
+	--env LOCALNODE_DISPOSABLE \
+	--env LOCALNODE_RUN_ID \
 	pax-chain/localnode
 .PHONY: run-local-node
 
@@ -371,6 +373,9 @@ run-rpc-node: build-rpc-node
 	-v $(shell go env GOCACHE):/root/.cache/go-build:Z \
 	-p 26668-26670:26656-26658 \
 	--platform linux/x86_64 \
+	--env STATE_SYNC_RPC_SERVERS \
+	--env STATE_SYNC_TRUST_HEIGHT \
+	--env STATE_SYNC_TRUST_HASH \
 	--env GIGA_STORAGE=${GIGA_STORAGE} \
 	--env GIGA_FLATKV_ONLY=${GIGA_FLATKV_ONLY} \
 	--env RECEIPT_BACKEND=${RECEIPT_BACKEND} \
@@ -388,6 +393,9 @@ run-rpc-node-skipbuild: build-rpc-node
 	-p 26668-26670:26656-26658 \
 	--platform linux/x86_64 \
 	--env SKIP_BUILD=true \
+	--env STATE_SYNC_RPC_SERVERS \
+	--env STATE_SYNC_TRUST_HEIGHT \
+	--env STATE_SYNC_TRUST_HASH \
 	--env GIGA_STORAGE=${GIGA_STORAGE} \
 	--env GIGA_FLATKV_ONLY=${GIGA_FLATKV_ONLY} \
 	--env RECEIPT_BACKEND=${RECEIPT_BACKEND} \
@@ -415,6 +423,9 @@ run-rpc-node-integration-ci: kill-rpc-node ensure-integration-ci-images
 	-p 26668-26670:26656-26658 \
 	--platform linux/x86_64 \
 	--env SKIP_BUILD=true \
+	--env STATE_SYNC_RPC_SERVERS \
+	--env STATE_SYNC_TRUST_HEIGHT \
+	--env STATE_SYNC_TRUST_HASH \
 	--env GIGA_STORAGE=${GIGA_STORAGE} \
 	--env GIGA_FLATKV_ONLY=${GIGA_FLATKV_ONLY} \
 	--env RECEIPT_BACKEND=${RECEIPT_BACKEND} \
