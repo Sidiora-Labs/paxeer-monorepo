@@ -603,8 +603,9 @@ beforeAll(async () => {
               },
             ],
           });
+          // The pool reads the receipt before sendRawTransaction returns.
+          rawTransactions.set(bindModule.transactionHash(raw), raw);
           const hash = await deps().rpc.sendRawTransaction(raw);
-          rawTransactions.set(hash, raw);
           submitted = { request, hash };
           submissions.set(account, submitted);
         }

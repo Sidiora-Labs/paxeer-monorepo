@@ -4,6 +4,7 @@ import { afterEach, expect, test } from 'vitest';
 import {
   RpcPool,
   RpcResponseError,
+  RpcTimeoutError,
   RpcUnavailableError,
   rpcPoolFromConfig,
   type RpcPoolOptions,
@@ -230,9 +231,7 @@ async function sequencerReceiptAfterBroadcastGivesUpAReadInFlightAtTheTotalTime(
   });
   const started = performance.now();
   try {
-    await expect(pool.sequencerReceiptAfterBroadcast(hash)).rejects.toMatchObject({
-      name: 'RpcTransportError',
-    });
+    await expect(pool.sequencerReceiptAfterBroadcast(hash)).rejects.toBeInstanceOf(RpcTimeoutError);
     expect(performance.now() - started).toBeLessThan(2000);
     expect(node.requests).toHaveLength(2);
     expect(node.errors).toEqual([]);

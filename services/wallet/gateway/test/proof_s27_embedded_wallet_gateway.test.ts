@@ -303,7 +303,11 @@ async function s27WalletAndNonceSurviveRestartAndAcceptedBroadcastKeepsHash() {
   expect(duplicate.response.status).toBe(409);
   expect(duplicate.body).toMatchObject({ error: 'nonce_outstanding', nonce: 0 });
 
-  expect(await rpc.sendRawTransaction(raw)).toBe(hash);
+  // This EVM deliberately lacks pax_sequencerReceipt. The initial acceptance
+  // must retain the hash even though the immediate receipt read fails.
+  const acceptance = rpc.sendRawTransaction(raw);
+  await expect(acceptance).rejects.toBeInstanceOf(rpcModule.BroadcastOutcomeUnknownError);
+  await expect(acceptance).rejects.toMatchObject({ hash, nonce: 0, receiptUnavailable: true });
   expect(await rpc.sendRawTransaction(raw)).toBe(hash);
   expect(await rpc.transactionKnown(hash, null)).toBe(true);
   expect(await rpc.request('eth_getTransactionReceipt', [hash])).toMatchObject({
@@ -338,7 +342,13 @@ async function s27WalletAndNonceSurviveRestartAndAcceptedBroadcastKeepsHash() {
   ]);
   const replay = await request('/v1/wallet/send', token, { tx: { ...tx, nonce: 0 } });
   expect(replay.response.status).toBe(409);
-  expect(replay.body).toMatchObject({ error: 'nonce_below_latest', nonce: 0, latest: 2 });
+  expect(replay.body).toEqual({
+    error: 'nonce_used',
+    legacy_code: 'nonce_below_latest',
+    message: 'The supplied nonce has already been used.',
+    expected_nonce: 2,
+    request_id: expect.any(String),
+  });
   const message = await request('/v1/wallet/sign-message', token, {
     message: 's27 persisted owner',
   });

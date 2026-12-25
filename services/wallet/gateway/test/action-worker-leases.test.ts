@@ -623,6 +623,7 @@ let receiptReads = 0;
 let recoveryReceiptEntered = deferred();
 let recoveryReceiptGate: ReturnType<typeof deferred> | null = null;
 let receiptEntered = deferred();
+let receiptGate: ReturnType<typeof deferred> | null = null;
 let rpcServer: HttpServer;
 let database: typeof import('../src/db/pool.js');
 let actions: typeof import('../src/db/actions.js');
@@ -747,6 +748,7 @@ beforeAll(async () => {
               await recoveryReceiptGate?.promise;
             } else {
               receiptEntered.resolve();
+              await receiptGate?.promise;
             }
             result = null;
             break;
@@ -789,6 +791,8 @@ afterEach(async () => {
   db.signingGate.resolve();
   db.renewalGate?.resolve();
   recoveryReceiptGate?.resolve();
+  receiptGate?.resolve();
+  receiptGate = null;
   await Promise.all(workers.splice(0).map((handle) => handle.stop()));
   if (db.signatures.length) await within(db.signingFinished.promise);
   expect(db.errors).toEqual([]);
@@ -945,16 +949,23 @@ async function actionLeaseLossStopsDelayedSigningAndFencesRelease() {
 async function actionLeaseLossDuringReceiptDoesNotPersistStaleOutcome() {
   await prepareAction();
   db.signingGate.resolve();
+  receiptGate = deferred();
   const handle = startWorker();
   await within(receiptEntered.promise);
   expect(receiptReads).toBe(2);
+  // Keep the second RPC in flight until the current worker loses renewal.
+  db.renewalEntered = deferred();
+  db.renewalGate = deferred();
   db.row!.worker_locked_until = new Date(Date.now() - 1).toISOString();
   const competitor = await actions.claimNextAction(leaseMs * 10);
   expect(competitor).not.toBeNull();
   const ownedUntil = db.row!.worker_locked_until;
   const mutations = db.mutations.length;
+  await within(db.renewalEntered.promise);
+  db.renewalGate.resolve();
   await within(handle.stop());
   expect(warnings).toContain('action lease renewal lost ownership');
+  receiptGate.resolve();
   await delay(1600);
   expect(db.mutations).toHaveLength(mutations);
   expect(db.row!.error_code).toBeNull();

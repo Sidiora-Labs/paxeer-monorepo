@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { createPublicClient, http, keccak256, type Hex } from 'viem';
+import { createPublicClient, http, keccak256, parseTransaction, recoverTransactionAddress, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { ActionTransactionDraft } from '../src/db/actions.js';
 import type { RpcPool } from '../src/rpc/pool.js';
@@ -13,7 +13,7 @@ const chainId = 125;
 const account = privateKeyToAccount(generatePrivateKey());
 const calls: { path: string; method: string; params: unknown[] }[] = [];
 const errors: unknown[] = [];
-const node = new TestChain(chainId, 'evm');
+const node = new TestChain(chainId);
 let proxy: Server;
 let postgres: EphemeralPostgres;
 let rpc: RpcPool;
@@ -152,6 +152,9 @@ async function retainedSubmissionReachesSequencer(): Promise<void> {
   expect(
     calls.slice(start).filter((call) => call.method === 'eth_sendRawTransaction'),
   ).toEqual([{ path: '/sequencer', method: 'eth_sendRawTransaction', params: [raw] }]);
+  expect(calls.slice(start).filter((call) => call.method === 'pax_sequencerReceipt')).toEqual([
+    { path: '/sequencer', method: 'pax_sequencerReceipt', params: [hash] },
+  ]);
   const outstanding = await database.query<{ tx_hash: Hex; member: string }>(
     'select tx_hash, member from nonce_outstanding where address = $1 and nonce = $2',
     [account.address.toLowerCase(), draft.nonce],
@@ -163,7 +166,21 @@ async function retainedSubmissionReachesSequencer(): Promise<void> {
   );
   expect(reservation.rows).toEqual([]);
   const client = createPublicClient({ transport: http(nodeUrl) });
-  const transaction = await client.getTransaction({ hash });
+  // The Paxeer peer indexes only the hash and block. Check the actual signed
+  // envelope returned by the node for the transaction fields and signer.
+  const indexed = await client.getTransaction({ hash });
+  expect(indexed.hash).toBe(hash);
+  const serializedTransaction = await client.request({
+    method: 'eth_getRawTransactionByHash',
+    params: [hash],
+  });
+  expect(serializedTransaction).toBe(raw);
+  if (!serializedTransaction) throw new Error('accepted transaction missing');
+  const transaction = {
+    ...parseTransaction(serializedTransaction),
+    hash: keccak256(serializedTransaction),
+    from: await recoverTransactionAddress({ serializedTransaction }),
+  };
   expect(transaction).toMatchObject({ hash, nonce: draft.nonce, value: 1n });
   expect(transaction.from.toLowerCase()).toBe(account.address.toLowerCase());
   expect(transaction.to?.toLowerCase()).toBe(draft.to);

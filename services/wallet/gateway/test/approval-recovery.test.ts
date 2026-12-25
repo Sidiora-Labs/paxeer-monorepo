@@ -200,6 +200,12 @@ class DatabaseFixture {
       let rows = Object.values(this.state.progress);
       if (q.includes("domain='human'")) rows = rows.filter((r) => r.domain === 'human');
       else rows = rows.filter((r) => r.domain === a && r.approval_id === b);
+      if (q.includes('s.request_hash=$2'))
+        rows = rows.filter((r) =>
+          this.state.signatures.some(
+            (s) => s.id === r.approval_id && s.user_id === a && s.request_hash === b
+          )
+        );
       if (q.includes("phase='signed'")) rows = rows.filter((r) => r.phase === 'signed');
       if (q.includes('binding=$1')) rows = rows.filter((r) => r.binding === a);
       return { rows: structuredClone(rows) };
@@ -302,6 +308,18 @@ class DatabaseFixture {
         tx_hash: null,
       });
       return { rows: [], count: 1 };
+    }
+    if (
+      q === "select signature_id::text from wallet_signature_reservations where wallet_id=$1 and kind='transaction' and tx_hash=$2"
+    ) {
+      const rows = this.state.accounting.filter(
+        (r) => r.wallet_id === a && r.kind === 'transaction' && r.tx_hash === b
+      );
+      return { rows: rows.map(({ signature_id }) => ({ signature_id })) };
+    }
+    if (q === 'select signed_evidence from wallet_signature_reservations where signature_id::text=$1') {
+      const row = this.state.accounting.find((r) => r.signature_id === a);
+      return { rows: row ? [{ signed_evidence: row.signed_evidence }] : [] };
     }
     if (q.includes('from wallet_signature_reservations r')) {
       const rows = this.state.accounting.filter(
@@ -1017,7 +1035,13 @@ beforeAll(async () => {
           const raw = call.params[0] as Hex;
           broadcasts.push(raw);
           const progress = Object.values(db.state.progress).find(
-            (entry) => entry.evidence.raw === raw
+            (entry) =>
+              entry.domain === 'human'
+                ? entry.approval_id === entry.evidence.signature_id &&
+                  db.state.accounting.some(
+                    (r) => r.signature_id === entry.approval_id && r.signed_evidence === raw
+                  )
+                : entry.evidence.raw === raw
           );
           expect(progress, 'signed bytes must commit before the network write').toBeDefined();
           expect(progress!.evidence.tx_hash).toBe(keccak256(raw));
@@ -1521,8 +1545,16 @@ async function humanUnknownSendKeepsDailySpendAfterReopen() {
   loseBroadcastReply = false;
   hideReceipts = false;
   await reopen();
-  const progress = db.state.progress[`human:${charged[0]!.id}`];
-  expect(progress).toMatchObject({ phase: 'settled', evidence: { raw, tx_hash: keccak256(raw) } });
+  const signatureId = charged[0]!.id;
+  // Reconciliation starts asynchronously on listen. The journal points to the signed bytes.
+  await expect.poll(() => db.state.progress[`human:${signatureId}`], { timeout: 3000 }).toMatchObject({
+    phase: 'settled',
+    evidence: { signature_id: signatureId, tx_hash: keccak256(raw), nonce: 0, address: key.address.toLowerCase() },
+  });
+  expect(db.state.accounting.find((r) => r.signature_id === signatureId)).toMatchObject({
+    wallet_id: wallet.id, kind: 'transaction', signed_evidence: raw, tx_hash: keccak256(raw),
+  });
+  expect(broadcasts).toHaveLength(before + 1);
   for (const route of ['sign', 'send']) {
     const next = await fetch(`${appUrl()}/v1/wallet/${route}`, {
       method: 'POST',
