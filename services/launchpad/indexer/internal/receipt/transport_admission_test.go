@@ -1,13 +1,17 @@
 package receipt
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -52,6 +56,109 @@ func TestBoundedTransportRecordsRequestMethodAndRetry(t *testing.T) {
 	}
 	if recorder.requests != 2 || recorder.retries != 1 || recorder.method != "eth_chainId" {
 		t.Fatalf("timing requests=%d retries=%d method=%q", recorder.requests, recorder.retries, recorder.method)
+	}
+}
+
+func TestThrottledAnswerClassifiesOnlyRateLimitErrors(t *testing.T) {
+	response := func(status int) *http.Response { return &http.Response{StatusCode: status} }
+	payload := func(code int, message string) []byte {
+		encoded, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "error": map[string]any{"code": code, "message": message}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return encoded
+	}
+	for _, tc := range []struct {
+		name     string
+		response *http.Response
+		encoded  []byte
+		want     bool
+	}{
+		{name: "json rpc server busy", response: response(http.StatusOK), encoded: payload(-32000, "eth_call rejected due to rate limit: server busy"), want: true},
+		{name: "execution reverted", response: response(http.StatusOK), encoded: payload(-32000, "execution reverted"), want: false},
+		{name: "reverted with these words", response: response(http.StatusOK), encoded: payload(-32000, "execution reverted: rejected due to rate limit: server busy"), want: false},
+		{name: "block not found by hash", response: response(http.StatusOK), encoded: payload(-32000, "block not found by hash"), want: false},
+		{name: "range too large", response: response(http.StatusOK), encoded: payload(-32005, "range too large"), want: false},
+		{name: "json rpc rate limit", response: response(http.StatusOK), encoded: payload(-32005, "rate limit exceeded"), want: true},
+		{name: "http 429", response: response(http.StatusTooManyRequests), encoded: []byte(`not json`), want: true},
+		{name: "bare server busy", response: response(http.StatusOK), encoded: payload(-32000, "server busy"), want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := throttledAnswer(tc.response, tc.encoded); got != tc.want {
+				t.Fatalf("throttledAnswer=%v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBusyJSONRPCRateLimitRetriesWithinScalarWindow(t *testing.T) {
+	var inFlight, peak, requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		current := inFlight.Add(1)
+		defer inFlight.Add(-1)
+		requests.Add(1)
+		for {
+			previous := peak.Load()
+			if current <= previous || peak.CompareAndSwap(previous, current) {
+				break
+			}
+		}
+		time.Sleep(250 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		if current > 8 {
+			_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"rejected due to rate limit: server busy"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":"0x"}`)
+	}))
+	defer server.Close()
+	upstream := http.DefaultTransport.(*http.Transport).Clone()
+	defer upstream.CloseIdleConnections()
+	ctx := context.Background()
+	transport := &boundedRPCTransport{
+		lifetime:       ctx,
+		calls:          make(chan struct{}, 16),
+		upstream:       upstream,
+		primaryLimit:   newAdaptiveLimit(16),
+		throttleBudget: 2 * time.Second,
+	}
+	const reads = 16
+	var wg sync.WaitGroup
+	errs := make(chan error, reads)
+	started := time.Now()
+	for range reads {
+		wg.Go(func() {
+			request, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL, bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[]}`))
+			if err != nil {
+				errs <- err
+				return
+			}
+			response, err := transport.RoundTrip(request)
+			if err == nil {
+				defer response.Body.Close()
+				var body struct {
+					Result string `json:"result"`
+				}
+				err = json.NewDecoder(response.Body).Decode(&body)
+				if err == nil && body.Result != "0x" {
+					err = errors.New("missing successful eth_call result")
+				}
+			}
+			errs <- err
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if elapsed := time.Since(started); elapsed >= scalarReadWindow {
+		t.Fatalf("busy node reads took %s, want under %s", elapsed, scalarReadWindow)
+	}
+	if peak.Load() <= 8 || requests.Load() <= reads {
+		t.Fatalf("test did not exercise throttling: peak=%d requests=%d", peak.Load(), requests.Load())
 	}
 }
 
