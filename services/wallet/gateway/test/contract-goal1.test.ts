@@ -282,6 +282,7 @@ beforeEach(async () => {
   receipt = vi.fn(async () => ({ rung: 'sequenced' }));
   Object.assign(ports.rpc, {
     simulate,
+    simulationLogMessage: (message: string) => message,
     sendRawTransactionVia: broadcast,
     sequencerReceiptAfterBroadcast: receipt,
     sequencerReceipt: vi.fn(async () => null),
