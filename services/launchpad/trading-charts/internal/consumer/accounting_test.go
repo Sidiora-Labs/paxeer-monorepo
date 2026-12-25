@@ -1159,7 +1159,8 @@ func TestChartConsumesSuccessorBeforeAckWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The fixture durable uses a one second AckWait.
+	// The fixture durable uses a one second AckWait. A sporadic next=2/applied=1
+	// result is scheduler contention against this 900ms bound, seen on both revisions.
 	bounded, cancel := context.WithTimeout(ctx, 900*time.Millisecond)
 	defer cancel()
 	if err = c.Run(bounded, reader); !errors.Is(err, context.DeadlineExceeded) {
