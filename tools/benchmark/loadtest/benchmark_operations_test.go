@@ -590,13 +590,14 @@ func TestMetricEnvelopePreserved(t *testing.T) {
 }
 
 type exchangeCommandPeer struct {
-	t        *testing.T
-	calls    int
-	failAt   int
-	hash     common.Hash
-	lastData []byte
-	methods  []string
-	noHash   bool
+	allowance int64
+	t         *testing.T
+	calls     int
+	failAt    int
+	hash      common.Hash
+	lastData  []byte
+	methods   []string
+	noHash    bool
 }
 
 func (p *exchangeCommandPeer) Run(ctx context.Context, c operations.Command) ([]byte, error) {
@@ -653,8 +654,8 @@ func (p *exchangeCommandPeer) Run(ctx context.Context, c operations.Command) ([]
 		if err != nil {
 			return nil, err
 		}
-		if len(payload) != 68 || hex.EncodeToString(payload[:4]) != "095ea7b3" || common.BytesToAddress(payload[4:36]) != common.HexToAddress(operations.NativeOrdersAddress) || new(big.Int).SetBytes(payload[36:]).Cmp(big.NewInt(1000)) != 0 {
-			return nil, errors.New("approval did not cover exactly ten native orders")
+		if len(payload) != 68 || hex.EncodeToString(payload[:4]) != "095ea7b3" || common.BytesToAddress(payload[4:36]) != common.HexToAddress(operations.NativeOrdersAddress) || new(big.Int).SetBytes(payload[36:]).Cmp(big.NewInt(p.allowance)) != 0 {
+			return nil, fmt.Errorf("expected exact allowance of %d", p.allowance)
 		}
 		p.methods = append(p.methods, "approve")
 	default:
@@ -682,9 +683,18 @@ func (p *exchangeCommandPeer) Run(ctx context.Context, c operations.Command) ([]
 }
 
 func TestNativeExchangeDeployment(t *testing.T) {
+	testNativeExchangeDeployment(t, 10, 1000, "0.1")
+}
+
+func TestNativeExchangeDeploymentFifty(t *testing.T) {
+	testNativeExchangeDeployment(t, 50, 5000, "0.02")
+}
+
+func testNativeExchangeDeployment(t *testing.T, count int, allowance int64, percentage string) {
+	t.Helper()
 	for _, mode := range []string{"success", "pending-then-success", "cli-failure", "cli-no-hash", "revert", "missing-hash", "uncommitted", "rpc-error"} {
 		t.Run(mode, func(t *testing.T) {
-			peer := &exchangeCommandPeer{t: t, noHash: mode == "cli-no-hash"}
+			peer := &exchangeCommandPeer{t: t, allowance: allowance, noHash: mode == "cli-no-hash"}
 			if mode == "cli-failure" {
 				peer.failAt = 5
 			}
@@ -735,7 +745,7 @@ func TestNativeExchangeDeployment(t *testing.T) {
 			config := filepath.Join(t.TempDir(), "config.json")
 			original := []byte(`{"contract_distribution":[{"contract_address":"previous","percentage":"1"}],"unrelated":"preserved"}`)
 			writeFixture(t, config, original, 0600)
-			options := operations.ExchangeOptions{Paxd: "paxd", From: "owner", ChainID: "test-chain", RPC: server.URL, Config: config, Scenario: operations.ExchangeScenario{Stablecoin: "0x0000000000000000000000000000000000001234", Token: "0x0000000000000000000000000000000000005678", Amount: "100", TargetPrice: "1000000000000000000", ExpiresAt: "4102444800"}}
+			options := operations.ExchangeOptions{Paxd: "paxd", From: "owner", ChainID: "test-chain", RPC: server.URL, Config: config, OrderCount: count, Scenario: operations.ExchangeScenario{Stablecoin: "0x0000000000000000000000000000000000001234", Token: "0x0000000000000000000000000000000000005678", Amount: "100", TargetPrice: "1000000000000000000", ExpiresAt: "4102444800"}}
 			err := (operations.ExchangeSetup{Commands: peer, Poll: time.Millisecond}).Deploy(context.Background(), options)
 			if mode != "success" && mode != "pending-then-success" {
 				if err == nil {
@@ -749,11 +759,11 @@ func TestNativeExchangeDeployment(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			expectedReceipts := 13
+			expectedReceipts := count + 3
 			if mode == "pending-then-success" {
-				expectedReceipts = 26
+				expectedReceipts *= 2
 			}
-			if receipts != expectedReceipts || peer.calls != 13 {
+			if receipts != expectedReceipts || peer.calls != count+3 {
 				t.Fatalf("not all native setup operations were committed: commands=%d receipts=%d", peer.calls, receipts)
 			}
 			if !reflect.DeepEqual(peer.methods[:3], []string{"registerToken", "registerToken", "approve"}) {
@@ -769,14 +779,19 @@ func TestNativeExchangeDeployment(t *testing.T) {
 				t.Fatal(err)
 			}
 			distribution := result["contract_distribution"].([]any)
-			if len(distribution) != 10 || result["unrelated"] != "preserved" {
+			if len(distribution) != count || result["unrelated"] != "preserved" {
 				t.Fatalf("incorrect config publication: %v", result)
 			}
+			total := sdk.ZeroDec()
 			for _, entry := range distribution {
 				value := entry.(map[string]any)
-				if value["contract_address"] != operations.NativeOrdersAddress || value["percentage"] != "0.1" {
-					t.Fatal("config contains a retired contract")
+				if value["contract_address"] != operations.NativeOrdersAddress || value["percentage"] != percentage {
+					t.Fatalf("unexpected distribution row: %v", value)
 				}
+				total = total.Add(sdk.MustNewDecFromStr(value["percentage"].(string)))
+			}
+			if !total.Equal(sdk.OneDec()) {
+				t.Fatalf("distribution sums to %s", total)
 			}
 		})
 	}
@@ -792,6 +807,33 @@ func TestNativeExchangeDeployment(t *testing.T) {
 	}
 	if vault.Methods["registerToken"].Sig != "registerToken(address,bool)" || orders.Methods["placeLimitBuy"].Sig != "placeLimitBuy(address,address,uint256,uint256,uint256)" {
 		t.Fatal("native exchange interface changed")
+	}
+}
+
+func TestNativeExchangeInvalidOrderCountAndAllowance(t *testing.T) {
+	for _, tc := range []struct {
+		count int
+		want  string
+	}{
+		{-1, "order count must be positive"},
+		{0, "order count must be positive"},
+		{3, "cannot split one exactly among 3 orders"},
+		{10, "ten-order allowance exceeds uint256"},
+		{50, "50-order allowance exceeds uint256"},
+	} {
+		t.Run(strconv.Itoa(tc.count), func(t *testing.T) {
+			options := operations.ExchangeOptions{
+				OrderCount: tc.count, Paxd: "paxd", From: "owner", ChainID: "test-chain",
+				Scenario: operations.ExchangeScenario{
+					Stablecoin: "0x0000000000000000000000000000000000001234", Token: "0x0000000000000000000000000000000000005678",
+					Amount: new(big.Int).Lsh(big.NewInt(1), 255).String(), TargetPrice: "1", ExpiresAt: "4102444800",
+				},
+			}
+			err := (operations.ExchangeSetup{}).Deploy(context.Background(), options)
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 
