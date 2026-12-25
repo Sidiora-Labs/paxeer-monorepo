@@ -734,6 +734,11 @@ func TestMarketAggregationLegacyIdleWindows(t *testing.T) {
 	}
 	// Simulate the stale compatibility projection this job must repair.
 	f.exec(t, `UPDATE pool_stats SET price_change_1m='5',price_change_5m='5',price_change_15m='5',price_change_1h='5',price_change_24h='5',price_change_dollar_1m='7',price_change_dollar_5m='7',price_change_dollar_15m='7',price_change_dollar_1h='7',price_change_dollar_24h='7' WHERE pool_address=?`, pool)
+	lastIdleWrite := last - 100
+	previous := struct {
+		v5, v1, v24 string
+		buys, sells int
+	}{v5: "", v1: "", v24: "", buys: -1, sells: -1}
 	for _, tc := range []struct {
 		offset      int64
 		v5, v1, v24 string
@@ -765,9 +770,19 @@ func TestMarketAggregationLegacyIdleWindows(t *testing.T) {
 		if err != nil || row == nil {
 			t.Fatalf("idle row: %+v %v", row, err)
 		}
-		if row.Volume5m != tc.v5 || row.Volume1h != tc.v1 || row.Volume24h != tc.v24 || row.BuyCount24h != tc.buys || row.SellCount24h != tc.sells || row.UpdatedAt != at {
+		changed := previous.buys != tc.buys || previous.sells != tc.sells || previous.v5 != tc.v5 || previous.v1 != tc.v1 || previous.v24 != tc.v24
+		wantUpdated := lastIdleWrite
+		if changed || at-lastIdleWrite >= 60 {
+			wantUpdated = at
+		}
+		if row.Volume5m != tc.v5 || row.Volume1h != tc.v1 || row.Volume24h != tc.v24 || row.BuyCount24h != tc.buys || row.SellCount24h != tc.sells || row.UpdatedAt != wantUpdated {
 			t.Fatalf("idle offset %d: %+v", tc.offset, row)
 		}
+		lastIdleWrite = row.UpdatedAt
+		previous = struct {
+			v5, v1, v24 string
+			buys, sells int
+		}{v5: tc.v5, v1: tc.v1, v24: tc.v24, buys: tc.buys, sells: tc.sells}
 		wantTraders := 1
 		if tc.buys+tc.sells == 0 {
 			wantTraders = 0

@@ -328,6 +328,13 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		if e != nil {
 			return nil, e
 		}
+		jobs = append(jobs, statsRuntimeJob{name: "stats bootstrap warmup", run: func(ctx context.Context) error {
+			if err := accountingConsumer.Warmup(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				logger.WarnContext(ctx, "stats bootstrap warmup stopped", slog.Any("error", err))
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		}})
 		natsOptions, e := cfg.RuntimeNATSOptions()
 		if e != nil {
 			return nil, e
@@ -448,12 +455,12 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 			}
 		}
 		jobs = append(jobs, statsRuntimeJob{name: "committed market refresh", run: func(ctx context.Context) error {
-			return refreshCommitted(ctx, fast, func(ctx context.Context, change marketChange) error {
-				cursor := statsHolderCursor{target: change.token}
-				// The sweep owns retries and diagnostics. A missing verified
-				// balance leaves valuation unavailable even on this fast path.
-				_ = catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &cursor)
-				return publicStats.RefreshPool(ctx, change.pool)
+			return refreshCommitted(ctx, fast, func(ctx context.Context, change marketChange, publish func(context.Context)) error {
+				return committedRefreshRound(ctx, change, publish, func(c context.Context, cursor *statsHolderCursor) error {
+					return catchUpStatsHolders(c, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, cursor)
+				}, func(c context.Context, poolName string, onCommit func(projectionstats.PoolRefreshResult)) (projectionstats.PoolRefreshResult, error) {
+					return publicStats.RefreshPoolOnceNotify(c, poolName, onCommit)
+				})
 			}, notify, requestRecovery)
 		}})
 		runtimeHealth.set("public market stats", errors.New("public market stats awaiting initial refresh"))
@@ -1398,21 +1405,28 @@ func loggedStatsCheck(logger *slog.Logger, name string, check sharedhttp.Check) 
 
 type marketChange struct{ pool, token string }
 
-func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh func(context.Context, marketChange) error, notify func(context.Context), recoverRefresh func()) error {
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case change := <-changes:
-			bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
-			err := refresh(bounded, change)
-			cancel()
-			if err != nil {
-				slog.WarnContext(ctx, "committed market refresh deferred to recovery", slog.Any("error", err))
-				recoverRefresh()
-				continue
+func committedRefreshRound(ctx context.Context, change marketChange, publish func(context.Context), catchUp func(context.Context, *statsHolderCursor) error, refresh func(context.Context, string, func(projectionstats.PoolRefreshResult)) (projectionstats.PoolRefreshResult, error)) error {
+	cursor := &statsHolderCursor{target: change.token}
+	return projectionstats.CommittedRefreshRound(ctx, projectionstats.MarketChange{Pool: change.pool, Token: change.token}, publish, func(c context.Context) (bool, error) { err := catchUp(c, cursor); return cursor.more, err }, refresh)
+}
+
+func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh func(context.Context, marketChange, func(context.Context)) error, notify func(context.Context), recoverRefresh func()) error {
+	converted := make(chan projectionstats.MarketChange, cap(changes))
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case change := <-changes:
+				select {
+				case converted <- projectionstats.MarketChange{Pool: change.pool, Token: change.token}:
+				case <-ctx.Done():
+					return
+				}
 			}
-			notify(ctx)
 		}
-	}
+	}()
+	return projectionstats.RefreshCommitted(ctx, converted, func(c context.Context, change projectionstats.MarketChange, publish func(context.Context)) error {
+		return refresh(c, marketChange{change.Pool, change.Token}, publish)
+	}, notify, recoverRefresh)
 }
