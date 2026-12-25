@@ -349,7 +349,7 @@ func TestIndexedMarkTradePathCommitsAPrice(t *testing.T) {
 			consumer := portfolioReplayConsumer(t, f.service, f.runtime)
 			tx := f.transaction(t)
 			guarded := delivery.GuardedPosition{Position: position, Lease: delivery.PartitionLease{Key: delivery.ConsumerKey{ConsumerID: "pnl", ProjectionGeneration: "g1", PartitionKind: "inventory", PartitionKey: position.PartitionKey}, Epoch: 1}}
-			state, inserted, err := ApplyOwnedLegTx(f.ctx, tx, guarded, leg, "g1")
+			state, inserted, err := applyOwnedLegTxDeferred(f.ctx, tx, guarded, leg, "g1", nil)
 			if err != nil || !inserted {
 				t.Fatal(state, inserted, err)
 			}

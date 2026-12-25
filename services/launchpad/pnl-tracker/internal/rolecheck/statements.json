@@ -1077,17 +1077,23 @@
     "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
+      "indexer.indexer_ingest_leases_v1",
       "indexer.indexer_ingest_watermarks_v1"
     ],
     "sequences": [],
-    "functions": [],
+    "functions": [
+      "pg_catalog.clock_timestamp"
+    ],
     "columns": [
       "chain_id",
+      "expires_at",
+      "fence_token",
+      "owner_instance",
       "raw_complete_height",
       "stream_id",
       "typed_complete_height"
     ],
-    "sha256": "afa5f8cb4fdb2bed16522fb2ccbfd31c7a9afba525f1352bd5a5b8adc2fe38dc"
+    "sha256": "1cbfa9ff0768214655857becd35c8e2f42e0d42ce4fc5a24a98777d791bc8743"
   },
   {
     "id": "internal/production/l16/baseline.go:BaselineAuthority.coverage:2",
@@ -1607,9 +1613,9 @@
     "sha256": "d3a44a95d026cb2dc26a306ec3f1fc9670a2423183e8ce29c34112dcb94755ac"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyVersionedTx:1",
+    "id": "internal/production/l16/ledger.go:applyVersionedTxWithOutbox:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyVersionedTx",
+    "function": "applyVersionedTxWithOutbox",
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1623,9 +1629,9 @@
     "sha256": "1a6751ba70ff65d15e989d0a11b3d8d51cabe9cfb325027136238a3b25d84f8e"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyVersionedTx:2",
+    "id": "internal/production/l16/ledger.go:applyVersionedTxWithOutbox:2",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyVersionedTx",
+    "function": "applyVersionedTxWithOutbox",
     "call": 2,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1643,9 +1649,9 @@
     "sha256": "6e0444724402bbf1ed7e8f4345e56e32a2b076aafc52a63fe18daa8051895b99"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyVersionedTx:3",
+    "id": "internal/production/l16/ledger.go:applyVersionedTxWithOutbox:3",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyVersionedTx",
+    "function": "applyVersionedTxWithOutbox",
     "call": 3,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1661,9 +1667,9 @@
     "sha256": "fef35689de71e87fa5f82b87c841772ce766ad855b1e5ed6e601fd699d47efb5"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyVersionedTx:4",
+    "id": "internal/production/l16/ledger.go:applyVersionedTxWithOutbox:4",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyVersionedTx",
+    "function": "applyVersionedTxWithOutbox",
     "call": 4,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1684,9 +1690,9 @@
     "sha256": "f03c3a7c9abc911be1ef9ff07a411075c587ca9bb16e347ecdf52d8662404470"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyVersionedTx:5",
+    "id": "internal/production/l16/ledger.go:applyVersionedTxWithOutbox:5",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyVersionedTx",
+    "function": "applyVersionedTxWithOutbox",
     "call": 5,
     "role": "pnl_runtime",
     "kind": "INSERT",
@@ -1699,9 +1705,9 @@
     "sha256": "f1c281dbfc6781bcd7bf5df62a71db158f67ac9ab5bb4df7ecd183c78de7abb9"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyVersionedTx:6",
+    "id": "internal/production/l16/ledger.go:applyVersionedTxWithOutbox:6",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyVersionedTx",
+    "function": "applyVersionedTxWithOutbox",
     "call": 6,
     "role": "pnl_runtime",
     "kind": "INSERT",
@@ -1727,9 +1733,9 @@
     "sha256": "85d9cb0cafad2ae04abfb5139c82dde5f5a8950227fa5a2688561e00a8292a40"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyVersionedTx:7",
+    "id": "internal/production/l16/ledger.go:applyVersionedTxWithOutbox:7",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyVersionedTx",
+    "function": "applyVersionedTxWithOutbox",
     "call": 7,
     "role": "pnl_runtime",
     "kind": "INSERT",
@@ -1742,9 +1748,9 @@
     "sha256": "b080fdfbe08526b3ca86598036c8eddeaf4978fa25db5907d3d2b4ab53b38f90"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyOwnedLegTx:1",
+    "id": "internal/production/l16/ledger.go:applyOwnedLegTxWithOutbox:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyOwnedLegTx",
+    "function": "applyOwnedLegTxWithOutbox",
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1758,9 +1764,9 @@
     "sha256": "1a6751ba70ff65d15e989d0a11b3d8d51cabe9cfb325027136238a3b25d84f8e"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyOwnedLegTx:2",
+    "id": "internal/production/l16/ledger.go:applyOwnedLegTxWithOutbox:2",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyOwnedLegTx",
+    "function": "applyOwnedLegTxWithOutbox",
     "call": 2,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1780,9 +1786,9 @@
     "sha256": "5598f8a3e9856bcd29f07360213166b54ad5202cd14848c91eb9c792747e44b8"
   },
   {
-    "id": "internal/production/l16/ledger.go:applyOwnedLegTx:3",
+    "id": "internal/production/l16/ledger.go:applyOwnedLegTxWithOutbox:3",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "applyOwnedLegTx",
+    "function": "applyOwnedLegTxWithOutbox",
     "call": 3,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1936,6 +1942,25 @@
     "function": "AccountingConsumer.commitFullPortfolioTx",
     "call": 2,
     "role": "pnl_runtime",
+    "kind": "UPDATE",
+    "tables": [
+      "pnl.inventory_l16"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "partition",
+      "revision",
+      "state"
+    ],
+    "sha256": "cc484c7c91e4901bd5d3f5afa601df837434ca4e33b022b1e73e6799e579a366"
+  },
+  {
+    "id": "internal/production/l16/ledger.go:AccountingConsumer.commitFullPortfolioTx:3",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
+    "function": "AccountingConsumer.commitFullPortfolioTx",
+    "call": 3,
+    "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
       "pnl.portfolio_snapshots"
@@ -1949,6 +1974,26 @@
       "wallet"
     ],
     "sha256": "ca569417223618e1036564421a6a1dcfb33ab7bd50fd1c13a23c648388936e93"
+  },
+  {
+    "id": "internal/production/l16/ledger.go:AccountingConsumer.reconcileReplayTransfersTx:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
+    "function": "AccountingConsumer.reconcileReplayTransfersTx",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.inventory_l16_archive_v2"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "generation",
+      "partition",
+      "payload",
+      "payload_hash"
+    ],
+    "sha256": "8597d1dde2f96de9a7b8daa398d14088b6416ffb610d445e030d2038c4fd7f04"
   },
   {
     "id": "internal/production/l16/ledger.go:AccountingConsumer.commitPortfolioHistoryTx:1",
@@ -5849,6 +5894,26 @@
     "function": "CommunityWatcher.RunOnce",
     "call": 2,
     "role": "pnl_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "pnl.l18_community_scan"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.clock_timestamp"
+    ],
+    "columns": [
+      "checked_at",
+      "nft_id"
+    ],
+    "sha256": "83b556b7af9862530ad05656450ff7863e539a8cd0ff1ebdec0d047ce0bb43c3"
+  },
+  {
+    "id": "internal/production/l18/journeys.go:CommunityWatcher.RunOnce:3",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/journeys.go",
+    "function": "CommunityWatcher.RunOnce",
+    "call": 3,
+    "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
       "pnl.l18_community_history"
@@ -5862,26 +5927,6 @@
       "revision"
     ],
     "sha256": "8d35dc2a2c6de88ec6987f287d9e7dcea7c5a04a3a6a5e6d301762c7d713d40d"
-  },
-  {
-    "id": "internal/production/l18/journeys.go:CommunityWatcher.RunOnce:3",
-    "file": "services/launchpad/pnl-tracker/internal/production/l18/journeys.go",
-    "function": "CommunityWatcher.RunOnce",
-    "call": 3,
-    "role": "pnl_runtime",
-    "kind": "INSERT",
-    "tables": [
-      "pnl.l18_community_scan"
-    ],
-    "sequences": [],
-    "functions": [
-      "pg_catalog.clock_timestamp"
-    ],
-    "columns": [
-      "checked_at",
-      "nft_id"
-    ],
-    "sha256": "0c23305bd5b39641f5edf42699916c374c16a49d9b95c350ea037ef84e3b2d7b"
   },
   {
     "id": "internal/production/l18/ledger.go:Ledger.begin:1",
@@ -7863,15 +7908,20 @@
     "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
-      "pnl.l18_dispatch"
+      "pnl.l18_dispatch",
+      "pnl.l18_funding"
     ],
     "sequences": [],
     "functions": [],
     "columns": [
+      "asset",
+      "day",
+      "funded",
+      "program",
       "reason",
       "singleton"
     ],
-    "sha256": "e2724d7d3f4cf040931ec3c2cea72fa007500e5482ad9ae208d9a058fb986423"
+    "sha256": "e9c805ad0052ff12242db8faed1cf71468a080f48b1b21cc0f1cff9fb3bc876e"
   },
   {
     "id": "internal/production/l18/payout_contract.go:ConfigureDispatcher:1",
@@ -8497,6 +8547,25 @@
     "sha256": "8e793f4ce161dd697c940f591ed24e43491f291f1160c5541998f34b62e8953f"
   },
   {
+    "id": "internal/production/l18/pending.go:Ledger.ReconcileRewardsPaced:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "Ledger.ReconcileRewardsPaced",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_reward_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "kind",
+      "program",
+      "version"
+    ],
+    "sha256": "359d9f3b97e10335d6e25802e37382cddee77bc9871d0270696b92419acdd40f"
+  },
+  {
     "id": "internal/production/l18/pending.go:Ledger.ReconcileRewards:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
     "function": "Ledger.ReconcileRewards",
@@ -8712,5 +8781,132 @@
       "version"
     ],
     "sha256": "40fc7a727606559a0980b9a99c51ff19fe29500ef8fa181eba56695f60a7900c"
+  },
+  {
+    "id": "internal/production/l16/coverage_window.go:BaselineAuthority.coverageWindowStep:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/coverage_window.go",
+    "function": "BaselineAuthority.coverageWindowStep",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_canonical_creations_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.min"
+    ],
+    "columns": [
+      "height"
+    ],
+    "sha256": "acdc2caac9351d27a6c1279cb6f6bf9b3b1c1e7e52dc9ff0f91813d9c9ab783f"
+  },
+  {
+    "id": "internal/production/l16/coverage_window.go:BaselineAuthority.coverageWindowStep:2",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/coverage_window.go",
+    "function": "BaselineAuthority.coverageWindowStep",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_ingest_leases_v1",
+      "indexer.indexer_ingest_watermarks_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.clock_timestamp",
+      "pg_catalog.least"
+    ],
+    "columns": [
+      "chain_id",
+      "expires_at",
+      "fence_token",
+      "owner_instance",
+      "raw_complete_height",
+      "stream_id",
+      "typed_complete_height"
+    ],
+    "sha256": "1cbfa9ff0768214655857becd35c8e2f42e0d42ce4fc5a24a98777d791bc8743"
+  },
+  {
+    "id": "internal/production/l16/coverage_window.go:countCoverageRange:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/coverage_window.go",
+    "function": "countCoverageRange",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_block_completeness_v1",
+      "indexer.indexer_raw_logs_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.count"
+    ],
+    "columns": [
+      "c.chain_id",
+      "c.fetch_complete",
+      "c.height",
+      "c.raw_count",
+      "c.required_decode_complete",
+      "c.stream_id",
+      "r.chain_id",
+      "r.height"
+    ],
+    "sha256": "5fc003d9303892da88ff859452a47beedf769fe522105179695d84ccd173474e"
+  },
+  {
+    "id": "internal/production/l16/coverage_window.go:BaselineAuthority.coverageWindowStepDown:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/coverage_window.go",
+    "function": "BaselineAuthority.coverageWindowStepDown",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_canonical_creations_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.min"
+    ],
+    "columns": [
+      "height"
+    ],
+    "sha256": "acdc2caac9351d27a6c1279cb6f6bf9b3b1c1e7e52dc9ff0f91813d9c9ab783f"
+  },
+  {
+    "id": "internal/production/l16/ledger.go:AccountingConsumer.writePortfolioOutboxTx:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
+    "function": "AccountingConsumer.writePortfolioOutboxTx",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.inventory_l16_effects"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "effect_identity",
+      "leg_identity",
+      "partition",
+      "projection_generation"
+    ],
+    "sha256": "9bb927664e9e5f86cdb825bbdbecf0e9050e15b3e547f7b159e985b1798022ae"
+  },
+  {
+    "id": "internal/production/l16/ledger.go:AccountingConsumer.writePortfolioOutboxTx:2",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
+    "function": "AccountingConsumer.writePortfolioOutboxTx",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "pnl.inventory_l16_outbox"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [],
+    "sha256": "02b95428452861fc9b0d1ad401c6fab13c634b63867aabb6f7d17550ce1b2284"
   }
 ]

@@ -132,14 +132,7 @@ func (s *ProductionService) Cashback(ctx context.Context, actor l18.Actor, prove
 	if e != nil {
 		return l18.Liability{}, e
 	}
-	net := fill.USDLAmountRaw
-	if fill.Side == "buy" {
-		if fill.InputDerivationQuality != "exact" || fill.AMMInputAfterFeeRaw == nil {
-			return l18.Liability{}, l18.ErrUnavailable
-		}
-		net = *fill.AMMInputAfterFeeRaw
-	}
-	eligible, e := l18.Cashback(net, p.CashbackBPS, p.AwardCapRaw)
+	eligible, e := l18.CashbackEligible(fill, p)
 	if e != nil {
 		return l18.Liability{}, e
 	}
@@ -454,7 +447,7 @@ func (s *ProductionService) RefreshRewards(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	installed, ready, err := s.ledger.ReconcileRewards(ctx, program)
+	installed, ready, err := s.ledger.ReconcileRewardsPaced(ctx, program)
 	if err == nil {
 		s.queueInstalled.Store(installed)
 		s.backgroundReady.Store(installed && ready)
@@ -468,7 +461,7 @@ func (s *ProductionService) pending(ctx context.Context, program l18.Program) (b
 	if s.backgroundReady.Load() {
 		return true, true, nil
 	}
-	return s.ledger.ReconcileRewards(ctx, program)
+	return s.ledger.ReconcileRewardsPaced(ctx, program)
 }
 
 func (s *ProductionService) RunOnce(ctx context.Context) error {

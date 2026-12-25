@@ -363,12 +363,24 @@ func (l *Ledger) summary(ctx context.Context, tx pgx.Tx, who, kind, campaign str
 		return v, nil
 	}
 	if l.dispatch {
+		// The dispatcher has no reason to report while nothing is payable, so a day
+		// without a reserve is read here. Cashback is asked for without a campaign.
+		program := campaign
+		if program == "" {
+			program = kind
+		}
 		var reason string
-		if e = tx.QueryRow(ctx, "SELECT reason FROM l18_dispatch WHERE singleton").Scan(&reason); e != nil {
+		var reserved bool
+		if e = tx.QueryRow(ctx, `SELECT reason, EXISTS(SELECT 1 FROM l18_funding
+ WHERE program=$1 AND asset=$2 AND day=(now() AT TIME ZONE 'UTC')::date AND funded>0)
+ FROM l18_dispatch WHERE singleton`, program, USDL).Scan(&reason, &reserved); e != nil {
 			return v, e
 		}
 		if reason != "" && reason != payoutEmpty && reason != payoutLimited {
 			reason = payoutPaused
+		}
+		if reason == "" && !reserved {
+			reason = payoutEmpty
 		}
 		v.Settlement = Capability{Available: reason == "", Strategy: payoutAdapter, Reason: reason, DeploymentVersion: ManifestDigest}
 		return v, nil

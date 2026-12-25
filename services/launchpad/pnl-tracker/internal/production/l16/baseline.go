@@ -57,6 +57,7 @@ type BaselineAuthority struct {
 	factory          string
 	nodeWindowBlocks int64
 	epochGuard       func(context.Context, pgx.Tx) error
+	coverageWindow   *coverageWindow
 }
 
 type baselineAttestation struct {
@@ -90,7 +91,7 @@ func NewBaselineAuthority(pool *pgxpool.Pool, rpc *ethclient.Client, schema, sou
 	if !ok || !address.MatchString(factory) || factory == zeroAddress {
 		return nil, unavailable("factory_config", "", "")
 	}
-	return &BaselineAuthority{pool: pool, rpc: rpc, schema: pgx.Identifier{schema}.Sanitize(), sourceStream: sourceStream, consumerID: consumerID, generation: generation, owner: owner, projectionVersion: projectionVersion, factory: factory, nodeWindowBlocks: baselineNodeWindowBlocks}, nil
+	return &BaselineAuthority{pool: pool, rpc: rpc, schema: pgx.Identifier{schema}.Sanitize(), sourceStream: sourceStream, consumerID: consumerID, generation: generation, owner: owner, projectionVersion: projectionVersion, factory: factory, nodeWindowBlocks: baselineNodeWindowBlocks, coverageWindow: &coverageWindow{}}, nil
 }
 
 func NewBaselineAuthorityWithEpochGuard(pool *pgxpool.Pool, rpc *ethclient.Client, schema, sourceStream, consumerID, generation, owner, projectionVersion string, guard func(context.Context, pgx.Tx) error) (*BaselineAuthority, error) {
@@ -156,8 +157,18 @@ func (a *BaselineAuthority) coverage(ctx context.Context, tx pgx.Tx, start, end 
 	if tx == nil || start <= 0 || end < start {
 		return nil, unavailable("coverage_range", "", "")
 	}
+	var low, high, previousHigh int64
+	var owner string
+	var epoch int64
+	if a.coverageWindow != nil {
+		a.coverageWindow.mu.Lock()
+		low, high, previousHigh, owner, epoch = a.coverageWindow.low, a.coverageWindow.high, a.coverageWindow.previousHigh, a.coverageWindow.owner, a.coverageWindow.epoch
+		a.coverageWindow.mu.Unlock()
+	}
 	var watermark int64
-	if err := tx.QueryRow(ctx, `SELECT LEAST(raw_complete_height,typed_complete_height) FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1`, a.sourceStream).Scan(&watermark); err != nil {
+	var leaseOwner string
+	var leaseEpoch int64
+	if err := tx.QueryRow(ctx, `SELECT LEAST(w.raw_complete_height,w.typed_complete_height),COALESCE(l.owner_instance,''),COALESCE(l.fence_token,0) FROM indexer.indexer_ingest_watermarks_v1 w LEFT JOIN indexer.indexer_ingest_leases_v1 l ON l.chain_id=w.chain_id AND l.stream_id=w.stream_id AND l.expires_at>clock_timestamp() WHERE w.chain_id=125 AND w.stream_id=$1`, a.sourceStream).Scan(&watermark, &leaseOwner, &leaseEpoch); err != nil {
 		return nil, err
 	}
 	if watermark < end {
@@ -170,12 +181,24 @@ func (a *BaselineAuthority) coverage(ctx context.Context, tx pgx.Tx, start, end 
 			return nil, unavailable("coverage_window", "", "")
 		}
 	}
-	if recent > start {
+	countStart := start
+	if watermark < high {
+		if previousHigh > 0 && previousHigh < high {
+			high = previousHigh
+		}
+		if high > watermark {
+			high = watermark
+		}
+	}
+	if owner == leaseOwner && epoch == leaseEpoch && leaseOwner != "" && watermark >= high && start >= low && start <= high+1 {
+		countStart = high + 1
+	}
+	if recent > countStart {
 		var complete int64
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM indexer.indexer_block_completeness_v1 c WHERE c.chain_id=125 AND c.stream_id=$1 AND c.height BETWEEN $2 AND $3 AND c.fetch_complete AND c.required_decode_complete AND c.raw_count=(SELECT count(*) FROM indexer.indexer_raw_logs_v1 r WHERE r.chain_id=125 AND r.height=c.height)`, a.sourceStream, start, recent-1).Scan(&complete); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM indexer.indexer_block_completeness_v1 c WHERE c.chain_id=125 AND c.stream_id=$1 AND c.height BETWEEN $2 AND $3 AND c.fetch_complete AND c.required_decode_complete AND c.raw_count=(SELECT count(*) FROM indexer.indexer_raw_logs_v1 r WHERE r.chain_id=125 AND r.height=c.height)`, a.sourceStream, countStart, recent-1).Scan(&complete); err != nil {
 			return nil, err
 		}
-		if complete != recent-start {
+		if complete != recent-countStart {
 			return nil, delivery.ErrGap
 		}
 	}

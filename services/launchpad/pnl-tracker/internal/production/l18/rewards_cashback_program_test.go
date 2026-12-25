@@ -289,3 +289,46 @@ func TestCashbackSummaryAcrossPages(t *testing.T) {
 		t.Logf("%d awards funded=%s paid=%s review=%s last=%s", count, &funded, &paid, review, last)
 	}
 }
+
+func TestSummarySaysWhenTheDayHasNoReserve(t *testing.T) {
+	f := newCashbackProgramFixture(t)
+	f.ledger.dispatch = true
+	f.ledger.contractLane = true
+	ctx := context.Background()
+	fund := func(program, day, raw, proof string) {
+		t.Helper()
+		if _, err := f.admin.Exec(ctx, `INSERT INTO pnl.l18_funding(program,version,day,asset,treasury,adapter,proof,funded,daily_cap,beneficiary_cap)
+ VALUES($1,'v1',(now() AT TIME ZONE 'UTC')::date+$2::int,$3,$4,'RewardPayout',$5,$6,$6,$6)`, program, day, USDL, actorB, proof, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(kind, campaign, reason string) {
+		t.Helper()
+		tx, err := f.ledger.begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		got, err := f.ledger.summary(ctx, tx, f.owner, kind, campaign)
+		if err != nil || got.Settlement.Reason != reason || got.Settlement.Available != (reason == "") {
+			t.Fatalf("%s %s: %+v %v, want reason %q", kind, campaign, got.Settlement, err, reason)
+		}
+	}
+	if _, err := f.admin.Exec(ctx, "UPDATE pnl.l18_dispatch SET reason=''"); err != nil {
+		t.Fatal(err)
+	}
+	expect("cashback", "", payoutEmpty)
+	fund("cashback", "-1", "100", "yesterday")
+	fund("cashback", "1", "100", "tomorrow")
+	fund("spring", "0", "0", "empty")
+	expect("cashback", "", payoutEmpty)
+	expect("referral", "spring", payoutEmpty)
+	fund("cashback", "0", "100", "today")
+	expect("cashback", "", "")
+	expect("referral", "spring", payoutEmpty)
+	if _, err := f.admin.Exec(ctx, "UPDATE pnl.l18_dispatch SET reason='deployment unavailable'"); err != nil {
+		t.Fatal(err)
+	}
+	expect("cashback", "", payoutPaused)
+	expect("referral", "spring", payoutPaused)
+}

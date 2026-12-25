@@ -306,6 +306,19 @@ func TestReserveProofAndRemainder(t *testing.T) {
 	wrong = base
 	wrong.LastDay = "2026-10-20"
 	reject("altered schedule", OperatorBatch{Reserves: []Reserve{wrong}})
+	// Ending a version later leaves its deposit valid; other terms do not.
+	for key, p := range s.authority.programs {
+		changed := p
+		changed.CashbackStartHeight, changed.CashbackEndHeight = "1", ""
+		s.authority.programs[key] = changed
+		reject("altered terms", OperatorBatch{Reserves: []Reserve{base}})
+		changed = p
+		changed.CashbackEndHeight = "99"
+		s.authority.programs[key] = changed
+		_, err := run(OperatorBatch{Reserves: []Reserve{base}})
+		check(err)
+		s.authority.programs[key] = p
+	}
 	reused := daily
 	reused.Proof = base.Proof
 	reused.FundedRaw = base.FundedRaw

@@ -80,7 +80,10 @@ func productionReferralFixture(t *testing.T, inspect ...func(*rpc.Client, intern
 	cashback.ID, cashback.ReferralRaw = "cashback", "0"
 	referral.ID, referral.CashbackBPS, referral.ReferralRaw = "referral", 0, "1000000"
 	referral.CashbackStartHeight = fmt.Sprint(uint64(head.Number) + 1)
-	authority, err := l18.NewCanonicalAuthority(pool, "pnl", creator, []l18.Program{program, second, cashback, referral})
+	before, after := cashback, cashback
+	before.ID, before.CashbackEndHeight = "change", "5"
+	after.ID, after.Version, after.CashbackStartHeight, after.CashbackFeeShareBPS = "change", "v2", "6", 1000
+	authority, err := l18.NewCanonicalAuthority(pool, "pnl", creator, []l18.Program{program, second, cashback, referral, before, after})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,15 +125,25 @@ func productionReferralFixture(t *testing.T, inspect ...func(*rpc.Client, intern
 
 func splitService(t *testing.T, s *ProductionService, id string, now func() time.Time) *ProductionService {
 	t.Helper()
+	return newTestService(t, s, id, "v1", now)
+}
+
+func versionService(t *testing.T, s *ProductionService, id, version string) *ProductionService {
+	t.Helper()
+	return newTestService(t, s, id, version, time.Now)
+}
+
+func newTestService(t *testing.T, s *ProductionService, id, version string, now func() time.Time) *ProductionService {
+	t.Helper()
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		t.Fatal(err)
 	}
-	attr, err := l18.NewAttribution(s.ledger, key, now, id, "v1")
+	attr, err := l18.NewAttribution(s.ledger, key, now, id, version)
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := NewProductionService(s.pool, s.ledger, s.authority, attr, id, "v1")
+	service, err := NewProductionService(s.pool, s.ledger, s.authority, attr, id, version)
 	if err != nil {
 		t.Fatal(err)
 	}

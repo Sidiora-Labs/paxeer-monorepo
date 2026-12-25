@@ -49,7 +49,6 @@ func RegisterNodeURLs(rawURLs ...string) {
 			continue
 		}
 		addNodePart(raw)
-		// Errors sometimes carry a percent-escaped copy of the complete URL.
 		addNodePart(url.PathEscape(raw))
 		addNodePart(url.QueryEscape(raw))
 		parsed, err := url.Parse(raw)
@@ -256,8 +255,7 @@ type redactingWriter struct{ w io.Writer }
 
 func (w redactingWriter) Write(p []byte) (int, error) {
 	redacted := redactNodeText(string(p))
-	_, err := io.WriteString(w.w, redacted)
-	if err != nil {
+	if _, err := io.WriteString(w.w, redacted); err != nil {
 		return 0, err
 	}
 	return len(p), nil

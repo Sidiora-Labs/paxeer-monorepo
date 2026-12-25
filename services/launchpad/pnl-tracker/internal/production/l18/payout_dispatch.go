@@ -215,6 +215,37 @@ func recordDispatch(ctx context.Context, tx pgx.Tx, batch, reason string, deferr
 	return tx.Commit(ctx)
 }
 
+// sendRaw retries the immutable signed transaction only for the node's brief
+// block-boundary refusal. Provider error text is inspected locally and never
+// returned or persisted.
+func (d *Dispatcher) sendRaw(ctx context.Context, raw []byte, id string) string {
+	encoded := hexutil.Encode(raw)
+	waits := [...]time.Duration{300 * time.Millisecond, 600 * time.Millisecond, time.Second}
+	for attempt := 0; attempt < 4; attempt++ {
+		var sent string
+		err := d.client.CallContext(ctx, &sent, "eth_sendRawTransaction", encoded)
+		if err == nil && sent == id {
+			return "sent"
+		}
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "no block is open") || attempt == len(waits) {
+			return "transaction refused"
+		}
+		timer := time.NewTimer(waits[attempt])
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			return "transaction refused"
+		case <-timer.C:
+		}
+	}
+	return "transaction refused"
+}
+
 // One outstanding nonce across replicas. Commit the immutable batch, members
 // and signed hash before handing bytes to the node. The durable retry time
 // covers both ambiguous sends and death immediately before broadcast.
@@ -332,11 +363,7 @@ func (d *Dispatcher) RunOnce(ctx context.Context) error {
 	if err = recordDispatch(ctx, tx, batch.digest, reason, deferred, 0); err != nil {
 		return err
 	}
-	var sent string
-	result := "sent"
-	if d.client.CallContext(ctx, &sent, "eth_sendRawTransaction", hexutil.Encode(raw)) != nil || sent != id {
-		result = "transaction refused"
-	}
+	result := d.sendRaw(ctx, raw, id)
 	return d.ledger.payoutWrite(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "UPDATE l18_batch_sends SET result=$2 WHERE tx_hash=$1", id, result); err != nil {
 			return err
