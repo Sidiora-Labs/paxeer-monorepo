@@ -15,7 +15,21 @@ PLAN_PATH = Path(__file__).resolve().parent / "data/activation-plan.kvx"
 GOLDEN_PATH = PLAN_PATH.parent / "goldens/merge-bringup.kvx"
 RUNBOOK_PATH = PLAN_PATH.parents[2] / "docs/activation-runbook.md"
 ANCHOR_STORE_DELETE = "v7.0-anchor-store-delete"
-KNOWN_UPGRADE_PLANS = ("v6.9", "v6.10", "v6.12.0", "v7.0", ANCHOR_STORE_DELETE)
+STAGE_2 = "v7.3.0"
+KNOWN_UPGRADE_PLANS = (
+    "v6.9",
+    "v6.10",
+    "v6.12.0",
+    "v7.0",
+    ANCHOR_STORE_DELETE,
+    STAGE_2,
+)
+# Registered plans that knownUpgradePlans leaves out: name, handler, effect.
+SCHEDULED_ONLY_PLANS = (
+    ("v7.1.0", "inline", "records the height; stores and module versions stay"),
+    ("v7.2.0", "inline", "records the height; stores and module versions stay"),
+    ("v7.2.1", "runPerpsV2Upgrade", "migrates the perps module from version 1; adds no store"),
+)
 MERGE_STORE_KEYS = {
     "sequencer": "SequencerStoreKey",
     "layerxledger": "LayerXLedgerStoreKey",
@@ -29,6 +43,7 @@ MERGE_STORE_KEYS = {
 PRECOMPILE_GATES = {
     "v6.9": "activationPrecompileGate",
     "v7.0": "mergePrecompileGate",
+    STAGE_2: "goal2PrecompileGate",
 }
 _GO_TOKEN = re.compile(
     r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|`[^`]*`|'
@@ -110,7 +125,7 @@ def validate(plans: Sequence[Plan]) -> None:
     seen: set[str] = set()
     for plan in plans:
         name = plan.get("name")
-        if ANCHOR_STORE_DELETE in seen:
+        if ANCHOR_STORE_DELETE in seen and name != STAGE_2:
             raise ValueError(f"plan {name} follows {ANCHOR_STORE_DELETE}")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("plan is missing a name")
@@ -253,12 +268,14 @@ def render_runbook(
         "",
         "## Plans",
         "",
-        "Apply the five explicit plans recognized by `node/upgrades.go:knownUpgradePlans`",
-        "in the order below when pending for the starting chain state. Do not replay",
+        "`node/upgrades.go:knownUpgradePlans` names the six explicit plans below. Apply",
+        "them in this order, each one only when it is pending for the starting chain",
+        "state and has an assigned height. Do not replay",
         "plans already applied. Historical tag-based handlers remain registered separately.",
         "The upgrade info file names the plan and its activation height; the store loader",
         "and handler must use that same plan.",
         "The file height must equal the last committed height plus one at startup.",
+        "`v7.3.0` is unreleased and has no height: do not write an upgrade info file for it.",
         "",
         "| Plan | Handler | Stores added | Stores deleted | Precompile gate | Pending rule |",
         "| --- | --- | --- | --- | --- | --- |",
@@ -286,6 +303,22 @@ def render_runbook(
                 f"stores deleted: {_runbook_value(plan['store_deleted']) or 'none'}; "
                 f"pending rule: {rules[plan['name']]}."
             )
+    lines.extend(
+        [
+            "",
+            "## Plans applied by the chain's schedule only",
+            "",
+            "`node/upgrades.go` registers these plans too, but `knownUpgradePlans` leaves them",
+            "out: they apply only at the height of a plan scheduled on the chain, never from",
+            "an upgrade info file. `v7.2.1` is unreleased and has no height. An `inline`",
+            "handler is a function inside `RegisterUpgradeHandlers`.",
+            "",
+            "| Plan | Handler | Effect |",
+            "| --- | --- | --- |",
+        ]
+    )
+    for row in SCHEDULED_ONLY_PLANS:
+        lines.append("| " + " | ".join(row) + " |")
     lines.extend(
         [
             "",

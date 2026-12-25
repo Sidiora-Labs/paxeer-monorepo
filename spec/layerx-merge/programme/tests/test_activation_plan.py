@@ -11,7 +11,14 @@ PLAN_PATH = Path(__file__).resolve().parents[1] / "data/activation-plan.kvx"
 
 def test_plan_order_matches_known_plans() -> None:
     plans = load_plans()
-    names = ["v6.9", "v6.10", "v6.12.0", "v7.0", "v7.0-anchor-store-delete"]
+    names = [
+        "v6.9",
+        "v6.10",
+        "v6.12.0",
+        "v7.0",
+        "v7.0-anchor-store-delete",
+        "v7.3.0",
+    ]
     assert [plan["name"] for plan in plans] == names
     rows = load(PLAN_PATH)
     assert rows["meta"] == {"format_version": 1}
@@ -23,6 +30,7 @@ def test_plan_order_matches_known_plans() -> None:
         "runV6120Upgrade",
         "mergeUpgradePlan",
         "runAnchorStoreDeleteUpgrade",
+        "runGoal2Upgrade",
     ]
     validate(plans)
 
@@ -65,10 +73,12 @@ def test_merge_plans_match_store_changes() -> None:
         "lxphost",
     ]
     assert by_name["v7.0-anchor-store-delete"]["store_added"] == []
+    assert by_name["v7.3.0"]["store_added"] == []
     assert [plan["store_deleted"] for plan in plans] == [
         [],
         [],
         [],
         [],
         ["layerxanchor"],
+        [],
     ]

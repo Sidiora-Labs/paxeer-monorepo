@@ -10,12 +10,14 @@ PYTHONPATH=spec/layerx-merge python3 -m programme.activation
 
 ## Plans
 
-Apply the five explicit plans recognized by `node/upgrades.go:knownUpgradePlans`
-in the order below when pending for the starting chain state. Do not replay
+`node/upgrades.go:knownUpgradePlans` names the six explicit plans below. Apply
+them in this order, each one only when it is pending for the starting chain
+state and has an assigned height. Do not replay
 plans already applied. Historical tag-based handlers remain registered separately.
 The upgrade info file names the plan and its activation height; the store loader
 and handler must use that same plan.
 The file height must equal the last committed height plus one at startup.
+`v7.3.0` is unreleased and has no height: do not write an upgrade info file for it.
 
 | Plan | Handler | Stores added | Stores deleted | Precompile gate | Pending rule |
 | --- | --- | --- | --- | --- | --- |
@@ -24,6 +26,20 @@ The file height must equal the last committed height plus one at startup.
 | v6.12.0 | runV6120Upgrade | perps, spot, pricefeed | none | none | done_height == 0 |
 | v7.0 | mergeUpgradePlan | sequencer, layerxledger, layerxauth, layerxpay, layerxchains, layerxprograms, layerxagent, lxphost | none | mergePrecompileGate | done_height == 0 |
 | v7.0-anchor-store-delete | runAnchorStoreDeleteUpgrade | none | layerxanchor | none | done_height == 0 |
+| v7.3.0 | runGoal2Upgrade | none | none | goal2PrecompileGate | done_height == 0 |
+
+## Plans applied by the chain's schedule only
+
+`node/upgrades.go` registers these plans too, but `knownUpgradePlans` leaves them
+out: they apply only at the height of a plan scheduled on the chain, never from
+an upgrade info file. `v7.2.1` is unreleased and has no height. An `inline`
+handler is a function inside `RegisterUpgradeHandlers`.
+
+| Plan | Handler | Effect |
+| --- | --- | --- |
+| v7.1.0 | inline | records the height; stores and module versions stay |
+| v7.2.0 | inline | records the height; stores and module versions stay |
+| v7.2.1 | runPerpsV2Upgrade | migrates the perps module from version 1; adds no store |
 
 ## Merge stores
 

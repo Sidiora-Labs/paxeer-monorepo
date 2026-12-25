@@ -1,4 +1,4 @@
-"""Audit the 7.0.0 documentation against the registered node plans and stores."""
+"""Audit the release documentation against the registered node plans and stores."""
 
 import json
 from pathlib import Path
@@ -58,18 +58,33 @@ def go_function(source, name):
     return match.group(1)
 
 
+SHARED_CONSTANTS = {
+    "pcommon": "precompiles/common/precompiles.go",
+    "precompiles": "precompiles/setup.go",
+    "launchpadprecompile": "precompiles/launchpad/order_payment.go",
+}
+
+
 def plan_value(name):
-    declarations = read("node/upgrades.go") + "\n" + read("node/upgrades_v6120.go")
+    declarations = "\n".join(
+        read(f"node/{file}")
+        for file in (
+            "upgrades.go",
+            "upgrades_v6120.go",
+            "upgrades_perps_pull.go",
+            "upgrades_goal2.go",
+        )
+    )
     expressions = re.findall(
         rf"^const {re.escape(name)} = (\S+)", declarations, re.MULTILINE
     )
     assert len(expressions) == 1, f"expected one declaration for {name}"
     expression = expressions[0]
-    if expression.startswith("pcommon."):
-        shared = expression.removeprefix("pcommon.")
+    package, separator, shared = expression.partition(".")
+    if separator and package in SHARED_CONSTANTS:
         expressions = re.findall(
             rf'^const {re.escape(shared)} = ("[^"\n]+")',
-            read("precompiles/common/precompiles.go"),
+            read(SHARED_CONSTANTS[package]),
             re.MULTILINE,
         )
         assert len(expressions) == 1, f"missing shared plan constant: {shared}"
@@ -116,15 +131,36 @@ def test_public_node_docs_serve_px_at_root_with_only_two_hosted_operations(
     assert hosted_fact in text, relative
 
 
-def test_release_documents_700_package_without_retired_daemon_option():
+def registered_plans(source):
+    names = re.findall(
+        r"SetUpgradeHandler\((\w+),", go_function(source, "RegisterUpgradeHandlers")
+    )
+    # upgradeName is the separate loop over historical embedded tags.
+    return [name for name in names if name != "upgradeName"]
+
+
+def test_release_page_names_the_released_version_and_its_registered_plan():
     text = prose("RELEASE.md")
     assert "PAXD_RELEASE_LAYERXD" not in text
     assert "enable the retired daemon option" not in text
-    version = json.loads(read("tools/release/version.json"))["version"]
-    assert f"version = {version}" in text
-    assert "upgrade = v7.0" in text
-    assert "MergeUpgrade" in text
-    assert "mergeUpgradePlan" in text
+    release = json.loads(read("tools/release/version.json"))
+    version, upgrade = release["version"], release["upgrade"]
+    assert (
+        f"Release **{version}** carries the governed minor plan **{upgrade}**." in text
+    )
+    symbols = [
+        name
+        for name in registered_plans(read("node/upgrades.go"))
+        if plan_value(name) == upgrade
+    ]
+    assert len(symbols) == 1, (upgrade, symbols)
+    assert f"declares and registers {symbols[0]}." in text
+    assert f"## Operating {version}" in text
+    number = version.removeprefix("v")
+    for page in ("release-notes", "operator-runbook"):
+        relative = f"docs/release/{number}-{page}.md"
+        assert f"]({relative})" in text
+        assert (ROOT / relative).is_file()
 
 
 def test_consensus_ledger_opens_700_with_merge_and_later_anchor_deletion():
@@ -180,12 +216,8 @@ def test_activation_runbook_lists_every_explicitly_registered_plan_in_node_order
     )
     assert known is not None
     symbols = [name.strip() for name in known.group(1).split(",") if name.strip()]
-    registered = re.findall(
-        r"SetUpgradeHandler\((\w+),", go_function(source, "RegisterUpgradeHandlers")
-    )
-    # upgradeName is the separate loop over historical embedded tags.
-    explicit = [name for name in registered if name != "upgradeName"]
-    assert symbols and explicit == symbols
+    explicit = registered_plans(source)
+    assert symbols and [name for name in explicit if name in symbols] == symbols
     rows = plan_rows()
     assert [row[0] for row in rows] == [plan_value(name) for name in symbols]
     for symbol, row in zip(symbols, rows, strict=True):
@@ -202,6 +234,36 @@ def test_activation_runbook_lists_every_explicitly_registered_plan_in_node_order
         if symbol == "ActivationUpgrade":
             pending += " and not activation_modules_present"
         assert row[5] == pending
+    # The other registered plans apply only when the chain schedules them.
+    section = read(RUNBOOK).split(
+        "## Plans applied by the chain's schedule only\n", 1
+    )[1].split("\n## ", 1)[0]
+    documented = dict(
+        re.findall(r"^\| (v[\d.]+) \| (\w+) \| [^|]+ \|$", section, re.MULTILINE)
+    )
+    scheduled = {}
+    for symbol in explicit:
+        if symbol in symbols:
+            continue
+        handler = re.search(
+            rf"SetUpgradeHandler\({re.escape(symbol)}, (?:app\.(\w+)\)|func\()", source
+        )
+        assert handler is not None, symbol
+        scheduled[plan_value(symbol)] = handler.group(1) or "inline"
+    assert documented == scheduled
+
+
+def test_activation_runbook_stage_2_row_matches_the_node():
+    row = {row[0]: row for row in plan_rows()}[plan_value("GOAL2_PLAN_NAME")]
+    # The store loader has no case for this plan, so it changes no store.
+    stores = go_function(read("node/app.go"), "layerxStoreUpgrades")
+    assert "GOAL2_PLAN_NAME" not in stores
+    assert row[2:4] == ["none", "none"]
+    gate = go_function(read("node/precompiles_goal2.go"), row[4])
+    assert re.search(r"Upgrade:\s+GOAL2_PLAN_NAME,", gate)
+    ledger = prose("docs/release/consensus-commits.md")
+    assert "It is unreleased and unscheduled;" in ledger
+    assert f"{row[0]} is unreleased and has no height" in prose(RUNBOOK)
 
 
 def test_activation_runbook_merge_stores_match_on_disk_keys_and_delete_plan():

@@ -10,6 +10,7 @@ def test_gated_plans_name_their_gate() -> None:
     for name, gate in (
         ("v6.9", "activationPrecompileGate"),
         ("v7.0", "mergePrecompileGate"),
+        ("v7.3.0", "goal2PrecompileGate"),
     ):
         plan = deepcopy(next(plan for plan in plans if plan["name"] == name))
         assert plan["precompile_gate"] == gate
@@ -49,6 +50,7 @@ def test_unknown_plan_is_not_pending() -> None:
         "v6.12.0": "done_height == 0",
         "v7.0": "done_height == 0",
         "v7.0-anchor-store-delete": "done_height == 0",
+        "v7.3.0": "done_height == 0",
         "v99.0": "never applied",
     }
     assert pending_rule([]) == {}
