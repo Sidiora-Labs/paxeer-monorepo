@@ -88,7 +88,7 @@ export interface PortfolioStats {
   isLoading: boolean;
   isAccountLoading: boolean;
   positionsStale: boolean;
-  /** An order has opened a position that no read shows yet, and the list is empty. */
+  /** The list is empty while an opened position is not read yet, or while one is replaced. */
   positionsAwaited: boolean;
   positions: any[];
 }
@@ -137,6 +137,7 @@ interface PortfolioSession {
   requiredBlock?: bigint;
   shownBlock?: bigint;
   openedBlock?: bigint;
+  replacing: number;
   retry?: ReturnType<typeof setTimeout>;
   retryDelay?: number;
 }
@@ -404,7 +405,7 @@ async function _fetchPositionsOnce(
       positions: merged,
       positionsLoaded: true,
       positionsStale: stale,
-      positionsAwaited: session.openedBlock !== undefined,
+      positionsAwaited: isAwaiting(session),
       isLoading: false,
     });
     _requestPositionDetails();
@@ -453,6 +454,28 @@ export function refreshPositions(blockNumber?: bigint) {
       if (_session === session) _fetchPositionsOnce(session, blockNumber);
     }, delay);
   }
+}
+
+const isAwaiting = (session: PortfolioSession) =>
+  session.openedBlock !== undefined || session.replacing > 0;
+
+/**
+ * A reverse closes one position and opens the next. Until the returned function
+ * is called, the empty list in between is not the end of the account's positions.
+ */
+export function holdPositionsForReplacement(): () => void {
+  const session = _session;
+  if (!session) return () => {};
+  session.replacing += 1;
+  _setRaw({ positionsAwaited: true });
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    session.replacing -= 1;
+    if (_session === session)
+      _setRaw({ positionsAwaited: isAwaiting(session) });
+  };
 }
 
 /**
@@ -567,6 +590,7 @@ function _startPolling(addr: string) {
     snapshotRequest: 0,
     shownRequest: 0,
     accountRequest: 0,
+    replacing: 0,
   };
   _session = session;
   _positionDetails = {};
