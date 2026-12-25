@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Paxport</p>
       <h2>Install</h2>
-      <pre><code>{"npm init -y\nnpm install @sidioralabs/paxeer-wallet@0.2.0"}</code></pre>
+      <pre><code>{"npm init -y\nnpm install @sidioralabs/paxeer-wallet@0.2.1"}</code></pre>
       <h2>Quickstart</h2>
       <p>Save as check.mjs and run node check.mjs with Node.js 24 or later.</p>
       <pre><code>{"import { JsonRpcClient } from '@sidioralabs/paxeer-wallet';\n\nconst rpc = new JsonRpcClient({\n  url: 'https://api1.mainnet-beta.paxeer.network', timeoutMs: 10000,\n});\nconst chain = await rpc.call('eth_chainId');\nif (chain !== '0x7d') throw new Error('Expected Paxeer');\nconsole.log('Chain', Number(chain));"}</code></pre>
