@@ -137,7 +137,13 @@ def test_readme_send_matches_wallet_and_provider_path():
         panel,
     )
     assert "method: 'eth_sendTransaction', params: [params]" in wallet
-    assert "this.signingGateway<SendTxResponse>(context, '/v1/wallet/send'" in provider
+    assert re.search(
+        r"^\s*response\s*=\s*await\s+this\.signingGateway<SendTxResponse>\(\s*"
+        r"context,\s*'/v1/wallet/send',\s*"
+        r"\{\s*tx:\s*wire,?\s*\},\s*key,?\s*\)",
+        provider,
+        re.MULTILINE,
+    )
     assert "return response.tx_hash" in provider
     assert re.search(r"injected\?\.provider\s*\?\?\s*new PaxeerProvider", panel)
     assert re.search(r"confirm:\s*\(request\)\s*=>\s*window\.confirm", panel)

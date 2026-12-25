@@ -79,7 +79,7 @@ export function checkRegistration({ PWA_BASE_PATH, SERVICE_WORKER_URL, SHELL_URL
   const build = readFileSync(path.join(appDir, 'src/pwa/build.ts'), 'utf8');
   const importContract = /import\s*\{\s*SERVICE_WORKER_URL\s*\}\s*from\s*['"]\.\/caching['"]/;
   const registerContract =
-    /container\.register\(SERVICE_WORKER_URL,\s*\{\s*scope:\s*['"]([^'"]+)['"],\s*updateViaCache:\s*['"]none['"]\s*\}\)/;
+    /container\.register\(SERVICE_WORKER_URL,\s*\{\s*scope:\s*['"]([^'"]+)['"],\s*updateViaCache:\s*['"]none['"],?\s*\}\)/;
   if (
     !importContract.test(registration) ||
     registration.match(registerContract)?.[1] !== SHELL_URL
