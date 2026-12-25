@@ -69,6 +69,37 @@ import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
 export { nativeOrderFunding } from "./nativeOrderPlan";
 
+export function nativeMarketId(symbol: string): bigint | undefined {
+  const market = PERPS_MARKETS.find(
+    (item) => item.symbol === toNativeSymbol(symbol),
+  );
+  return market === undefined ? undefined : BigInt(market.marketId);
+}
+
+/** Fetch one current mark for a retry after a conclusive slippage refusal. */
+export async function refreshNativeMarkPrice(
+  order: NativeOrder,
+  leverage: number,
+) {
+  const current = getNativeSnapshot();
+  const nativeSymbol = toNativeSymbol(order.symbol);
+  const mark = current.markets.find(
+    (row) => row.symbol === nativeSymbol,
+  )?.mark_price;
+  if (!Number.isFinite(mark)) throw new Error("Fresh market quote unavailable");
+  const plan = planNativeOrder(
+    order,
+    Number(mark),
+    leverage,
+    nativeLotSize(order.symbol),
+  );
+  const market = await useQuoter().quoteMarket(plan.marketId);
+  const value = Number(formatUnits(market.markPrice, 18));
+  if (!Number.isFinite(value) || value <= 0)
+    throw new Error("Fresh market quote unavailable");
+  return value;
+}
+
 export type NativeFundingReview = {
   source: string;
   requiredAmount: bigint;

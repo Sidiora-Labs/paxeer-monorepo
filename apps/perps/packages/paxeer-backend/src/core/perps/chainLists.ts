@@ -59,33 +59,40 @@ function previousRow(
   return previous.find((row) => String(row[key]) === String(id));
 }
 
-const ENDPOINT_TRIES = 4;
-const ENDPOINT_RETRY_DELAY_MS = 400;
+const ENDPOINT_WAIT_MS = 5_000;
+const ENDPOINT_POLL_MS = 200;
 
 /** Endpoints are ranked by speed, so the first one can stand many blocks behind the others. */
 export async function endpointAtBlock(
   endpoints: readonly PublicClient[],
   requiredBlock: bigint,
 ) {
-  for (let attempt = 0; attempt < ENDPOINT_TRIES; attempt += 1) {
-    if (attempt > 0)
-      await new Promise((resolve) =>
-        setTimeout(resolve, ENDPOINT_RETRY_DELAY_MS),
-      );
-    try {
-      return await Promise.any(
-        endpoints.map(async (client) => {
-          const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
-          if (blockNumber < requiredBlock)
-            throw new Error("Chain endpoint is behind the required block");
+  const deadline = Date.now() + ENDPOINT_WAIT_MS;
+  let reached = false;
+  const waitForEndpoint = async (client: PublicClient) => {
+    while (!reached && Date.now() < deadline) {
+      try {
+        const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
+        if (blockNumber >= requiredBlock) {
+          reached = true;
           return { client, blockNumber };
-        }),
+        }
+      } catch {
+        // A failed endpoint stays out of this read. Another endpoint may be current.
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(ENDPOINT_POLL_MS, remaining)),
       );
-    } catch {
-      // none has reached it yet
     }
+    throw new Error("Chain endpoint did not reach the required block");
+  };
+  try {
+    return await Promise.any(endpoints.map(waitForEndpoint));
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 async function readBlock(

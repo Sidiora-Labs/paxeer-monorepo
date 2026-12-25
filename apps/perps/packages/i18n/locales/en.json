@@ -474,6 +474,7 @@
   "positions.reverse.openingZero": "Your position is closed. The opening order filled nothing, so you hold no {{market}} position.",
   "positions.reverse.openingUnknown": "Your position is closed. The opening order went through, but its size could not be read. Check the positions table.",
   "positions.reverse.openingPartlyUnknown": "Your position is closed. {{quantity}} {{market}} was opened, but another opening order's size could not be read. Check the positions table.",
+  "positions.reverse.priceMovedRetry": "The price moved. Trying once more...",
   "positions.adjustMargin.title": "Adjust Margin",
   "positions.adjustMargin.add": "Add Margin",
   "positions.adjustMargin.reduce": "Reduce Margin",
