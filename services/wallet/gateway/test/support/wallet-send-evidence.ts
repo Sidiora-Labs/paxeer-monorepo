@@ -44,6 +44,9 @@ let variant: SequencerReceiptResult['rung'] | null = 'receipted';
 const writes: { method: string; params: unknown[] }[] = [];
 const errors: unknown[] = [];
 let broadcast = false;
+let activeRawTransaction = evidence.rawTransaction;
+let activeTxHash = evidence.receiptJson.txHash;
+let activeValue = transaction.value;
 const sponsoredEvidence = nodeEvidenceForTransaction(
   sponsoredBindRecording.positive.rawTransaction
 );
@@ -242,7 +245,7 @@ beforeAll(async () => {
           }
           expect(call.from.toLowerCase()).toBe(account.address.toLowerCase());
           expect(call.to.toLowerCase()).toBe(transaction.to);
-          expect(BigInt(call.value)).toBe(transaction.value);
+          expect(BigInt(call.value)).toBe(activeValue);
           result = '0x';
           break;
         }
@@ -255,11 +258,11 @@ beforeAll(async () => {
             result = sponsoredEvidence.receiptJson.txHash;
             break;
           }
-          expect(body.params).toEqual([evidence.rawTransaction]);
+          expect(body.params).toEqual([activeRawTransaction]);
           expect(broadcast).toBe(false);
           writes.push(body);
           broadcast = true;
-          result = evidence.receiptJson.txHash;
+          result = activeTxHash;
           break;
         case 'pax_sequencerReceipt':
           if (body.params[0] === sponsoredEvidence.receiptJson.txHash) {
@@ -273,11 +276,11 @@ beforeAll(async () => {
             result = sponsoredEvidence.receiptJson;
             break;
           }
-          expect(body.params).toEqual([evidence.receiptJson.txHash]);
+          expect(body.params).toEqual([activeTxHash]);
           expect(broadcast).toBe(true);
           writes.push(body);
           if (answerReceiptFault(response, body.id, sendReceiptFaults)) return;
-          result = servedReceipt();
+          result = activeTxHash === evidence.receiptJson.txHash ? servedReceipt() : null;
           break;
         default:
           throw new Error(`unrecorded wallet node method: ${body.method}`);
@@ -469,7 +472,7 @@ export async function assertWalletSendEvidence(
         },
       },
     });
-    expect(response.statusCode, response.body).toBe(200);
+    expect(response.statusCode, response.body).toBe(variant === 'submitted' ? 202 : 200);
     expect(writes.map((entry) => entry.method)).toEqual([
       'eth_sendRawTransaction',
       'pax_sequencerReceipt',
@@ -480,13 +483,30 @@ export async function assertWalletSendEvidence(
       rung: SequencerReceiptResult['rung'];
       receipt: SequencerReceiptResult | null;
     }>();
-    expect(body).toEqual({
-      tx_hash: evidence.receiptJson.txHash,
-      address: account.address,
-      chain_id: transaction.chainId,
-      rung: variant ?? 'submitted',
-      receipt: servedReceipt(),
-    });
+    if (variant === 'submitted') {
+      expect(body).toEqual({
+        status: 'held',
+        tx_hash: evidence.receiptJson.txHash,
+        nonce: transaction.nonce,
+        retry: 'poll_receipt',
+        poll: 'eth_getTransactionReceipt',
+        outcome_url: `/v1/wallet/send/${evidence.receiptJson.txHash}`,
+        must_not_resubmit: true,
+      });
+      const outstanding = await database.query<{ tx_hash: string }>(
+        'select tx_hash from nonce_outstanding where tx_hash=$1',
+        [evidence.receiptJson.txHash]
+      );
+      expect(outstanding.rows).toEqual([{ tx_hash: evidence.receiptJson.txHash }]);
+    } else {
+      expect(body).toEqual({
+        tx_hash: evidence.receiptJson.txHash,
+        address: account.address,
+        chain_id: transaction.chainId,
+        rung: variant ?? 'submitted',
+        receipt: servedReceipt(),
+      });
+    }
     if (body.receipt && body.receipt.rung !== 'submitted') {
       expect(await authenticateNodeReceipt(body.receipt, evidence)).toEqual(body.receipt);
       await expect(
@@ -504,11 +524,14 @@ export async function assertWalletSendEvidence(
 }
 
 export async function assertWalletSendAfterReceiptFaults(
-  faults: ReceiptFault[]
+  faults: ReceiptFault[],
+  options: { dailyLimit?: boolean } = {}
 ): Promise<{
   status: number;
   body: Record<string, unknown>;
   methods: string[];
+  auditRows: { decision: string; reason_code: string | null; tx_hash: string | null }[];
+  signatureRows: { tx_hash: string | null; ip: string | null; user_agent: string | null }[];
 }> {
   variant = 'receipted';
   await database.query(`truncate wallets, nonce_allocations, nonce_outstanding,
@@ -516,6 +539,24 @@ export async function assertWalletSendAfterReceiptFaults(
   broadcast = false;
   writes.length = 0;
   const userId = randomUUID();
+  activeRawTransaction = evidence.rawTransaction;
+  activeTxHash = evidence.receiptJson.txHash;
+  activeValue = transaction.value;
+  if (options.dailyLimit === false) {
+    activeRawTransaction = await account.signTransaction({
+      type: 'eip1559',
+      chainId: transaction.chainId,
+      nonce: transaction.nonce,
+      to: transaction.to,
+      value: 0n,
+      gas: transaction.gas,
+      maxFeePerGas: transaction.maxFeePerGas,
+      maxPriorityFeePerGas: transaction.maxPriorityFeePerGas,
+      data: transaction.data,
+    });
+    activeTxHash = keccak256(activeRawTransaction);
+    activeValue = 0n;
+  }
   const { encrypt, loadMasterKey } = await import('../../src/crypto.js');
   const { env } = await import('../../src/env.js');
   const envelope = encrypt(
@@ -538,7 +579,7 @@ export async function assertWalletSendAfterReceiptFaults(
       payload: {
         tx: {
           to: transaction.to,
-          value: transaction.value!.toString(),
+          value: options.dailyLimit === false ? '0' : transaction.value!.toString(),
           gas: transaction.gas!.toString(),
           chainId: transaction.chainId,
           maxFeePerGas: transaction.maxFeePerGas!.toString(),
@@ -547,16 +588,31 @@ export async function assertWalletSendAfterReceiptFaults(
       },
     });
     expect(errors).toEqual([]);
-    expect(writes[0]!.params).toEqual([evidence.rawTransaction]);
+    expect(writes[0]!.params).toEqual([activeRawTransaction]);
     for (const read of writes.slice(1))
-      expect(read.params).toEqual([keccak256(evidence.rawTransaction)]);
+      expect(read.params).toEqual([activeTxHash]);
     return {
       status: response.statusCode,
       body: response.json(),
       methods: writes.map((entry) => entry.method),
+      auditRows: (
+        await database.query(
+          `select decision, reason_code, tx_hash from signing_audit where request_id=$1`,
+          [response.headers['x-request-id']]
+        )
+      ).rows,
+      signatureRows: (
+        await database.query(
+          `select tx_hash, ip, user_agent from wallet_signatures where user_id=$1`,
+          [userId]
+        )
+      ).rows,
     };
   } finally {
     sendReceiptFaults.length = 0;
+    activeRawTransaction = evidence.rawTransaction;
+    activeTxHash = evidence.receiptJson.txHash;
+    activeValue = transaction.value;
   }
 }
 

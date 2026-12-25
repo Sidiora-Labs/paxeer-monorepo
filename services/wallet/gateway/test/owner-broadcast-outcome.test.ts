@@ -18,6 +18,7 @@ const broadcasts: Hex[] = [];
 const lookups: Hex[] = [];
 let broadcastError = 'nonce too low';
 let hashLookupFails = false;
+let heldViaReceipt = false;
 
 beforeAll(async () => {
   rpcServer = createServer(async (req, res) => {
@@ -64,6 +65,9 @@ beforeAll(async () => {
         if (hashLookupFails) error = { code: -32000, message: 'transaction lookup unavailable' };
         else result = null;
         break;
+      case 'pax_sequencerReceipt':
+        result = heldViaReceipt ? { rung: 'submitted' } : null;
+        break;
       default:
         error = { code: -32601, message: 'method not found' };
     }
@@ -102,7 +106,79 @@ afterAll(async () => {
 beforeEach(() => {
   broadcastError = 'nonce too low';
   hashLookupFails = false;
+  heldViaReceipt = false;
 });
+
+async function fundAndSweepAnswerAHeldBroadcastWith202(): Promise<void> {
+  for (const mode of ['broadcast refusal', 'submitted receipt'] as const) {
+    heldViaReceipt = mode === 'submitted receipt';
+    broadcastError = heldViaReceipt
+      ? 'same nonce already receipted or held'
+      : 'transaction held at submitted awaiting nonce';
+    const ownerId = randomUUID();
+    const label = mode === 'broadcast refusal' ? 'owner-held-refusal' : 'owner-held-receipt';
+    const agent = newAgentKey(label);
+    const agents = await import('../src/db/agents.js');
+    const wallets = await import('../src/db/wallets.js');
+    await agents.upsertPrincipalOnVerify({
+      did: agent.did,
+      label,
+      keyFingerprint: agent.publicKeyHex.slice(0, 16),
+      publicKey: agent.publicKeyHex,
+    });
+    expect(await agents.claimPrincipal(agent.did, ownerId)).toBe(true);
+    const { wallet: ownerWallet } = await wallets.provisionWalletForUser(ownerId);
+    const { wallet: agentWallet } = await wallets.provisionWalletForUser(
+      wallets.agentWalletUserId(agent.did),
+      'agent'
+    );
+    await agents.setPrincipalWallet(agent.did, agentWallet.id);
+    const authorization = `Bearer ${await idp.mintUserToken(ownerId)}`;
+
+    for (const route of ['fund', 'sweep'] as const) {
+      const sender = route === 'fund' ? ownerWallet : agentWallet;
+      const recipient = route === 'fund' ? agentWallet : ownerWallet;
+      const countBefore = broadcasts.length;
+      const response = await app.inject({
+        method: 'POST',
+        url: `/v1/agents/${encodeURIComponent(agent.did)}/${route}`,
+        headers: { authorization },
+        payload: { amount: '1' },
+      });
+      expect(response.statusCode, response.body).toBe(202);
+      const raw = broadcasts[countBefore]!;
+      const hash = keccak256(raw);
+      expect(broadcasts).toHaveLength(countBefore + 1);
+      expect(response.json()).toEqual({
+        status: 'held',
+        tx_hash: hash,
+        nonce: 0,
+        retry: 'poll_receipt',
+        poll: 'eth_getTransactionReceipt',
+        outcome_url: `/v1/wallet/send/${hash}`,
+        must_not_resubmit: true,
+      });
+      const signature = await database.query(
+        `select tx_hash from wallet_signatures where wallet_id = $1 and tx_hash = $2`,
+        [sender.id, hash]
+      );
+      expect(signature.rows).toEqual([{ tx_hash: hash }]);
+      const walletState = await database.query<{ last_used_at: string | null }>(
+        'select last_used_at from wallets where id = $1',
+        [sender.id]
+      );
+      expect(walletState.rows[0]?.last_used_at).toBeNull();
+      expect(parseTransaction(raw)).toMatchObject({
+        to: recipient.address.toLowerCase(),
+        value: 1n,
+        nonce: 0,
+      });
+      expect((await recoverTransactionAddress({ serializedTransaction: raw })).toLowerCase()).toBe(
+        sender.address.toLowerCase()
+      );
+    }
+  }
+}
 
 async function fundAndSweepAnswerAnUnknownBroadcastOutcomeWith202PollReceipt(): Promise<void> {
   hashLookupFails = true;
@@ -148,6 +224,16 @@ async function fundAndSweepAnswerAnUnknownBroadcastOutcomeWith202PollReceipt(): 
       must_not_resubmit: true,
       members: 1,
     });
+    const signature = await database.query(
+      `select tx_hash from wallet_signatures where wallet_id = $1 and tx_hash = $2`,
+      [sender.id, hash]
+    );
+    expect(signature.rows).toEqual([{ tx_hash: hash }]);
+    const walletState = await database.query<{ last_used_at: string | null }>(
+      'select last_used_at from wallets where id = $1',
+      [sender.id]
+    );
+    expect(walletState.rows[0]?.last_used_at).toBeNull();
     expect(lookups).toContain(hash);
     expect(parseTransaction(raw)).toMatchObject({
       to: recipient.address.toLowerCase(),
@@ -245,3 +331,4 @@ test(
   'fund and sweep answer a consumed nonce with 409 nonce_consumed',
   fundAndSweepAnswerAConsumedNonceWith409NonceConsumed
 );
+test('fund and sweep answer a held broadcast with 202 held', fundAndSweepAnswerAHeldBroadcastWith202);

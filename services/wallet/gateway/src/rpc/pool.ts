@@ -143,6 +143,19 @@ export function outcomeUnknownBody(err: BroadcastOutcomeUnknownError): Record<st
   };
 }
 
+/** The answer a route gives for a broadcast held by the sequencer pending an earlier nonce. */
+export function transactionHeldBody(err: TransactionHeldError): Record<string, unknown> {
+  return {
+    status: 'held',
+    tx_hash: err.hash,
+    nonce: err.nonce,
+    retry: 'poll_receipt',
+    poll: 'eth_getTransactionReceipt',
+    outcome_url: `/v1/wallet/send/${err.hash}`,
+    must_not_resubmit: true,
+  };
+}
+
 const ALREADY_KNOWN = /already known|already in (?:the )?mempool|already exists/i;
 const NONCE_TOO_LOW = /nonce too low/i;
 const REPLACEMENT_UNDERPRICED = /replacement (?:transaction )?underpriced/i;

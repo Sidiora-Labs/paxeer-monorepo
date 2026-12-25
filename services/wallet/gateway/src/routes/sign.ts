@@ -57,6 +57,7 @@ import {
   BroadcastOutcomeUnknownError,
   NonceConflictError,
   outcomeUnknownBody,
+  transactionHeldBody,
   RpcPool,
   RpcResponseError,
   TransactionHeldError,
@@ -1011,15 +1012,7 @@ export async function signRoutes(
           if (!outcome.ok && outcome.error instanceof TransactionHeldError) {
             return {
               status: 202,
-              body: {
-                status: 'held',
-                tx_hash: outcome.error.hash,
-                nonce: outcome.nonce,
-                retry: 'poll_receipt',
-                poll: 'eth_getTransactionReceipt',
-                outcome_url: `/v1/wallet/send/${outcome.error.hash}`,
-                must_not_resubmit: true,
-              },
+              body: transactionHeldBody(outcome.error),
               decision: 'broadcast',
               path: signer.path,
               account: sw.row.address,
@@ -1050,6 +1043,19 @@ export async function signRoutes(
             outcome.error instanceof BroadcastOutcomeUnknownError &&
             outcome.error.receiptUnavailable
           ) {
+            const signatureLog: SignatureLogInput = {
+              user_id: userId,
+              wallet_id: sw.row.id,
+              address: sw.row.address,
+              kind: 'transaction',
+              to_address: tx.to ?? null,
+              value_wei: valueWei,
+              chain_id: chainId,
+              request_hash: requestHash,
+              tx_hash: outcome.error.hash,
+              ip: ipOf(req),
+              user_agent: req.headers['user-agent'] ?? null,
+            };
             return {
               status: 202,
               body: {
@@ -1062,7 +1068,7 @@ export async function signRoutes(
                 poll: 'eth_getTransactionReceipt',
                 must_not_resubmit: true,
               },
-              decision: 'broadcast_failed',
+              decision: 'broadcast',
               path: signer.path,
               account: sw.row.address,
               walletId: sw.row.id,
@@ -1070,6 +1076,7 @@ export async function signRoutes(
               txHash: outcome.error.hash,
               nonce: outcome.nonce,
               reasonCode: 'sequencer_receipt_unavailable',
+              signatureLog,
             };
           }
           if (!outcome.ok && outcome.error instanceof BroadcastOutcomeUnknownError) {

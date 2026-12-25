@@ -46,7 +46,9 @@ import {
   BroadcastOutcomeUnknownError,
   NonceConflictError,
   TransactionRejectedError,
+  TransactionHeldError,
   outcomeUnknownBody,
+  transactionHeldBody,
   sharedRpcPool,
   type SequencerReceiptResult,
 } from '../rpc/pool.js';
@@ -158,6 +160,9 @@ export function custodyRefusal(error: unknown): ExecResult | null {
   }
   if (error instanceof BroadcastOutcomeUnknownError) {
     return { status: 202, body: outcomeUnknownBody(error) };
+  }
+  if (error instanceof TransactionHeldError) {
+    return { status: 202, body: transactionHeldBody(error) };
   }
   return error instanceof AttestorError
     ? { status: attestorErrorStatus(error), body: attestorErrorBody(error) }

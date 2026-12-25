@@ -32,3 +32,22 @@ test('accepted broadcast never resubmits when every receipt read is refused', as
     'pax_sequencerReceipt',
   ]);
 });
+
+test('accepted broadcast records one audit and signature row with or without a daily reservation', async () => {
+  for (const dailyLimit of [true, false]) {
+    const result = await assertWalletSendAfterReceiptFaults(
+      ['refused', 'refused', 'refused'],
+      { dailyLimit }
+    );
+    expect(result.status).toBe(202);
+    expect(result.methods.filter((method) => method === 'eth_sendRawTransaction')).toHaveLength(1);
+    expect(result.auditRows).toHaveLength(1);
+    expect(result.auditRows[0]).toMatchObject({
+      decision: 'broadcast',
+      reason_code: 'sequencer_receipt_unavailable',
+    });
+    expect(result.signatureRows).toHaveLength(1);
+    expect(result.signatureRows[0]?.ip).toBeTruthy();
+    expect(result.signatureRows[0]?.user_agent).toBeTruthy();
+  }
+});
