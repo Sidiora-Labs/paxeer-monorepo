@@ -48,6 +48,10 @@ ARG NEXT_PUBLIC_SENTRY_ENV
 ARG NEXT_PUBLIC_SENTRY_RELEASE
 ARG NEXT_PUBLIC_SENTRY_REPLAY_ERROR_SAMPLE_RATE
 ARG NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE
+ARG NEXT_PUBLIC_TRADE_PREVIEW
+ARG NEXT_PUBLIC_TRADE_PREVIEW_LISTS
+ARG NEXT_PUBLIC_TRADE_PREVIEW_CHART
+ARG NEXT_PUBLIC_TRADE_PREVIEW_STATS
 # COMMIT is the full lowercase commit hash the image is built from; /api/health reports it. Omitted, it reports "unknown".
 ARG COMMIT
 RUN if [ -n "$COMMIT" ]; then case "$COMMIT" in *[!0-9a-f]*) echo "COMMIT must be 40 lowercase hexadecimal characters" >&2; exit 1;; esac; [ "${#COMMIT}" -eq 40 ] || { echo "COMMIT must be 40 lowercase hexadecimal characters" >&2; exit 1; }; fi

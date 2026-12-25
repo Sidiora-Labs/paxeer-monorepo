@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Check, Copy, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MarketReadNotice } from '@/core/market/read-notice';
-import { useSparkline } from '@/core/market/use-sparkline';
+import { sparklinePoints, useSparkline } from '@/core/market/use-sparkline';
 import { AgeChip, Sparkline } from '@/ui/primitives';
 import type { ChangeWindow, StatValue } from '@/core/market/pool-stats-display';
 import { StatChange, StatDash } from '@/ui/shared/stat-value';
@@ -68,7 +68,8 @@ export interface GraphCellProps {
 /** The sparkline with a soft fill in the period's gain or loss colour; with no trades one flat muted line. */
 export function GraphCell({ closes, startPrice, change, loading = false, label = '24h price' }: GraphCellProps) {
   if (loading) return <Sparkline data={[]} loading label={label} {...graphSize} />;
-  const points = startPrice == null ? closes : [startPrice, ...closes];
+  const points = sparklinePoints({ startPrice: startPrice ?? null, closes }, change.value);
+  if (points === null) return null;
   if (change.value !== null && (points.length < 2 || Math.sign(points[points.length - 1] - points[0]) !== Math.sign(change.value))) return null;
   if (points.length < 2) {
     return (
@@ -181,7 +182,7 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
   };
 
   return (
-    <tr ref={ref} className={cn('relative transition-colors duration-fast hover:bg-surface-hover', densityRowClass[density])}>
+    <tr ref={ref} data-pool={row.poolAddress} className={cn('relative transition-colors duration-fast hover:bg-surface-hover', densityRowClass[density])}>
       {specs.map(spec => {
         if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
         return (

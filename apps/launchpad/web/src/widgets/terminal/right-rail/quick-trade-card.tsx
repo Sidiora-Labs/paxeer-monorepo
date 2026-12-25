@@ -17,6 +17,7 @@ import { plainTradeError } from '@/widgets/trading/trade-copy';
 import { TradeMainAction, TradeQuoteNotices, actionLabel, AmountInput, BalanceRow, FeeFooter, PresetChip, TradePreview, TradeSidePair, OrderSummary, OrderTerms, presetAmountText, type TradeActionState, type TradeSide } from '@/widgets/trading/trade-panel-parts';
 import type { TradePreset } from '../presets-store';
 import { instantTradeEvent, readInstantTrade } from '../activity-tabs/instant-trade';
+import type { TerminalCoinPreview } from '../terminal-navigation';
 
 const EXECUTION_DEADLINE_SECONDS = 360;
 const ARM_TIMEOUT_MS = 15_000;
@@ -54,10 +55,10 @@ interface Armed { side: TradeSide; amount: string; at: number }
  * submission that fires through the same handleTrade call as the button
  * once the quote is executable.
  */
-export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialSide }: { initialSide?: TradeSide; poolAddress: string; preset: TradePreset; onSlippageChange: (bps: number) => void }) {
+export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialSide, preview }: { initialSide?: TradeSide; poolAddress: string; preset: TradePreset; onSlippageChange: (bps: number) => void; preview?: TerminalCoinPreview | null }) {
   const instant = useInstantTrade();
-  const t = useTradePanel({ poolAddress, buyPresets: instant ? preset.buyAmounts : undefined });
   const snapshot = usePoolSnapshot(poolAddress);
+  const t = useTradePanel({ poolAddress, buyPresets: instant ? preset.buyAmounts : undefined, snapshotReady: snapshot.status === 'success' && !!snapshot.data });
   // Apply the drawer choice once before paint. The panel owns subsequent tab changes.
   const { switchMode } = t;
   const openingSide = useRef(initialSide);
@@ -66,7 +67,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
     openingSide.current = undefined;
   }, [switchMode]);
   const side: TradeSide = t.isBuy ? 'buy' : 'sell';
-  const tokenSymbol = displayCoinText(snapshot.data?.token?.symbol, snapshot.data?.pool.tokenAddress ?? t.tokenAddress);
+  const tokenSymbol = displayCoinText(snapshot.data?.token?.symbol ?? preview?.symbol, snapshot.data?.pool.tokenAddress ?? preview?.tokenAddress ?? t.tokenAddress);
   const spendSymbol = t.isBuy ? 'USDL' : tokenSymbol;
   const [armed, setArmed] = useState<Armed | null>(null);
   const [instantNote, setInstantNote] = useState<string | null>(null);

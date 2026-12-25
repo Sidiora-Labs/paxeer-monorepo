@@ -26,7 +26,7 @@ import { getPaxeerRpcUrl } from '@/core/rpc';
 import { isWalletRefusal } from './trade-copy';
 import { approveHomeChainTrade, ensureHomeChain, homeChainClient, homeChainMessage, homeChainOfPool, homeBalanceReader, homeTradeFill, marketWalletChain, submitHomeChainTrade } from '../trade/home-chain';
 export const LAUNCHPAD_DEFAULT_DECIMALS=6;
-export interface UseTradePanelArgs{poolAddress:string; buyPresets?: readonly string[]}
+export interface UseTradePanelArgs{poolAddress:string; buyPresets?: readonly string[]; snapshotReady?: boolean}
 export function currentTradeQuote(state: Pick<JourneyState, 'quote' | 'staleQuote' | 'staleQuoteReason'>, context: TradeContext | undefined, now: number) {
   const quote = context && state.quote && executableQuote(state.quote, context, now) ? state.quote : undefined;
   const previous = state.quote ?? state.staleQuote;
@@ -39,7 +39,7 @@ export function currentTradeQuote(state: Pick<JourneyState, 'quote' | 'staleQuot
   const priceMoved = staleQuoteCause === 'moved';
   return { quote, staleQuote, priceMoved, staleQuoteCause };
 }
-export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
+export function useTradePanel({poolAddress, buyPresets, snapshotReady = true}:UseTradePanelArgs){
   const {address,isConnected,chainId}=useAccount();const {switchChainAsync}=useSwitchChain();const publicClient=usePublicClient({chainId:125});const {data:walletClient}=useWalletClient();const queryClient=useQueryClient();
   const exactPermits = useExactPermits();
   const [isBuy,setIsBuy]=useState(true),[amount,setAmount]=useState(''),[slippageBps,setSlippage]=useState(100),[transactionError,setTransactionError]=useState<string|null>(null),[toastData,setToastData]=useState<TradeToastData|null>(null);
@@ -92,7 +92,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
     // balances at the same priority before React commits the confirmation.
     flushSync(() => publishReceipt(address, attempt.txHash, provider.deployment.usdl, fill));
     trackEvent('trade_confirmed',{txHash:attempt.txHash,action:attempt.action});emitBrowserObservation({kind:'trade_confirmed',txHash:attempt.txHash,receiptHeight:receipt.blockNumber.toString()});
-  });}catch(error){setTransactionError(failureReason(error));setJourney(null);return;}setJourney(current);return()=>{current.close();};},[provider,address,onMarketChain,queryClient,sessionVersion]);
+  });}catch(error){setTransactionError(failureReason(error));setJourney(null);return;}setJourney(current);return()=>{current.close();};},[provider,address,onMarketChain,queryClient,sessionVersion,poolAddress]);
   const state=useTransactionAttempt(journey);
   const [portfolioRevision,setPortfolioRevision]=useState<string>();const [portfolioSnapshot,setPortfolioSnapshot]=useState<string>();
   useEffect(()=>{setPortfolioRevision(undefined);setPortfolioSnapshot(undefined);confirmedRevision.current=undefined;confirmedSnapshot.current=undefined;const identity=walletRuntime.identity;if(!identity||!address||!state.completion)return;const check=()=>{const portfolio=identity.portfolio;const receiptHeight=state.completion?.receipt.blockNumber;const healthy=identity.privateStreamState==='live'&&portfolio?.completeBatch&&portfolio.summary.wallet.toLowerCase()===address.toLowerCase()&&portfolio.summary.watermark.integrity==='healthy'&&(receiptHeight===undefined||BigInt(portfolio.summary.watermark.height)>=receiptHeight);const revision=healthy?portfolio?.summaryRevision:undefined;const snapshot=healthy?portfolio?.snapshotId:undefined;confirmedRevision.current=revision;confirmedSnapshot.current=snapshot;setPortfolioRevision(revision);setPortfolioSnapshot(snapshot);};check();return identity.subscribe(check);},[walletRuntime.identity,address,state.completion,sessionVersion]);
@@ -153,11 +153,11 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const parsedAmount = amountInput.parsedRaw;
   const hasAmount = parsedAmount !== undefined && parsedAmount > 0n;
   const funded = hasAmount && activeBalance !== null && parsedAmount <= activeBalance;
-  const route = useMemo(() => address && onMarketChain && info && deployment ? {
+  const route = useMemo(() => snapshotReady && address && onMarketChain && info && deployment ? {
     chainId: 125, manifestRevision: deployment.revision, pool: poolAddress,
     token: isBuy ? deployment.usdl : info.token, router: deployment.router,
     sender: address, recipient: address, isBuy, opticalRevision: info.opticalRevision, opticalData: '0x',
-  } as const : undefined, [address, onMarketChain, info, deployment, isBuy, poolAddress]);
+  } as const : undefined, [snapshotReady, address, onMarketChain, info, deployment, isBuy, poolAddress]);
   const context = useMemo<TradeContext | undefined>(() =>
     route && hasAmount && parsedAmount !== undefined ? { ...route, inputRaw: parsedAmount } : undefined,
   [route, hasAmount, parsedAmount]);
@@ -279,7 +279,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const [press, setPress] = useState<{ quote: NonNullable<typeof quote>; bps: number }>();
   const handleTrade=useCallback(async()=>{
     setTransactionError(null);
-    if (!journey || !context || !quote || isPending) return;
+    if (!snapshotReady || !journey || !context || !quote || isPending) return;
     if (local && (!prepared || prepared.quote !== quote || prepared.bps !== slippageBps)) {
       setPress({ quote, bps: slippageBps });
       return;
@@ -307,7 +307,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
       if (needsApproval && !journey.pending) refreshAllowance(v => v + 1);
       if(needsApproval&&!prepared?.atomic)journey.requote();
     }
-  },[local,journey,context,quote,funded,balancesFresh,isPending,preparing,session,home,walletClient,address,needsApproval,deployment,slippageBps,isBuy,info,prepared]);
+  },[snapshotReady,local,journey,context,quote,funded,balancesFresh,isPending,preparing,session,home,walletClient,address,needsApproval,deployment,slippageBps,isBuy,info,prepared]);
   useEffect(() => {
     if (!press) return;
     if (press.quote !== quote || press.bps !== slippageBps || transactionError || priceError || isPending) {
@@ -321,7 +321,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   // Cold presets and approvals follow the normal review flow.
   const tryInstantBuy = (value: string) => {
     const inputRaw = parseAmount(value, 6).parsedRaw;
-    if (!journey || !route?.isBuy || !inputRaw || inputRaw <= 0n || !walletReady ||
+    if (!snapshotReady || !journey || !route?.isBuy || !inputRaw || inputRaw <= 0n || !walletReady ||
         home?.registryNumber !== 0 || !balancesFresh || isPending || activeBalance === null ||
         inputRaw > activeBalance || (!callerPayment && (allowance === null || allowance < inputRaw))) return false;
     const preset = journey.selectPreset({ ...route, inputRaw });
@@ -346,7 +346,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const handleSellPct=(pct:number)=>{if(tokenBalance!==null&&info&&Number.isInteger(pct)&&pct>=0&&pct<=100)setAmount(formatUnits(tokenBalance*BigInt(pct)/100n,info.decimals));};
   const handleMax=()=>{if(activeBalance!==null&&inputDecimals!==undefined)setAmount(formatUnits(activeBalance,inputDecimals));};
   const estOutput=quote&&info?formatUnits(quote.outputRaw,isBuy?info.decimals:6):null;let minOut:string|undefined;try{if(quote)minOut=minimumOutput(quote.outputRaw,slippageBps).toString();}catch{}
-  return {tryInstantBuy,warmIntent,panelEvents,poolInspectionPending:!!provider&&!info&&!transactionError&&!priceError,balanceTimestamp,balanceError,balancesFresh:balancesFresh||!!(local&&quote),staleQuote,priceMoved,staleQuoteCause,quoteRequesting:!(local&&quote)&&!priceError&&(preparing||state.quoteStatus==='requesting'),retryQuote:()=>{
+  return {tryInstantBuy,warmIntent,panelEvents,poolInspectionPending:!snapshotReady || (!!provider&&!info&&!transactionError&&!priceError),balanceTimestamp,balanceError,balancesFresh:balancesFresh||!!(local&&quote),staleQuote,priceMoved,staleQuoteCause,quoteRequesting:!(local&&quote)&&!priceError&&(preparing||state.quoteStatus==='requesting'),retryQuote:()=>{
     setTransactionError(null);
     if (failedInput) failedInput.retry();
     else journey?.requote();

@@ -182,7 +182,7 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
         ) : (
           <>
             {explore.stats.state === 'unsupported' ? <UnavailableState variant="chip" plural="auto" surface={1} wrap className={columnNoticeClass} title="Live stats" operation={explore.stats.operation} status={explore.stats.status} notServed={explore.stats.notServed} onRetry={explore.retrySources} /> : null}
-            <ol className="flex flex-col">
+            <ol ref={explore.visiblePoolRootRef} className="flex flex-col">
               {rows.map(row => (
                 <TrendingRow key={row.poolAddress} row={row} density={density} starred={watchlist.check(row.poolAddress)} onToggleStar={() => watchlist.toggle(row.poolAddress)} />
               ))}

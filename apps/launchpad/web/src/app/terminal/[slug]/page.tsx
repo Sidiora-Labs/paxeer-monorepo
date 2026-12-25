@@ -3,7 +3,7 @@ import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query
 import { decodeV2Contract, Operations, SdkClient } from '@kindle/sdk';
 import { backendOrigins } from '@/core/backend-origins';
 import { marketCachePolicy } from '@/core/cache-policy';
-import { resolvePoolSnapshot, type PoolSnapshot } from '@/core/market/pool-resolver';
+import { resolvePoolSnapshot } from '@/core/market/pool-resolver';
 import { queryKeys } from '@/core/query-keys';
 import TerminalModule from '@/page-modules/terminal';
 import { parseTerminalSlug } from '@/widgets/terminal/sub-nav';
@@ -28,17 +28,12 @@ export default async function TerminalSlugPage({ params }: Props) {
     });
     const operations = new Operations(market);
     const client = new QueryClient();
-    await client.prefetchQuery({
-      queryKey: queryKeys.poolSnapshot(target.pool),
-      queryFn: ({ signal }) => resolvePoolSnapshot(target.pool, { operations }, signal),
-      ...marketCachePolicy.poolSnapshot,
-    });
-    const resolved = client.getQueryData<PoolSnapshot>(queryKeys.poolSnapshot(target.pool));
-    if (resolved?.pool.poolAddress === target.pool) await client.prefetchQuery({
+    let pricePromise: Promise<unknown> | undefined;
+    const prefetchPrice = () => client.prefetchQuery({
       queryKey: queryKeys.poolPriceSnapshot(target.pool),
-      queryFn: async ({ signal }) => {
+      queryFn: async ({ signal: querySignal }) => {
         const topic = `market.price.${target.pool}`;
-        const response = await market.requestV2(`/v2/snapshots?topics=${encodeURIComponent(topic)}`, 'TopicSnapshotReadResponse', { signal, authenticated: false, idempotentRead: true });
+        const response = await market.requestV2(`/v2/snapshots?topics=${encodeURIComponent(topic)}`, 'TopicSnapshotReadResponse', { signal: querySignal, authenticated: false, idempotentRead: true });
         if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined') throw new Error('Market integrity quarantined');
         const entry = response.data.snapshot.topics.find(item => item.topic === topic);
         if (entry?.watermark?.integrity === 'quarantined') throw new Error('Market integrity quarantined');
@@ -46,6 +41,15 @@ export default async function TerminalSlugPage({ params }: Props) {
       },
       ...marketCachePolicy.poolSnapshot,
     });
+    const snapshotPromise = client.prefetchQuery({
+      queryKey: queryKeys.poolSnapshot(target.pool),
+      queryFn: ({ signal }) => resolvePoolSnapshot(target.pool, { operations }, signal, pool => {
+        if (pool === target.pool && !pricePromise) pricePromise = prefetchPrice();
+      }),
+      ...marketCachePolicy.poolSnapshot,
+    });
+    await snapshotPromise;
+    if (pricePromise) await pricePromise;
     return <HydrationBoundary state={dehydrate(client)}><TerminalModule slug={target.pool} /></HydrationBoundary>;
   }
   return <TerminalModule slug={target.view} />;

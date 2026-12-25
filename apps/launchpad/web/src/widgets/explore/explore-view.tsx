@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode, type RefCallback } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { useWatchlist } from '@/hooks/ui/use-watchlist';
 import { WatchlistNotice } from '@/ui/common/watchlist-notice';
@@ -34,9 +34,10 @@ export interface ExploreViewProps {
   empty: ReactNode;
   caption: string;
   phoneGrid?: boolean;
+  visiblePoolRootRef?: RefCallback<HTMLElement>;
 }
 
-export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, onLoadMore, onRetryMore, defaultSort, sortResetKey, sourceLabel, leading, notice, empty, caption, phoneGrid }: ExploreViewProps) {
+export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, onLoadMore, onRetryMore, defaultSort, sortResetKey, sourceLabel, leading, notice, empty, caption, phoneGrid, visiblePoolRootRef }: ExploreViewProps) {
   const wide = useMediaQuery(tableColumnsWideQuery);
   const [settings, updateSettings] = useExploreSettings(phoneGrid && !wide ? 'grid' : 'table');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -122,6 +123,7 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
           label={caption}
           period={period}
           notice={notice}
+          visiblePoolRootRef={visiblePoolRootRef}
         />
       ) : (
         <ExploreTable
@@ -142,6 +144,7 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
           caption={caption}
           period={period}
           notice={notice}
+          visiblePoolRootRef={visiblePoolRootRef}
         />
       )}
     </div>

@@ -23,6 +23,8 @@ import { formatUsdl } from '@/utils/format';
 import { OptionRow } from '@/ui/primitives';
 import { QuotePairIndicator } from '../create/quote-pair-indicator';
 import { CoinPreviewCard } from '../create/coin-preview-card';
+import { userFacingMessage } from '@/core/user-facing-error';
+import { isWalletRefusal } from '../trading/trade-copy';
 
 const marketFeeAbi = parseAbi(['function creationFee() view returns (uint256)']);
 
@@ -144,7 +146,8 @@ export default function ChainWizard() {
       setTokenSymbol(next.tokenSymbol); setFeeStrategy(next.feeStrategy); setTier(next.tier);
     } catch (cause) {
       setRecoveryBlocked(checkingSubmission);
-      setError(cause instanceof Error ? cause.message : 'Your saved draft could not be loaded.');
+      console.error('[create-chain recovery]', cause);
+      setError(userFacingMessage(cause, isWalletRefusal(cause) ? 'You cancelled in your wallet' : 'Your saved draft could not be loaded.'));
     }
   }, [storage, address, chainId, recoveryValidation]);
 
@@ -187,7 +190,10 @@ export default function ChainWizard() {
     feeAdapter.read({ ...scope.current }).then(value => {
       if (active) { setFeeFunding(value); setMarketFee(value.fee); }
     }).catch(cause => {
-      if (active) setFeeError(cause instanceof Error ? cause.message : 'Market fee funding could not be loaded.');
+      if (active) {
+        console.error('[create-chain fee funding]', cause);
+        setFeeError(userFacingMessage(cause, isWalletRefusal(cause) ? 'You cancelled in your wallet' : 'Market fee funding could not be loaded.'));
+      }
     });
     return () => { active = false; };
   }, [feeAdapter, address, chainId, step, submission, result, validation]);
@@ -228,7 +234,8 @@ export default function ChainWizard() {
       else setNotice('Market fee approved. Review and launch your chain and token.');
     } catch (cause) {
       if (mounted.current && scope.current.epoch === expected.epoch) {
-        setError(cause instanceof Error ? cause.message : 'The market fee could not be approved. Try again.');
+        console.error('[create-chain fee approval]', cause);
+        setError(userFacingMessage(cause, isWalletRefusal(cause) ? 'You cancelled in your wallet' : 'The market fee could not be approved. Try again.'));
       }
     } finally {
       launchLock.current = false;
@@ -290,7 +297,8 @@ export default function ChainWizard() {
     } catch (cause) {
       if (mounted.current && scope.current.epoch === expectedEpoch) {
         setPhase(sent ? 'confirm' : null);
-        setError(cause instanceof Error ? cause.message : 'The chain could not be launched. Try again.');
+        console.error('[create-chain launch]', cause);
+        setError(userFacingMessage(cause, isWalletRefusal(cause) ? 'You cancelled in your wallet' : 'The chain could not be launched. Try again.'));
       }
     } finally {
       launchLock.current = false;

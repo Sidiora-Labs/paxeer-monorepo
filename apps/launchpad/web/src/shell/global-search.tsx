@@ -11,7 +11,7 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { normalizeAddress } from '@/core/app-foundation/navigation';
 import { useStatsBatch, statsByPool } from '@/core/market/use-stats-batch';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
@@ -56,6 +56,8 @@ import {
 } from './global-search-strip';
 import { createSingleMount } from './single-mount';
 import { marketCapRaw, statsChange } from '@/core/market/pool-stats-display';
+import { navigateTerminalPath, rememberTerminalPreview } from '@/widgets/terminal/terminal-navigation';
+import { terminalPoolPath } from '@/widgets/terminal/sub-nav';
 
 /**
  * "Clear" of the recent list: a small text control in the section's heading line. On phones it keeps
@@ -181,6 +183,7 @@ function SearchPalette({
   shortcut: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -271,9 +274,22 @@ function SearchPalette({
       } catch {
         return;
       }
-      navigate(coinPath(pool));
+      if (pathname === '/terminal' || pathname?.startsWith('/terminal/')) {
+        rememberTerminalPreview({
+          poolAddress: pool,
+          tokenAddress: args.tokenAddress ?? null,
+          name: args.name,
+          symbol: args.symbol,
+          image: args.logo,
+          mcapRaw: args.marketCap || null,
+        });
+        navigateTerminalPath(terminalPoolPath(pool));
+        closeSearchPalette();
+      } else {
+        navigate(coinPath(pool));
+      }
     },
-    [push, navigate]
+    [pathname, push, navigate]
   );
 
   const addressQuery = useWalletAddress(trimmed, coins);

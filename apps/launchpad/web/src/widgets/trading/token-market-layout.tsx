@@ -4,7 +4,7 @@ import { statsMarketCap } from '@/core/market/pool-stats-display';
 import type { PoolStats } from '@/core/market/pool-resolver';
 import { formatCompactUsd, formatCount } from '@/utils/format';
 import { surfaceSpacing } from '@/app/presentation-tokens';
-import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import PremiumErrorBoundary from '@/ui/common/error-boundary';
 import { Hourglass, SearchX } from 'lucide-react';
@@ -32,6 +32,10 @@ import TradePanel from './trade-panel';
 import LiveStream from './live-stream';
 import TvChart, { ChartLoading, CoinChartHost } from './tv-chart';
 import { CHART_DEFAULT_HEIGHT } from '@/widgets/coin/use-chart-settings';
+import { projectPreviewStats } from '@/core/market/preview-stats';
+import { tradePreviewStatsEnabled } from '@/page-modules/token/trade-preview';
+import { useEarlyHolderCount } from '@/core/market/use-early-holder-count';
+import type { PoolActivityProjection } from '@/core/market/use-pool-activity';
 
 // Allow room for the wrapped valuation row and its reconnect action. Long
 // names and translated controls can still expand the card.
@@ -247,7 +251,24 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const settled = !snapshot.isPending || settledFor === poolAddress;
   const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data, chart: true });
   const price = priceNumber(live.state.price);
-  const liveStats = live.state.stats;
+  const liveStats = useMemo(() => {
+    if (!tradePreviewStatsEnabled() || !live.state.stats) return live.state.stats;
+    const overlays = live.session.getProjectionOverlays();
+    return projectPreviewStats(
+      live.state.stats,
+      live.allPreviews,
+      data?.pool.tokenAddress,
+      data?.token?.decimals,
+      overlays.map(fill => ({ ...fill.row.position, spotWad: fill.spotWad })),
+      overlays,
+    );
+  }, [data?.pool.tokenAddress, data?.token?.decimals, live.allPreviews, live.session, live.state.stats]);
+  const activityProjection = useMemo<PoolActivityProjection>(() => ({
+    servedStats: live.session.getStatsBase() ?? data?.stats ?? null,
+    previews: tradePreviewStatsEnabled() ? live.allPreviews : [],
+    overlays: live.session.getProjectionOverlays(),
+  }), [data?.stats, live.allPreviews, live.session, live.state.stats]);
+  const earlyHolder = useEarlyHolderCount({ pool: (pool ?? poolAddress).toLowerCase(), liveStats, previews: live.allPreviews, enabled: tradePreviewStatsEnabled() });
   if (launch && !pool) return <TokenMarketLoading launch={launch} />;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;
@@ -306,11 +327,11 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
         <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1 xl:col-start-2">
           <div data-coin-chart-card className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-surface-3 bg-surface-1">
             <PremiumErrorBoundary area="Token header">
-              <div className={headerSpace}><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></div>
+              <div className={headerSpace}><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} previewPrice={live.previews?.[0]?.priceWad} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} earlyHolderCount={earlyHolder.count} /></div>
             </PremiumErrorBoundary>
             <PremiumErrorBoundary area="TvChart">
               <Suspense fallback={<PriceChartSkeleton />}>
-                {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
+                {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} previews={live.allPreviews} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
               </Suspense>
             </PremiumErrorBoundary>
           </div>
@@ -324,7 +345,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
               </Suspense>
             </PremiumErrorBoundary>
           ) : null}
-          <PremiumErrorBoundary area="Stats"><StatsAuditPanel poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary>
+          <PremiumErrorBoundary area="Stats"><StatsAuditPanel poolAddress={poolAddress} liveStats={liveStats} projection={activityProjection} earlyHolderCount={earlyHolder.count} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Pool info"><PoolInfoCard poolAddress={poolAddress} liveStats={liveStats}><PremiumErrorBoundary area="Market cap"><McAthCard poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary></PoolInfoCard></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Creator"><CreatorCard poolAddress={poolAddress} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Description"><DescriptionCard poolAddress={poolAddress} /></PremiumErrorBoundary>
@@ -334,7 +355,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
         {marketPool ? <MobileTradeDrawer poolAddress={marketPool} /> : null}
         <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-2 xl:col-start-2">
           {marketPool ? (
-            <PremiumErrorBoundary area="Coin tabs"><CoinTabs poolAddress={marketPool} live={live} price={price} ariaLabel={data ? 'Market activity' : 'Coin details'} /></PremiumErrorBoundary>
+            <PremiumErrorBoundary area="Coin tabs"><CoinTabs poolAddress={marketPool} live={live} price={price} ariaLabel={data ? 'Market activity' : 'Coin details'} earlyHolder={earlyHolder} /></PremiumErrorBoundary>
           ) : <Skeleton variant="block" height={surfaceSpacing(60)} label="coin details" />}
         </div>
       </div>
