@@ -30,6 +30,7 @@ import (
 
 type localChartChain struct {
 	rpc        *ethclient.Client
+	url        string
 	creation   *types.Receipt
 	swaps      []*types.Receipt
 	headers    map[int64]chainread.Block
@@ -136,7 +137,7 @@ func localChartSource(t *testing.T) localChartChain {
 		}
 		headers[height] = block
 	}
-	return localChartChain{rpc: rpc, creation: creation, swaps: swaps, headers: headers, pool: poolAddress, token: token, settlement: settlement, sender: sender}
+	return localChartChain{rpc: rpc, url: "http://127.0.0.1:" + strconv.Itoa(port), creation: creation, swaps: swaps, headers: headers, pool: poolAddress, token: token, settlement: settlement, sender: sender}
 }
 
 func TestSourceVerifiedConsumerFromLocalCanonicalChain(t *testing.T) {

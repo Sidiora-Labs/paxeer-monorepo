@@ -118,6 +118,49 @@ func TestSeriesAttemptAndReprocessAuthority(t *testing.T) {
 	}
 }
 
+func TestRecordAttemptUsesLocalAsynchronousCommit(t *testing.T) {
+	ctx := context.Background()
+	pool := internaltest.OpenPool(t, internaltest.NewDatabase(t))
+	if _, err := pool.Exec(ctx, `CREATE SCHEMA candles`); err != nil {
+		t.Fatal(err)
+	}
+	ddl, err := SeriesSchemaDDL("candles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, ddl+`
+CREATE TABLE candles.attempt_commit_settings(setting text NOT NULL);
+CREATE FUNCTION candles.capture_attempt_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO candles.attempt_commit_settings VALUES (current_setting('synchronous_commit'));
+  RETURN NEW;
+END $$;
+CREATE TRIGGER capture_attempt_commit BEFORE INSERT ON candles.chart_delivery_attempts
+FOR EACH ROW EXECUTE FUNCTION candles.capture_attempt_commit();`); err != nil {
+		t.Fatal(err)
+	}
+	exact, err := NewExact(pool, "candles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = exact.RecordAttempt(ctx, "charts", "live", "publication", strings.Repeat("a", 64), 1, "received", false); err != nil {
+		t.Fatal(err)
+	}
+	var setting string
+	if err = pool.QueryRow(ctx, `SELECT setting FROM candles.attempt_commit_settings`).Scan(&setting); err != nil {
+		t.Fatal(err)
+	}
+	if setting != "off" {
+		t.Fatalf("RecordAttempt commit setting = %q, want off", setting)
+	}
+	if err = pool.QueryRow(ctx, `SELECT current_setting('synchronous_commit')`).Scan(&setting); err != nil {
+		t.Fatal(err)
+	}
+	if setting != "on" {
+		t.Fatalf("pooled connection synchronous_commit = %q, want on", setting)
+	}
+}
+
 func TestSeriesSnapshotsRefreshCommittedWatermark(t *testing.T) {
 	ctx := context.Background()
 	pool := internaltest.OpenPool(t, internaltest.NewDatabase(t))
