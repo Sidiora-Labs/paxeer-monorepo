@@ -13,7 +13,11 @@
 import { decodeErrorResult, isHex, type Hex } from "viem";
 
 import { FetchPolicyError } from "../net/fetch";
-import { SubmissionPreflightError, WalletSendTimeoutError } from "./submission";
+import {
+  networkTookNothing,
+  SubmissionPreflightError,
+  WalletSendTimeoutError,
+} from "./submission";
 import { PerpsPrecompileABI } from "../network/abi/PerpsPrecompile";
 import {
   pecorAbi,
@@ -130,6 +134,7 @@ function transactionHashFromCause(raw: unknown): string | null {
 type Matcher = (i: MatchInput) => ErrorCode | null;
 
 const matchers: Matcher[] = [
+  ({ raw }) => (networkTookNothing(raw) ? "RPC_NOT_SENT" : null),
   ({ raw }) => {
     if (!(raw instanceof FetchPolicyError)) return null;
     switch (raw.kind) {

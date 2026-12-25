@@ -60,3 +60,40 @@ export function markNotSent(error: unknown): unknown {
     Object.assign(error, { submissionPhase: "preflight" });
   return error;
 }
+
+/**
+ * The node answers "no block is open" only when it did not take the
+ * transaction. Wallets hand that text on in different fields. An error that
+ * names a transaction hash is never read this way.
+ */
+export function networkTookNothing(raw: unknown): boolean {
+  const seen = new Set<unknown>();
+  let refused = false;
+  let hash = false;
+  const walk = (value: unknown, depth: number) => {
+    if (typeof value === "string") {
+      if (/no block is open/i.test(value)) refused = true;
+      if (/\bhash["'\s]*:\s*["']?0x[0-9a-f]{64}\b/i.test(value)) hash = true;
+      return;
+    }
+    if (!value || typeof value !== "object" || depth > 11 || seen.has(value))
+      return;
+    seen.add(value);
+    const node = value as Record<string, unknown>;
+    for (const own of [node.hash, node.transactionHash])
+      if (typeof own === "string" && /^0x[0-9a-f]{64}$/i.test(own)) hash = true;
+    for (const key of [
+      "message",
+      "shortMessage",
+      "details",
+      "reason",
+      "data",
+      "originalError",
+      "error",
+      "cause",
+    ])
+      walk(node[key], depth + 1);
+  };
+  walk(raw, 0);
+  return refused && !hash;
+}

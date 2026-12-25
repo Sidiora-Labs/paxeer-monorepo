@@ -94,6 +94,15 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
     isReportable: true,
     isRetryable: true,
   },
+  RPC_NOT_SENT: {
+    code: "RPC_NOT_SENT",
+    title: "Nothing was sent",
+    message: "The network did not take this, so nothing was sent.",
+    suggestedFix: "Try again in a few seconds.",
+    severity: "warning",
+    isReportable: false,
+    isRetryable: true,
+  },
   RPC_RATE_LIMITED: {
     code: "RPC_RATE_LIMITED",
     title: "Slowing down",

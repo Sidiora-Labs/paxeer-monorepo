@@ -27,6 +27,7 @@ export type ErrorCode =
   // ── On-chain / RPC ──────────────────────────────────────────────────
   | "RPC_DISCONNECTED"
   | "RPC_SUBMISSION_TIMEOUT"
+  | "RPC_NOT_SENT"
   | "RPC_RATE_LIMITED"
   | "RPC_REVERT"
   | "RPC_GAS_ESTIMATION_FAILED"
