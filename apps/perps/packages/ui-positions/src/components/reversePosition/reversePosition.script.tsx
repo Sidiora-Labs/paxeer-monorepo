@@ -24,10 +24,12 @@ import {
   nativeOrderFunding,
   planNativeOrder,
   prepareNativeQuote,
+  refreshNativeMarkPrice,
 } from "@paxeer-network/paxeer-backend/nativeTrading";
 import { getNativeSnapshot } from "@paxeer-network/paxeer-backend/runtime";
 import { nativeLotSize } from "@paxeer-network/paxeer-backend/nativeMetadata";
 import {
+  readClosedStateAt,
   readFreeCollateralAt,
   readPositionsAt,
 } from "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats";
@@ -58,7 +60,7 @@ function marketQuantity(value: number, decimals: number) {
 }
 
 type ClosedPositionWaitResult =
-  | { status: "closed"; freeCollateral: number }
+  | { status: "closed"; freeCollateral: number; markPrice?: number }
   | { status: "still-open"; remaining: number }
   | { status: "inactive" }
   | { status: "timeout" };
@@ -66,7 +68,29 @@ type ClosedPositionWaitResult =
 async function waitForClosedPosition(
   positionId: string | number,
   blockNumber: bigint,
+  marketId?: bigint,
 ): Promise<ClosedPositionWaitResult> {
+  // The receipt block is enough to select one current endpoint. Read the
+  // account, position and opening mark together so no answer is polled twice.
+  if (typeof readClosedStateAt === "function") {
+    const state = await readClosedStateAt(blockNumber, marketId);
+    if (!state) return { status: "timeout" };
+    const row = state.positions.find(
+      (candidate: any) => String(candidate.positionId) === String(positionId),
+    );
+    if (row)
+      return {
+        status: "still-open",
+        remaining: Number(row.sizeBase ?? Number.NaN) / 1e18,
+      };
+    if (Number.isFinite(state.freeCollateral))
+      return {
+        status: "closed",
+        freeCollateral: state.freeCollateral,
+        markPrice: state.markPrice,
+      };
+    return { status: "timeout" };
+  }
   let deadline = Date.now() + CLOSE_STATE_TIMEOUT_MS;
   const hiddenDeadline = Date.now() + HIDDEN_PAGE_TIMEOUT_MS;
   while (Date.now() < deadline) {
@@ -115,6 +139,24 @@ function definitelyNotSent(error: unknown) {
     classified.code.startsWith("TRADE_") ||
     classified.code === "RPC_SUBMISSION_TIMEOUT"
   );
+}
+
+function hasSlippageRefusal(error: unknown) {
+  let current: any = error;
+  for (let depth = 0; current && depth < 10; depth++) {
+    if (precompileErrorName(current) === "PerpsSlippageExceeded") return true;
+    current = current.cause;
+  }
+  return false;
+}
+
+function movedBeyondRetryBound(
+  initial: number,
+  fresh: number,
+  slippage: number,
+) {
+  if (!Number.isFinite(initial) || !Number.isFinite(fresh)) return true;
+  return Math.abs(fresh - initial) / initial > (2 * slippage) / 100;
 }
 
 /**
@@ -351,6 +393,8 @@ export const useReversePositionScript = (
     );
     let closeComplete = false;
     let closeAttempted = false;
+    let confirmedMarkPrice = Number.NaN;
+    let openingRetryUsed = false;
     try {
       const slippage = getStoredSlippage();
       const ordersArray = applyOpeningSlippage(splitOrders.orders, slippage);
@@ -397,6 +441,7 @@ export const useReversePositionScript = (
             row.symbol === symbol.replace(/^PERP_/, "").replace(/_USDC$/, ""),
         )?.mark_price ?? symbolMarketPrice;
       const current = getNativeSnapshot();
+      confirmedMarkPrice = Number(mark);
       if (current.freeCollateral === null || !Number.isFinite(mark)) {
         const error = new Error(t("positions.reverse.accountUnavailable"));
         toast.error(error.message);
@@ -484,6 +529,22 @@ export const useReversePositionScript = (
       const closeWait = await waitForClosedPosition(
         nativePositionId,
         closeBlock,
+        (() => {
+          try {
+            return BigInt(
+              (
+                planNativeOrder(
+                  openOrders[0],
+                  Number(mark),
+                  position.leverage || 1,
+                  nativeLotSize(openOrders[0].symbol),
+                ) as any
+              ).marketId,
+            );
+          } catch {
+            return undefined;
+          }
+        })(),
       );
       if (closeWait.status === "inactive") {
         const error = new Error(t("positions.reverse.pageInactive"));
@@ -517,6 +578,7 @@ export const useReversePositionScript = (
         return false;
       }
       let freeCollateral = closeWait.freeCollateral;
+      const closeMarkPrice = closeWait.markPrice;
       setStatusMessage(
         t("positions.reverse.opening", {
           side: oppositeSide,
@@ -540,12 +602,15 @@ export const useReversePositionScript = (
         const snapshot = getNativeSnapshot();
         const nativeSymbol = symbol.replace(/^PERP_/, "").replace(/_USDC$/, "");
         const markPrice =
+          closeMarkPrice ??
           snapshot.markets.find((row: any) => row.symbol === nativeSymbol)
-            ?.mark_price ?? symbolMarketPrice;
+            ?.mark_price ??
+          symbolMarketPrice;
         const leverage = position.leverage || 1;
         let quote: Awaited<ReturnType<typeof prepareNativeQuote>> | undefined;
         let oppositeSeen = false;
         let paidFrom: number;
+        let nextFreeCollateral = freeCollateral;
         try {
           if (snapshot.address !== current.address)
             throw new Error(t("positions.reverse.walletChanged"));
@@ -590,7 +655,8 @@ export const useReversePositionScript = (
           if (funding.source !== "margin")
             throw new Error(t("positions.reverse.insufficientFunds"));
           paidFrom = freeCollateral;
-          freeCollateral -= Number(funding.requiredAmount) / 1_000_000;
+          nextFreeCollateral =
+            freeCollateral - Number(funding.requiredAmount) / 1_000_000;
         } catch (error) {
           const wrapped = new Error(stoppedText(errorMessageForDisplay(error)));
           toast.error(wrapped.message);
@@ -598,23 +664,82 @@ export const useReversePositionScript = (
           return false;
         }
         try {
-          const result = await doBatchCreateOrder({
-            orders: [
-              {
-                ...order,
-                native_quote_id: quote.id,
-                native_free_collateral: paidFrom,
-              },
-            ],
-            symbol: position.symbol,
-          });
-          if (!result || result.error)
-            throw result?.error || new Error("Opening order failed");
+          let result: any;
+          try {
+            result = await doBatchCreateOrder({
+              orders: [
+                {
+                  ...order,
+                  native_quote_id: quote.id,
+                  native_free_collateral: paidFrom,
+                },
+              ],
+              symbol: position.symbol,
+            });
+            if (!result || result.error)
+              throw result?.error || new Error("Opening order failed");
+          } catch (error) {
+            if (
+              openingRetryUsed ||
+              !hasSlippageRefusal(error) ||
+              (!definitelyNotSent(error) &&
+                !(error as any)?.name?.includes("TransactionReverted"))
+            )
+              throw error;
+            openingRetryUsed = true;
+            setStatusMessage(t("positions.reverse.priceMovedRetry"));
+            const freshMark =
+              typeof refreshNativeMarkPrice === "function"
+                ? await refreshNativeMarkPrice(order, leverage)
+                : Number(
+                    getNativeSnapshot().markets.find(
+                      (row: any) => row.symbol === nativeSymbol,
+                    )?.mark_price,
+                  );
+            if (
+              movedBeyondRetryBound(
+                confirmedMarkPrice,
+                freshMark,
+                Number(order.slippage ?? getStoredSlippage()),
+              )
+            )
+              throw error;
+            const retryQuote = await prepareNativeQuote(
+              order,
+              freshMark,
+              leverage,
+            );
+            if (retryQuote.closeOnly) throw error;
+            const retryFunding = nativeOrderFunding(
+              retryQuote.plan,
+              freeCollateral,
+              "0",
+              leverage,
+              getNativeSnapshot().feeTier?.takerBps ?? 4.5,
+            );
+            if (retryFunding.source !== "margin") throw error;
+            paidFrom = freeCollateral;
+            nextFreeCollateral =
+              freeCollateral - Number(retryFunding.requiredAmount) / 1_000_000;
+            result = await doBatchCreateOrder({
+              orders: [
+                {
+                  ...order,
+                  native_quote_id: retryQuote.id,
+                  native_free_collateral: paidFrom,
+                },
+              ],
+              symbol: position.symbol,
+            });
+            if (!result || result.error)
+              throw result?.error || new Error("Opening order failed");
+          }
           const row = result.data?.rows?.[0] ?? result.rows?.[0];
           const data = row?.data ?? {};
           const filled = Number(data.filled_quantity ?? 0);
           if (data.filled_quantity_known === false) openedKnown = false;
           else if (Number.isFinite(filled)) opened += filled;
+          freeCollateral = nextFreeCollateral;
         } catch (error) {
           const wrapped = new Error(
             definitelyNotSent(error)

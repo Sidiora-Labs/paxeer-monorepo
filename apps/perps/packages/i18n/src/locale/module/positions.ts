@@ -115,6 +115,7 @@ export const positions = {
     "Closing your {{side}} of {{quantity}} {{market}}...",
   "positions.reverse.opening":
     "Closed. Opening a {{side}} of {{quantity}} {{market}}...",
+  "positions.reverse.priceMovedRetry": "The price moved. Trying once more...",
   "positions.reverse.success": "You are now {{side}} {{quantity}} {{market}}.",
   "positions.reverse.closedNothing":
     "Your position is closed. Nothing was opened: {{reason}}",

@@ -26,6 +26,7 @@ import {
   endpointAtBlock,
   readChainOpenPositions,
 } from "@paxeer-network/paxeer-backend/core/perps/chainLists";
+import { readMarkPriceAtBlock } from "./useQuoter";
 import {
   activePoll,
   isPageActive,
@@ -425,6 +426,41 @@ export async function readPositionsAt(blockNumber: bigint) {
 /** Free collateral as of a transaction's block, false when it cannot be read. */
 export async function readFreeCollateralAt(blockNumber: bigint) {
   return _session ? _fetchAccount(_session, blockNumber) : false;
+}
+
+/** Read the close's two safety facts from one endpoint selected at its block. */
+export async function readClosedStateAt(
+  blockNumber: bigint,
+  marketId?: bigint,
+) {
+  const session = _session;
+  if (!session || !isPageActive()) return null;
+  const endpoint = await endpointAtBlock(getEndpointClients(), blockNumber);
+  if (!endpoint) return null;
+  const client = endpoint.client;
+  const [positions, account, markPrice] = await Promise.all([
+    readChainOpenPositions(session.address as `0x${string}`, client, {
+      requiredBlock: blockNumber,
+      previous: [],
+      endpoints: () => [client],
+    }),
+    client.readContract({
+      ...buildGetAccount(session.address as `0x${string}`),
+      blockNumber,
+    } as any) as Promise<
+      AccountTotals & {
+        maintenanceMarginUsd: AccountState["maintenanceMarginUsd"];
+      }
+    >,
+    marketId === undefined
+      ? Promise.resolve<number | undefined>(undefined)
+      : readMarkPriceAtBlock(marketId, blockNumber).catch(() => undefined),
+  ]);
+  const freeCollateral = portfolioFromAccount(
+    account,
+    positions,
+  ).freeCollateral;
+  return { positions, freeCollateral, markPrice };
 }
 
 function refreshAccount() {
