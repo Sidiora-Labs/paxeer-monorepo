@@ -111,6 +111,7 @@ const (
 	authorityAttestationTimeout = 10 * time.Second
 	authorityEnvelopeMaxAge     = authorityRefreshInterval + authorityAttestationTimeout
 	authorityRecentHeadMaxAge   = authorityMaxAge
+	authorityPoolPolicyMaxAge   = 15 * time.Minute // Display only, never authority or preflight.
 	authorityHeadHeaderTimeout  = 2 * time.Second
 	authorityHeadRecordTimeout  = 300 * time.Millisecond
 	// authorityHeadReadTimeout bounds the newest committed-head read. That read
@@ -134,6 +135,7 @@ type networkAuthority struct {
 	mu            sync.RWMutex
 	lastEnvelope  authorityEnvelope
 	builtAt       time.Time
+	now           func() time.Time
 	refreshCancel context.CancelFunc
 	refreshDone   chan struct{}
 	choice        *nodechoice.Choice
@@ -402,16 +404,28 @@ func (a *networkAuthority) envelope(ctx context.Context) (authorityEnvelope, err
 	return authorityEnvelope{SchemaVersion: 2, SerialExport: export, Attestation: projectAttestation(attestation), CommittedHead: head, poolFeePolicy: store.NewPoolFeePolicy(attestation.PolicyValues, attestation.BlockTime)}, nil
 }
 
+func (a *networkAuthority) currentTime() time.Time {
+	if a.now != nil {
+		return a.now()
+	}
+	return time.Now()
+}
+
 func (a *networkAuthority) poolFeePolicy() store.PoolFeePolicy {
 	if a == nil {
 		return store.PoolFeePolicy{}
 	}
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if a.builtAt.IsZero() || time.Since(a.builtAt) > authorityEnvelopeMaxAge {
+	age := a.currentTime().Sub(a.builtAt)
+	if a.builtAt.IsZero() || age > authorityPoolPolicyMaxAge {
 		return store.PoolFeePolicy{}
 	}
-	return a.lastEnvelope.poolFeePolicy
+	// Keep the quality and the values from the same refresh, even if the
+	// authority recovers while the handler is assembling a page.
+	policy := a.lastEnvelope.poolFeePolicy
+	policy.Stale = age > authorityEnvelopeMaxAge
+	return policy
 }
 
 func (a *networkAuthority) refresh(ctx context.Context) error {
@@ -421,7 +435,7 @@ func (a *networkAuthority) refresh(ctx context.Context) error {
 
 func (a *networkAuthority) refreshEnvelope(ctx context.Context, reuse bool) (authorityEnvelope, error) {
 	a.mu.Lock()
-	if reuse && !a.builtAt.IsZero() && time.Since(a.builtAt) <= authorityEnvelopeMaxAge {
+	if reuse && !a.builtAt.IsZero() && a.currentTime().Sub(a.builtAt) <= authorityEnvelopeMaxAge {
 		body := a.lastEnvelope
 		a.mu.Unlock()
 		return body, nil
@@ -446,7 +460,7 @@ func (a *networkAuthority) refreshEnvelope(ctx context.Context, reuse bool) (aut
 	}
 	a.mu.Lock()
 	if err == nil {
-		a.lastEnvelope, a.builtAt = body, time.Now()
+		a.lastEnvelope, a.builtAt = body, a.currentTime()
 	}
 	flight.body, flight.err = body, err
 	a.refreshing = nil
@@ -485,7 +499,18 @@ func (a *networkAuthority) Ready(context.Context) error {
 	a.mu.RLock()
 	builtAt := a.builtAt
 	a.mu.RUnlock()
-	if builtAt.IsZero() || time.Since(builtAt) > authorityMaxAge {
+	// Require one successful attestation before admitting traffic. A later
+	// outage must not restart the process and discard the last good policy.
+	if builtAt.IsZero() {
+		return errors.New("fresh network authority envelope unavailable")
+	}
+	return nil
+}
+
+func (a *networkAuthority) freshnessAdvisory(context.Context) error {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if !a.builtAt.IsZero() && a.currentTime().Sub(a.builtAt) > authorityMaxAge {
 		return errors.New("fresh network authority envelope unavailable")
 	}
 	return nil

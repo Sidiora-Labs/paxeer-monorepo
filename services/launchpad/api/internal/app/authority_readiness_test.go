@@ -213,8 +213,14 @@ func TestAuthorityReadinessFreshnessAndRecovery(t *testing.T) {
 		check(true)
 		time.Sleep(authorityMaxAge - authorityRefreshInterval)
 		check(true)
+		if err := a.freshnessAdvisory(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 		time.Sleep(time.Nanosecond)
-		check(false)
+		check(true)
+		if err := a.freshnessAdvisory(t.Context()); err == nil {
+			t.Fatal("stale authority missing advisory")
+		}
 		reader.header.Time = uint64(time.Now().Unix())
 		reader.header.Number.Add(reader.header.Number, big.NewInt(1))
 		head = committedHead{Number: reader.header.Number.String(), Hash: reader.header.Hash().Hex()}
@@ -222,6 +228,9 @@ func TestAuthorityReadinessFreshnessAndRecovery(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(true)
+		if err := a.freshnessAdvisory(t.Context()); err != nil {
+			t.Fatalf("advisory did not clear: %v", err)
+		}
 		if !a.builtAt.After(builtAt) || a.lastEnvelope.CommittedHead != head {
 			t.Fatal("successful refresh did not replace the saved envelope")
 		}
