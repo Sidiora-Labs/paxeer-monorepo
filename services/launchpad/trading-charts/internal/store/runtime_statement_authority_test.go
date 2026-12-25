@@ -27,13 +27,17 @@ func assertRuntimeStatementAuthority(t *testing.T, pool *pgxpool.Pool) {
 	// The legacy candle store and development sources run only in development.
 	// Production uses ExactStore, the accounting consumer and ordered delivery.
 	paths := []string{
-		charts + "store/transactional.go", charts + "store/series.go",
+		charts + "store/transactional.go", charts + "store/series.go", charts + "store/relay_batch.go",
 		charts + "store/rebuild.go", charts + "store/rebuild_stream.go", charts + "store/retention.go",
 		charts + "engine/exact_transaction.go", charts + "engine/series.go",
 		charts + "engine/rollup.go", charts + "engine/candle_stream.go", charts + "engine/archive_parity.go",
-		charts + "consumer/swap_consumer.go", charts + "consumer/source_bootstrap.go",
+		charts + "consumer/swap_consumer.go", charts + "consumer/source_bootstrap.go", charts + "consumer/source_warmup.go",
 		charts + "consumer/source_authority.go", charts + "consumer/completeness.go", charts + "app/app.go",
-		charts + "httpapi/symbols.go",
+		charts + "httpapi/symbols.go", charts + "httpapi/metadata_store.go",
+		charts + "httpapi/history_cache.go", charts + "httpapi/history_supply.go",
+		"sdk/launchpad/shared/accounting/sourcebootstrap/sourcebootstrap.go",
+		"sdk/launchpad/shared/canonicalsource/freshness.go", "sdk/launchpad/shared/queue/queue.go",
+		shared + "durable_ordered.go",
 		shared + "store.go", shared + "partition.go", shared + "stream.go",
 	}
 	var statements []runtimeStatement
@@ -100,7 +104,8 @@ func assertRuntimeStatementAuthority(t *testing.T, pool *pgxpool.Pool) {
 						}
 					}()
 					t.Logf("%s: %s", source.path, statement)
-					if strings.HasPrefix(statement, "LOCK TABLE ") {
+					// PostgreSQL cannot EXPLAIN transaction settings or table locks.
+					if strings.HasPrefix(statement, "LOCK TABLE ") || strings.HasPrefix(statement, "SET LOCAL ") {
 						if _, err := tx.Exec(ctx, statement); err != nil {
 							t.Fatal(err)
 						}
@@ -182,7 +187,7 @@ func TestRuntimeRoleSymbolSourceColumns(t *testing.T) {
 	statements := 0
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != "Resolve" || fn.Recv == nil || fn.Body == nil || len(fn.Recv.List) != 1 {
+		if !ok || fn.Name.Name != "resolve" || fn.Recv == nil || fn.Body == nil || len(fn.Recv.List) != 1 {
 			continue
 		}
 		receiver := fn.Recv.List[0].Type
@@ -289,6 +294,9 @@ func runtimeStatementSQL(t *testing.T, expr ast.Expr, schema, predicate string) 
 			return predicate
 		}
 	case *ast.SelectorExpr:
+		if receiver, ok := v.X.(*ast.Ident); ok && receiver.Name == "g" && v.Sel.Name == "schema" {
+			return "recovery"
+		}
 		if v.Sel.Name == "Schema" {
 			return "candles"
 		}
@@ -298,8 +306,19 @@ func runtimeStatementSQL(t *testing.T, expr ast.Expr, schema, predicate string) 
 				return "candles." + runtimeStatementSQL(t, v.Args[0], schema, predicate)
 			}
 			if method.Sel.Name == "Sanitize" {
-				if id, ok := method.X.(*ast.CompositeLit); ok && len(id.Elts) == 2 {
+				id, ok := method.X.(*ast.CompositeLit)
+				if ok && len(id.Elts) == 1 {
+					if name, ok := id.Elts[0].(*ast.Ident); ok && name.Name == "partitionSchema" {
+						return "indexer"
+					}
+				}
+				if ok && len(id.Elts) == 2 {
 					first, schemaOK := id.Elts[0].(*ast.SelectorExpr)
+					if schemaOK && first.Sel.Name == "Schema" {
+						if table, ok := id.Elts[1].(*ast.BasicLit); ok && table.Kind == token.STRING {
+							return "candles." + runtimeStatementSQL(t, table, schema, predicate)
+						}
+					}
 					second, functionOK := id.Elts[1].(*ast.Ident)
 					if schemaOK && functionOK && first.Sel.Name == "Schema" && second.Name == "function" {
 						return "api_stream.append_candle"

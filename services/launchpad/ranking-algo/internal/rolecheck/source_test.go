@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -94,6 +95,13 @@ func (r *sourceReader) text(t *testing.T, path string, expr ast.Expr, bindings m
 	case *ast.CallExpr:
 		if method, ok := v.Fun.(*ast.SelectorExpr); ok {
 			switch method.Sel.Name {
+			case "Sprintf":
+				// Bind checkSchema's startup budget to the defaults in production/startup.go.
+				if types.ExprString(v.Fun) == "fmt.Sprintf" && len(v.Args) == 3 &&
+					types.ExprString(v.Args[1]) == "startup.budget.statement.Milliseconds()" &&
+					types.ExprString(v.Args[2]) == "startup.budget.lock.Milliseconds()" {
+					return fmt.Sprintf(r.text(t, path, v.Args[0], bindings), 3000, 1000)
+				}
 			case "table", "source", "stats":
 				if len(v.Args) == 1 {
 					schema := map[string]string{"table": "ranking", "source": "indexer", "stats": "stats"}[method.Sel.Name]
