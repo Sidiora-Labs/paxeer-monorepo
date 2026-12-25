@@ -103,6 +103,31 @@ export async function releaseSendSignatureReservations(
   }, connection);
 }
 
+/**
+ * Removes the one reservation of a send that can never be paid: the signed bytes the chain refused for
+ * good, or, with no hash, a reservation that was never signed.
+ */
+export async function removeRefusedSendReservation(
+  userId: string,
+  walletId: string,
+  requestHash: string,
+  txHash: Hex | null
+): Promise<void> {
+  await withTransaction(async (client) => {
+    await lockAccounting(client, userId);
+    const removed = await client.query<{ id: string }>(
+      `delete from wallet_signature_reservations
+       where wallet_id = $1 and kind = 'transaction' and request_hash = $2
+         and (tx_hash = $3 or ($3::text is null and signed_evidence is null))
+       returning signature_id::text as id`,
+      [walletId, requestHash, txHash]
+    );
+    await client.query('delete from wallet_signatures where id = any($1::bigint[])', [
+      removed.rows.map((row) => row.id),
+    ]);
+  });
+}
+
 type AccountingFields = Pick<
   ReservationRow,
   'user_id' | 'address' | 'to_address' | 'value_wei' | 'chain_id' | 'principal_did'

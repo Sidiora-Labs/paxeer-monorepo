@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { keccak256, parseTransaction, recoverTransactionAddress, type Hex } from 'viem';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import type { WalletRow } from '../src/db/wallets.js';
 import { newAgentKey, startIdentityProvider, type IdentityProvider } from './support/identity.js';
 import { startPostgres, type EphemeralPostgres } from './support/postgres.js';
 
@@ -19,6 +20,7 @@ const lookups: Hex[] = [];
 let broadcastError = 'nonce too low';
 let hashLookupFails = false;
 let heldViaReceipt = false;
+let replayReceipt: 'receipted' | 'committed' | 'submitted' | null = null;
 
 beforeAll(async () => {
   rpcServer = createServer(async (req, res) => {
@@ -53,6 +55,12 @@ beforeAll(async () => {
       case 'eth_sendRawTransaction': {
         const raw = body.params[0]!;
         broadcasts.push(raw);
+        if (broadcastError === 'ok') {
+          const sender = await recoverTransactionAddress({ serializedTransaction: raw });
+          latestCounts.set(sender.toLowerCase(), (parseTransaction(raw).nonce ?? 0) + 1);
+          result = keccak256(raw);
+          break;
+        }
         if (broadcastError === 'nonce too low') {
           const sender = await recoverTransactionAddress({ serializedTransaction: raw });
           latestCounts.set(sender.toLowerCase(), (parseTransaction(raw).nonce ?? 0) + 1);
@@ -66,7 +74,11 @@ beforeAll(async () => {
         else result = null;
         break;
       case 'pax_sequencerReceipt':
-        result = heldViaReceipt ? { rung: 'submitted' } : null;
+        result = replayReceipt
+          ? { rung: replayReceipt }
+          : heldViaReceipt
+            ? { rung: 'submitted' }
+            : null;
         break;
       default:
         error = { code: -32601, message: 'method not found' };
@@ -107,7 +119,72 @@ beforeEach(() => {
   broadcastError = 'nonce too low';
   hashLookupFails = false;
   heldViaReceipt = false;
+  replayReceipt = null;
+  broadcasts.length = 0;
+  lookups.length = 0;
+  latestCounts.clear();
 });
+
+interface OwnerFixture {
+  ownerId: string;
+  agent: ReturnType<typeof newAgentKey>;
+  ownerWallet: WalletRow;
+  agentWallet: WalletRow;
+  authorization: string;
+}
+
+async function ownerFixture(label: string): Promise<OwnerFixture> {
+  const ownerId = randomUUID();
+  const agent = newAgentKey(label);
+  const agents = await import('../src/db/agents.js');
+  const wallets = await import('../src/db/wallets.js');
+  await agents.upsertPrincipalOnVerify({
+    did: agent.did,
+    label,
+    keyFingerprint: agent.publicKeyHex.slice(0, 16),
+    publicKey: agent.publicKeyHex,
+  });
+  expect(await agents.claimPrincipal(agent.did, ownerId)).toBe(true);
+  const { wallet: ownerWallet } = await wallets.provisionWalletForUser(ownerId);
+  const { wallet: agentWallet } = await wallets.provisionWalletForUser(
+    wallets.agentWalletUserId(agent.did),
+    'agent'
+  );
+  await agents.setPrincipalWallet(agent.did, agentWallet.id);
+  return {
+    ownerId,
+    agent,
+    ownerWallet,
+    agentWallet,
+    authorization: `Bearer ${await idp.mintUserToken(ownerId)}`,
+  };
+}
+
+function ownerFund(fixture: OwnerFixture, payload: unknown, key?: string) {
+  return app.inject({
+    method: 'POST',
+    url: `/v1/agents/${encodeURIComponent(fixture.agent.did)}/fund`,
+    headers: { authorization: fixture.authorization, ...(key ? { 'idempotency-key': key } : {}) },
+    payload,
+  });
+}
+
+function ownerSweep(fixture: OwnerFixture, payload: unknown, key?: string) {
+  return app.inject({
+    method: 'POST',
+    url: `/v1/agents/${encodeURIComponent(fixture.agent.did)}/sweep`,
+    headers: { authorization: fixture.authorization, ...(key ? { 'idempotency-key': key } : {}) },
+    payload,
+  });
+}
+
+async function signatureCount(walletId: string): Promise<number> {
+  const result = await database.query<{ count: string }>(
+    `select count(*)::text as count from wallet_signatures where wallet_id = $1`,
+    [walletId]
+  );
+  return Number(result.rows[0]!.count);
+}
 
 async function fundAndSweepAnswerAHeldBroadcastWith202(): Promise<void> {
   for (const mode of ['broadcast refusal', 'submitted receipt'] as const) {
@@ -155,7 +232,6 @@ async function fundAndSweepAnswerAHeldBroadcastWith202(): Promise<void> {
         nonce: 0,
         retry: 'poll_receipt',
         poll: 'eth_getTransactionReceipt',
-        outcome_url: `/v1/wallet/send/${hash}`,
         must_not_resubmit: true,
       });
       const signature = await database.query(
@@ -332,3 +408,207 @@ test(
   fundAndSweepAnswerAConsumedNonceWith409NonceConsumed
 );
 test('fund and sweep answer a held broadcast with 202 held', fundAndSweepAnswerAHeldBroadcastWith202);
+
+test('(a) one key twice one after the other broadcasts once and keeps one row', async () => {
+  const fixture = await ownerFixture('owner-key-sequential');
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const first = await ownerFund(fixture, { amount: '1' }, 'key-a');
+  const countAfterFirst = broadcasts.length;
+  const rowsAfterFirst = await signatureCount(fixture.ownerWallet.id);
+  const second = await ownerFund(fixture, { amount: '1' }, 'key-a');
+  expect(first.statusCode).toBe(200);
+  expect(second.statusCode).toBe(200);
+  expect(second.json().tx_hash).toBe(first.json().tx_hash);
+  expect(broadcasts).toHaveLength(countAfterFirst);
+  expect(await signatureCount(fixture.ownerWallet.id)).toBe(rowsAfterFirst);
+});
+
+test('(b) one key twice at once broadcasts once', async () => {
+  const fixture = await ownerFixture('owner-key-concurrent');
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const responses = await Promise.all([
+    ownerFund(fixture, { amount: '1' }, 'key-concurrent'),
+    ownerFund(fixture, { amount: '1' }, 'key-concurrent'),
+  ]);
+  expect(responses.map((response) => response.statusCode)).toEqual([200, 200]);
+  expect(responses[0]!.json().tx_hash).toBe(responses[1]!.json().tx_hash);
+  expect(broadcasts).toHaveLength(1);
+});
+
+test('(c) two keys same amount and agent broadcast twice with two hashes', async () => {
+  const fixture = await ownerFixture('owner-two-keys');
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const first = await ownerFund(fixture, { amount: '1' }, 'key-one');
+  const second = await ownerFund(fixture, { amount: '1' }, 'key-two');
+  expect(first.statusCode).toBe(200);
+  expect(second.statusCode).toBe(200);
+  expect(broadcasts).toHaveLength(2);
+  expect(new Set([first.json().tx_hash, second.json().tx_hash]).size).toBe(2);
+});
+
+test('(d) two agents same amount and two keys broadcast twice', async () => {
+  const firstFixture = await ownerFixture('owner-agent-one');
+  const secondFixture = await ownerFixture('owner-agent-two');
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const first = await ownerFund(firstFixture, { amount: '1' }, 'agent-key-one');
+  const second = await ownerFund(secondFixture, { amount: '1' }, 'agent-key-two');
+  expect(first.statusCode).toBe(200);
+  expect(second.statusCode).toBe(200);
+  expect(broadcasts).toHaveLength(2);
+});
+
+test('(e) same key with another amount is refused without a second broadcast', async () => {
+  const fixture = await ownerFixture('owner-retarget');
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const first = await ownerFund(fixture, { amount: '1' }, 'retarget-key');
+  const second = await ownerFund(fixture, { amount: '2' }, 'retarget-key');
+  expect(first.statusCode).toBe(200);
+  expect(second.statusCode).toBe(502);
+  expect(second.json().error).toBe('send_failed');
+  expect(broadcasts).toHaveLength(1);
+});
+
+test('(f) a definite chain refusal can be retried once with the same key', async () => {
+  const fixture = await ownerFixture('owner-rejected-retry');
+  broadcastError = 'insufficient funds for gas * price + value';
+  const refused = await ownerFund(fixture, { amount: '1' }, 'retry-key');
+  const refusedRaw = broadcasts[0]!;
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const retried = await ownerFund(fixture, { amount: '1' }, 'retry-key');
+  const retriedRaw = broadcasts[1]!;
+  expect(refused.statusCode).toBe(502);
+  expect(retried.statusCode).toBe(200);
+  expect(broadcasts).toHaveLength(2);
+  expect(retried.json().tx_hash).toBe(keccak256(retriedRaw));
+  expect(keccak256(retriedRaw) !== keccak256(refusedRaw)).toBe(
+    Buffer.compare(Buffer.from(retriedRaw.slice(2), 'hex'), Buffer.from(refusedRaw.slice(2), 'hex')) !== 0
+  );
+});
+
+test('(g) an unknown outcome replay stays held and never broadcasts again', async () => {
+  const fixture = await ownerFixture('owner-unknown-replay');
+  broadcastError = 'nonce too low';
+  hashLookupFails = true;
+  const first = await ownerFund(fixture, { amount: '1' }, 'unknown-key');
+  const rowsAfterFirst = await signatureCount(fixture.ownerWallet.id);
+  hashLookupFails = false;
+  replayReceipt = null;
+  const second = await ownerFund(fixture, { amount: '1' }, 'unknown-key');
+  expect(first.statusCode).toBe(202);
+  expect(second.statusCode).toBe(202);
+  expect(second.json()).toMatchObject({
+    error: 'outcome_unknown',
+    tx_hash: first.json().tx_hash,
+    retry: 'poll_receipt',
+    poll: 'eth_getTransactionReceipt',
+    must_not_resubmit: true,
+  });
+  expect(second.json().outcome_url).toBeUndefined();
+  expect(broadcasts).toHaveLength(1);
+  expect(await signatureCount(fixture.ownerWallet.id)).toBe(rowsAfterFirst);
+});
+
+test('(h) the same no-key body twice sends once and returns 502 on the second request', async () => {
+  const fixture = await ownerFixture('owner-no-key');
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const first = await ownerFund(fixture, { amount: '1' });
+  const second = await ownerFund(fixture, { amount: '1' });
+  expect(first.statusCode).toBe(200);
+  expect(second.statusCode).toBe(502);
+  expect(second.json().error).toBe('send_failed');
+  expect(broadcasts).toHaveLength(1);
+});
+
+test('(i) sweep covers keyed replay, distinct keys, and no-key refusal', async () => {
+  const fixture = await ownerFixture('owner-sweep-cases');
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const first = await ownerSweep(fixture, { amount: '1' }, 'sweep-replay');
+  const second = await ownerSweep(fixture, { amount: '1' }, 'sweep-replay');
+  expect(first.statusCode).toBe(200);
+  expect(second.statusCode).toBe(200);
+  expect(second.json().tx_hash).toBe(first.json().tx_hash);
+  const third = await ownerSweep(fixture, { amount: '1' }, 'sweep-one');
+  const fourth = await ownerSweep(fixture, { amount: '1' }, 'sweep-two');
+  expect(third.statusCode).toBe(200);
+  expect(fourth.statusCode).toBe(200);
+  expect(new Set([third.json().tx_hash, fourth.json().tx_hash]).size).toBe(2);
+  const fifth = await ownerSweep(fixture, { amount: '1' });
+  const sixth = await ownerSweep(fixture, { amount: '1' });
+  expect(fifth.statusCode).toBe(200);
+  expect(sixth.statusCode).toBe(502);
+  expect(broadcasts).toHaveLength(4);
+});
+
+test('keyed replay of a submitted transaction is held without a second signature row', async () => {
+  const fixture = await ownerFixture('owner-held-replay');
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const first = await ownerFund(fixture, { amount: '1' }, 'held-key');
+  const rowsAfterFirst = await signatureCount(fixture.ownerWallet.id);
+  replayReceipt = 'submitted';
+  const second = await ownerFund(fixture, { amount: '1' }, 'held-key');
+  expect(first.statusCode).toBe(200);
+  expect(second.statusCode).toBe(202);
+  expect(second.json()).toMatchObject({
+    status: 'held',
+    tx_hash: first.json().tx_hash,
+    retry: 'poll_receipt',
+    poll: 'eth_getTransactionReceipt',
+    must_not_resubmit: true,
+  });
+  expect(second.json().outcome_url).toBeUndefined();
+  expect(broadcasts).toHaveLength(1);
+  expect(await signatureCount(fixture.ownerWallet.id)).toBe(rowsAfterFirst);
+});
+
+test('a refused sweep can be sent again with the same key', async () => {
+  const fixture = await ownerFixture('owner-sweep-rejected-retry');
+  broadcastError = 'insufficient funds for gas * price + value';
+  const refused = await ownerSweep(fixture, { amount: '1' }, 'sweep-retry-key');
+  expect(refused.statusCode).toBe(502);
+  expect(await signatureCount(fixture.agentWallet.id)).toBe(0);
+  broadcastError = 'ok';
+  replayReceipt = 'receipted';
+  const retried = await ownerSweep(fixture, { amount: '1' }, 'sweep-retry-key');
+  expect(retried.statusCode, retried.body).toBe(200);
+  expect(broadcasts).toHaveLength(2);
+  expect(retried.json().tx_hash).toBe(keccak256(broadcasts[1]!));
+});
+
+test.each(['fund', 'sweep'] as const)(
+  'a %s whose nonce another transaction took is really sent again with the same key',
+  async (route) => {
+    const fixture = await ownerFixture(`owner-consumed-retry-${route}`);
+    const send = route === 'fund' ? ownerFund : ownerSweep;
+    const first = await send(fixture, { amount: '1' }, 'consumed-key');
+    expect(first.statusCode).toBe(409);
+    broadcastError = 'ok';
+    replayReceipt = 'receipted';
+    const retried = await send(fixture, { amount: '1' }, 'consumed-key');
+    expect(retried.statusCode, retried.body).toBe(200);
+    expect(broadcasts).toHaveLength(2);
+  }
+);
+
+test('the server names the transfer key and lets the wallet page send it', async () => {
+  const health = await app.inject({ method: 'GET', url: '/healthz' });
+  expect(health.json().capabilities).toContain('transfer-idempotency-key');
+  const allowed = await app.inject({
+    method: 'OPTIONS',
+    url: '/v1/agents/x/fund',
+    headers: {
+      origin: 'https://paxportwallet.com',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type,idempotency-key',
+    },
+  });
+  expect(String(allowed.headers['access-control-allow-headers']).toLowerCase()).toContain('idempotency-key');
+});

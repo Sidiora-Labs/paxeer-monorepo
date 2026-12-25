@@ -337,7 +337,7 @@ describe('C1: registered human routes and schemas', () => {
       service: 'paxeer-wallet-api',
       version: '0.1.0',
       chain_id: 125,
-      capabilities: ['idempotency-key', 'send-outcome'],
+      capabilities: ['idempotency-key', 'send-outcome', 'transfer-idempotency-key'],
     });
     expect(response.headers['x-served-by']).toBe('paxeer-wallet-gateway');
   });

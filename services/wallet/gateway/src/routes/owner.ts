@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
-import { type Hex } from 'viem';
+import { keccak256, parseTransaction, type Hex } from 'viem';
 import { requireAuth } from '../middleware/auth.js';
 import { ownsPrincipal } from '../middleware/principal.js';
 import { parseDid } from '../auth/did.js';
@@ -36,9 +36,10 @@ import {
   getNativeBalance,
   resolveGas,
 } from '../chainReads.js';
-import { sharedRpcPool } from '../rpc/pool.js';
+import { NonceConflictError, sharedRpcPool, TransactionRejectedError } from '../rpc/pool.js';
 import { broadcastReserved } from '../nonce/store.js';
 import { query } from '../db/pool.js';
+import { removeRefusedSendReservation } from '../db/signatureAccounting.js';
 import { CustodyAuthorityError, publishCustodyAuthority } from '../agent/authority.js';
 import { AttestorError, attestorErrorBody, attestorErrorStatus } from '../attestor/client.js';
 import { effectivePolicy } from '../policy/agent.js';
@@ -50,6 +51,7 @@ import {
   RuleBody,
   SweepBody,
 } from '../schemas/agent.js';
+import { SendTxHeaders } from '../schemas/tx.js';
 
 const custodyRefusal: typeof agentCustodyRefusal = agentCustodyRefusal;
 
@@ -65,6 +67,69 @@ const custodyRefusal: typeof agentCustodyRefusal = agentCustodyRefusal;
 
 function hashRequest(payload: unknown): string {
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
+
+function ownerRequestHash(
+  req: FastifyRequest,
+  route: 'fund' | 'sweep',
+  did: string
+): { hash: string; keyed: boolean } {
+  const key = SendTxHeaders.safeParse(req.headers).data?.['idempotency-key'];
+  return {
+    hash: key === undefined ? hashRequest(req.body) : hashRequest({ route, did, key }),
+    keyed: key !== undefined,
+  };
+}
+
+interface ExistingOwnerReservation {
+  to_address: string | null;
+  value_wei: string;
+  signed_evidence: Hex | null;
+  tx_hash: Hex | null;
+}
+
+async function findOwnerReservation(
+  wallet: WalletRow,
+  requestHash: string,
+  args: { to: `0x${string}`; value?: bigint; data?: Hex }
+): Promise<{ hash: Hex; replayed: true } | null> {
+  const { rows } = await query<ExistingOwnerReservation>(
+    `select s.to_address, s.value_wei::text, r.signed_evidence, r.tx_hash
+       from wallet_signature_reservations r
+       join wallet_signatures s on s.id = r.signature_id
+      where r.wallet_id = $1 and r.kind = 'transaction' and r.request_hash = $2`,
+    [wallet.id, requestHash]
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const matches =
+    row.to_address?.toLowerCase() === args.to.toLowerCase() &&
+    BigInt(row.value_wei) === (args.value ?? 0n) &&
+    (row.signed_evidence === null || (() => {
+      const tx = parseTransaction(row.signed_evidence);
+      return (
+        (tx.to?.toLowerCase() ?? null) === args.to.toLowerCase() &&
+        (tx.value ?? 0n) === (args.value ?? 0n) &&
+        (tx.data?.toLowerCase() ?? '0x') === (args.data?.toLowerCase() ?? '0x')
+      );
+    })());
+  if (!matches) throw new Error('signature accounting reservation cannot be retargeted');
+  const hash = row.signed_evidence ? keccak256(row.signed_evidence) : row.tx_hash;
+  return hash ? { hash, replayed: true } : null;
+}
+
+/** The chain refused these bytes for good: rejected, or their nonce went to another transaction on every node. */
+function neverPaid(error: unknown): boolean {
+  return (
+    error instanceof TransactionRejectedError ||
+    (error instanceof NonceConflictError && error.consumed)
+  );
+}
+
+function ownerRefusalBody(body: Record<string, unknown>): Record<string, unknown> {
+  const copy = { ...body };
+  delete copy.outcome_url;
+  return copy;
 }
 
 async function replicateOwnerMutation(reply: FastifyReply): Promise<boolean> {
@@ -108,9 +173,13 @@ async function sendFromWallet(
   args: { to: `0x${string}`; value?: bigint; data?: Hex },
   token: string,
   request: FastifyRequest,
-  activityPrincipalDid: string
-): Promise<Hex> {
+  activityPrincipalDid: string,
+  requestHash: string,
+  lookupExisting: boolean
+): Promise<{ hash: Hex; replayed: boolean }> {
   const outcome = await withWalletLock(wallet.address, async (lease) => {
+    const prior = lookupExisting ? await findOwnerReservation(wallet, requestHash, args) : null;
+    if (prior) return { hash: prior.hash, replayed: true, error: null } as const;
     const account = await getMigrationAwareSigningAccountForRow(
       wallet,
       { scheme: 'supabase_jwt', token },
@@ -119,7 +188,7 @@ async function sendFromWallet(
       {
         subject: request.user!.id,
         route: request.url.split('?')[0]!,
-        requestHash: hashRequest(request.body),
+        requestHash,
         activityPrincipalDid,
       }
     );
@@ -130,19 +199,75 @@ async function sendFromWallet(
       data: args.data,
     });
     const nonce = await lease.next();
-    const raw = await account.signTransaction({
-      type: 'eip1559',
-      chainId: hyperPaxeer.id,
-      nonce,
-      to: args.to,
-      value: args.value ?? 0n,
-      data: args.data,
-      ...gas,
-    });
-    return broadcastReserved(lease, nonce, raw, (r) => sharedRpcPool().sendRawTransactionVia(r));
+    let signedHash: Hex | null = null;
+    try {
+      const raw = await account.signTransaction({
+        type: 'eip1559',
+        chainId: hyperPaxeer.id,
+        nonce,
+        to: args.to,
+        value: args.value ?? 0n,
+        data: args.data,
+        ...gas,
+      });
+      signedHash = keccak256(raw);
+      const sent = await broadcastReserved(lease, nonce, raw, (r) =>
+        sharedRpcPool().sendRawTransactionVia(r)
+      );
+      if (neverPaid(sent.error))
+        await removeRefusedSendReservation(wallet.user_id, wallet.id, requestHash, signedHash);
+      return { ...sent, replayed: false } as const;
+    } catch (error) {
+      // Nothing was signed, so nothing can be paid: the same key may ask again.
+      if (signedHash === null)
+        await removeRefusedSendReservation(wallet.user_id, wallet.id, requestHash, null);
+      throw error;
+    }
   });
-  if (outcome.error !== null) throw outcome.error;
-  return outcome.hash!;
+  if (outcome.error !== null) {
+    throw outcome.error;
+  }
+  return { hash: outcome.hash!, replayed: outcome.replayed };
+}
+
+async function ownerReplayOutcome(
+  hash: Hex,
+  from: `0x${string}`,
+  to: `0x${string}`
+): Promise<{ status: 200 | 202; body: Record<string, unknown> }> {
+  let receipt;
+  try {
+    receipt = await sharedRpcPool().sequencerReceipt(hash);
+  } catch {
+    receipt = null;
+  }
+  if (receipt === null)
+    return {
+      status: 202,
+      body: {
+        error: 'outcome_unknown',
+        tx_hash: hash,
+        from,
+        to,
+        retry: 'poll_receipt',
+        poll: 'eth_getTransactionReceipt',
+        must_not_resubmit: true,
+      },
+    };
+  if (receipt.rung === 'submitted')
+    return {
+      status: 202,
+      body: {
+        status: 'held',
+        tx_hash: hash,
+        from,
+        to,
+        retry: 'poll_receipt',
+        poll: 'eth_getTransactionReceipt',
+        must_not_resubmit: true,
+      },
+    };
+  return { status: 200, body: { tx_hash: hash, from, to, receipt, rung: receipt.rung } };
 }
 
 function validateRuleValue(subject: string, value: string): string | null {
@@ -427,6 +552,10 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
     const parsed = FundAgentBody.safeParse(req.body);
     if (!parsed.success)
       return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues });
+    const headers = SendTxHeaders.safeParse(req.headers);
+    if (!headers.success)
+      return reply.code(400).send({ error: 'invalid_body', issues: headers.error.issues });
+    const { hash: requestHash, keyed } = ownerRequestHash(req, 'fund', principal.did);
 
     const ownerWallet = await findWalletByUserId(req.user!.id, 'standard');
     if (!ownerWallet) {
@@ -442,24 +571,28 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
     }
     const amount = BigInt(parsed.data.amount);
 
-    let txHash: Hex;
+    let sent: { hash: Hex; replayed: boolean };
     try {
       if (!parsed.data.token) {
-        txHash = await sendFromWallet(
+        sent = await sendFromWallet(
           ownerWallet,
           { to: agentWallet.address, value: amount },
           (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '').trim(),
           req,
-          principal.did
+          principal.did,
+          requestHash,
+          keyed
         );
       } else {
         const data = encodeErc20Transfer(agentWallet.address, amount);
-        txHash = await sendFromWallet(
+        sent = await sendFromWallet(
           ownerWallet,
           { to: parsed.data.token as `0x${string}`, value: 0n, data },
           (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '').trim(),
           req,
-          principal.did
+          principal.did,
+          requestHash,
+          keyed
         );
       }
     } catch (err) {
@@ -468,27 +601,32 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
       if (err instanceof AttestorError)
         return reply.code(attestorErrorStatus(err)).send(attestorErrorBody(err));
       const refusal = custodyRefusal(err);
-      if (refusal) return reply.code(refusal.status).send(refusal.body);
+      if (refusal) return reply.code(refusal.status).send(ownerRefusalBody(refusal.body));
       req.log.error({ err }, 'fund agent failed');
       return reply.code(502).send({ error: 'send_failed', detail: (err as Error).message });
     }
 
-    await logSignature({
-      user_id: req.user!.id,
-      wallet_id: ownerWallet.id,
-      address: ownerWallet.address,
-      kind: 'transaction',
-      to_address: parsed.data.token ?? agentWallet.address,
-      value_wei: parsed.data.token ? 0n : amount,
-      chain_id: env.HYPERPAXEER_CHAIN_ID,
-      request_hash: hashRequest({ fund: parsed.data, did: principal.did }),
-      tx_hash: txHash,
-      ip: req.ip,
-      user_agent: (req.headers['user-agent'] as string | undefined) ?? null,
-      principal_did: principal.did,
-    });
-
-    return reply.send({ tx_hash: txHash, from: ownerWallet.address, to: agentWallet.address });
+    if (!sent.replayed) {
+      await logSignature({
+        user_id: req.user!.id,
+        wallet_id: ownerWallet.id,
+        address: ownerWallet.address,
+        kind: 'transaction',
+        to_address: parsed.data.token ?? agentWallet.address,
+        value_wei: parsed.data.token ? 0n : amount,
+        chain_id: env.HYPERPAXEER_CHAIN_ID,
+        request_hash: requestHash,
+        tx_hash: sent.hash,
+        ip: req.ip,
+        user_agent: (req.headers['user-agent'] as string | undefined) ?? null,
+        principal_did: principal.did,
+      });
+    }
+    if (sent.replayed) {
+      const outcome = await ownerReplayOutcome(sent.hash, ownerWallet.address, agentWallet.address);
+      return reply.code(outcome.status).send(outcome.body);
+    }
+    return reply.send({ tx_hash: sent.hash, from: ownerWallet.address, to: agentWallet.address });
   });
 
   app.post('/v1/agents/:did/sweep', { preHandler: requireAuth }, async (req, reply) => {
@@ -497,6 +635,10 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
     const parsed = SweepBody.safeParse(req.body);
     if (!parsed.success)
       return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues });
+    const headers = SendTxHeaders.safeParse(req.headers);
+    if (!headers.success)
+      return reply.code(400).send({ error: 'invalid_body', issues: headers.error.issues });
+    const { hash: requestHash, keyed } = ownerRequestHash(req, 'sweep', principal.did);
 
     const agentWallet = await findWalletByUserId(agentWalletUserId(principal.did), 'agent');
     if (!agentWallet) {
@@ -524,24 +666,28 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
     }
     const amount = BigInt(parsed.data.amount);
 
-    let txHash: Hex;
+    let sent: { hash: Hex; replayed: boolean };
     try {
       if (!parsed.data.token) {
-        txHash = await sendFromWallet(
+        sent = await sendFromWallet(
           agentWallet,
           { to: dest, value: amount },
           (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '').trim(),
           req,
-          principal.did
+          principal.did,
+          requestHash,
+          keyed
         );
       } else {
         const data = encodeErc20Transfer(dest, amount);
-        txHash = await sendFromWallet(
+        sent = await sendFromWallet(
           agentWallet,
           { to: parsed.data.token as `0x${string}`, value: 0n, data },
           (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '').trim(),
           req,
-          principal.did
+          principal.did,
+          requestHash,
+          keyed
         );
       }
     } catch (err) {
@@ -550,28 +696,33 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
       if (err instanceof AttestorError)
         return reply.code(attestorErrorStatus(err)).send(attestorErrorBody(err));
       const refusal = custodyRefusal(err);
-      if (refusal) return reply.code(refusal.status).send(refusal.body);
+      if (refusal) return reply.code(refusal.status).send(ownerRefusalBody(refusal.body));
       req.log.error({ err }, 'sweep agent failed');
       return reply.code(502).send({ error: 'send_failed', detail: (err as Error).message });
     }
 
     // Owner-privileged sweep: tag with principal_did for the agent's audit trail.
-    await logSignature({
-      user_id: agentWallet.user_id,
-      wallet_id: agentWallet.id,
-      address: agentWallet.address,
-      kind: 'transaction',
-      to_address: parsed.data.token ?? dest,
-      value_wei: parsed.data.token ? 0n : amount,
-      chain_id: env.HYPERPAXEER_CHAIN_ID,
-      request_hash: hashRequest({ sweep: parsed.data, did: principal.did }),
-      tx_hash: txHash,
-      ip: req.ip,
-      user_agent: (req.headers['user-agent'] as string | undefined) ?? null,
-      principal_did: principal.did,
-    });
-
-    return reply.send({ tx_hash: txHash, from: agentWallet.address, to: dest });
+    if (!sent.replayed) {
+      await logSignature({
+        user_id: agentWallet.user_id,
+        wallet_id: agentWallet.id,
+        address: agentWallet.address,
+        kind: 'transaction',
+        to_address: parsed.data.token ?? dest,
+        value_wei: parsed.data.token ? 0n : amount,
+        chain_id: env.HYPERPAXEER_CHAIN_ID,
+        request_hash: requestHash,
+        tx_hash: sent.hash,
+        ip: req.ip,
+        user_agent: (req.headers['user-agent'] as string | undefined) ?? null,
+        principal_did: principal.did,
+      });
+    }
+    if (sent.replayed) {
+      const outcome = await ownerReplayOutcome(sent.hash, agentWallet.address, dest);
+      return reply.code(outcome.status).send(outcome.body);
+    }
+    return reply.send({ tx_hash: sent.hash, from: agentWallet.address, to: dest });
   });
 
   // ── Activity ─────────────────────────────────────────────────────────────────

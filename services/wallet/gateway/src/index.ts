@@ -95,7 +95,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     service: 'paxeer-wallet-api',
     version: '0.1.0',
     chain_id: env.HYPERPAXEER_CHAIN_ID,
-    capabilities: ['idempotency-key', 'send-outcome'],
+    capabilities: ['idempotency-key', 'send-outcome', 'transfer-idempotency-key'],
   }));
 
   await app.register(readinessRoutes);
