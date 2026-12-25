@@ -463,7 +463,7 @@ fn submit_reports_receipted_only_with_a_pinned_key_signature() -> TestResult {
     .ok_or("empty pins accepted")?;
     assert_eq!(failure.check, crate::ReceiptCheck::SequencerSignature);
     entry.keys = "{\"keys\":[]}".to_owned();
-    assert_output(&submit_recorded(&entry)?,3,&format!("{{\"state\":\"submitted\",\"transaction_hash\":\"{}\",\"receipt_keys_error\":{{\"transport_error\":\"Malformed\"}}}}\n",entry.hash))?;
+    assert_output(&submit_recorded(&entry)?, 3, &format!("{{\"state\":\"submitted\",\"transaction_hash\":\"{}\",\"verification_failure\":\"SequencerSignature\"}}\n", entry.hash))?;
     let mut revert = recorded_submissions("vector-v2-receipted-revert.json")?.remove(0);
     assert_output(&submit_recorded(&revert)?, 1, &format!("{{\"state\":\"receipted\",\"transaction_hash\":\"{}\",\"code\":\"LXP_UNKNOWN\",\"result_code\":1,\"class\":\"terminal\"}}\n",revert.hash))?;
     resign_result(&mut revert, -400, 1)?;
