@@ -180,7 +180,12 @@ func (h *Hub) authenticatedHandle(w http.ResponseWriter, r *http.Request) {
 				_ = control("resnapshot_required", lastWritten, broker.StreamFailure(err), nil)
 				return
 			}
-			if write(frame, cursor) != nil {
+			output, e := h.filterFrame(frame)
+			if e != nil {
+				_ = control("error", lastWritten, broker.StreamFailure(e), nil)
+				return
+			}
+			if write(output, cursor) != nil {
 				return
 			}
 			lastWritten = cursor
