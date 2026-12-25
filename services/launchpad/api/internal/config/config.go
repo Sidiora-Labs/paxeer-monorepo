@@ -46,6 +46,7 @@ type Config struct {
 	NetworkAuthorityDocument string `env:"NETWORK_AUTHORITY_CONFIG_DOCUMENT"`
 	NetworkAuthoritySHA256   string `env:"NETWORK_AUTHORITY_CONFIG_SHA256"`
 	NetworkRPCURL            string `env:"NETWORK_RPC_URL"`
+	NetworkRPCURLFallback    string `env:"NETWORK_RPC_URL_FALLBACK"`
 	IdentityPeerCertSHA256   string `env:"IDENTITY_PEER_CERT_SHA256"`
 	IdentityCAFile           string `env:"IDENTITY_CA_FILE"`
 	IdentityClientCertFile   string `env:"IDENTITY_CLIENT_CERT_FILE"`
