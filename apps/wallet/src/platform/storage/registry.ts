@@ -126,7 +126,9 @@ export function defineStorageNamespace(definition: StorageNamespaceDefinition): 
     definitions.has(definition.key) ||
     namespaces.has(definition.id) ||
     [...namespaces.values()].some(
-      (entry) => entry.key.startsWith(definition.key) || definition.key.startsWith(entry.key)
+      (entry) =>
+        entry.area === definition.area &&
+        (entry.key.startsWith(definition.key) || definition.key.startsWith(entry.key))
     )
   ) {
     throw new TypeError(`Duplicate storage registration: ${definition.id}`);
@@ -252,7 +254,7 @@ export function defineStorageRepository<T>(
     definitions.has(definition.id) ||
     definitions.has(definition.key) ||
     namespaces.has(definition.id) ||
-    [...namespaces.values()].some((entry) => definition.key.startsWith(entry.key))
+    [...namespaces.values()].some((entry) => entry.area === definition.area && definition.key.startsWith(entry.key))
   ) {
     throw new TypeError(`Duplicate storage registration: ${definition.id}`);
   }

@@ -5,10 +5,14 @@
  * When storage is blocked the choice lives in memory for the page, so the pop-up and the card still work.
  */
 
+import {
+  newWalletLocalStorage,
+  newWalletSessionStorage,
+  newWalletStorageKeys,
+} from './new-wallet-storage';
+
 export const NEW_WALLET_URL = '/next/';
-const CHOICE_KEY = 'paxeer.newWallet';
-const OPENED_KEY = 'paxeer.newWallet.opened';
-const SESSION_PREFIX = 'paxeer.newWallet.';
+const { CHOICE_KEY, OPENED_KEY, SESSION_PREFIX } = newWalletStorageKeys;
 export const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type SessionFlag = 'classic' | 'handoff' | 'bounced' | 'prompted';
@@ -44,7 +48,7 @@ function parse(raw: string | null): Choice | null {
 
 export function readChoice(): Choice | null {
   try {
-    const stored = window.localStorage.getItem(CHOICE_KEY);
+    const stored = newWalletLocalStorage.getItem(CHOICE_KEY);
     if (stored !== null) return parse(stored);
   } catch {
     /* blocked storage: the page's own memory */
@@ -55,7 +59,7 @@ export function readChoice(): Choice | null {
 function writeChoice(choice: Choice): void {
   memory().choice = choice;
   try {
-    window.localStorage.setItem(CHOICE_KEY, JSON.stringify(choice));
+    newWalletLocalStorage.setItem(CHOICE_KEY, JSON.stringify(choice));
   } catch {
     /* kept in memory for this page */
   }
@@ -63,7 +67,7 @@ function writeChoice(choice: Choice): void {
 
 function readOpened(): number {
   try {
-    return Number(window.localStorage.getItem(OPENED_KEY)) || 0;
+    return Number(newWalletLocalStorage.getItem(OPENED_KEY)) || 0;
   } catch {
     return 0;
   }
@@ -79,7 +83,7 @@ export function newWalletChosen(): boolean {
 export function sessionFlag(flag: SessionFlag): boolean {
   if (memory().s[flag]) return true;
   try {
-    return window.sessionStorage.getItem(SESSION_PREFIX + flag) === '1';
+    return newWalletSessionStorage.getItem(SESSION_PREFIX + flag) === '1';
   } catch {
     return false;
   }
@@ -88,7 +92,7 @@ export function sessionFlag(flag: SessionFlag): boolean {
 export function setSessionFlag(flag: SessionFlag): void {
   memory().s[flag] = 1;
   try {
-    window.sessionStorage.setItem(SESSION_PREFIX + flag, '1');
+    newWalletSessionStorage.setItem(SESSION_PREFIX + flag, '1');
   } catch {
     /* kept in memory for this page */
   }

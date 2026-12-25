@@ -10,15 +10,16 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { NEW_WALLET_URL, switchToNewWallet } from './newWalletChoice';
+import { newWalletLocalStorage, newWalletStorageKeys } from './new-wallet-storage';
 
-const DISMISSED_KEY = 'paxeer.newWalletCard.dismissed';
+const { CARD_KEY: DISMISSED_KEY } = newWalletStorageKeys;
 
 export function NewWalletCard({ className = '' }: { className?: string }) {
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
     try {
-      setShown(window.localStorage.getItem(DISMISSED_KEY) !== '1');
+      setShown(newWalletLocalStorage.getItem(DISMISSED_KEY) !== '1');
     } catch {
       setShown(true);
     }
@@ -28,7 +29,7 @@ export function NewWalletCard({ className = '' }: { className?: string }) {
 
   const dismiss = () => {
     try {
-      window.localStorage.setItem(DISMISSED_KEY, '1');
+      newWalletLocalStorage.setItem(DISMISSED_KEY, '1');
     } catch {
       /* the card simply returns next time */
     }

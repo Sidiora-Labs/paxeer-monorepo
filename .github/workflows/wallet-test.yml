@@ -184,6 +184,10 @@ jobs:
         if: matrix.directory == 'apps/wallet'
         working-directory: apps/wallet
         run: pnpm install --frozen-lockfile
+      - name: Install Chromium for wallet browser tests
+        if: matrix.directory == 'apps/wallet'
+        working-directory: apps/wallet
+        run: pnpm exec playwright install --with-deps chromium
       - name: Install wallet vault dependencies
         working-directory: sdk/wallet-vault
         run: pnpm install --ignore-workspace --frozen-lockfile

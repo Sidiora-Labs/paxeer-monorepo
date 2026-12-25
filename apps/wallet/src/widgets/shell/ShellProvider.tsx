@@ -26,6 +26,7 @@ import { openLayerCount } from '@/components/ui/overlay/layers';
 import { explorerUrl, openExternalUrl } from '@/lib/security/navigation';
 import { networkForChainId, type Network } from '@/lib/networks';
 import { preferencesRepository } from '@/platform/storage/repositories';
+import { pageReturnStorage } from '@/widgets/portfolio/new-wallet-storage';
 import { keyboardViewportInset, hasEditableFocus } from '@/domains/shell/keyboard';
 import { readPlatform, useInterface, type Interface } from '@/theme/interface';
 import * as nav from './navigator';
@@ -545,7 +546,7 @@ export function ShellProvider({
       const go = () => {
         clearDirty(locRef.current.sheets.map((s) => s[0]?.id));
         try {
-          window.sessionStorage.setItem(
+          pageReturnStorage.setItem(
             'paxport:v1:page-return',
             JSON.stringify({
               path: new URL(path, window.location.origin).pathname,

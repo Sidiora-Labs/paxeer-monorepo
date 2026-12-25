@@ -3,7 +3,7 @@ import { bridge } from '@sidioralabs/paxeer-wallet';
 import { LAYERX_BRIDGE_PRECOMPILE } from '@sidioralabs/layerx-sdk';
 import { formatUnits, parseTransaction } from 'viem';
 import { bridgePortfolio } from './portfolio';
-import { BridgeView } from '../BridgeView';
+import { BridgeForm } from '../BridgeView';
 import { RecordedBridgeChain } from './recordedReceipts';
 import { click, mountSurface, selectOption, text, typeInto, until } from './chain';
 
@@ -14,7 +14,7 @@ export async function proveBridgeRung(observe?: (container: HTMLDivElement) => v
   const asset = String(bridge(chain).decodeEvent(log).fields.asset);
   const mounted = await mountSurface(
     chain,
-    <BridgeView sidRate={null} />,
+    <BridgeForm sidRate={null} />,
     await bridgePortfolio(chain.address, asset)
   );
   const { container } = mounted;

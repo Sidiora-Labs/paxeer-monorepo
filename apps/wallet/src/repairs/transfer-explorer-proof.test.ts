@@ -171,7 +171,7 @@ async function assertWallet(observation: TransferObservation, completed: boolean
     })
   );
   try {
-    expect(view.text('h2')).toBe(completed ? 'Transfer Completed' : 'Receipted');
+    expect(view.text('h2')).toBe(completed ? 'Transfer completed' : 'Transfer included');
     const rung = view.query('[data-rung="committed"]');
     expect(rung?.getAttribute('data-reached')).toBe(String(completed));
     expect(rung?.getAttribute('data-source')).toBe(completed ? 'explorer' : null);

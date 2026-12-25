@@ -20,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { pageReturnStorage } from '@/widgets/portfolio/new-wallet-storage';
 import {
   FrameContext,
   type HeaderAction,
@@ -103,7 +104,7 @@ function sameOriginReferrer(): boolean {
 /** Back from a page outside the shell. */
 export function standaloneBack(backTarget: string): void {
   try {
-    const stored = window.sessionStorage.getItem('paxport:v1:page-return');
+    const stored = pageReturnStorage.getItem('paxport:v1:page-return');
     const record = stored ? JSON.parse(stored) : null;
     // Router paths omit the app base path; document paths include it.
     const pagePath = (path: string) =>
@@ -116,7 +117,7 @@ export function standaloneBack(backTarget: string): void {
       record.shellUrl.startsWith('/') &&
       new URL(record.shellUrl, window.location.origin).origin === window.location.origin
     ) {
-      window.sessionStorage.removeItem('paxport:v1:page-return');
+      pageReturnStorage.removeItem('paxport:v1:page-return');
       if (window.history.length > 1) window.history.back();
       else window.location.replace(record.shellUrl);
       return;

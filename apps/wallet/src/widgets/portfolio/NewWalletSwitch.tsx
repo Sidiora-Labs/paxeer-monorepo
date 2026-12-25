@@ -133,7 +133,7 @@ export function NewWalletSwitch() {
                 alt=""
                 width={180}
                 height={154}
-                className="h-auto w-[180px] rounded-2xl border border-pax-separator"
+                className="h-auto w-[180px] rounded-2xl shadow-[inset_0_0_0_1px_var(--color-border-subtle)]"
               />
               <p ref={title} tabIndex={-1} id="new-wallet-prompt-title" className="text-base font-bold outline-none">
                 {TITLE}

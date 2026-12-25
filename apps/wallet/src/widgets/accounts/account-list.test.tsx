@@ -19,6 +19,7 @@ import { ShellProvider } from '@/widgets/shell/ShellProvider';
 import { FrameContent } from '@/widgets/shell/ShellFrame';
 import { FrameContext, type FrameInfo, type ShellCore } from '@/widgets/shell/context';
 import { useShellCore } from '@/widgets/shell/useShell';
+import { REMOVE_ACCOUNT_NOTE_MESSAGES } from '@/lib/locale/remove-account-note-messages';
 import { accountEditPage, ACCOUNT_WORDS as A } from './accountFacts';
 import './shell-route';
 import '@/widgets/portfolio/shell-route';
@@ -331,7 +332,7 @@ async function remove_warns_by_kind() {
   });
   await showRemoval(derived);
   expect(document.querySelector('[data-remove-account]')!.textContent).toContain(
-    'The recovery phrase still holds it.'
+    REMOVE_ACCOUNT_NOTE_MESSAGES.en.reAdd
   );
   expect(document.querySelector('[data-remove-account] input[type="checkbox"]')).toBeNull();
   await cancelRemoval();
@@ -352,9 +353,9 @@ async function last_of_phrase_needs_the_backup_tick() {
   const warning = document.querySelector('[data-remove-account]')!;
   expect(warning.textContent).toContain(A.phraseLoss);
   expect(warning.textContent).toContain(A.deviceAgain);
-  const dialog = warning.closest('[role="dialog"]')!;
+  const dialog = warning.closest('dialog, [role="dialog"], [role="alertdialog"]')!;
   const remove = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
-    (entry) => buttonName(entry) === A.remove
+    (entry) => buttonName(entry) === REMOVE_ACCOUNT_NOTE_MESSAGES.en.remove
   )!;
   expect(remove.disabled).toBe(true);
   await act(async () => remove.click());
@@ -399,7 +400,8 @@ async function removingADerivedAccountKeepsItsPhraseAndReturnsToTheList() {
   await showRemoval(second);
   const warning = document.querySelector('[data-remove-account]')!;
   expect(warning.querySelector('input[type="checkbox"]')).toBeNull();
-  await clickText(A.remove, warning.closest('[role="dialog"]')!);
+  const dialog = warning.closest('dialog, [role="dialog"], [role="alertdialog"]')!;
+  await clickText(REMOVE_ACCOUNT_NOTE_MESSAGES.en.remove, dialog);
   await givePin();
   await view!.until(() => wallet().accounts.length === 1);
   expect(wallet().activeAccount?.id).toBe(first.id);
@@ -422,9 +424,9 @@ async function importedKeyRemovalRequiresItsBackupAndFreshProof() {
   });
   await showRemoval(imported);
   const warning = document.querySelector('[data-remove-account]')!;
-  const dialog = warning.closest('[role="dialog"]')!;
+  const dialog = warning.closest('dialog, [role="dialog"], [role="alertdialog"]')!;
   const remove = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
-    (entry) => buttonName(entry) === A.remove
+    (entry) => buttonName(entry) === REMOVE_ACCOUNT_NOTE_MESSAGES.en.remove
   )!;
   expect(remove.disabled).toBe(true);
   expect(warning.textContent).toContain(A.backupKey);
