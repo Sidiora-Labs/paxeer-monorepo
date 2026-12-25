@@ -263,7 +263,7 @@ defmodule EthereumJSONRPC.Utility.EndpointAvailabilityObserver do
         {:enable_endpoint, url, url_type, json_rpc_named_arguments},
         %{unavailable_endpoints: unavailable_endpoints} = state
       ) do
-    log_url_available(url, url_type, unavailable_endpoints[url_type], json_rpc_named_arguments)
+    log_url_available(url_type, unavailable_endpoints[url_type], json_rpc_named_arguments)
 
     {:noreply,
      %{state | unavailable_endpoints: %{unavailable_endpoints | url_type => unavailable_endpoints[url_type] -- [url]}}}
@@ -436,17 +436,18 @@ defmodule EthereumJSONRPC.Utility.EndpointAvailabilityObserver do
   # Logs an info message when a previously unavailable URL becomes available.
   #
   # Includes additional context about switching back from fallback URLs if applicable.
+  # The position of the URL is not named: the availability checker passes a list
+  # reduced to the checked URL, so its place in the configured list is not known here.
   #
   # ## Parameters
-  # - `url`: The URL that became available
   # - `url_type`: Type of endpoint (`:ws`, `:trace`, `:http`, or `:eth_call`)
   # - `unavailable_endpoints`: List of currently unavailable endpoints
   # - `json_rpc_named_arguments`: JSON-RPC configuration containing transport options
   #
   # ## Returns
   # - `:ok`
-  @spec log_url_available(String.t(), url_type(), [String.t()], EthereumJSONRPC.json_rpc_named_arguments()) :: :ok
-  defp log_url_available(url, url_type, unavailable_endpoints, json_rpc_named_arguments) do
+  @spec log_url_available(url_type(), [String.t()], EthereumJSONRPC.json_rpc_named_arguments()) :: :ok
+  defp log_url_available(url_type, unavailable_endpoints, json_rpc_named_arguments) do
     available_urls = available_urls(url_type, unavailable_endpoints, json_rpc_named_arguments)
 
     message_extra =
@@ -455,19 +456,15 @@ defmodule EthereumJSONRPC.Utility.EndpointAvailabilityObserver do
         _ -> ""
       end
 
-    Logger.info(
-      "endpoint #{endpoint_label(url_type, endpoint_position(url, url_type, json_rpc_named_arguments))} is available now#{message_extra}"
-    )
+    Logger.info("endpoint #{endpoint_label(url_type, nil)} is available now#{message_extra}")
   end
 
   defp endpoint_position(_url, :ws, _json_rpc_named_arguments), do: nil
 
   defp endpoint_position(url, url_type, json_rpc_named_arguments) do
-    json_rpc_named_arguments
-    |> Keyword.get(:transport_options, [])
-    |> CommonHelper.url_type_to_urls(url_type)
-    |> Enum.find_index(&(&1 == url))
-    |> case do
+    urls = CommonHelper.url_type_to_urls(url_type, json_rpc_named_arguments[:transport_options] || []) || []
+
+    case Enum.find_index(urls, &(&1 == url)) do
       nil -> nil
       index -> index + 1
     end

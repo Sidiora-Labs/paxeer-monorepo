@@ -19,6 +19,8 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.FeedControllerTest do
   setup do
     Supervisor.terminate_child(Explorer.Supervisor, Explorer.Chain.Cache.Transactions.child_id())
     Supervisor.restart_child(Explorer.Supervisor, Explorer.Chain.Cache.Transactions.child_id())
+    Supervisor.terminate_child(Explorer.Supervisor, {ConCache, Explorer.Chain.Cache.Counters.AddressActivity})
+    Supervisor.restart_child(Explorer.Supervisor, {ConCache, Explorer.Chain.Cache.Counters.AddressActivity})
 
     PriceFeed.upsert_markets([
       %{market_id: 0, symbol: "BTC-USD", chainflow_symbol: "BTCUSDT"},
