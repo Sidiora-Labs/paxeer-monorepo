@@ -770,6 +770,10 @@
     {
       "path": "docs/site/paxeer-docs/public/sitemap.xml",
       "reason": "This generated documentation copy preserves the retired archive route from the documentation pages."
+    },
+    {
+      "path": "tools/docs/gen/pages",
+      "reason": "These reviewed page templates are the source of docs/system and record which chain modules and precompiles are retired."
     }
   ],
   "allowed_references": [
@@ -2424,6 +2428,15 @@
         "\"path\": \"/relay-archive/\","
       ],
       "citation": "Decision 3950 retains the relay archive name and path in the documentation surface inventory."
+    },
+    {
+      "path": "tools/docs/gen/gen_system_docs.py",
+      "lines": [
+        "retained = {\"layerxanchor\", \"layerxcustody\", \"layerxverify\", \"oracle\"}",
+        "labels = {\"layerxanchor\": \"historical\", \"layerxcustody\": \"historical\",",
+        "status[\"LayerXCustody\"] = \"Retired at merge activation\""
+      ],
+      "citation": "The system page generator names the retired precompiles to label them historical in docs/system; it calls none of them."
     }
   ]
 }

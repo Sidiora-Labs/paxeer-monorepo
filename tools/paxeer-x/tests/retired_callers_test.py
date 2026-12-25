@@ -563,6 +563,7 @@ def self_test(catalogue):
             "docs/site/paxeer-docs/public/llms.txt",
             "docs/site/paxeer-docs/public/search-index.json",
             "docs/site/paxeer-docs/public/sitemap.xml",
+            "tools/docs/gen/pages",
         ],
         "reviewed documentation paths",
     )
