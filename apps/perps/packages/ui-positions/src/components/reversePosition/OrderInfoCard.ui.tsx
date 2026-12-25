@@ -80,7 +80,12 @@ export const OrderInfoCard: FC<OrderInfoCardProps> = ({
           <Text size="sm" intensity={54}>
             {t("common.qty")}
           </Text>
-          <Text.numeral dp={baseDp} size="sm" color="danger" padding={false}>
+          <Text.numeral
+            dp={baseDp}
+            size="sm"
+            color={side === OrderSide.BUY ? "success" : "danger"}
+            padding={false}
+          >
             {qty}
           </Text.numeral>
         </Flex>

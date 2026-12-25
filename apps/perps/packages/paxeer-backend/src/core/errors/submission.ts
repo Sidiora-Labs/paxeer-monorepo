@@ -53,3 +53,10 @@ export function isSubmissionTransportError(raw: unknown): boolean {
   }
   return false;
 }
+
+/** Marks an error raised before the wallet was asked; the error itself stays as it was. */
+export function markNotSent(error: unknown): unknown {
+  if (error instanceof Error && !("submissionPhase" in error))
+    Object.assign(error, { submissionPhase: "preflight" });
+  return error;
+}

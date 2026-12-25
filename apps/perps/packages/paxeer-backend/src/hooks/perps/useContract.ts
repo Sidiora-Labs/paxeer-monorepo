@@ -11,6 +11,7 @@ import { createLogger } from "@paxeer-network/paxeer-backend/core/log/logger";
 import { gasWithMargin } from "@paxeer-network/paxeer-backend/core/network/gas";
 import {
   SubmissionPreflightError,
+  markNotSent,
   WalletSendTimeoutError,
   isSubmissionTransportError,
 } from "@paxeer-network/paxeer-backend/core/errors/submission";
@@ -446,7 +447,7 @@ async function recheckPreflight(
     );
     outcomes.splice(settled.index, 1);
     if (settled.value.kind === "refusal") {
-      throw settled.value.error;
+      throw markNotSent(settled.value.error);
     }
     if (settled.value.kind === "undecoded-refusal") {
       undecodedRefusal ??= settled.value.error;
@@ -467,7 +468,7 @@ async function recheckPreflight(
     transportCount++;
     lastTransportError = settled.value.error;
   }
-  if (undecodedRefusal !== undefined) throw undecodedRefusal;
+  if (undecodedRefusal !== undefined) throw markNotSent(undecodedRefusal);
   throw new SubmissionPreflightError(
     options.failed === "gas" ? "gas" : "simulation",
     transportCount > 0 ? lastTransportError : initialError,
@@ -516,13 +517,15 @@ export async function writeContract(params: {
   const walletClient = await getWalletClient();
   if (!walletClient) {
     log.error("No wallet client; wallet probably disconnected");
-    throw new Error("Wallet not connected — please connect your wallet");
+    throw markNotSent(
+      new Error("Wallet not connected — please connect your wallet"),
+    );
   }
 
   const account = walletClient.account;
   if (!account) {
     log.error("Wallet client has no account");
-    throw new Error("No active account");
+    throw markNotSent(new Error("No active account"));
   }
 
   // Preflight: simulate the call against the public RPC so a genuine
@@ -546,20 +549,20 @@ export async function writeContract(params: {
     publicClient.estimateContractGas(call),
     estimateClampedFees(publicClient),
   ]);
-  if (fees.status === "rejected") throw fees.reason;
+  if (fees.status === "rejected") throw markNotSent(fees.reason);
 
   if (
     simulation.status === "rejected" &&
     isApplicationHttpError(simulation.reason) &&
     !hasRevertData(simulation.reason)
   )
-    throw simulation.reason;
+    throw markNotSent(simulation.reason);
   if (
     gasEstimate.status === "rejected" &&
     isApplicationHttpError(gasEstimate.reason) &&
     !hasRevertData(gasEstimate.reason)
   )
-    throw gasEstimate.reason;
+    throw markNotSent(gasEstimate.reason);
 
   const simulationTransportFailure =
     simulation.status === "rejected" &&
