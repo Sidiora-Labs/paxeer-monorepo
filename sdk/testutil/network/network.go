@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
 	"text/template"
 	"time"
@@ -175,6 +177,9 @@ type (
 
 		Config   Config
 		fileLock *flock.Flock
+
+		signals     chan os.Signal
+		cleanupOnce sync.Once
 	}
 
 	// Validator defines an in-process Tendermint validator node. Through this object,
@@ -434,9 +439,16 @@ func New(t *testing.T, cfg Config) *Network {
 
 	t.Log("started test network")
 
-	// Ensure we cleanup incase any test was abruptly halted (e.g. SIGINT) as any
-	// defer in a test would not be called.
-	server.TrapSignal(network.Cleanup)
+	// Signals bypass the test's deferred cleanup. Only listen while this
+	// network owns the test network lock.
+	network.signals = make(chan os.Signal, 1)
+	signal.Notify(network.signals, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		if sig, ok := <-network.signals; ok {
+			network.Cleanup()
+			os.Exit(128 + int(sig.(syscall.Signal)))
+		}
+	}()
 
 	acquired = true
 	return network
@@ -509,9 +521,17 @@ func (n *Network) WaitForNextBlock() error {
 // Cleanup removes the root testing (temporary) directory and stops both the
 // Tendermint and API services. It allows other callers to create and start
 // test networks. This method must be called when a test is finished, typically
-// in a defer.
+// in a defer. Concurrent calls wait for the same cleanup to finish.
 func (n *Network) Cleanup() {
+	n.cleanupOnce.Do(n.cleanup)
+}
+
+func (n *Network) cleanup() {
 	defer func() {
+		// Stop guarantees no further sends before we close the channel
+		// to release the listener on ordinary cleanup.
+		signal.Stop(n.signals)
+		close(n.signals)
 		lock.Unlock()
 		n.T.Log("released test network lock")
 	}()
