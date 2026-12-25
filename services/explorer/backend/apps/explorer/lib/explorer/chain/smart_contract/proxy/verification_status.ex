@@ -48,9 +48,11 @@ defmodule Explorer.Chain.SmartContract.Proxy.VerificationStatus do
   def insert_status(uid, status, address_hash) do
     {:ok, hash} = if is_binary(address_hash), do: Chain.string_to_address_hash(address_hash), else: {:ok, address_hash}
 
+    insert_options = if Repo.in_transaction?(), do: [mode: :savepoint], else: []
+
     %__MODULE__{}
     |> changeset(%{uid: uid, status: status, contract_address_hash: hash})
-    |> Repo.insert(mode: :savepoint)
+    |> Repo.insert(insert_options)
   end
 
   @doc """
@@ -120,4 +122,3 @@ defmodule Explorer.Chain.SmartContract.Proxy.VerificationStatus do
 
   def set_proxy_verification_result(_empty_or_error, uid), do: update_status(uid, :fail)
 end
-

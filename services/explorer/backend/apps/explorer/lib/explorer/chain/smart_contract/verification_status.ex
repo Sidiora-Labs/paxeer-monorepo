@@ -80,10 +80,12 @@ defmodule Explorer.Chain.SmartContract.VerificationStatus do
   def insert_status(uid, status, address_hash) do
     {:ok, hash} = if is_binary(address_hash), do: Chain.string_to_address_hash(address_hash), else: address_hash
 
+    insert_options = if Repo.in_transaction?(), do: [mode: :savepoint], else: []
+
     result =
       %__MODULE__{}
       |> changeset(%{uid: uid, status: status, contract_address_hash: hash})
-      |> Repo.insert(mode: :savepoint)
+      |> Repo.insert(insert_options)
 
     case result do
       {:error, changeset} ->
@@ -153,19 +155,23 @@ defmodule Explorer.Chain.SmartContract.VerificationStatus do
 
   def validate_uid(_), do: :error
 
-  defp mb_find_uid_in_queue(:unknown_uid, uid) do
-    SolidityPublisherWorker
-    |> QuePersistence.all()
-    |> Enum.find_value(fn
-      %Que.Job{arguments: {"flattened_api", _, _, ^uid}} ->
-        :pending
+  defp mb_find_uid_in_queue(status, uid) when status in [:unknown_uid, :pending] do
+    jobs =
+      if status == :pending,
+        do: QuePersistence.failed(SolidityPublisherWorker),
+        else: QuePersistence.all(SolidityPublisherWorker)
 
-      %Que.Job{arguments: {"json_api", _, _, ^uid}} ->
+    Enum.find_value(jobs, status, fn
+      %Que.Job{arguments: {format, _, _, ^uid}, status: :failed} when format in ["flattened_api", "json_api"] ->
+        :fail
+
+      %Que.Job{arguments: {format, _, _, ^uid}, status: state}
+      when format in ["flattened_api", "json_api"] and state in [:queued, :started] ->
         :pending
 
       _ ->
         nil
-    end) || :unknown_uid
+    end)
   end
 
   defp mb_find_uid_in_queue(other_status, _), do: other_status
