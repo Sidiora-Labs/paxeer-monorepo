@@ -4,6 +4,7 @@ import React from 'react';
 import type { SearchResultItem } from 'types/client/search';
 import type { PaginationParams } from 'ui/shared/pagination/types';
 
+import { getRegistryEntry } from 'lib/address/registry';
 import { useSettingsContext } from 'lib/contexts/settings';
 import { TableBody, TableColumnHeader, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
 import useTablePage from 'ui/addresses/useTablePage';
@@ -64,7 +65,11 @@ interface CardProps extends Props {
 function ResultCard({ items, searchTerm, pagination, isLoading, kind, total, pager, pageSize }: CardProps) {
   const settings = useSettingsContext();
   const [ title, ...headers ] = columns[kind];
-  const firstWidth = kind === 'transaction' ? '340px' : { base: '170px', md: '245px' };
+  const hasRegistryAddress = kind === 'address' && items.some(item =>
+    'address_hash' in item && Boolean(item.address_hash && getRegistryEntry(item.address_hash)),
+  );
+  const addressWidth = hasRegistryAddress ? '305px' : { base: '170px', md: '245px' };
+  const firstWidth = kind === 'transaction' ? '340px' : addressWidth;
   const paged = pagination.hasNextPage || pagination.page > 1;
   const summary = paged ? 'Found 50+ matching results' : `Found ${ total } matching result${ total === 1 ? '' : 's' }`;
 

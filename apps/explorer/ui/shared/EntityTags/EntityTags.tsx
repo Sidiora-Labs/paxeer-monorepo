@@ -14,11 +14,12 @@ interface Props {
   className?: string;
   tags: Array<TEntityTag>;
   addressHash?: string;
+  registryEntry?: boolean;
   isLoading?: boolean;
   noColors?: boolean;
 }
 
-const EntityTags = ({ tags, addressHash, className, isLoading, noColors }: Props) => {
+const EntityTags = ({ tags, addressHash, registryEntry, className, isLoading, noColors }: Props) => {
   const isMobile = useIsMobile();
   const visibleNum = isMobile ? 2 : 3;
 
@@ -32,6 +33,10 @@ const EntityTags = ({ tags, addressHash, className, isLoading, noColors }: Props
 
   const tagMaxW = (() => {
     if (tags.length === 1) {
+      return { base: '100%', lg: 'var(--chakra-spacing-75)' };
+    }
+
+    if (registryEntry) {
       return { base: '100%', lg: 'var(--chakra-spacing-75)' };
     }
 
@@ -97,7 +102,16 @@ const EntityTags = ({ tags, addressHash, className, isLoading, noColors }: Props
   })();
 
   return (
-    <Flex className={ className } columnGap={ 2 } rowGap={ 2 } flexWrap="nowrap" alignItems="center" flexGrow={ 1 } maxW="100%" overflow="hidden">
+    <Flex
+      className={ className }
+      columnGap={ 2 }
+      rowGap={ 2 }
+      flexWrap={ registryEntry ? 'wrap' : 'nowrap' }
+      alignItems="center"
+      flexGrow={ 1 }
+      maxW="100%"
+      overflow="hidden"
+    >
       { content }
     </Flex>
   );

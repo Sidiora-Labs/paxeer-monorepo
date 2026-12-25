@@ -7,6 +7,7 @@ import type { EntityTag as Tag } from 'ui/shared/EntityTags/types';
 import { route } from 'nextjs/routes';
 
 import config from 'configs/app';
+import useContractOrigin from 'lib/address/useContractOrigin';
 import useApiQuery from 'lib/api/useApiQuery';
 import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
 import getNetworkValidationActionText from 'lib/networks/getNetworkValidationActionText';
@@ -73,6 +74,9 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
   const addressHash = getQueryParamString(router.query.hash);
 
   const addressType = addressQuery.data?.is_contract && addressQuery.data?.proxy_type !== 'eip7702' ? 'contract' : 'eoa';
+  const originLookupEnabled = !isLoading && Boolean(addressQuery.data?.is_contract && addressQuery.data.proxy_type !== 'eip7702' &&
+    !addressQuery.data.creator_address_hash && !addressQuery.data.creation_transaction_hash && addressHash);
+  const contractOrigin = useContractOrigin(addressHash, originLookupEnabled);
 
   const unifiedAccountQuery = useApiQuery('general:paxeer_x_unified_account', {
     pathParams: { hash: addressHash },
@@ -164,6 +168,20 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
             { data.creation_transaction_hash && <TxEntity hash={ data.creation_transaction_hash } truncation="constant" noIcon/> }
             { addressQuery.data?.creation_status && <ContractCreationStatus status={ addressQuery.data.creation_status }/> }
           </Flex>
+        </SummaryItem>
+      ) }
+      { !creatorAddressHash && !data.creation_transaction_hash && contractOrigin?.kind === 'created' && (
+        <SummaryItem label="Created in transaction">
+          <Flex align="center" wrap="wrap" gap={ 1 }>
+            <TxEntity hash={ contractOrigin.transactionHash } truncation="constant" noIcon/>
+            <Text color="text.secondary">by</Text>
+            <AddressEntity address={{ hash: contractOrigin.creator }} truncation="constant" noIcon/>
+          </Flex>
+        </SummaryItem>
+      ) }
+      { !creatorAddressHash && !data.creation_transaction_hash && contractOrigin?.kind === 'first_seen' && (
+        <SummaryItem label="First seen in transaction">
+          <TxEntity hash={ contractOrigin.transactionHash } truncation="constant" noIcon/>
         </SummaryItem>
       ) }
       { data.token && <SummaryItem label="Token tracker"><TokenEntity token={ data.token } isLoading={ isLoading } noCopy/></SummaryItem> }

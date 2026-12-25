@@ -13,6 +13,7 @@ const OG_TYPE_DICT: Record<Route['pathname'], OGPageType> = {
   '/block/countdown': 'Regular page',
   '/block/countdown/[height]': 'Regular page',
   '/accounts': 'Root page',
+  '/exchange-wallets': 'Root page',
   '/accounts/label/[slug]': 'Root page',
   '/address/[hash]': 'Regular page',
   '/verified-contracts': 'Root page',
@@ -105,6 +106,7 @@ const OG_TYPE_DICT: Record<Route['pathname'], OGPageType> = {
   '/api/healthz': 'Regular page',
   '/api/assistant': 'Regular page',
   '/api/inference': 'Regular page',
+  '/api/incipio-pools': 'Regular page',
   '/api/config': 'Regular page',
 };
 

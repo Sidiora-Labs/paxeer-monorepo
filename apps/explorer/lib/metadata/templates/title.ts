@@ -18,6 +18,7 @@ const TEMPLATE_MAP: Record<Route['pathname'], string> & Record<'/chains' | '/cha
   '/block/countdown': '%network_name% block countdown index',
   '/block/countdown/[height]': '%network_name% block %height% countdown',
   '/accounts': '%network_name% top accounts',
+  '/exchange-wallets': '%network_name% exchange wallets',
   '/chains': '%network_name% chains',
   '/chains/[id]': '%network_name% chain %id%',
   '/accounts/label/[slug]': '%network_name% addresses search by label',
@@ -110,6 +111,7 @@ const TEMPLATE_MAP: Record<Route['pathname'], string> & Record<'/chains' | '/cha
   '/api/healthz': '%network_name% node API health check',
   '/api/assistant': '%network_name% assistant API',
   '/api/inference': '%network_name% inference API',
+  '/api/incipio-pools': '%network_name% node API incipio pool list',
   '/api/config': '%network_name% node API app config',
 };
 

@@ -6,6 +6,8 @@ import type { QuickSearchResultItem } from 'types/client/search';
 
 import config from 'configs/app';
 import { fromBech32Address, isBech32Address } from 'lib/address/bech32';
+import { matchesRegistrySearch, mergeRegistrySearchResults } from 'lib/address/registry';
+import useIncipioPools from 'lib/address/useIncipioPools';
 import useApiQuery from 'lib/api/useApiQuery';
 import useDebounce from 'lib/hooks/useDebounce';
 import useUpdateValueEffect from 'lib/hooks/useUpdateValueEffect';
@@ -23,6 +25,7 @@ export default function useSearchQuery(withRedirectCheck?: boolean) {
   const initialValue = q.current;
 
   const [ searchTerm, setSearchTerm ] = React.useState(initialValue);
+  const poolSnapshot = useIncipioPools();
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const pathname = router.pathname;
@@ -56,16 +59,29 @@ export default function useSearchQuery(withRedirectCheck?: boolean) {
     query.onFilterChange({ q: debouncedSearchTerm });
   }, debouncedSearchTerm);
 
+  const registryQuery = React.useMemo(() => {
+    if (
+      !query.data || query.isPlaceholderData || query.isError || query.pagination.page !== 1 ||
+      matchesRegistrySearch(debouncedSearchTerm).length === 0
+    ) return query;
+    return {
+      ...query,
+      data: { ...query.data, items: mergeRegistrySearchResults(query.data.items, debouncedSearchTerm) },
+    };
+    // the pool list can grow while the page is open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ debouncedSearchTerm, poolSnapshot, query ]);
+
   return React.useMemo(() => ({
     searchTerm,
     debouncedSearchTerm,
     handleSearchTermChange: setSearchTerm,
-    query,
+    query: registryQuery,
     redirectCheckQuery,
     pathname,
     zetaChainCCTXQuery,
     externalSearchItem: getExternalSearchItem(debouncedSearchTerm),
-  }), [ debouncedSearchTerm, pathname, query, redirectCheckQuery, searchTerm, zetaChainCCTXQuery ]);
+  }), [ debouncedSearchTerm, pathname, redirectCheckQuery, registryQuery, searchTerm, zetaChainCCTXQuery ]);
 }
 
 type AssistantSearch = {

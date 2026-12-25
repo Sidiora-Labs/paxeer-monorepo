@@ -2,6 +2,7 @@
 
 import React from 'react';
 
+import { ADDRESS_REGISTRY } from 'lib/address/registry';
 import * as addressMock from 'mocks/address/address';
 import { Provider } from 'toolkit/chakra/provider';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -75,6 +76,52 @@ describe('AddressEntity', () => {
     );
 
     expect(container.querySelector('[data-entity-content]')?.textContent).toBe(addressMock.withName.name);
+  });
+
+  it('keeps a contract name ahead of the registry label', () => {
+    const hash = '0xcD58a547A6Fe6C810c0F18053c946AAb0d5016FF';
+    const { container } = render(
+      <Provider>
+        <AddressEntity address={{ ...addressMock.contract, hash, implementations: null, proxy_type: null }}/>
+      </Provider>,
+    );
+
+    expect(container.querySelector('[data-entity-content]')?.textContent).toBe(addressMock.contract.name);
+    expect(container.querySelector('img[src*="azbit-mark.svg"]')).toBeNull();
+  });
+
+  it('puts the label of our own product before the raw contract name', () => {
+    const entry = ADDRESS_REGISTRY.find(item => item.kind === 'launchpad');
+    const { container } = render(
+      <Provider>
+        <AddressEntity address={{ ...addressMock.contract, hash: entry?.address ?? '', name: 'PoolBeacon' }}/>
+      </Provider>,
+    );
+
+    expect(container.querySelector('[data-entity-content]')?.textContent).toBe(entry?.name);
+    expect(container.querySelector('img[src*="incipio-mark.png"]')).not.toBeNull();
+  });
+
+  it('draws the registry mark when the on-chain name is the registry name', () => {
+    const { container } = render(
+      <Provider>
+        <AddressEntity address={{ hash: '0xcD58a547A6Fe6C810c0F18053c946AAb0d5016FF', name: 'Azbit Exchange Wallet', is_contract: false }}/>
+      </Provider>,
+    );
+
+    expect(container.querySelector('img[src*="azbit-mark.svg"]')).not.toBeNull();
+    expect(container.querySelector('[data-entity-content]')?.textContent).toBe('Azbit Exchange Wallet');
+  });
+
+  it('keeps a different address name with the registry icon', () => {
+    const { container } = render(
+      <Provider>
+        <AddressEntity address={{ hash: '0xcD58a547A6Fe6C810c0F18053c946AAb0d5016FF', name: 'Private wallet', is_contract: false }}/>
+      </Provider>,
+    );
+
+    expect(container.querySelector('img[src*="azbit-mark.svg"]')).not.toBeNull();
+    expect(container.querySelector('[data-entity-content]')?.textContent).toBe('Private wallet');
   });
 
   it('closes the row with the copy control unless the caller drops it', () => {

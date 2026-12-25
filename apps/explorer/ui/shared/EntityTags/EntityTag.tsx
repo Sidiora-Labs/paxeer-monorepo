@@ -3,7 +3,6 @@ import React from 'react';
 
 import type { EntityTag as TEntityTag } from './types';
 
-import { useMultichainContext } from 'lib/contexts/multichain';
 import * as mixpanel from 'lib/mixpanel/index';
 import { Link, LinkExternalIcon } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
@@ -22,9 +21,7 @@ interface Props extends HTMLChakraProps<'span'> {
 }
 
 const EntityTag = ({ data, addressHash, isLoading, noLink, noColors, ...rest }: Props) => {
-  const multichainContext = useMultichainContext();
-
-  const linkParams = !noLink ? getTagLinkParams(data, multichainContext) : undefined;
+  const linkParams = !noLink ? getTagLinkParams(data) : undefined;
   const hasLink = Boolean(linkParams);
   const iconColor = (!noColors && data.meta?.textColor) || 'icon.secondary';
 
@@ -55,9 +52,9 @@ const EntityTag = ({ data, addressHash, isLoading, noLink, noColors, ...rest }: 
   return (
     <EntityTagTooltip data={ data }>
       <Link
-        external={ linkParams?.type === 'external' }
+        external={ hasLink }
         href={ linkParams?.href }
-        onClick={ handleLinkClick }
+        onClick={ hasLink ? handleLinkClick : undefined }
         noIcon
         cursor={ hasLink ? 'pointer' : 'default' }
         { ...rest }
@@ -69,10 +66,10 @@ const EntityTag = ({ data, addressHash, isLoading, noLink, noColors, ...rest }: 
           fontSize="12px"
           bg={ !noColors ? data.meta?.bgColor : undefined }
           color={ !noColors ? data.meta?.textColor : undefined }
-          startElement={ <EntityTagIcon data={ data } noColors={ noColors }/> }
+          startElement={ <EntityTagIcon data={ data } addressHash={ addressHash } noColors={ noColors }/> }
           truncated
-          endElement={ linkParams?.type === 'external' ? <LinkExternalIcon color={ iconColor }/> : null }
-          endElementProps={ linkParams?.type === 'external' ? { ml: -1 } : undefined }
+          endElement={ hasLink ? <LinkExternalIcon color={ iconColor }/> : null }
+          endElementProps={ hasLink ? { ml: -1 } : undefined }
           _hover={ hasLink ? { opacity: 0.76 } : undefined }
           variant={ hasLink ? 'clickable' : 'subtle' }
         >

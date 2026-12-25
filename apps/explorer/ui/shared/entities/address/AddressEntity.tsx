@@ -6,9 +6,12 @@ import type { AddressParam } from 'types/api/addressParams';
 import { route } from 'nextjs/routes';
 
 import { toBech32Address } from 'lib/address/bech32';
+import { getRegistryEntry, isProductEntry } from 'lib/address/registry';
+import useIncipioPools from 'lib/address/useIncipioPools';
 import { useAddressHighlightContext } from 'lib/contexts/addressHighlight';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { useSettingsContext } from 'lib/contexts/settings';
+import { Image } from 'toolkit/chakra/image';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import * as EntityBase from 'ui/shared/entities/base/components';
@@ -43,10 +46,15 @@ const Link = chakra((props: LinkProps) => {
   );
 });
 
-type IconProps = Pick<EntityProps, 'address' | 'isSafeAddress'> & EntityBase.IconBaseProps;
+type IconProps = Pick<EntityProps, 'address' | 'isSafeAddress' | 'noRegistryLabel'> & EntityBase.IconBaseProps;
+
+function getRegistryLabel(address: AddressProp, chain?: EntityProps['chain'], noRegistryLabel?: boolean) {
+  return !chain && !noRegistryLabel ? getRegistryEntry(address.hash, Boolean(address.is_contract)) : undefined;
+}
 
 const Icon = (props: IconProps) => {
-  if (props.noIcon) {
+  const registryEntry = getRegistryLabel(props.address, props.chain, props.noRegistryLabel);
+  if (props.noIcon && !registryEntry) {
     return null;
   }
 
@@ -65,6 +73,19 @@ const Icon = (props: IconProps) => {
 
   if (props.isLoading) {
     return <Skeleton { ...styles } loading borderRadius="full" flexShrink={ 0 }/>;
+  }
+
+  if (registryEntry) {
+    return (
+      <Image
+        src={ registryEntry.logo.mark }
+        alt={ `${ registryEntry.entity } logo` }
+        boxSize="18px"
+        marginRight={ styles.marginRight }
+        borderRadius={ 0 }
+        flexShrink={ 0 }
+      />
+    );
   }
 
   if ('src' in props || 'name' in props) {
@@ -132,7 +153,7 @@ const Icon = (props: IconProps) => {
   );
 };
 
-export type ContentProps = Omit<EntityBase.ContentBaseProps, 'text'> & Pick<EntityProps, 'address'> & { altHash?: string };
+export type ContentProps = Omit<EntityBase.ContentBaseProps, 'text'> & Pick<EntityProps, 'address' | 'noRegistryLabel' | 'chain'> & { altHash?: string };
 
 const Content = chakra((props: ContentProps) => {
   const displayedAddress = getDisplayedAddress(props.address, props.altHash);
@@ -145,19 +166,21 @@ const Content = chakra((props: ContentProps) => {
     return getTagName(tagData, props.address.hash);
   })();
   const nameText = nameTag || props.address.ens_domain_name || props.address.name;
+  const registryEntry = getRegistryLabel(props.address, props.chain, props.noRegistryLabel);
+  const displayedName = (isProductEntry(registryEntry) ? registryEntry?.name : undefined) || nameText || registryEntry?.name;
 
   const isProxy = props.address.implementations && props.address.implementations.length > 0 && props.address.proxy_type !== 'eip7702';
 
-  if (isProxy) {
+  if (isProxy && !isProductEntry(registryEntry)) {
     return <AddressEntityContentProxy { ...props }/>;
   }
 
-  if (nameText) {
+  if (displayedName) {
     const styles = getContentProps(props.variant);
 
     const label = (
       <VStack gap={ 0 } py={ 1 } color="inherit">
-        <Box fontWeight="semibold" whiteSpace="pre-wrap" wordBreak="break-word">{ nameText }</Box>
+        <Box fontWeight="semibold" whiteSpace="pre-wrap" wordBreak="break-word">{ displayedName }</Box>
         <Box whiteSpace="pre-wrap" wordBreak="break-word">
           { displayedAddress }
         </Box>
@@ -172,8 +195,16 @@ const Content = chakra((props: ContentProps) => {
         interactive={ props.tooltipInteractive }
         disabled={ props.noTooltip }
       >
-        <Skeleton loading={ props.isLoading } overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" data-entity-content { ...styles }>
-          { nameText }
+        <Skeleton
+          loading={ props.isLoading }
+          overflow={ registryEntry ? 'visible' : 'hidden' }
+          textOverflow={ registryEntry ? 'clip' : 'ellipsis' }
+          whiteSpace="nowrap"
+          fontWeight={ registryEntry ? 'semibold' : undefined }
+          data-entity-content
+          { ...styles }
+        >
+          { displayedName }
         </Skeleton>
       </Tooltip>
     );
@@ -199,6 +230,40 @@ const Copy = (props: CopyProps) => {
 };
 
 const Container = EntityBase.Container;
+const registryPillStyles = {
+  minW: 'max-content',
+  gap: 1.5,
+  px: 1.5,
+  py: 0.5,
+  borderWidth: '1px',
+  borderColor: { _dark: 'rgba(24, 201, 148, 0.42)', _light: 'rgba(23, 135, 94, 0.38)' },
+  bg: { _dark: 'rgba(24, 201, 148, 0.14)', _light: 'rgba(23, 135, 94, 0.12)' },
+  borderRadius: 'pill',
+} as const;
+
+const officialRegistryPillStyles = {
+  ...registryPillStyles,
+  borderColor: { _dark: 'rgba(135, 168, 255, 0.42)', _light: 'rgba(43, 79, 218, 0.38)' },
+  bg: 'badge.blue.bg',
+  css: {
+    '& > img': { marginRight: 0 },
+    // the copy button keeps its touch size and gives up its empty side room, so that the name stays whole on a phone and a tablet
+    '& > button': { marginLeft: { base: '-6px', lg: '-2px', xl: 1 }, marginRight: { base: '-12px', lg: '-6px', xl: 0 } },
+  },
+} as const;
+
+const getRegistryPillStyles = (entry: ReturnType<typeof getRegistryEntry>) =>
+  entry?.kind === 'exchange' ? registryPillStyles : officialRegistryPillStyles;
+
+const RegistryContainer = chakra(({ address, ...props }: EntityBase.ContainerBaseProps & { address: AddressProp }) => {
+  const entry = getRegistryEntry(address.hash, Boolean(address.is_contract));
+  return (
+    <Container
+      { ...props }
+      { ...(entry ? getRegistryPillStyles(entry) : {}) }
+    />
+  );
+});
 
 interface AddressProp extends Partial<AddressParam> {
   hash: string;
@@ -209,20 +274,23 @@ export interface EntityProps extends EntityBase.EntityBaseProps {
   isSafeAddress?: boolean;
   noHighlight?: boolean;
   noAltHash?: boolean;
+  noRegistryLabel?: boolean;
 }
 
 const AddressEntity = (props: EntityProps) => {
+  useIncipioPools();
   const multichainContext = useMultichainContext();
   const partsProps = distributeEntityProps(props, multichainContext);
   const highlightContext = useAddressHighlightContext(props.noHighlight);
   const settingsContext = useSettingsContext();
 
   const altHash = !props.noAltHash && settingsContext?.addressFormat === 'bech32' ? toBech32Address(props.address.hash) : undefined;
+  const registryEntry = getRegistryLabel(props.address, props.chain, props.noRegistryLabel);
 
   // inside highlight context all tooltips should be interactive
   // because non-interactive ones will not pass 'onMouseLeave' event to the parent component
   // see issue - https://github.com/chakra-ui/chakra-ui/issues/9939#issuecomment-2810567024
-  const content = <Content { ...partsProps.content } altHash={ altHash } tooltipInteractive={ Boolean(highlightContext) }/>;
+  const content = <Content { ...partsProps.content } chain={ props.chain } altHash={ altHash } tooltipInteractive={ Boolean(highlightContext) }/>;
 
   return (
     <Container
@@ -236,6 +304,7 @@ const AddressEntity = (props: EntityProps) => {
       zIndex={ 0 }
       w="fit-content"
       maxW="100%"
+      { ...(registryEntry ? getRegistryPillStyles(registryEntry) : {}) }
       data-entity-kind="address"
     >
       <Icon { ...partsProps.icon } tooltipInteractive={ Boolean(highlightContext) }/>
@@ -249,6 +318,7 @@ export default React.memo(chakra(AddressEntity));
 
 export {
   Container,
+  RegistryContainer,
   Link,
   Icon,
   Content,

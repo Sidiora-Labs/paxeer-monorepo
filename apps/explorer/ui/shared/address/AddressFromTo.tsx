@@ -2,6 +2,7 @@ import type { ConditionalValue } from '@chakra-ui/react';
 import { Flex, Grid, chakra, useBreakpointValue } from '@chakra-ui/react';
 import React from 'react';
 
+import { getRegistryEntry } from 'lib/address/registry';
 import type { EntityProps } from 'ui/shared/entities/address/AddressEntity';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import AddressEntityWithTokenFilter from 'ui/shared/entities/address/AddressEntityWithTokenFilter';
@@ -69,6 +70,8 @@ const AddressFromTo = ({
 
   const fromChainId = 'chainType' in from && from.chainType === 'zeta' ? from.chainId : undefined;
   const toChainId = to && 'chainType' in to && to.chainType === 'zeta' ? to.chainId : undefined;
+  const isRegistryFrom = !('chainType' in from) && Boolean(getRegistryEntry(from.hash));
+  const isRegistryTo = Boolean(to && !('chainType' in to) && getRegistryEntry(to.hash));
 
   if (mode === 'compact') {
     return (
@@ -132,6 +135,15 @@ const AddressFromTo = ({
           '& > [data-entity] [data-entity-content] > span': {
             display: 'block', maxW: 'full', overflow: 'hidden', textOverflow: 'ellipsis',
           },
+          '& > .address-from-to_registry': {
+            gridColumn: '1 / -1', width: '100%', maxWidth: '100%', minWidth: 0, marginLeft: 0,
+          },
+          '& > .address-from-to_registry [data-entity-link]': {
+            minWidth: 0, whiteSpace: 'normal',
+          },
+          '& > .address-from-to_registry [data-entity-content]': {
+            minWidth: 0, whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', wordBreak: 'break-word',
+          },
         },
       }}
     >
@@ -146,6 +158,7 @@ const AddressFromTo = ({
         truncation={ truncation }
         mr={ isOutgoing ? 4 : 2 }
         chainId={ fromChainId }
+        className={ isRegistryFrom ? 'address-from-to_registry' : undefined }
         w="auto"
       />
       { direction ? (
@@ -168,6 +181,7 @@ const AddressFromTo = ({
           truncation={ truncation }
           ml={ 3 }
           chainId={ toChainId }
+          className={ isRegistryTo ? 'address-from-to_registry' : undefined }
           w="auto"
         />
       ) }

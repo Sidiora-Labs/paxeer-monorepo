@@ -3,14 +3,17 @@ import React from 'react';
 import config from 'configs/app';
 import multichainConfig from 'configs/multichain';
 import { isBech32Address, fromBech32Address } from 'lib/address/bech32';
+import { matchesRegistrySearch, mergeRegistrySearchResults } from 'lib/address/registry';
+import useIncipioPools from 'lib/address/useIncipioPools';
 import useApiQuery from 'lib/api/useApiQuery';
 import useDebounce from 'lib/hooks/useDebounce';
 import { getExternalSearchItem } from 'lib/search/externalSearch';
 
 import useSearchMultichain from './useSearchMultichain';
 
-export default function useQuickSearchQuery() {
-  const [ searchTerm, setSearchTerm ] = React.useState('');
+export default function useQuickSearchQuery(initialValue = '') {
+  const [ searchTerm, setSearchTerm ] = React.useState(initialValue);
+  const poolSnapshot = useIncipioPools();
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
@@ -45,14 +48,20 @@ export default function useQuickSearchQuery() {
   });
 
   const query = isMultichain ? multichainQuery : mainQuery;
+  const registryQuery = React.useMemo(() => {
+    if (!query.data || query.isPlaceholderData || query.isError || matchesRegistrySearch(debouncedSearchTerm).length === 0) return query;
+    return { ...query, data: mergeRegistrySearchResults(query.data, debouncedSearchTerm, 5) };
+    // the pool list can grow while the page is open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ debouncedSearchTerm, poolSnapshot, query ]);
 
   return React.useMemo(() => ({
     searchTerm,
     debouncedSearchTerm,
     handleSearchTermChange: setSearchTerm,
-    query,
+    query: registryQuery,
     redirectCheckQuery,
     externalSearchItem: getExternalSearchItem(debouncedSearchTerm),
     zetaChainCCTXQuery,
-  }), [ debouncedSearchTerm, query, redirectCheckQuery, searchTerm, zetaChainCCTXQuery ]);
+  }), [ debouncedSearchTerm, redirectCheckQuery, registryQuery, searchTerm, zetaChainCCTXQuery ]);
 }
