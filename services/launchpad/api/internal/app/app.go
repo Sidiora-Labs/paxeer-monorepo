@@ -86,6 +86,7 @@ type App struct {
 	sseHub           *sse.Hub
 	cache            *cache.Cache
 	limiter          *ratelimit.Limiter
+	visibility       store.Visibility
 }
 
 // New builds every component. core/api owns no schema and runs no migrations: it
@@ -177,6 +178,19 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 		}
 	}()
 	st := store.New(pool, rdb)
+	var visibility store.Visibility
+	if cfg.APIRole == literalSockets {
+		visibility, err = store.ParsePublicVisibility(os.Getenv("LAUNCHPAD_PUBLIC_EXCLUSIONS"))
+	} else {
+		visibility, err = st.PublicVisibility(ctx, os.Getenv("LAUNCHPAD_PUBLIC_EXCLUSIONS"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if cfg.APIRole == literalSockets {
+		logger.Info("public exclusions", slog.Int("hidden_addresses", len(visibility.Coins)+len(visibility.Accounts)))
+	}
+	frameFilter := store.NewPublicFrameFilter(visibility)
 	responseCache := cache.New(4096)
 	br := broker.New(broker.Options{Redis: subRdb, Logger: logger})
 
@@ -298,7 +312,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 			trustedProxies = append(trustedProxies, cidr)
 		}
 	}
-	wsHub := ws.NewHub(ws.Options{PrivateStream: privateStream, TopicRegistry: topicRegistry, Fanout: fanout, TrustedProxyCIDRs: trustedProxies, AllowedOrigins: strings.Split(cfg.CORSAllowedOrigins, ","),
+	wsHub := ws.NewHub(ws.Options{PrivateStream: privateStream, TopicRegistry: topicRegistry, Fanout: fanout, TrustedProxyCIDRs: trustedProxies, AllowedOrigins: strings.Split(cfg.CORSAllowedOrigins, ","), Visibility: visibility, FrameFilter: frameFilter,
 		Broker:     br,
 		Logger:     logger,
 		SendBuffer: cfg.ClientSendBuffer,
@@ -306,7 +320,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 		MaxConns:   cfg.WSMaxConnections,
 		MaxPerIP:   cfg.WSMaxPerIP,
 	})
-	sseHub := sse.NewHub(sse.Options{PrivateStream: privateStream, Fanout: fanout, TrustedProxyCIDRs: trustedProxies, AllowedOrigins: strings.Split(cfg.CORSAllowedOrigins, ","),
+	sseHub := sse.NewHub(sse.Options{PrivateStream: privateStream, Fanout: fanout, TrustedProxyCIDRs: trustedProxies, AllowedOrigins: strings.Split(cfg.CORSAllowedOrigins, ","), Visibility: visibility, FrameFilter: frameFilter,
 		Broker:     br,
 		Logger:     logger,
 		SendBuffer: cfg.ClientSendBuffer,
@@ -349,12 +363,13 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 		logger: logger,
 		pool:   pool,
 		nats:   nc, privateStream: privateStream, fanout: fanout, streamConsumers: streamConsumers, streamRelay: relay, admission: admission, authority: authority, sourceFreshness: freshness,
-		redis:   rdb,
-		subRdb:  subRdb,
-		wsHub:   wsHub,
-		sseHub:  sseHub,
-		cache:   responseCache,
-		limiter: limiter,
+		redis:      rdb,
+		subRdb:     subRdb,
+		wsHub:      wsHub,
+		sseHub:     sseHub,
+		cache:      responseCache,
+		limiter:    limiter,
+		visibility: visibility,
 	}
 	app.batchPool = pools.batch
 	router := app.newRouter(sharedhttp.HealthDeps{
@@ -418,10 +433,6 @@ func (a *App) registerREST(ctx context.Context, router chi.Router, st *store.Sto
 	if a.cfg.APIRole == literalSockets {
 		return nil
 	}
-	visibility, err := st.PublicVisibility(ctx, os.Getenv("LAUNCHPAD_PUBLIC_EXCLUSIONS"))
-	if err != nil {
-		return err
-	}
 	var registrationErr error
 	router.Group(func(gr chi.Router) {
 		gr.Use(a.limiter.Middleware)
@@ -431,8 +442,8 @@ func (a *App) registerREST(ctx context.Context, router chi.Router, st *store.Sto
 			Redis:   a.redis,
 			KeyFunc: ratelimit.ClientKey,
 		}))
-		gr.Use(rest.PublicLists(visibility))
-		gr.Get("/v2/public-coin-exclusions", rest.PublicCoinExclusions(visibility))
+		gr.Use(rest.PublicLists(a.visibility))
+		gr.Get("/v2/public-coin-exclusions", rest.PublicCoinExclusions(a.visibility))
 		gr.Get("/status", a.statusHandler)
 		if a.cfg.NodeEnv != literalProduction {
 			registrationErr = registerDevelopmentReads(gr, developmentReadDeps{cfg: &a.cfg, store: st, cache: a.cache, admission: a.admission})
