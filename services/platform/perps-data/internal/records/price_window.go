@@ -9,8 +9,18 @@ import (
 // WindowPrice carries the index and mark prices at the start of a window.
 // Each value is null until its own source has a row at or before the bound.
 type WindowPrice struct {
-	Price     *float64
-	MarkPrice *float64
+	Price         *float64
+	MarkPrice     *float64
+	beforeListing bool
+}
+
+// Mark24h excludes unusable baselines while preserving the raw mark for
+// the legacy ticker price_24h field.
+func (w WindowPrice) Mark24h() *float64 {
+	if w.beforeListing || w.MarkPrice == nil || *w.MarkPrice <= 0 {
+		return nil
+	}
+	return w.MarkPrice
 }
 
 // priceWindowSQL locates each producer's last block by block time, then seeks
@@ -23,7 +33,8 @@ var priceWindowSQL = `WITH mark_bound AS MATERIALIZED (
  SELECT block FROM perps.index_prices WHERE block_time <= $1
  ORDER BY block_time DESC, block DESC LIMIT 1
 )
-SELECT m.market_id::text, i.index_price / $2::numeric, mp.mark_price / $2::numeric
+SELECT m.market_id::text, i.index_price / $2::numeric, mp.mark_price / $2::numeric,
+       COALESCE(m.listed_at > $1, false)
 FROM perps.markets m
 LEFT JOIN LATERAL (
  SELECT block FROM perps.mark_prices
@@ -72,10 +83,10 @@ func PriceWindowFor(ctx context.Context, db *sql.DB, now time.Time, id string) (
 	for rows.Next() {
 		var id string
 		var index, mark sql.NullString
-		if err := rows.Scan(&id, &index, &mark); err != nil {
+		var price WindowPrice
+		if err := rows.Scan(&id, &index, &mark, &price.beforeListing); err != nil {
 			return nil, err
 		}
-		var price WindowPrice
 		if price.Price, err = Decimal(index); err != nil {
 			return nil, err
 		}

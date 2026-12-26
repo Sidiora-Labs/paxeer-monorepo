@@ -73,6 +73,7 @@ type MarketRecord struct {
 	Price                 *float64 `json:"price"`
 	Change24h             *float64 `json:"change_24h"`
 	Price24h              *float64 `json:"price_24h"`
+	MarkPrice24h          *float64 `json:"mark_price_24h"`
 	Volume24h             float64  `json:"volume_24h"`
 	OpenInterest          float64  `json:"open_interest"`
 	Funding8h             *string  `json:"funding_8h"`

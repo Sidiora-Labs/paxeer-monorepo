@@ -229,6 +229,7 @@ type venueTicker struct {
 	IndexPrice            *float64 `json:"index_price"`
 	MarkPrice             *float64 `json:"mark_price"`
 	Price24h              *float64 `json:"price_24h"`
+	MarkPrice24h          *float64 `json:"mark_price_24h"`
 	UpdatedAt             *int64   `json:"updated_at"`
 	LastFundingRateHourly *string  `json:"last_funding_rate_hourly"`
 	LastFundingRate       *float64 `json:"last_funding_rate"`
@@ -242,6 +243,7 @@ type venueTickerEntry struct {
 	PaxeerSymbol          string   `json:"paxeerSymbol"`
 	MarkPrice             *float64 `json:"mark_price"`
 	Price24h              *float64 `json:"price_24h"`
+	MarkPrice24h          *float64 `json:"mark_price_24h"`
 	UpdatedAt             *int64   `json:"updated_at"`
 	IndexPrice            *float64 `json:"index_price"`
 	OpenInterest          *float64 `json:"open_interest"`
@@ -350,7 +352,9 @@ func (v *Venue) readTickers(ctx context.Context, symbol string) (result0 []venue
 			return nil, errors.New("rest: missing ticker volume")
 		}
 		entry.marketID = market
-		entry.Price24h = prices[market].MarkPrice
+		window := prices[market]
+		entry.Price24h = window.MarkPrice
+		entry.MarkPrice24h = window.Mark24h()
 		if at.Valid {
 			ms := at.Time.UnixMilli()
 			entry.UpdatedAt = &ms
@@ -377,7 +381,7 @@ func (v *Venue) ticker(w http.ResponseWriter, r *http.Request) {
 	body := venueTicker{Fields: v.Prices.Read()[entry.marketID], Symbol: entry.PaxeerSymbol, IndexPrice: entry.IndexPrice, MarkPrice: entry.MarkPrice,
 		LastFundingRateHourly: entry.LastFundingRateHourly, LastFundingRate: entry.LastFundingRate,
 		OpenInterest: entry.OpenInterest, Volume24h: entry.Volume24h,
-		Price24h: entry.Price24h, UpdatedAt: entry.UpdatedAt}
+		Price24h: entry.Price24h, MarkPrice24h: entry.MarkPrice24h, UpdatedAt: entry.UpdatedAt}
 	writeJSON(w, http.StatusOK, venueResponse{Success: true, Data: body})
 }
 

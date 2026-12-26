@@ -297,7 +297,10 @@ type MarketRecord struct {
 	PerpOiUsd              float64 `json:"perp_oi_usd"`
 	PerpVolume24hContracts float64 `json:"perp_volume_24h_contracts"`
 	PerpVolume24hUsd       float64 `json:"perp_volume_24h_usd"`
-	Price24h               float64 `json:"price_24h"`
+	// The index price 24 hours ago pairs with price on market rows and stream frames.
+	Price24h float64 `json:"price_24h" api:"nullable"`
+	// The mark price 24 hours ago pairs with perp_mark_price on market rows and stream frames.
+	MarkPrice24h *float64 `json:"mark_price_24h" api:"nullable"`
 	// Unix epoch milliseconds.
 	PriceUpdatedAt int64            `json:"price_updated_at"`
 	JSON           marketRecordJSON `json:"-"`
@@ -334,6 +337,7 @@ type marketRecordJSON struct {
 	PerpVolume24hContracts apijson.Field
 	PerpVolume24hUsd       apijson.Field
 	Price24h               apijson.Field
+	MarkPrice24h           apijson.Field
 	PriceUpdatedAt         apijson.Field
 	raw                    string
 	ExtraFields            map[string]apijson.Field
@@ -387,8 +391,12 @@ type Ticker struct {
 	IndexPrice      float64 `json:"index_price" api:"required"`
 	LastFundingRate float64 `json:"last_funding_rate" api:"required"`
 	MarkPrice       float64 `json:"mark_price" api:"required"`
-	OpenInterest    float64 `json:"open_interest" api:"required"`
-	PaxeerSymbol    Symbol  `json:"paxeerSymbol" api:"required"`
+	// The ticker's price_24h is the mark price 24 hours ago.
+	Price24h *float64 `json:"price_24h" api:"nullable"`
+	// The mark price 24 hours ago pairs with mark_price on tickers.
+	MarkPrice24h *float64 `json:"mark_price_24h" api:"nullable"`
+	OpenInterest float64  `json:"open_interest" api:"required"`
+	PaxeerSymbol Symbol   `json:"paxeerSymbol" api:"required"`
 	// PERP_<SYMBOL>_USDC.
 	Symbol string `json:"symbol" api:"required"`
 	// Price ingestion time in Unix milliseconds.
@@ -408,6 +416,8 @@ type tickerJSON struct {
 	IndexPrice      apijson.Field
 	LastFundingRate apijson.Field
 	MarkPrice       apijson.Field
+	Price24h        apijson.Field
+	MarkPrice24h    apijson.Field
 	OpenInterest    apijson.Field
 	PaxeerSymbol    apijson.Field
 	Symbol          apijson.Field

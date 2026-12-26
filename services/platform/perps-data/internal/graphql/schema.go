@@ -459,9 +459,13 @@ type OrderlyTicker {
   last_funding_rate: Float
   next_funding_time: Float
   open_interest: Float
+  "The first fill price in the last 24 hours."
   h24_open: Float
+  "The last fill price in the last 24 hours."
   h24_close: Float
+  "The highest fill price in the last 24 hours."
   h24_high: Float
+  "The lowest fill price in the last 24 hours."
   h24_low: Float
   h24_amount: Float
   h24_volume: Float
@@ -479,11 +483,13 @@ type OrderlyVolumeStats {
 type OrderlyPriceChange {
   symbol: String!
   paxeerSymbol: String!
+  "The latest index price."
   last_price: Float
   change_5m: Float
   change_30m: Float
   change_1h: Float
   change_4h: Float
+  "The fractional change from the index price 24 hours ago to the latest index price."
   change_24h: Float
   change_3d: Float
   change_7d: Float

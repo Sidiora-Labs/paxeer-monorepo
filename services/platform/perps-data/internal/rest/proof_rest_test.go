@@ -253,6 +253,8 @@ func TestVenueLatestIndexCoherence(t *testing.T) {
 	observe := func(stage string) {
 		t.Helper()
 		t.Log(stage)
+		// Each stage writes directly, bypassing the one-second list caches.
+		time.Sleep(1100 * time.Millisecond)
 		body := request(http.MethodPost, "/graphql", `{"query":"{ orderlyTickers { paxeerSymbol mark_price index_price } }"}`)
 		if raw, ok := body["errors"]; ok {
 			t.Fatalf("GraphQL errors: %s", raw)
@@ -284,7 +286,8 @@ func TestVenueLatestIndexCoherence(t *testing.T) {
 			for i, rec := range records.Markets {
 				expected := want[rec.Symbol]
 				entry := entries[i]
-				fields(entry, "symbol", "paxeerSymbol", "mark_price", "index_price", "open_interest", "last_funding_rate_hourly", "last_funding_rate",
+				fields(entry, "symbol", "paxeerSymbol", "price_24h", "mark_price_24h", "updated_at", "price_time", "price_stale", "price_max_age_ms",
+					"mark_price", "index_price", "open_interest", "last_funding_rate_hourly", "last_funding_rate",
 					"24h_open", "24h_close", "24h_high", "24h_low", "24h_amount", "24h_volume")
 				if string(entry["paxeerSymbol"]) != strconv.Quote(rec.Symbol) || string(entry["symbol"]) != strconv.Quote("PERP_"+rec.Symbol+"_USDC") ||
 					string(graph.OrderlyTickers[i]["paxeerSymbol"]) != strconv.Quote(rec.Symbol) {
@@ -313,11 +316,12 @@ func TestVenueLatestIndexCoherence(t *testing.T) {
 				if err := json.Unmarshal(oneBody["data"], &one); err != nil {
 					t.Fatal(err)
 				}
-				fields(one, "symbol", "index_price", "mark_price", "last_funding_rate_hourly", "last_funding_rate", "open_interest", "volume_24h")
+				fields(one, "symbol", "index_price", "price_24h", "mark_price_24h", "updated_at", "price_time", "price_stale", "price_max_age_ms",
+					"mark_price", "last_funding_rate_hourly", "last_funding_rate", "open_interest", "volume_24h")
 				if string(one["symbol"]) != strconv.Quote(rec.Symbol) {
 					t.Fatalf("single ticker symbol: %s", one)
 				}
-				for _, key := range []string{"index_price", "mark_price", "last_funding_rate_hourly", "last_funding_rate", "open_interest"} {
+				for _, key := range []string{"index_price", "mark_price", "price_24h", "mark_price_24h", "last_funding_rate_hourly", "last_funding_rate", "open_interest"} {
 					if !bytes.Equal(one[key], entry[key]) {
 						t.Fatalf("%s %s single/list mismatch: %s / %s", prefix, key, one[key], entry[key])
 					}
@@ -330,7 +334,9 @@ func TestVenueLatestIndexCoherence(t *testing.T) {
 				}
 				number(one, "volume_24h", ptr(0))
 				if rec.Symbol == "BTC" {
-					number(one, "open_interest", ptr(2000.75))
+					// The event reported USD at 101.25. Later marks revalue the same contracts.
+					currentMark := *expected.mark
+					number(one, "open_interest", ptr(2000.75*currentMark/101.25))
 					number(one, "last_funding_rate", ptr(-0.00005))
 					if string(one["last_funding_rate_hourly"]) != `"-0.00005"` {
 						t.Fatalf("exact hourly funding: %s", one)
@@ -455,6 +461,7 @@ func TestProofRestProducerTransportConsumer(t *testing.T) {
 		if round == 2 {
 			proofRESTExec(t, db, `UPDATE perps.mark_prices SET mark_price=71000*1e18::numeric, index_price=70999*1e18::numeric WHERE market_id=0`)
 			env = rest.ProofRESTProduceSpot(t, db, at.Add(time.Second), 53)
+			time.Sleep(1100 * time.Millisecond)
 			mark, index = 71000, 70999
 		}
 		for repeat := 0; repeat < 2; repeat++ {
@@ -485,9 +492,11 @@ func TestProofRestProducerTransportConsumer(t *testing.T) {
 
 	// Both venue lookups must agree with Markets.Record for stored mixed case.
 	proofRESTExec(t, db, `UPDATE perps.markets SET symbol='bTc' WHERE market_id=0`)
+	time.Sleep(1100 * time.Millisecond)
 	rest.ProofRESTGet(t, client, httpServer.URL, "/api/ticker/BTC", http.StatusOK)
 	rest.ProofRESTGet(t, client, httpServer.URL, "/api/orderbook/BTC", http.StatusOK)
 	proofRESTExec(t, db, `UPDATE perps.markets SET symbol='' WHERE market_id=0`)
+	time.Sleep(1100 * time.Millisecond)
 	// The route really emits this malformed identity; no HTTP layer is replaced.
 	body := rest.ProofRESTGet(t, client, httpServer.URL, "/api/markets", http.StatusOK)
 	var records []struct {

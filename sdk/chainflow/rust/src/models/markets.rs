@@ -113,6 +113,7 @@ pub struct MarketRecord {
     /// Unix epoch milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_updated_at: Option<i64>,
+    /// The index price 24 hours ago pairs with price on market rows and stream frames.
     #[serde(
         rename = "price_24h",
         default,
@@ -120,6 +121,14 @@ pub struct MarketRecord {
         serialize_with = "crate::number::option::serialize"
     )]
     pub price24h: Option<f64>,
+    /// The mark price 24 hours ago pairs with perp_mark_price on market rows and stream frames.
+    #[serde(
+        rename = "mark_price_24h",
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::number::option::serialize"
+    )]
+    pub mark_price24h: Option<f64>,
     #[serde(
         rename = "high_24h",
         default,
@@ -174,6 +183,22 @@ pub struct Ticker {
     pub paxeer_symbol: Symbol,
     #[serde(serialize_with = "crate::number::serialize")]
     pub mark_price: f64,
+    /// The ticker's price_24h is the mark price 24 hours ago.
+    #[serde(
+        rename = "price_24h",
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::number::option::serialize"
+    )]
+    pub price24h: Option<f64>,
+    /// The mark price 24 hours ago pairs with mark_price on tickers.
+    #[serde(
+        rename = "mark_price_24h",
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::number::option::serialize"
+    )]
+    pub mark_price24h: Option<f64>,
     #[serde(serialize_with = "crate::number::serialize")]
     pub index_price: f64,
     #[serde(serialize_with = "crate::number::serialize")]

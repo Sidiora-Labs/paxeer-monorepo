@@ -1364,7 +1364,9 @@ func (p *Providers) records(ctx context.Context, syms []string) (result0 []recor
 				*f.dst = *v
 			}
 		}
-		r.Price24h = prices[r.MarketID].Price
+		window := prices[r.MarketID]
+		r.Price24h = window.Price
+		r.MarkPrice24h = window.Mark24h()
 		r.TradesCount = trades.Int64
 		if updated.Valid {
 			ms := updated.Time.UnixMilli()

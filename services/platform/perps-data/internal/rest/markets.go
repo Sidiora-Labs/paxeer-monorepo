@@ -245,7 +245,9 @@ func (m *Markets) records(ctx context.Context, symbol *string) (result0 []Market
 		if hourly.Valid && eight.Valid {
 			rec.LastFundingRateHourly, rec.PerpFundingRate, rec.Funding8h = &hourly.String, &hourly.String, &eight.String
 		}
-		rec.Price24h = prices[rec.MarketID].Price
+		window := prices[rec.MarketID]
+		rec.Price24h = window.Price
+		rec.MarkPrice24h = window.Mark24h()
 		rec.Price = rec.PerpIndexPrice
 		rec.OpenInterest = long + short
 		rec.PerpOIUSD = rec.OpenInterest
