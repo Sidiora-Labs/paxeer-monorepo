@@ -675,7 +675,7 @@ defmodule Explorer.Chain.Address do
     addresses = fetch_top_addresses(options)
 
     addresses
-    |> Accounts.update()
+    |> Accounts.update(options)
 
     addresses
   end

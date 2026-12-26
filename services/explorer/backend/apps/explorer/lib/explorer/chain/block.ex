@@ -825,7 +825,7 @@ defmodule Explorer.Chain.Block do
     - `non_neg_integer`: The lowest block number from consensus blocks, or 0 if none found
   """
   @spec fetch_min_block_number() :: non_neg_integer
-  def fetch_min_block_number do
+  def fetch_min_block_number(options \\ []) do
     query =
       from(block in __MODULE__,
         select: block.number,
@@ -834,7 +834,7 @@ defmodule Explorer.Chain.Block do
         limit: 1
       )
 
-    Repo.one(query) || 0
+    Chain.select_repo(options).one(query) || 0
   rescue
     _ ->
       0
@@ -850,7 +850,7 @@ defmodule Explorer.Chain.Block do
     - `non_neg_integer`: The highest block number from consensus blocks, or 0 if none found
   """
   @spec fetch_max_block_number() :: non_neg_integer
-  def fetch_max_block_number do
+  def fetch_max_block_number(options \\ []) do
     query =
       from(block in __MODULE__,
         select: block.number,
@@ -859,7 +859,7 @@ defmodule Explorer.Chain.Block do
         limit: 1
       )
 
-    Repo.one(query) || 0
+    Chain.select_repo(options).one(query) || 0
   rescue
     _ ->
       0

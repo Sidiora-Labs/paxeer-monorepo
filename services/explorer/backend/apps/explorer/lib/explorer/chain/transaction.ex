@@ -1029,11 +1029,11 @@ defmodule Explorer.Chain.Transaction do
 
     case Keyword.fetch(options, :token_types) do
       {:ok, types} -> Map.get(types, hash)
-      :error -> hash && Token.get_token_type(hash)
+      :error -> hash && Token.get_token_type(hash, options)
     end
   end
 
-  defp token_types(transactions) do
+  defp token_types(transactions, options) do
     hashes =
       for %{input: %{bytes: <<id::binary-size(4), _::binary>>}} = tx <- transactions,
           SignatureStandards.needs_token_type?(id),
@@ -1043,7 +1043,7 @@ defmodule Explorer.Chain.Transaction do
 
     case Enum.uniq(hashes) do
       [] -> %{}
-      hashes -> Map.new(Token.get_token_types(hashes))
+      hashes -> Map.new(Token.get_token_types(hashes, options))
     end
   end
 
@@ -1615,7 +1615,7 @@ defmodule Explorer.Chain.Transaction do
           )
 
         extremum_query
-        |> Repo.one!()
+        |> Chain.select_repo(options).one!()
       end)
 
     extremums_list
@@ -2292,8 +2292,8 @@ defmodule Explorer.Chain.Transaction do
   @spec decode_transactions([__MODULE__.t()], boolean(), Keyword.t()) :: [nil | {:ok, String.t(), String.t(), map()}]
   def decode_transactions(transactions, skip_sig_provider?, opts) do
     contracts = Enum.reject(transactions, &native_call?/1)
-    smart_contract_full_abi_map = combine_smart_contract_full_abi_map(contracts)
-    opts = Keyword.put(opts, :token_types, token_types(contracts))
+    smart_contract_full_abi_map = combine_smart_contract_full_abi_map(contracts, opts)
+    opts = Keyword.put(opts, :token_types, token_types(contracts, opts))
     skip_sig_provider? = skip_sig_provider? or not match?([_], transactions)
 
     # first we assemble an empty methods map, so that decoded_input_data will skip ContractMethod.t() lookup and decoding
@@ -2364,7 +2364,7 @@ defmodule Explorer.Chain.Transaction do
 
   defp decode_remaining_transaction({decoded, _}, _, _, _, _), do: decoded
 
-  defp combine_smart_contract_full_abi_map(transactions) do
+  defp combine_smart_contract_full_abi_map(transactions, options) do
     # parse unique address hashes of smart-contracts from to_address and created_contract_address properties of the transactions list
     unique_to_address_hashes =
       transactions
@@ -2377,14 +2377,14 @@ defmodule Explorer.Chain.Transaction do
 
     # query from the DB proxy implementation objects for those address hashes
     multiple_proxy_implementations =
-      Implementation.get_proxy_implementations_for_multiple_proxies(unique_to_address_hashes)
+      Implementation.get_proxy_implementations_for_multiple_proxies(unique_to_address_hashes, options)
 
     # query from the DB address objects with smart_contract preload for all found above proxy and implementation addresses
     addresses_with_smart_contracts =
       multiple_proxy_implementations
       |> Enum.flat_map(fn proxy_implementations -> proxy_implementations.address_hashes end)
       |> Enum.concat(unique_to_address_hashes)
-      |> Chain.hashes_to_addresses(necessity_by_association: %{smart_contract: :optional})
+      |> Chain.hashes_to_addresses(Keyword.put(options, :necessity_by_association, %{smart_contract: :optional}))
       |> Enum.into(%{}, &{&1.hash, &1})
 
     # combine map %{proxy_address_hash => implementation address hashes}

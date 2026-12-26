@@ -182,6 +182,6 @@ defmodule Explorer.Migrator.MigrationStatus do
   def fetch_uncompleted_migrations do
     __MODULE__
     |> where([ms], ms.status != "completed")
-    |> Repo.all()
+    |> Repo.replica().all()
   end
 end

@@ -1,5 +1,6 @@
 defmodule BlockScoutWeb.API.V2.SearchController do
   use BlockScoutWeb, :controller
+  use BlockScoutWeb.API.V2.PaxeerX.PriceRead
   use OpenApiSpex.ControllerSpecs
 
   import BlockScoutWeb.Chain, only: [from_param: 1, fetch_scam_token_toggle: 2]

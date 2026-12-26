@@ -8,7 +8,7 @@ defmodule Explorer.Chain.Transaction.History.TodayStats do
 
   @doc "Read a single row, including during a renewal or a worker restart."
   def current(date \\ Date.utc_today()) do
-    case Repo.query!(
+    case Repo.replica().query!(
            "SELECT evm_transactions, price_submissions, gas_used FROM transaction_day_snapshots WHERE date = $1",
            [date]
          ).rows do

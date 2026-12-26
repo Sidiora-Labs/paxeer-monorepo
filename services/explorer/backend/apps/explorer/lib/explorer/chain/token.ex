@@ -701,14 +701,14 @@ defmodule Explorer.Chain.Token do
         where: token.contract_address_hash == ^hash
       )
 
-    Repo.exists?(query)
+    Repo.replica().exists?(query)
   end
 
   @doc """
   Gets the token type for a given contract address hash.
   """
   @spec get_token_type(Hash.Address.t()) :: String.t() | nil
-  def get_token_type(hash) do
+  def get_token_type(hash, options \\ []) do
     query =
       from(
         token in __MODULE__,
@@ -716,14 +716,14 @@ defmodule Explorer.Chain.Token do
         select: token.type
       )
 
-    Repo.one(query)
+    Chain.select_repo(options).one(query)
   end
 
   @doc """
   Gets the token types for a list of contract address hashes.
   """
   @spec get_token_types([Hash.Address.t()]) :: [{Hash.Address.t(), String.t()}]
-  def get_token_types(hashes) do
+  def get_token_types(hashes, options \\ []) do
     query =
       from(
         token in __MODULE__,
@@ -731,6 +731,6 @@ defmodule Explorer.Chain.Token do
         select: {token.contract_address_hash, token.type}
       )
 
-    Repo.all(query)
+    Chain.select_repo(options).all(query)
   end
 end
