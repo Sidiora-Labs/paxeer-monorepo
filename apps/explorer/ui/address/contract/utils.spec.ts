@@ -38,9 +38,16 @@ const contract = (overrides: Partial<SmartContract> = {}): SmartContract => ({
 });
 
 describe('contract display helpers', () => {
+  const twin = '0x0000000000000000000000000000000000000001';
+
+  it('ignores a verified twin for a known proxy', () => {
+    expect(getVerifiedTwin(contract({ verified_twin_address_hash: twin, proxy_type: 'eip1967' }))).toBeUndefined();
+  });
+
   it('returns the data service verified twin for an unverified contract', () => {
-    const twin = '0x0000000000000000000000000000000000000001';
     expect(getVerifiedTwin(contract({ verified_twin_address_hash: twin }))).toBe(twin);
+    expect(getVerifiedTwin(contract({ verified_twin_address_hash: twin, proxy_type: null }))).toBe(twin);
+    expect(getVerifiedTwin(contract({ verified_twin_address_hash: twin, proxy_type: 'unknown' }))).toBe(twin);
     expect(getVerifiedTwin(contract({ verified_twin_address_hash: twin, deployed_bytecode: '0x00', source_code: null }))).toBe(twin);
     expect(getVerifiedTwin(contract({ is_verified: true, verified_twin_address_hash: twin }))).toBeUndefined();
     expect(getVerifiedTwin(contract({ is_changed_bytecode: true, verified_twin_address_hash: twin }))).toBeUndefined();
