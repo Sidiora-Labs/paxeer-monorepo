@@ -64,6 +64,10 @@ If a whole proof has yet to arrive after one second, the kit asks for
 another at `latest`. At most two requests run at once per read. Whole
 proof starts are at least one second apart. The first batch to pass
 the full proof and header checks wins and cancels the other request.
+If either request gets an HTTP error or loses its connection, the kit
+waits for the other request if one is open. A transport error alone
+does not start a new attempt. If both requests fail, the read fails.
+
 Operators can raise `sc-historical-proof-rate-limit`, `sc-historical-proof-burst` and
 `sc-historical-proof-max-inflight`. A historical proof rate limit or busy
 response also triggers a fresh batch. Only after three such refusals,

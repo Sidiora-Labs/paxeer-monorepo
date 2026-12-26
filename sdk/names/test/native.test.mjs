@@ -716,9 +716,10 @@ function racingRpc(...replies) {
     peak = Math.max(peak, ++open);
     try {
       const reply = replies[index] ?? replies.at(-1);
-      if (typeof reply === 'number') {
+      const delay = typeof reply === 'number' ? reply : reply.delay;
+      if (delay) {
         await new Promise((resolve, reject) => {
-          const timer = setTimeout(resolve, reply);
+          const timer = setTimeout(resolve, delay);
           init.signal.addEventListener('abort', () => {
             cancelled.push(index);
             clearTimeout(timer);
@@ -726,6 +727,8 @@ function racingRpc(...replies) {
           }, { once: true });
         });
       }
+      if (reply.status) return new Response(null, { status: reply.status });
+      if (reply.error) throw reply.error;
       if (reply === busy || reply === rate)
         return Response.json({ error: { code: -32000, message: reply } });
       const response = await send(url, init);
@@ -753,6 +756,37 @@ test('latest race cancels a slow first proof when the second verifies', async ()
   expect(await node.answer).toMatchObject({ digest, verified: true });
   expect(node.cancelled).toEqual([0]);
   expect(node.counts()).toEqual({ open: 0, peak: 2 });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each([
+  ['HTTP 502', { status: 502 }],
+  ['HTTP 429', { status: 429 }],
+  ['a cut connection', { error: new TypeError('connection closed') }],
+])('latest race keeps the first proof when the second gets %s', async (_, failure) => {
+  const node = racingRpc(5000, failure);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await node.answer).toMatchObject({ digest, verified: true });
+  expect(node.times()).toEqual([0, 1000]);
+  expect(node.options.headers.timeAt).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('latest race keeps the second proof when the first request fails', async () => {
+  const node = racingRpc({ delay: 1500, status: 502 }, 4000);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await node.answer).toMatchObject({ digest, verified: true });
+  expect(node.times()).toEqual([0, 1000]);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('latest race reports the last error when both requests fail', async () => {
+  const error = new TypeError('connection closed');
+  const node = racingRpc({ delay: 5000, error }, { status: 429 });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await node.answer).toBe(error);
+  expect(node.times()).toEqual([0, 1000]);
+  expect(node.options.headers.timeAt).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
 });
 

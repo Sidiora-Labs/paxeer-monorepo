@@ -31,6 +31,8 @@ Check `provenTime` against a trusted clock. A stalled chain can show old data.
 
 Progress goes to stderr. If a proof takes more than a second, the kit
 requests a second whole proof and uses the first fully verified result.
+If one request loses its connection or gets an HTTP error, the kit waits
+for the other open request to finish verification.
 Inspect, verify and publish check up to five fresh proofs when a node
 returns inconsistent data or a storage proof query fails with code 26.
 The kit checks the consensus tip before and after the proof so a slow

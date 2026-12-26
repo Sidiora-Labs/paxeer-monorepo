@@ -318,9 +318,7 @@ async function readWords(
       try {
         batch = await readBatch(rpcUrl, slots, request);
       } catch (error) {
-        if (error instanceof HistoricalProofLimit || error instanceof ProofError)
-          return { id, error };
-        throw error;
+        return { id, error };
       } finally {
         waiting--;
       }
@@ -360,10 +358,18 @@ async function readWords(
       if (finished.result) return finished.result;
       if (finished.error instanceof HistoricalProofLimit) {
         refusals++;
-      } else {
+      } else if (finished.error instanceof ProofError) {
         invalid = finished.error;
         checkProofRetry(invalid, ++failures);
         nextStart = Math.max(nextStart, performance.now() + 150);
+      } else {
+        // A transport failure permits no new attempt, but the one other
+        // whole request can still finish its proof and header checks.
+        if (!active.size) throw finished.error;
+        const other = await Promise.race(active.values());
+        if (other.result) return other.result;
+        if (other.error instanceof HistoricalProofLimit) throw finished.error;
+        throw other.error;
       }
     }
     // Only repeated limits justify switching to single slots.
