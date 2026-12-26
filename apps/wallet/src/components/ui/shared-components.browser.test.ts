@@ -20,7 +20,13 @@ beforeAll(async () => {
     configFile: false,
     root: process.cwd(),
     logLevel: 'error',
-    resolve: { alias: { '@': path.resolve('src') }, dedupe: ['react', 'react-dom'] },
+    resolve: {
+      alias: {
+        '@': path.resolve('src'),
+        '@sidioralabs/paxeer-wallet-core': path.resolve('../../sdk/wallet-core/src'),
+      },
+      dedupe: ['react', 'react-dom'],
+    },
     define: {
       'process.env.NODE_ENV': JSON.stringify('production'),
       'process.env': JSON.stringify(
@@ -354,6 +360,10 @@ async function address_pill_copies_with_a_check_for_1200_ms_and_no_toast() {
 
 async function clipboard_refusal_does_not_announce_a_copy() {
   const page = await render('copies', 'dark', 'ios', 390, 1, '/clipboard-denied');
+  // The header blocks writeText, but Chromium still permits the legacy copy fallback.
+  await page.evaluate(() => {
+    document.execCommand = () => false;
+  });
   await page.getByRole('button', { name: 'Copy address', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('#copy-outcome')?.textContent === '0:1');
   await page.getByRole('button', { name: 'Copy hash', exact: true }).click();
@@ -362,38 +372,61 @@ async function clipboard_refusal_does_not_announce_a_copy() {
   expect(await page.getByRole('button', { name: 'Copy hash', exact: true }).count()).toBe(1);
 }
 
-async function amount_measurements_and_copy_announcements_stay_inside_their_scroll_boxes() {
-  for (const width of [390, 1280]) {
-    for (const scheme of ['dark', 'light']) {
-      const page = await render('figures', scheme, 'ios', width, 2);
-      for (const selector of ['[data-ui=amount-cell]', '[data-ui=fit-text]']) {
-        for (const element of await page.locator(selector).all()) {
-          expect(await element.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+async function address_pill_second_copy_restarts_the_full_feedback_time() {
+  const page = await render('copies');
+  const duration = await page.evaluate(() => {
+    const pill = document.querySelector<HTMLButtonElement>('[data-ui=address-pill]')!;
+    const outcome = document.querySelector('#copy-outcome')!;
+    return new Promise<number>((resolve) => {
+      let secondCopyAt = 0;
+      const observer = new MutationObserver(() => {
+        if (!pill.querySelector('.lucide-check')) {
+          observer.disconnect();
+          resolve(secondCopyAt ? performance.now() - secondCopyAt : 0);
+        } else if (outcome.textContent === '1:0') {
+          setTimeout(() => pill.click(), 600);
+        } else if (outcome.textContent === '2:0') {
+          secondCopyAt = performance.now();
         }
-      }
-      const input = page.locator('[data-ui=amount-cell] input');
-      expect(await input.inputValue()).toBe('123456789012345678901234567890.123456789');
-      expect(await input.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
-      await page.close();
-      const copies = await render('scroll', scheme, 'ios', width, 2);
-      expect(
-        await copies.locator('#clip').evaluate((node) => node.scrollHeight === node.clientHeight)
-      ).toBe(true);
-      await copies.locator('#scroller').evaluate((node) => (node.scrollTop = node.scrollHeight));
-      const last = copies.getByRole('button', { name: 'Copy transaction 23', exact: true });
-      expect(await last.isVisible()).toBe(true);
-      const lastBox = await last.boundingBox();
-      const scrollBox = await copies.locator('#scroller').boundingBox();
-      expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(scrollBox!.y + scrollBox!.height);
-      expect(
-        await copies
-          .locator('[data-ui=copy-control]')
-          .last()
-          .evaluate((node) => getComputedStyle(node).position)
-      ).toBe('relative');
-      await copies.close();
+      });
+      observer.observe(outcome, { childList: true, characterData: true, subtree: true });
+      observer.observe(pill, { attributes: true, attributeFilter: ['aria-label'] });
+      pill.click();
+    });
+  });
+  expect(await page.locator('#copy-outcome').textContent()).toBe('2:0');
+  expect(duration).toBeGreaterThanOrEqual(COPY_FEEDBACK_MS - 10);
+  expect(duration).toBeLessThan(COPY_FEEDBACK_MS + 500);
+}
+
+async function checkAmountAndCopyScrollBoxes(width: number, scheme: string) {
+  const page = await render('figures', scheme, 'ios', width, 2);
+  for (const selector of ['[data-ui=amount-cell]', '[data-ui=fit-text]']) {
+    for (const element of await page.locator(selector).all()) {
+      expect(await element.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     }
   }
+  const input = page.locator('[data-ui=amount-cell] input');
+  expect(await input.inputValue()).toBe('123456789012345678901234567890.123456789');
+  expect(await input.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+  await page.close();
+  const copies = await render('scroll', scheme, 'ios', width, 2);
+  expect(
+    await copies.locator('#clip').evaluate((node) => node.scrollHeight === node.clientHeight)
+  ).toBe(true);
+  await copies.locator('#scroller').evaluate((node) => (node.scrollTop = node.scrollHeight));
+  const last = copies.getByRole('button', { name: 'Copy transaction 23', exact: true });
+  expect(await last.isVisible()).toBe(true);
+  const lastBox = await last.boundingBox();
+  const scrollBox = await copies.locator('#scroller').boundingBox();
+  expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(scrollBox!.y + scrollBox!.height);
+  expect(
+    await copies
+      .locator('[data-ui=copy-control]')
+      .last()
+      .evaluate((node) => getComputedStyle(node).position)
+  ).toBe('relative');
+  await copies.close();
 }
 
 function shared_retry_wording_and_unused_entry_points_are_consistent() {
@@ -424,13 +457,23 @@ test(
   30_000
 );
 test(
+  address_pill_second_copy_restarts_the_full_feedback_time.name,
+  address_pill_second_copy_restarts_the_full_feedback_time,
+  30_000
+);
+test(
   clipboard_refusal_does_not_announce_a_copy.name,
   clipboard_refusal_does_not_announce_a_copy,
   30_000
 );
-test(
-  amount_measurements_and_copy_announcements_stay_inside_their_scroll_boxes.name,
-  amount_measurements_and_copy_announcements_stay_inside_their_scroll_boxes,
+test.each([
+  { width: 390, scheme: 'dark' },
+  { width: 390, scheme: 'light' },
+  { width: 1280, scheme: 'dark' },
+  { width: 1280, scheme: 'light' },
+])(
+  'amount_measurements_and_copy_announcements_stay_inside_their_scroll_boxes $width px $scheme',
+  ({ width, scheme }) => checkAmountAndCopyScrollBoxes(width, scheme),
   30_000
 );
 test(

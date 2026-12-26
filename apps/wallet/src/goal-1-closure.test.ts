@@ -306,7 +306,16 @@ describe('Goal 1 feature entry points', () => {
     expect(view!.container.textContent).toContain(LEGACY_IMPORT_MESSAGES.en.open);
   });
 
-  test.each(['Sidiora DEX', 'PAX Colosseum', 'KindleLaunch'])(
+  test.each(['PAX Colosseum', 'KindleLaunch'])(
+    'Discover omits the retired %s system-browser link',
+    (title) => {
+      reachable('discover');
+      expect(DISCOVER_APPS.some((item) => item.title === title)).toBe(false);
+      expect(matchApps(title)).toEqual([]);
+    }
+  );
+
+  test.each(['Sidiora DEX'])(
     'Discover exposes %s as a system-browser link',
     (title) => {
       reachable('discover');

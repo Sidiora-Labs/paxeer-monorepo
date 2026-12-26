@@ -528,21 +528,16 @@ export function PastePill({
 
 function useCopyFeedback() {
   const [copied, setCopied] = useState(false);
-  const timer = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    },
-    []
-  );
+  const [copySequence, setCopySequence] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [copied, copySequence]);
   const copy = async (value: string) => {
     if (!(await copyText(value))) return false;
-    if (timer.current !== null) window.clearTimeout(timer.current);
     setCopied(true);
-    timer.current = window.setTimeout(() => {
-      setCopied(false);
-      timer.current = null;
-    }, COPY_FEEDBACK_MS);
+    setCopySequence((sequence) => sequence + 1);
     return true;
   };
   return { copied, copy };

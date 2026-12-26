@@ -237,7 +237,8 @@ export function useSendFlowRoot(route: SendRoute): SendFlow {
 
   /* Entries without an explicit chain can open while the wallet's chain answer is pending. */
   useEffect(() => {
-    if (resolved) return;
+    // The form resets when the sender arrives. Consume the entry in that sender's context.
+    if (resolved || !activeAccount) return;
     const context = {
       tokens,
       activeChainId: activeNetwork.chainId,
