@@ -140,6 +140,7 @@ import (
 	launchpadprecompile "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/launchpad"
 	launchpadv610precompile "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/launchpad/legacy/v610"
 	layerxexchangeprecompile "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxexchange"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names"
 	perpsprecompile "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pmmmath"
 	pricefeedprecompile "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pricefeed"
@@ -321,6 +322,7 @@ var (
 		layerxpaymodule.AppModuleBasic{},
 		layerxchainsmodule.AppModuleBasic{},
 		layerxagentmodule.AppModuleBasic{},
+		namesModule{},
 		// this line is used by starport scaffolding # stargate/app/moduleBasic
 	)
 
@@ -576,7 +578,7 @@ type App struct {
 	DeliverTxKeepers  legacyabci.DeliverTxKeepers
 
 	// mm is the module manager
-	mm *module.Manager
+	mm *appModuleManager
 
 	// sm is the simulation manager
 	sm *module.SimulationManager
@@ -1179,7 +1181,7 @@ func New(
 	// NOTE: Any module instantiated in the module manager that is later modified
 	// must be passed by reference here.
 
-	app.mm = module.NewManager(
+	app.mm = &appModuleManager{module.NewManager(
 		genutil.NewAppModule(
 			app.AccountKeeper, app.StakingKeeper, app.BaseApp.DeliverTx,
 			encodingConfig.TxConfig,
@@ -1220,8 +1222,9 @@ func New(
 		layerxpaymodule.NewAppModule(*app.LayerXPayKeeper),
 		layerxchainsmodule.NewAppModule(app.LayerXChainsKeeper),
 		layerxagentmodule.NewAppModule(app.LayerXAgentKeeper.Keeper, authority),
+		module.NewGenesisOnlyAppModule(namesModule{app: app}),
 		// this line is used by starport scaffolding # stargate/app/appModule
-	)
+	)}
 
 	app.BeginBlockKeepers = legacyabci.BeginBlockKeepers{
 		BeginQuotes:      app.beginQuotes,
@@ -1319,6 +1322,7 @@ func New(
 		layerxpaytypes.ModuleName,
 		layerxchainstypes.ModuleName,
 		layerxagenttypes.ModuleName,
+		names.ModuleName,
 		// this line is used by starport scaffolding # stargate/app/initGenesis
 	)
 
@@ -1831,6 +1835,10 @@ func (app *App) InitChainer(ctx sdk.Context, req abci.RequestInitChain) abci.Res
 		versions := app.UpgradeKeeper.GetModuleVersionMap(ctx)
 		versions[perpstypes.ModuleName] = 2
 		app.UpgradeKeeper.SetModuleVersionMap(ctx, versions)
+	}
+	// Legacy genesis files omit this module. Expose the read-only surface.
+	if len(app.EvmKeeper.GetCode(ctx, names.Contract)) == 0 {
+		namesModule{app: app}.InitGenesis(ctx, app.appCodec, nil)
 	}
 	app.v6120Live = app.v6120LiveInState(ctx)
 	app.refreshXWebPrecompile(ctx)
@@ -3138,7 +3146,9 @@ func (app *App) gigaCustomPrecompiles(ctx sdk.Context) map[common.Address]vm.Pre
 		failFast = goal2FailFastSet()
 	}
 	for address := range app.EvmKeeper.CustomPrecompiles(ctx) {
-		if contract, ok := failFast[address]; ok {
+		if address == names.Contract {
+			result[address] = gigaprecompiles.FailFastSingleton
+		} else if contract, ok := failFast[address]; ok {
 			result[address] = contract
 		}
 	}

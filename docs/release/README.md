@@ -1,8 +1,13 @@
-# Paxeer 7.2.0 release files
+# Paxeer 7.4.0 release files
 
-For `paxeer-network/v7.2.0` on chain 125 read the [release notes](7.2.0-release-notes.md)
-and follow the [operator runbook](7.2.0-operator-runbook.md). Both the release and
-minor plan are `v7.2.0` in [version.json](../../tools/release/version.json).
+For `paxeer-network/v7.4.0` on chain 125 read the [release notes](7.4.0-release-notes.md)
+and follow the [operator runbook](7.4.0-operator-runbook.md). Both the release and
+minor plan are `v7.4.0` in [version.json](../../tools/release/version.json).
+Check `{"upgradeType":"minor"}` on chain before voting and before the first swap.
+Finish the rolling upgrade before H, one node at a time. Start with a follower
+outside the pool and finish with the primary. At H watch the height advance.
+Reserve time to cancel if any node fails the readiness checks.
+
 The 7.0.x documents below describe earlier releases. Their merge proposal, plan
 keys and swap procedure do not apply to this upgrade.
 

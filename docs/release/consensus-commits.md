@@ -625,6 +625,12 @@ This plan is on main, separate from the v7.2.0 release, and is unscheduled.
 | `2334ada61d61a2d4636b347ae55a49dab2f7cf31` | Cancel all orders of an account in one call and pull resting orders by page | `modules/evm/keeper/keeper.go`, `modules/perps/keeper/genesis.go`, `modules/perps/keeper/pull.go`, `modules/perps/types/genesis.go`, `node/app.go`, `precompiles/perps/PerpsV2.sol`, `precompiles/perps/abi/pull.go`, `precompiles/perps/abi/pull.json`, `precompiles/perps/pull.go` | `v7.2.1` (`PerpsV2Upgrade`), height unassigned |
 | `623db3aceb1b8731e2ea4f6dab7bafeeaac7fa8f` | Give quotes a lease that cancels all orders of the account when it runs out | `modules/perps/keeper/book.go`, `modules/perps/keeper/endblock.go`, `modules/perps/keeper/genesis.go`, `modules/perps/keeper/invariants.go`, `modules/perps/keeper/orders.go`, `modules/perps/keeper/pull.go`, `modules/perps/keeper/quote_expiry.go`, `modules/perps/keeper/quote_genesis.go`, `modules/perps/keeper/quote_lease.go`, `modules/perps/types/genesis.go`, `modules/perps/types/quote_genesis.go`, `node/app.go`, `precompiles/perps/PerpsV2.sol`, `precompiles/perps/abi/lease.go`, `precompiles/perps/abi/lease.json`, `precompiles/perps/abi/pack.go`, `precompiles/perps/abi/pull.go`, `precompiles/perps/pull.go`, `precompiles/perps/quote_lease.go` | `v7.2.1` (`PerpsV2Upgrade`), height unassigned |
 
+## v7.4.0 native names
+
+| Full commit hash | State-machine change | Non-test consensus paths | Coordinated upgrade |
+| --- | --- | --- | --- |
+| `0600a33a3aef2d519c2df8e6a3e322c985d95ea5` | Install the .pax roots and parameters and activate the names precompile at `0x1028` | `modules/evm/keeper/keeper.go`, `node/app.go`, `node/names.go`, `node/upgrades.go`, `precompiles/names/abi.json`, `precompiles/names/controller.go`, `precompiles/names/decode.go`, `precompiles/names/errors.go`, `precompiles/names/handlers.go`, `precompiles/names/layout.go`, `precompiles/names/management.go`, `precompiles/names/methods.go`, `precompiles/names/names.go`, `precompiles/names/parameters.go`, `precompiles/names/registrar.go`, `precompiles/names/registry.go`, `precompiles/names/resolver.go`, `precompiles/names/storage.go`, `precompiles/setup.go`, `sdk/x/upgrade/keeper/keeper.go` | [v7.4.0](7.4.0-operator-runbook.md) |
+
 ## Reviewed commits without a state-machine change
 
 These commits touch counted paths and change nothing a validator computes: no
