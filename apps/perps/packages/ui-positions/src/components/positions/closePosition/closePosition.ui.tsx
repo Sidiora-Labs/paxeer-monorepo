@@ -1,3 +1,4 @@
+import { PauseWarning } from "@paxeer-network/ui/marketPause";
 import { FC } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { OrderSide, OrderType } from "@paxeer-network/types";
@@ -213,6 +214,7 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
             />
             <Divider my={2} intensity={8} className="oui-w-full" />
             {priceForm}
+            <PauseWarning symbol={position.symbol} position />
             {limitPriceWarning &&
               (() => {
                 const message = getLimitPriceWarningMessage(

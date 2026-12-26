@@ -78,6 +78,13 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
       <Text size={isMobile ? "xs" : "2xs"} intensity={54}>
         {t("positions.closeAll.popover.desc")}
       </Text>
+      {props.skippedMarkets.length > 0 && (
+        <Text size="xs" color="warning">
+          {t("markets.pause.skipped", {
+            markets: props.skippedMarkets.join(", "),
+          })}
+        </Text>
+      )}
       <Flex direction="column" gap={0} className="oui-w-full">
         {radioRow(t("positions.closeAll.optionAll"), CloseType.ALL)}
         {radioRow(t("positions.closeAll.optionProfit"), CloseType.PROFIT)}
@@ -98,6 +105,7 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
           color="danger"
           size={isMobile ? "lg" : "md"}
           loading={isClosing}
+          disabled={!hasOpenPositions}
           onClick={handleConfirm}
           fullWidth
         >

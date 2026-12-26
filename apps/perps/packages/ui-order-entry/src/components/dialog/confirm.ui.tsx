@@ -1,3 +1,8 @@
+import { PauseWarning } from "@paxeer-network/ui/marketPause";
+import {
+  useMarketPause,
+  canReduceAtLimit,
+} from "@paxeer-network/paxeer-backend/marketPause";
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC, ReactNode, useMemo } from "react";
 import { useMarkPriceBySymbol } from "@paxeer-network/hooks";
@@ -73,6 +78,10 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
     [positions, symbol, orderMarginMode],
   );
   const positionQty = position?.position_qty;
+  const pause = useMarketPause(symbol);
+  const blocked =
+    !!pause &&
+    !canReduceAtLimit(order_type, order.reduce_only, side, positionQty);
 
   const [_, setNeedConfirm] = useLocalStorage(
     "paxeerNetwork_order_confirm",
@@ -426,6 +435,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
       </Button>
       <Button
         size={"lg"}
+        disabled={blocked}
         // Submit carries the side of the order: buy on profit, sell on loss.
         className={cn(
           "oui-confirm-btn",
@@ -434,6 +444,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
             : "!oui-bg-trade-loss !oui-text-trade-loss-contrast hover:!oui-bg-trade-loss/80 active:!oui-bg-trade-loss/70",
         )}
         onClick={() => {
+          if (blocked) return;
           cue("confirm");
           onConfirm();
         }}
@@ -528,6 +539,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
       )}
       {orderConfirmCheckbox}
 
+      <PauseWarning symbol={symbol} position={!!positionQty} />
       {buttons}
     </>
   );

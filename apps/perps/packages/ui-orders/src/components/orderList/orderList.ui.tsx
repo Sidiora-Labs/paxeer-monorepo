@@ -1,4 +1,8 @@
-import { FC } from "react";
+import {
+  marketPause,
+  usePausedMarkets,
+} from "@paxeer-network/paxeer-backend/marketPause";
+import { FC, type ReactNode } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import type { API } from "@paxeer-network/types";
 import {
@@ -26,6 +30,37 @@ const getOrderRowKey = <T extends API.Order | API.AlgoOrder>(item: T) =>
   item.algo_order_id !== undefined
     ? `algo-${item.algo_order_id}`
     : `order-${(item as API.Order).order_id}`;
+
+function PausedOrders({
+  type,
+  dataSource,
+  children,
+}: Pick<OrdersBuilderState, "type" | "dataSource"> & { children?: ReactNode }) {
+  const { t } = useTranslation();
+  usePausedMarkets();
+  if (type !== TabType.pending && type !== TabType.tp_sl)
+    return <>{children}</>;
+  const symbols = new Set(
+    dataSource
+      ?.filter((row) => marketPause(row.symbol))
+      .map((row) => formatSymbol(row.symbol, "base")),
+  );
+  if (!symbols.size) return <>{children}</>;
+  const warning = (
+    <p className="oui-shrink-0 oui-whitespace-normal oui-px-3 oui-py-1 oui-text-xs oui-text-warning">
+      {Array.from(symbols).join(", ")} — {t("markets.pause.reason")}.{" "}
+      {t("markets.pause.resume")}
+    </p>
+  );
+  return children ? (
+    <div>
+      {warning}
+      {children}
+    </div>
+  ) : (
+    warning
+  );
+}
 
 function OrderReadError({ refresh }: Pick<OrdersBuilderState, "refresh">) {
   return (
@@ -75,6 +110,7 @@ export const DesktopOrderList: FC<
             }
           />
         )}
+        <PausedOrders {...props} />
         <AuthGuardDataTable
           columns={columns}
           loading={props.isLoading}
@@ -173,38 +209,40 @@ export const MobileOrderList: FC<
           
         /> */}
 
-        {props.showFilter ? (
-          <Flex gap={2} p={2} className="oui-rounded-b-xl oui-bg-base-9">
-            {props.filterItems.map((item) => {
-              // not support range type
-              if (item.type !== "select") {
-                return null;
-              }
-              return (
-                <Picker
-                  key={`item-${item.name}`}
-                  options={item.options}
-                  size={"sm"}
-                  value={item.value}
-                  className="oui-text-2xs oui-text-base-contrast-54 "
-                  placeholder={
-                    item.name === "side"
-                      ? t("common.side.all")
-                      : item.name === "status"
-                        ? t("common.status.all")
-                        : ""
-                  }
-                  onValueChange={(value) => {
-                    //
-                    props.onFilter?.({ name: item.name, value: value });
-                  }}
-                />
-              );
-            })}
-          </Flex>
-        ) : (
-          <div></div>
-        )}
+        <PausedOrders {...props}>
+          {props.showFilter ? (
+            <Flex gap={2} p={2} className="oui-rounded-b-xl oui-bg-base-9">
+              {props.filterItems.map((item) => {
+                // not support range type
+                if (item.type !== "select") {
+                  return null;
+                }
+                return (
+                  <Picker
+                    key={`item-${item.name}`}
+                    options={item.options}
+                    size={"sm"}
+                    value={item.value}
+                    className="oui-text-2xs oui-text-base-contrast-54 "
+                    placeholder={
+                      item.name === "side"
+                        ? t("common.side.all")
+                        : item.name === "status"
+                          ? t("common.status.all")
+                          : ""
+                    }
+                    onValueChange={(value) => {
+                      //
+                      props.onFilter?.({ name: item.name, value: value });
+                    }}
+                  />
+                );
+              })}
+            </Flex>
+          ) : (
+            <div></div>
+          )}
+        </PausedOrders>
         <ListView
           className={cn(
             props.classNames?.root,

@@ -1,3 +1,4 @@
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { useTranslation } from "@paxeer-network/i18n";
 import { TokenIcon, Flex, Text, cn, Tooltip, Badge } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
@@ -39,15 +40,17 @@ export const CollapseMarkets: React.FC<CollapseMarketsProps> = (props) => {
                 <Badge size="xs" color="primary">
                   {item.leverage}x
                 </Badge>
-                <Text.numeral
-                  dp={item.quote_dp ?? 2}
-                  tick={item.quote_tick}
-                  currency="$"
-                  size="2xs"
-                  intensity={80}
-                >
-                  {item.mark_price}
-                </Text.numeral>
+                <MarketPrice symbol={item.symbol} compact>
+                  <Text.numeral
+                    dp={item.quote_dp ?? 2}
+                    tick={item.quote_tick}
+                    currency="$"
+                    size="2xs"
+                    intensity={80}
+                  >
+                    {item.mark_price}
+                  </Text.numeral>
+                </MarketPrice>
                 <Text.numeral
                   rule="percentages"
                   coloring

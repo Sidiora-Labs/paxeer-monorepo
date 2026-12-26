@@ -1,3 +1,4 @@
+import { PauseRow } from "@paxeer-network/ui/marketPause";
 import { FC } from "react";
 import { cn, DataTable } from "@paxeer-network/ui";
 import { useMarketsContext } from "../marketsProvider";
@@ -32,6 +33,12 @@ export const MarketsListFull: FC<MarketsListFullProps> = (props) => {
     <DataTable
       bordered
       columns={columns}
+      renderRowContainer={(record, _index, children) => (
+        <>
+          {children}
+          <PauseRow symbol={record.symbol} columns={columns.length} />
+        </>
+      )}
       loading={loading}
       dataSource={dataSource}
       onRow={(record, index) => {

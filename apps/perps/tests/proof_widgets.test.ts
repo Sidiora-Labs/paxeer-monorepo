@@ -19,6 +19,7 @@ let MarketsListWidget: typeof import("@paxeer-network/markets").MarketsListWidge
 let MarketsProvider: typeof import("@paxeer-network/markets").MarketsProvider;
 let MarketsTabName: typeof import("@paxeer-network/markets").MarketsTabName;
 let PaxeerNetworkThemeProvider: typeof import("@paxeer-network/ui").PaxeerNetworkThemeProvider;
+let TooltipProvider: typeof import("@paxeer-network/ui").TooltipProvider;
 let nativeMarketRows: typeof import("@paxeer-network/paxeer-backend/nativeMetadata").nativeMarketRows;
 let nativeSymbols: typeof import("@paxeer-network/paxeer-backend/nativeMetadata").nativeSymbols;
 let useMarketsSnapshot: typeof import("@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream").useMarketsSnapshot;
@@ -36,7 +37,10 @@ function loadWorkspace() {
     MarketsProvider,
     MarketsTabName,
   } = require("@paxeer-network/markets"));
-  ({ PaxeerNetworkThemeProvider } = require("@paxeer-network/ui"));
+  ({
+    PaxeerNetworkThemeProvider,
+    TooltipProvider,
+  } = require("@paxeer-network/ui"));
   ({
     nativeMarketRows,
     nativeSymbols,
@@ -179,13 +183,17 @@ function configuredTree(onSnapshot: () => void) {
         PaxeerNetworkThemeProvider,
         null,
         React.createElement(
-          MarketsProvider,
+          TooltipProvider,
           null,
-          React.createElement(gatewayStateBridge, { onSnapshot }),
-          React.createElement(MarketsListWidget, {
-            type: MarketsTabName.All,
-            panelSize: "large",
-          }),
+          React.createElement(
+            MarketsProvider,
+            null,
+            React.createElement(gatewayStateBridge, { onSnapshot }),
+            React.createElement(MarketsListWidget, {
+              type: MarketsTabName.All,
+              panelSize: "large",
+            }),
+          ),
         ),
       ),
     ),

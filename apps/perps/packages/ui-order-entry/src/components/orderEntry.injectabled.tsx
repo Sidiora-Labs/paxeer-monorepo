@@ -1,3 +1,5 @@
+import { PauseWarning } from "@paxeer-network/ui/marketPause";
+import { OrderEntrySubmitButton } from "./OrderEntrySubmitButton";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { MarginMode, OrderSide, OrderType } from "@paxeer-network/types";
@@ -8,7 +10,6 @@ import {
   injectable,
   Select,
   Text,
-  ThrottledButton,
   useScreen,
   useSubmissionWaiting,
 } from "@paxeer-network/ui";
@@ -91,6 +92,8 @@ export type OrderEntryQuantitySliderProps = {
 
 /** Props exposed for plugin interceptors targeting submit+asset-info section. */
 export type OrderEntrySubmitSectionProps = {
+  reduceOnly?: boolean;
+  currentPosition?: number;
   buttonLabel: string;
   side: OrderSide;
   canTrade: boolean;
@@ -308,27 +311,14 @@ export const OrderEntrySubmitSectionInjectabled =
                 : t("orderEntry.networkWaiting")}
             </Text>
           )}
+          <PauseWarning
+            symbol={props.assetInfo.symbol}
+            position={!!props.currentPosition}
+          />
           {isMobile && !props.canTrade ? (
             <AuthGuard buttonProps={{ fullWidth: true, size: "lg" }} />
           ) : (
-            <ThrottledButton
-              fullWidth
-              size={"lg"}
-              color={"buy"}
-              id={"order-entry-submit-button"}
-              data-type={OrderSide.BUY}
-              className={cn(
-                "oui-orderEntry-submit-btn",
-                props.side === OrderSide.BUY
-                  ? "paxeer-network-order-entry-submit-button-buy"
-                  : "paxeer-network-order-entry-submit-button-sell oui-bg-trade-loss oui-text-trade-loss-contrast hover:oui-bg-danger/80 active:oui-bg-danger/70",
-              )}
-              onClick={props.onSubmit}
-              loading={props.isMutating}
-              disabled={!props.canTrade}
-            >
-              {props.buttonLabel}
-            </ThrottledButton>
+            <OrderEntrySubmitButton {...props} />
           )}
 
           {/* Asset info */}

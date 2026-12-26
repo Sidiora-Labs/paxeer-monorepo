@@ -1,3 +1,5 @@
+import { markets as marketText } from "@paxeer-network/i18n/locale/module/markets";
+import { isLimitReduction, marketPause } from "./marketPause";
 import {
   formatUnits,
   parseUnits,
@@ -273,6 +275,15 @@ export async function executeNativeOrder(
   }
 }
 
+function requireTradingPrice(symbol: string) {
+  if (marketPause(symbol))
+    throw traderFacingError(
+      marketText["markets.pause.reason"] +
+        ". " +
+        marketText["markets.pause.limit"],
+    );
+}
+
 export async function submitNativeOrder(
   order: NativeOrder & { slippage?: number },
   options?: NativeOrderSubmissionOptions,
@@ -288,6 +299,8 @@ export async function submitNativeOrder(
   if (state.chainId !== paxeerChain.id)
     throw traderFacingError("Switch to Paxeer Mainnet before trading.");
   const nativeSymbol = toNativeSymbol(order.symbol);
+  if (!isLimitReduction(order.order_type ?? order.type, order.reduce_only))
+    requireTradingPrice(nativeSymbol);
   const live = state.markets.find(
     (row) => row.symbol.toUpperCase() === nativeSymbol,
   );
@@ -396,6 +409,7 @@ export async function submitNativeOrder(
       }
     }
     if (!isLimitClose) {
+      requireTradingPrice(nativeSymbol);
       try {
         receipt = plan.whole
           ? await usePosition().closePosition(
@@ -551,6 +565,7 @@ export async function submitNativeOrder(
         "Funding increased after confirmation. Confirm the new amount and try again.",
       );
   }
+  requireTradingPrice(nativeSymbol);
   if (funding.source === "split") {
     await nativeDeposit({
       token: "USDC",
@@ -625,6 +640,7 @@ export async function submitNativeOrder(
       | PerpsCall<"openPosition">
       | PerpsCall<"placeLimitOrder">
       | PerpsCall<"placeStopLimitOrder">;
+    requireTradingPrice(nativeSymbol);
     receipt = await waitForTx(await writeContract(contractCall));
   } else if (bound) {
     try {
@@ -672,6 +688,7 @@ export async function submitNativeOrder(
             "Your position changed since the quote. Check it and try again.",
           );
       }
+      requireTradingPrice(nativeSymbol);
       receipt =
         bound.closeOnly && bound.closePositionId !== undefined
           ? await usePosition().closePosition(
@@ -723,6 +740,7 @@ export async function submitNativeOrder(
       throw error;
     }
   } else {
+    requireTradingPrice(nativeSymbol);
     const input = {
       marketId: planned.marketId,
       isLong: planned.isLong,
@@ -866,6 +884,10 @@ export async function replaceNativeLimitOrder(
     orders.getOrderDetails(BigInt(orderId)),
   ]);
   const existing = { ...(details as any), ...summary } as any;
+  const market = PERPS_MARKETS.find(
+    (row) => row.marketId === Number(existing.marketId),
+  );
+  if (market && !existing.reduceOnly) requireTradingPrice(market.symbol);
   const dialogFilledQuantity = existing.filledBase;
   const config = (await readContract(
     buildGetMarketConfig(existing.marketId),
@@ -902,6 +924,7 @@ export async function replaceNativeLimitOrder(
   // Probe the exact placeOrder call before cancelling. Only deterministic
   // input and market reverts are safe reasons to stop the edit here.
   await simulateReplacement(address, attempt);
+  if (market && !existing.reduceOnly) requireTradingPrice(market.symbol);
 
   const cancelJournal = pendingTransactionHashes();
   let cancelReceipt;

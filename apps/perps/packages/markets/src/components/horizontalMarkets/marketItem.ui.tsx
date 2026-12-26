@@ -1,3 +1,4 @@
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import React from "react";
 import { cn, Flex, Text, TokenIcon, Divider } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
@@ -45,14 +46,16 @@ const MarketItemComponent: React.FC<MarketItemProps> = (props) => {
 
       {/* Price */}
       <Flex gapX={1} className="oui-me-2">
-        <Text.numeral
-          dp={tickerData.quote_dp ?? 2}
-          tick={tickerData.quote_tick}
-          size="xs"
-          className="oui-text-base-contrast-80"
-        >
-          {tickerData.mark_price}
-        </Text.numeral>
+        <MarketPrice symbol={symbol} compact>
+          <Text.numeral
+            dp={tickerData.quote_dp ?? 2}
+            tick={tickerData.quote_tick}
+            size="xs"
+            className="oui-text-base-contrast-80"
+          >
+            {tickerData.mark_price}
+          </Text.numeral>
+        </MarketPrice>
       </Flex>
 
       {/* Change */}

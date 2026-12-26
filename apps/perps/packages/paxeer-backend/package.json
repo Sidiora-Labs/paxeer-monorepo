@@ -4,6 +4,7 @@
   "private": true,
   "main": "./src/index.ts",
   "exports": {
+    "./marketPause": "./src/marketPause.ts",
     ".": "./src/index.ts",
     "./index": "./src/index.ts",
     "./core/authenticatedMarketSocket": "./src/core/authenticatedMarketSocket.ts",

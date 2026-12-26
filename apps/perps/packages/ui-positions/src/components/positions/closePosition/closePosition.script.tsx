@@ -1,3 +1,7 @@
+import {
+  marketPause,
+  useMarketPause,
+} from "@paxeer-network/paxeer-backend/marketPause";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { utils } from "@paxeer-network/hooks";
 import { getLimitPriceWarning } from "@paxeer-network/hooks";
@@ -48,6 +52,7 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
   const closeType = props.type || type;
 
   const isMarketClose = closeType === OrderType.MARKET;
+  const blocked = !!useMarketPause(position.symbol) && isMarketClose;
 
   const isEntirePosition = maxQty?.toString() === quantity.toString();
 
@@ -74,7 +79,7 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
     // getErrorMsg is changed when errors is changed
   }, [errors]);
 
-  const disabled = !!(priceErrorMsg || quantityErrorMsg);
+  const disabled = blocked || !!(priceErrorMsg || quantityErrorMsg);
 
   const formatQuantityToBaseTick = useCallback(
     (value: string) => {
@@ -119,13 +124,14 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
   }, [maxQty, updateQuantity]);
 
   const onConfirm = useCallback(() => {
+    if (isMarketClose && marketPause(position.symbol)) return Promise.resolve();
     return onSubmit().then((res) => {
       if (!res) return;
       setSheetOpen(false);
       setDialogOpen(false);
       setPopoverOpen(false);
     });
-  }, [onSubmit]);
+  }, [onSubmit, position.symbol, isMarketClose]);
 
   const onDoubleConfirm = useCallback(() => {
     const warning = getLimitPriceWarning({
@@ -187,6 +193,7 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
     priceErrorMsg,
     quantityErrorMsg,
     disabled,
+    blocked,
     isMarketClose,
 
     maxQty,

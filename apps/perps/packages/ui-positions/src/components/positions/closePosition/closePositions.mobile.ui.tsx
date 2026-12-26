@@ -1,3 +1,4 @@
+import { PauseWarning } from "@paxeer-network/ui/marketPause";
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -199,6 +200,7 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
   return (
     <>
       <Button
+        disabled={props.blocked}
         variant="outlined"
         color="secondary"
         size="sm"
@@ -222,6 +224,7 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
         >
           {header}
           <Divider className="oui-w-full" />
+          <PauseWarning symbol={position.symbol} position />
           {markPrice}
           {inputForm}
           {limitPriceWarning &&

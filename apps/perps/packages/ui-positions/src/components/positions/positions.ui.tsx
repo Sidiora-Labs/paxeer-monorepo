@@ -1,3 +1,4 @@
+import { PauseRow } from "@paxeer-network/ui/marketPause";
 import React from "react";
 import { MarginMode } from "@paxeer-network/types";
 import type { API } from "@paxeer-network/types";
@@ -50,6 +51,11 @@ export const Positions: React.FC<Readonly<PositionsState>> = (props) => {
           <SymbolProvider symbol={record.symbol}>
             <PositionsRowProvider position={record}>
               {children}
+              <PauseRow
+                symbol={record.symbol}
+                position
+                columns={columns.length}
+              />
             </PositionsRowProvider>
           </SymbolProvider>
         );

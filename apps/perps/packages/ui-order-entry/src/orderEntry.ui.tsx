@@ -1,3 +1,8 @@
+import {
+  useMarketPause,
+  canReduceAtLimit,
+  isLimitReduction,
+} from "@paxeer-network/paxeer-backend/marketPause";
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
@@ -111,7 +116,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     setOrderValues,
     setOrderValuesRaw,
     symbolInfo,
-    maxQty,
+    maxQty: openingMaxQty,
     freeCollateral,
     helper,
     submit,
@@ -327,7 +332,21 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     };
   }, [errorMsgVisible, oversizeRefusal]);
 
+  const pause = useMarketPause(symbol);
+  const reducing = canReduceAtLimit(
+    formattedOrder.order_type,
+    formattedOrder.reduce_only,
+    side,
+    props.currentPosition,
+  );
+  const maxQty = isLimitReduction(
+    formattedOrder.order_type,
+    formattedOrder.reduce_only,
+  )
+    ? Math.abs(props.currentPosition)
+    : openingMaxQty;
   const onSubmit = useMemoizedFn(async () => {
+    if (pause && !reducing) return;
     if (!canStartOrderSubmit(submitInFlightRef.current, props.isMutating)) {
       return;
     }
@@ -638,6 +657,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
   );
 
   const validateSubmit = async () => {
+    if (pause && !reducing) return;
     // show a prompt reminding the user. If the user confirms, automatically disable Reduce Only and proceed with the action.
     if (formattedOrder.reduce_only && maxQty === 0) {
       return modal.confirm({
@@ -738,8 +758,10 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     setSelectedExtraId(null);
   }, [props.symbol]);
 
-  // Native closes are market orders. Exits attach to a confirmed position.
-  const showReduceOnlySection = formattedOrder.order_type === OrderType.MARKET;
+  const showReduceOnlySection =
+    (!pause && formattedOrder.order_type === OrderType.MARKET) ||
+    (formattedOrder.order_type === OrderType.LIMIT &&
+      ((pause && !!props.currentPosition) || formattedOrder.reduce_only));
   const allowAttachedExits = false;
 
   const showSoundSection =
@@ -903,6 +925,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           />
 
           <OrderEntrySubmitSectionInjectabled
+            reduceOnly={formattedOrder.reduce_only}
+            currentPosition={props.currentPosition}
             buttonLabel={buttonLabel}
             side={side}
             canTrade={props.canTrade}

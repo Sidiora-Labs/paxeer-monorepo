@@ -1,3 +1,4 @@
+import { useMarketPause } from "@paxeer-network/paxeer-backend/marketPause";
 import { FC } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { Flex, Text } from "@paxeer-network/ui";
@@ -6,16 +7,17 @@ import { TradeDataState } from "./tradeData.script";
 export const TradeData: FC<TradeDataState> = (props) => {
   const { t } = useTranslation();
 
+  const pause = useMarketPause(props.ticker?.symbol ?? "");
   return (
     <Flex direction={"row"} itemAlign={"center"} gapX={3}>
       <Row
         title={t("common.markPrice")}
-        value={props.ticker?.mark_price}
+        value={pause ? undefined : props.ticker?.mark_price}
         dp={props.symbolInfo.quote_dp}
       />
       <Row
         title={t("common.indexPrice")}
-        value={props.ticker?.index_price}
+        value={pause ? undefined : props.ticker?.index_price}
         dp={props.symbolInfo.quote_dp}
       />
       <Row
@@ -65,7 +67,9 @@ const Row = (props: {
       // no scrollbar when the pairs outgrow the view.
       className="oui-h-6 oui-shrink-0 oui-whitespace-nowrap oui-text-2xs [:has(>&)]:oui-grid [:has(>&)]:oui-grid-flow-col [:has(>&)]:oui-grid-rows-2 max-[460px]:[:has(>&)]:oui-grid-rows-3 [:has(>&)]:oui-auto-cols-max [:has(>&)]:oui-overflow-x-auto [:has(>&)]:oui-overflow-y-hidden [:has(>&)]:oui-hide-scrollbar [:has(>&)]:[scrollbar-width:none]"
     >
-      <Text size="2xs" weight="semibold" intensity={54}>{title}</Text>
+      <Text size="2xs" weight="semibold" intensity={54}>
+        {title}
+      </Text>
       <Flex gap={1}>
         <Text.numeral
           rule={rule}
@@ -76,7 +80,11 @@ const Row = (props: {
         >
           {value}
         </Text.numeral>
-        {showUSDC && value != null && <Text size="2xs" weight="semibold" intensity={54}>USDL</Text>}
+        {showUSDC && value != null && (
+          <Text size="2xs" weight="semibold" intensity={54}>
+            USDL
+          </Text>
+        )}
       </Flex>
     </Flex>
   );

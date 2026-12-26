@@ -1,0 +1,448 @@
+{
+  "frames": [
+    {
+      "at": 1798301753333,
+      "frame": {
+        "topic": "markets@all",
+        "ts": 1798301753210,
+        "snapshotId": "a729fe0e429ded2f",
+        "seq": 194,
+        "snapshot": true,
+        "data": [
+          {
+            "symbol": "VORA0",
+            "last_updated": 1798293465037,
+            "perp_mark_price": 49325.00950672145
+          },
+          {
+            "symbol": "VORA1",
+            "last_updated": 1797380923865,
+            "perp_mark_price": 1573.731148731654
+          },
+          {
+            "symbol": "VORA2",
+            "last_updated": 1797475343745,
+            "perp_mark_price": 60.049782141195145
+          },
+          {
+            "symbol": "VORA3",
+            "last_updated": 1796896436668,
+            "perp_mark_price": 5.716043181896344
+          },
+          {
+            "symbol": "VORA4",
+            "last_updated": 1796888100690,
+            "perp_mark_price": 7.821607956328912
+          },
+          {
+            "symbol": "VORA5",
+            "last_updated": 1798174788098,
+            "perp_mark_price": 392.4
+          },
+          {
+            "symbol": "VORA6",
+            "last_updated": 1797004209812,
+            "perp_mark_price": 140.79921146289504
+          },
+          {
+            "symbol": "VORA7",
+            "last_updated": 1796537993212,
+            "perp_mark_price": 27863.020950125123
+          },
+          {
+            "symbol": "VORA8",
+            "last_updated": 1797831770912,
+            "perp_mark_price": 3643.8
+          },
+          {
+            "symbol": "VORA9",
+            "last_updated": 1796538069894,
+            "perp_mark_price": 7399.8008259717335
+          },
+          {
+            "symbol": "VORA10",
+            "last_updated": 1797984552310,
+            "perp_mark_price": 290.4
+          },
+          {
+            "symbol": "VORA11",
+            "last_updated": 1798295934315,
+            "perp_mark_price": 3.128030004804574
+          },
+          {
+            "symbol": "VORA12",
+            "last_updated": 1797876844804,
+            "perp_mark_price": 0.3856352870472989
+          },
+          {
+            "symbol": "VORA13",
+            "last_updated": 1796904996820,
+            "perp_mark_price": 69.749
+          },
+          {
+            "symbol": "VORA14",
+            "last_updated": 1796896651128,
+            "perp_mark_price": 0.8045086190468087
+          },
+          {
+            "symbol": "VORA15",
+            "last_updated": 1796655387899,
+            "perp_mark_price": 0.3989
+          },
+          {
+            "symbol": "VORA16",
+            "last_updated": 1796582949162,
+            "perp_mark_price": 0.7480000000000002
+          },
+          {
+            "symbol": "VORA17",
+            "last_updated": 1796904768864,
+            "perp_mark_price": 465.97580995981104
+          }
+        ]
+      }
+    },
+    {
+      "at": 1798301753754,
+      "frame": {
+        "topic": "markets@all",
+        "ts": 1798301753387,
+        "snapshotId": "a729fe0e429ded2f",
+        "seq": 194,
+        "snapshot": true,
+        "data": [
+          {
+            "symbol": "VORA0",
+            "last_updated": 1798293465037,
+            "perp_mark_price": 49325.00950672145
+          },
+          {
+            "symbol": "VORA1",
+            "last_updated": 1797380923865,
+            "perp_mark_price": 1573.731148731654
+          },
+          {
+            "symbol": "VORA2",
+            "last_updated": 1797475343745,
+            "perp_mark_price": 60.049782141195145
+          },
+          {
+            "symbol": "VORA3",
+            "last_updated": 1796896436668,
+            "perp_mark_price": 5.716043181896344
+          },
+          {
+            "symbol": "VORA4",
+            "last_updated": 1796888100690,
+            "perp_mark_price": 7.821607956328912
+          },
+          {
+            "symbol": "VORA5",
+            "last_updated": 1798174788098,
+            "perp_mark_price": 392.4
+          },
+          {
+            "symbol": "VORA6",
+            "last_updated": 1797004209812,
+            "perp_mark_price": 140.79921146289504
+          },
+          {
+            "symbol": "VORA7",
+            "last_updated": 1796537993212,
+            "perp_mark_price": 27863.020950125123
+          },
+          {
+            "symbol": "VORA8",
+            "last_updated": 1797831770912,
+            "perp_mark_price": 3643.8
+          },
+          {
+            "symbol": "VORA9",
+            "last_updated": 1796538069894,
+            "perp_mark_price": 7399.8008259717335
+          },
+          {
+            "symbol": "VORA10",
+            "last_updated": 1797984552310,
+            "perp_mark_price": 290.4
+          },
+          {
+            "symbol": "VORA11",
+            "last_updated": 1798295934315,
+            "perp_mark_price": 3.128030004804574
+          },
+          {
+            "symbol": "VORA12",
+            "last_updated": 1797876844804,
+            "perp_mark_price": 0.3856352870472989
+          },
+          {
+            "symbol": "VORA13",
+            "last_updated": 1796904996820,
+            "perp_mark_price": 69.749
+          },
+          {
+            "symbol": "VORA14",
+            "last_updated": 1796896651128,
+            "perp_mark_price": 0.8045086190468087
+          },
+          {
+            "symbol": "VORA15",
+            "last_updated": 1796655387899,
+            "perp_mark_price": 0.3989
+          },
+          {
+            "symbol": "VORA16",
+            "last_updated": 1796582949162,
+            "perp_mark_price": 0.7480000000000002
+          },
+          {
+            "symbol": "VORA17",
+            "last_updated": 1796904768864,
+            "perp_mark_price": 465.97580995981104
+          }
+        ]
+      }
+    },
+    {
+      "at": 1798301756983,
+      "frame": {
+        "topic": "markets@all",
+        "ts": 1798301756858,
+        "snapshotId": "a729fe0e429ded2f",
+        "seq": 195,
+        "data": [
+          {
+            "symbol": "VORA0",
+            "last_updated": 1798293465037,
+            "perp_mark_price": 49321.1426935219
+          },
+          {
+            "symbol": "VORA1",
+            "last_updated": 1797380923865,
+            "perp_mark_price": 1573.718847836943
+          },
+          {
+            "symbol": "VORA2",
+            "last_updated": 1797475343745,
+            "perp_mark_price": 60.05469211680907
+          },
+          {
+            "symbol": "VORA3",
+            "last_updated": 1796896436668,
+            "perp_mark_price": 5.714928576028308
+          },
+          {
+            "symbol": "VORA4",
+            "last_updated": 1796888100690,
+            "perp_mark_price": 7.821669178983697
+          },
+          {
+            "symbol": "VORA5",
+            "last_updated": 1798174788098,
+            "perp_mark_price": 392.4
+          },
+          {
+            "symbol": "VORA6",
+            "last_updated": 1797004209812,
+            "perp_mark_price": 140.7992370078715
+          },
+          {
+            "symbol": "VORA7",
+            "last_updated": 1796537993212,
+            "perp_mark_price": 27863.015412127108
+          },
+          {
+            "symbol": "VORA8",
+            "last_updated": 1797831770912,
+            "perp_mark_price": 3643.8
+          },
+          {
+            "symbol": "VORA9",
+            "last_updated": 1796538069894,
+            "perp_mark_price": 7399.799179761194
+          },
+          {
+            "symbol": "VORA10",
+            "last_updated": 1797984552310,
+            "perp_mark_price": 290.4
+          },
+          {
+            "symbol": "VORA11",
+            "last_updated": 1798295934315,
+            "perp_mark_price": 3.12866073225017
+          },
+          {
+            "symbol": "VORA12",
+            "last_updated": 1797876844804,
+            "perp_mark_price": 0.3856999902711611
+          },
+          {
+            "symbol": "VORA13",
+            "last_updated": 1796904996820,
+            "perp_mark_price": 69.7505
+          },
+          {
+            "symbol": "VORA14",
+            "last_updated": 1796896651128,
+            "perp_mark_price": 0.8044083400983201
+          },
+          {
+            "symbol": "VORA15",
+            "last_updated": 1796655387899,
+            "perp_mark_price": 0.3989
+          },
+          {
+            "symbol": "VORA16",
+            "last_updated": 1796582949162,
+            "perp_mark_price": 0.7480000000000002
+          },
+          {
+            "symbol": "VORA17",
+            "last_updated": 1796904768864,
+            "perp_mark_price": 465.9814409556203
+          }
+        ]
+      }
+    }
+  ],
+  "rest": {
+    "at": 1798301757006,
+    "tickers": {
+      "success": true,
+      "data": [
+        {
+          "symbol": "PERP_VORA0_USDC",
+          "paxeerSymbol": "VORA0",
+          "updated_at": 1798301756661,
+          "mark_price": 49323.54269352191
+        },
+        {
+          "symbol": "PERP_VORA1_USDC",
+          "paxeerSymbol": "VORA1",
+          "updated_at": 1798301756661,
+          "mark_price": 1573.8488478369432
+        },
+        {
+          "symbol": "PERP_VORA2_USDC",
+          "paxeerSymbol": "VORA2",
+          "updated_at": 1798301756661,
+          "mark_price": 60.05169211680905
+        },
+        {
+          "symbol": "PERP_VORA3_USDC",
+          "paxeerSymbol": "VORA3",
+          "updated_at": 1798301752144,
+          "mark_price": 5.714928576028308
+        },
+        {
+          "symbol": "PERP_VORA4_USDC",
+          "paxeerSymbol": "VORA4",
+          "updated_at": 1798301752144,
+          "mark_price": 7.821669178983697
+        },
+        {
+          "symbol": "PERP_VORA5_USDC",
+          "paxeerSymbol": "VORA5",
+          "updated_at": 1798301706694,
+          "mark_price": 392.4
+        },
+        {
+          "symbol": "PERP_VORA6_USDC",
+          "paxeerSymbol": "VORA6",
+          "updated_at": 1798301752144,
+          "mark_price": 140.7992370078715
+        },
+        {
+          "symbol": "PERP_VORA7_USDC",
+          "paxeerSymbol": "VORA7",
+          "updated_at": 1798301752144,
+          "mark_price": 27863.015412127108
+        },
+        {
+          "symbol": "PERP_VORA8_USDC",
+          "paxeerSymbol": "VORA8",
+          "updated_at": 1798301742044,
+          "mark_price": 3643.8
+        },
+        {
+          "symbol": "PERP_VORA9_USDC",
+          "paxeerSymbol": "VORA9",
+          "updated_at": 1798301752144,
+          "mark_price": 7399.799179761194
+        },
+        {
+          "symbol": "PERP_VORA10_USDC",
+          "paxeerSymbol": "VORA10",
+          "updated_at": 1798301697033,
+          "mark_price": 290.4
+        },
+        {
+          "symbol": "PERP_VORA11_USDC",
+          "paxeerSymbol": "VORA11",
+          "updated_at": 1798301756661,
+          "mark_price": 3.128756646166703
+        },
+        {
+          "symbol": "PERP_VORA12_USDC",
+          "paxeerSymbol": "VORA12",
+          "updated_at": 1798301756661,
+          "mark_price": 0.3857520196362933
+        },
+        {
+          "symbol": "PERP_VORA13_USDC",
+          "paxeerSymbol": "VORA13",
+          "updated_at": 1798301756661,
+          "mark_price": 69.753
+        },
+        {
+          "symbol": "PERP_VORA14_USDC",
+          "paxeerSymbol": "VORA14",
+          "updated_at": 1798301752144,
+          "mark_price": 0.8044083400983201
+        },
+        {
+          "symbol": "PERP_VORA15_USDC",
+          "paxeerSymbol": "VORA15",
+          "updated_at": 1798012855182,
+          "mark_price": 0.3989
+        },
+        {
+          "symbol": "PERP_VORA16_USDC",
+          "paxeerSymbol": "VORA16",
+          "updated_at": 1798301687010,
+          "mark_price": 0.7480000000000002
+        },
+        {
+          "symbol": "PERP_VORA17_USDC",
+          "paxeerSymbol": "VORA17",
+          "updated_at": 1798301756661,
+          "mark_price": 465.98558882422077
+        }
+      ]
+    },
+    "markets": {
+      "ts": 1798301757513,
+      "markets": [
+        { "symbol": "VORA0", "last_updated": 1798301757059 },
+        { "symbol": "VORA1", "last_updated": 1798301757059 },
+        { "symbol": "VORA2", "last_updated": 1798301757059 },
+        { "symbol": "VORA3", "last_updated": 1798301757059 },
+        { "symbol": "VORA4", "last_updated": 1798301757059 },
+        { "symbol": "VORA5", "last_updated": 1798301757059 },
+        { "symbol": "VORA6", "last_updated": 1798301757059 },
+        { "symbol": "VORA7", "last_updated": 1798301757059 },
+        { "symbol": "VORA8", "last_updated": 1798301757059 },
+        { "symbol": "VORA9", "last_updated": 1798301757059 },
+        { "symbol": "VORA10", "last_updated": 1798301757059 },
+        { "symbol": "VORA11", "last_updated": 1798301757059 },
+        { "symbol": "VORA12", "last_updated": 1798301757059 },
+        { "symbol": "VORA13", "last_updated": 1798301757059 },
+        { "symbol": "VORA14", "last_updated": 1798301757059 },
+        { "symbol": "VORA15", "last_updated": 1798012989167 },
+        { "symbol": "VORA16", "last_updated": 1798301757059 },
+        { "symbol": "VORA17", "last_updated": 1798301757059 }
+      ]
+    }
+  }
+}

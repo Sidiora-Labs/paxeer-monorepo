@@ -61,6 +61,7 @@
     "react-dom": ">=18"
   },
   "exports": {
+    "./marketPause": "./src/marketPause.tsx",
     ".": "./src/index.ts",
     "./tailwind.css": "./src/tailwind.css",
     "./index": "./src/index.ts",

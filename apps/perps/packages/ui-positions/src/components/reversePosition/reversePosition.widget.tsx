@@ -1,3 +1,5 @@
+import { PauseWarning } from "@paxeer-network/ui/marketPause";
+import { useMarketPause } from "@paxeer-network/paxeer-backend/marketPause";
 import React, { useMemo } from "react";
 import { i18n } from "@paxeer-network/i18n";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -36,6 +38,7 @@ export const ReversePositionWidget: React.FC<ReversePositionWidgetProps> = (
     },
   });
 
+  const pause = useMarketPause(position.symbol);
   const actions = useMemo(() => {
     // Disable confirm button when validation error exists (highest priority)
     const hasValidationError = !!state.validationError;
@@ -60,7 +63,11 @@ export const ReversePositionWidget: React.FC<ReversePositionWidgetProps> = (
           }
         },
         loading: state.isReversing,
-        disabled: state.isReversing || !state.displayInfo || hasValidationError,
+        disabled:
+          !!pause ||
+          state.isReversing ||
+          !state.displayInfo ||
+          hasValidationError,
       },
       secondary: {
         label: t("common.cancel"),
@@ -72,7 +79,7 @@ export const ReversePositionWidget: React.FC<ReversePositionWidgetProps> = (
         },
       },
     };
-  }, [state, t, resolve, reject, hide]);
+  }, [state, t, resolve, reject, hide, pause]);
 
   // Create our own SimpleDialog to handle actions
   // Note: This will be wrapped by registerSimpleDialog's SimpleDialog
@@ -92,6 +99,7 @@ export const ReversePositionWidget: React.FC<ReversePositionWidgetProps> = (
       actions={actions}
       closable={!state.isReversing}
     >
+      <PauseWarning symbol={position.symbol} position />
       <ReversePosition {...state} />
     </SimpleDialog>
   );

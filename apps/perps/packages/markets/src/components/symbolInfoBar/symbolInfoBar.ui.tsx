@@ -1,3 +1,4 @@
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { FC, ReactNode } from "react";
 import { Flex, Text, cn, Badge, TokenIcon } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
@@ -122,7 +123,9 @@ export const SymbolInfoBar: FC<SymbolInfoBarProps> = (props) => {
       )}
     >
       {header}
-      {priceBlock}
+      <MarketPrice symbol={symbol} noticeClassName="oui-px-4 oui-py-1">
+        {priceBlock}
+      </MarketPrice>
     </Flex>
   );
 };
