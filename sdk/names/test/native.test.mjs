@@ -729,10 +729,11 @@ function racingRpc(...replies) {
       }
       if (reply.status) return new Response(null, { status: reply.status });
       if (reply.error) throw reply.error;
-      if (reply === busy || reply === rate)
-        return Response.json({ error: { code: -32000, message: reply } });
+      const outcome = reply.outcome ?? reply;
+      if (outcome === busy || outcome === rate)
+        return Response.json({ error: { code: -32000, message: outcome } });
       const response = await send(url, init);
-      if (reply !== tear) return response;
+      if (outcome !== tear) return response;
       const { result } = await response.json();
       tear(result, params[1]);
       return Response.json({ result });
@@ -860,4 +861,29 @@ test('latest race keeps at most two requests open and spaces replacement starts'
   expect(await node.answer).toMatchObject({ digest, verified: true });
   expect(node.counts()).toEqual({ open: 0, peak: 2 });
   expect(node.cancelled).toEqual([0]);
+});
+
+for (const [label, outcome] of [['torn proof', tear], ['rate limit', rate]]) {
+  test.each([
+    ['502', { status: 502 }],
+    ['429', { status: 429 }],
+    ['cut', { error: new TypeError('connection closed') }],
+  ])(`a %s on the extra request preserves the retry after a ${label}`, async (_, failure) => {
+    const node = racingRpc({ delay: 5000, outcome }, failure, 'good');
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(node.times()).toEqual([0, 1000]);
+    await vi.advanceTimersByTimeAsync(151);
+    expect(await node.answer).toMatchObject({ digest, verified: true });
+    expect(node.times()).toEqual([0, 1000, outcome === tear ? 5150 : 5000]);
+    expect(node.counts()).toEqual({ open: 0, peak: 2 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+}
+
+test('a transport error after the other connection was lost ends the read', async () => {
+  const node = racingRpc({ delay: 5000, status: 502 }, { error: new TypeError('cut') }, 'good');
+  await vi.advanceTimersByTimeAsync(6000);
+  expect((await node.answer).message).toBe('RPC HTTP status 502');
+  expect(node.times()).toEqual([0, 1000]);
+  expect(vi.getTimerCount()).toBe(0);
 });

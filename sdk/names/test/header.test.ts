@@ -324,7 +324,7 @@ test('signed time belongs to h and state to h + 1, both commits must verify', as
     app_hash: tree.appHash.toString('hex'),
   });
   const rpcUrl = 'http://localhost';
-  const headers = verifiedTendermintHeaders(rpcUrl, { chainId: vector.chain_id, validators: root.validators });
+  const headers = verifiedTendermintHeaders('http://localhost:26657', { chainId: vector.chain_id, validators: root.validators });
   const options = { rpcUrl, chainId: vector.chain_id, headers };
   vi.stubGlobal('fetch', async (url: URL | string, init: RequestInit) => {
     if (init.method === 'POST') {
@@ -390,7 +390,7 @@ test('a proof root missing from all signed headers is refused', async () => {
   const chainId = vector.chain_id;
   const tips = ['8', '20', '32'];
   const { validators } = signedStorageHeader();
-  const headers = verifiedTendermintHeaders(rpcUrl, { chainId, validators });
+  const headers = verifiedTendermintHeaders('http://localhost:26657', { chainId, validators });
   vi.stubGlobal('fetch', async (url: URL | string, init: RequestInit) => {
     if (init.method === 'POST') {
       const { params, method } = JSON.parse(String(init.body));
@@ -426,7 +426,7 @@ test.each([
     });
   const { validators, header, commit } = signed(target);
   expect(verifyCommit({ chainId, header, commit, validators }).verified).toBe(true);
-  const headers = verifiedTendermintHeaders(rpcUrl, { chainId, validators });
+  const headers = verifiedTendermintHeaders('http://localhost:26657', { chainId, validators });
   const tips = target === 12 ? [25, 37, 49] : [25, 25, 27];
   const requested: number[] = [];
   vi.stubGlobal('fetch', async (url: URL | string, init: RequestInit) => {

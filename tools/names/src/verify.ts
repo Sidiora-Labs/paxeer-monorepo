@@ -1,13 +1,11 @@
 import { createHash } from 'node:crypto';
 import { normalize, parseManifest } from '@sidioralabs/paxeer-names';
 import type { Address } from 'viem';
-import { CommandError, inspect, reasons } from './network.ts';
+import { type HeaderOptions, CommandError, inspect, reasons } from './network.ts';
 
-export type VerifyOptions = {
+export type VerifyOptions = HeaderOptions & {
   name: string;
-  rpcUrl: string;
   resolver?: Address;
-  consensusRpcUrl?: string;
   publicBaseUrl: string;
 };
 

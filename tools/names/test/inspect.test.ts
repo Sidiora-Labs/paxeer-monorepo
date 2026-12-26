@@ -6,11 +6,11 @@ import test from 'node:test';
 import { namehash } from '@sidioralabs/paxeer-names';
 import { startRpc } from './doubles.ts';
 
-async function expectInspectError(rpcUrl: string, message: string) {
+async function expectInspectError(rpcUrl: string, headerUrl: string, message: string) {
   const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
   await assert.rejects(
     promisify(execFile)(process.execPath, [
-      cli, 'inspect', '--name', 'example.pax', '--rpc', rpcUrl, '--consensus-rpc', rpcUrl,
+      cli, 'inspect', '--name', 'example.pax', '--rpc', rpcUrl, '--consensus-rpc', headerUrl,
     ]),
     {
       code: 1,
@@ -21,34 +21,36 @@ async function expectInspectError(rpcUrl: string, message: string) {
 }
 
 test('inspect suggests another node only after five failed proofs', async (t) => {
-  const { rpcUrl, calls, setProofValue } = await startRpc(t);
+  const { rpcUrl, headerUrl, calls, setProofValue } = await startRpc(t);
   setProofValue(`0x${'af'.repeat(32)}`);
   await expectInspectError(
     rpcUrl,
+    headerUrl,
     "Could not verify the node's proof after several tries. Try again or use another node."
   );
   assert.equal(calls.filter((method) => method === 'eth_getProof').length, 5);
 });
 
 test('inspect keeps the header diagnostic without retrying the proof', async (t) => {
-  const { rpcUrl, calls, state } = await startRpc(t);
+  const { rpcUrl, headerUrl, calls, state } = await startRpc(t);
   state.mismatchedHeader = true;
   await expectInspectError(
     rpcUrl,
+    headerUrl,
     'Cannot verify name proof or header. Check --rpc and --consensus-rpc'
   );
   assert.equal(calls.filter((method) => method === 'eth_getProof').length, 1);
 });
 
 test('inspect keeps the chain mismatch diagnostic before asking for a proof', async (t) => {
-  const { rpcUrl, calls, state } = await startRpc(t);
+  const { rpcUrl, headerUrl, calls, state } = await startRpc(t);
   state.chainId = 'wrong-chain';
-  await expectInspectError(rpcUrl, 'Header chain ID does not match the configured chainId');
+  await expectInspectError(rpcUrl, headerUrl, 'Header chain ID does not match the configured chainId');
   assert.equal(calls.includes('eth_getProof'), false);
 });
 
 test('inspect uses the default resolver and both endpoints', async (t) => {
-  const { rpcUrl, state } = await startRpc(t);
+  const { rpcUrl, headerUrl, state } = await startRpc(t);
   const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
   const { stdout, stderr } = await promisify(execFile)(process.execPath, [
     cli,
@@ -58,7 +60,7 @@ test('inspect uses the default resolver and both endpoints', async (t) => {
     '--rpc',
     rpcUrl,
     '--consensus-rpc',
-    rpcUrl,
+    headerUrl,
   ]);
   assert.match(stderr, /Checking the name proof.*up to a minute/);
   assert.deepEqual(JSON.parse(stdout), {
@@ -79,10 +81,10 @@ test('inspect uses the default resolver and both endpoints', async (t) => {
 });
 
 test('inactive network and private file errors have separate safe messages', async (t) => {
-  const { rpcUrl, state } = await startRpc(t);
+  const { rpcUrl, headerUrl, state } = await startRpc(t);
   state.inactive = true;
   const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
-  const options = ['--name', 'example.pax', '--rpc', rpcUrl, '--consensus-rpc', rpcUrl];
+  const options = ['--name', 'example.pax', '--rpc', rpcUrl, '--consensus-rpc', headerUrl];
   const run = promisify(execFile);
   const { stdout } = await run(process.execPath, [cli, 'inspect', ...options]);
   assert.equal(JSON.parse(stdout).message, 'names are not active on this network');
@@ -100,14 +102,14 @@ test('inactive network and private file errors have separate safe messages', asy
   );
 });
 
-test('proof commands require a consensus RPC', async () => {
+test('proof commands require a header RPC', async () => {
   const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
   for (const command of ['inspect', 'verify', 'publish']) {
     await assert.rejects(
       promisify(execFile)(
         process.execPath,
         [cli, command, '--name', 'example.pax', '--rpc', 'http://127.0.0.1:1'],
-        { env: { ...process.env, NAMES_CONSENSUS_RPC_URL: '' } }
+        { env: { ...process.env, NAMES_CONSENSUS_RPC_URL: '', NAMES_HEADER_RPC_URL: '' } }
       ),
       { stderr: /Supply --consensus-rpc or NAMES_CONSENSUS_RPC_URL/ }
     );

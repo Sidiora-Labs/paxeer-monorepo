@@ -56,7 +56,7 @@ export class ChainIdError extends HeaderError {
 }
 
 export function checkChainId(expected: string, actual: unknown) {
-  if (!expected || expected.length > 50 || actual !== expected) throw new ChainIdError();
+  if (typeof expected !== 'string' || !expected.trim() || expected.length > 50 || actual !== expected) throw new ChainIdError();
 }
 
 const INT64_MAX = (1n << 63n) - 1n;
@@ -411,7 +411,7 @@ export async function signedHeaderAt(url: string, height?: bigint, signal?: Abor
     throw new HeaderError('Header height must be positive');
   const endpoint = new URL(`${url.replace(/\/$/, '')}/commit`);
   if (height !== undefined) endpoint.searchParams.set('height', height.toString());
-  const response = await fetch(endpoint, { cache: 'no-store', signal });
+  const response = await fetch(endpoint, { cache: 'no-store', redirect: 'error', signal });
   if (!response.ok) throw new HeaderError(`Consensus RPC HTTP status ${response.status}`);
   const envelope = record(await response.json());
   if (envelope.error != null) throw new HeaderError('Consensus RPC returned an error');
@@ -446,6 +446,7 @@ export function verifiedTendermintHeaders(
   }
   return {
     chainId,
+    rpc: { origin: new URL(url).origin, kind: 'consensus' },
     async latestCommit(signal) {
       const header = await read(undefined, signal);
       return { height: integer(header.height), appHash: hex(header.app_hash, 32) };

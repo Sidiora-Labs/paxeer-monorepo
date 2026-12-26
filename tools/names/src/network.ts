@@ -5,6 +5,7 @@ import {
   ChainIdError,
   resolveContentDetailed,
   tendermintHeaders,
+  evmHeaders,
   type ResolutionFailureReason,
 } from '@sidioralabs/paxeer-names';
 import {
@@ -42,21 +43,34 @@ export function network(rpcUrl: string): PublicClient<HttpTransport, Chain> {
   });
 }
 
-export async function inspect({
-  name,
-  rpcUrl,
-  consensusRpcUrl = process.env.NAMES_CONSENSUS_RPC_URL,
-  resolver = NAMES_RESOLVER,
-}: {
-  name: string;
+export type HeaderOptions = {
   rpcUrl: string;
   consensusRpcUrl?: string;
-  resolver?: Address;
-}) {
-  if (!consensusRpcUrl)
+  headerRpcUrl?: string;
+  allowSameOrigin?: boolean;
+};
+
+export function selectHeaders({
+  rpcUrl,
+  consensusRpcUrl = process.env.NAMES_CONSENSUS_RPC_URL,
+  headerRpcUrl = process.env.NAMES_HEADER_RPC_URL,
+  allowSameOrigin,
+}: HeaderOptions) {
+  if (!consensusRpcUrl && !headerRpcUrl)
     throw new CommandError(
-      'Supply --consensus-rpc or NAMES_CONSENSUS_RPC_URL for header verification'
+      'Supply --consensus-rpc or NAMES_CONSENSUS_RPC_URL, or --header-rpc or NAMES_HEADER_RPC_URL'
     );
+  if (consensusRpcUrl && headerRpcUrl)
+    throw new CommandError('Supply exactly one of --consensus-rpc and --header-rpc (including environment variables)');
+  const url = headerRpcUrl || consensusRpcUrl!;
+  if (allowSameOrigin !== true && new URL(rpcUrl).origin === new URL(url).origin)
+    throw new CommandError('Proof and header RPCs have the same origin. Use independent RPCs.');
+  return { url, evm: Boolean(headerRpcUrl) };
+}
+
+export async function inspect(options: HeaderOptions & { name: string; resolver?: Address }) {
+  const { name, rpcUrl, resolver = NAMES_RESOLVER, allowSameOrigin } = options;
+  const { url, evm } = selectHeaders(options);
   if (resolver.toLowerCase() !== NAMES_RESOLVER)
     throw new CommandError('Only the native resolver at 0x1028 is supported');
   const chainId = process.env.NAMES_CHAIN_ID || 'hyperpax_125-1';
@@ -68,7 +82,8 @@ export async function inspect({
       rpcUrl,
       resolver,
       chainId,
-      headers: tendermintHeaders(consensusRpcUrl, { chainId }),
+      allowSameOrigin,
+      headers: evm ? evmHeaders(url, { chainId }) : tendermintHeaders(url, { chainId }),
     });
   } catch (error) {
     if (error instanceof ChainIdError) throw new CommandError(error.message);
@@ -77,7 +92,8 @@ export async function inspect({
       throw new CommandError(
         "Could not verify the node's proof after several tries. Try again or use another node."
       );
-    throw new CommandError('Cannot verify name proof or header. Check --rpc and --consensus-rpc');
+    const flag = evm ? '--header-rpc' : '--consensus-rpc';
+    throw new CommandError(`Cannot verify name proof or header. Check --rpc and ${flag}`);
   }
 }
 

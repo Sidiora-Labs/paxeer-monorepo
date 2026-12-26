@@ -4,32 +4,66 @@ Resolve native `.pax` sites on Paxeer chain 125 with Node 22 or later.
 
 ## Quickstart
 
-Use a local EVM RPC on port 8545 and a trusted consensus RPC on port 26657.
-For other ports or hosts, set `NAMES_RPC_URL` and `NAMES_CONSENSUS_RPC_URL`.
-After installing from npm or a local tarball, run the packaged example with
-a registered name. An unregistered name prints `never_made`.
+For a first try use `https://api-mainnet-beta.paxeer.network` for proofs
+and `https://api5.mainnet-beta.paxeer.network` for headers. Sidiora runs
+both. For independent verification use your own node or another operator
+for one of them. See [public RPCs](https://docs.paxeer.app/reference/public-rpc).
+Enter the two URLs at the prompts. The first must support Paxeer proofs.
 
 ```sh
+read -r -p 'Proof RPC URL: ' NAMES_RPC_URL
+read -r -p 'Header RPC URL: ' NAMES_HEADER_RPC_URL
+export NAMES_RPC_URL NAMES_HEADER_RPC_URL
 npm install @sidioralabs/paxeer-names@0.2.3
 node node_modules/@sidioralabs/paxeer-names/examples/quickstart.mjs example.pax
 ```
 
-In your own ESM application:
+Replace `example.pax` with your name. An unregistered name prints
+`never_made`. In an ESM application the same read looks like this.
 
 ```js
-import { resolveContent, tendermintHeaders } from '@sidioralabs/paxeer-names';
+import { evmHeaders, resolveContentDetailed } from '@sidioralabs/paxeer-names';
 
 const chainId = 'hyperpax_125-1';
-const site = await resolveContent('example.pax', {
-  rpcUrl: process.env.NAMES_RPC_URL || 'http://127.0.0.1:8545',
+const result = await resolveContentDetailed('example.pax', {
+  rpcUrl: process.env.NAMES_RPC_URL,
   chainId,
-  headers: tendermintHeaders(
-    process.env.NAMES_CONSENSUS_RPC_URL || 'http://127.0.0.1:26657',
-    { chainId }
-  ),
+  headers: evmHeaders(process.env.NAMES_HEADER_RPC_URL, { chainId }),
 });
-console.log(site);
+console.log(result);
 ```
+
+## Choose a header source
+
+* **A second EVM RPC** (`evmHeaders`) supplies the tip, state root and block
+  time. Paxeer's EVM block at height h carries the consensus application
+  hash and Unix time for that header. The kit checks the EVM chain ID
+  (125 by default). EVM RPC does not attest the consensus chain ID or
+  validator signatures. You trust the header operator for current headers
+  and assume the two operators do not lie together. Two addresses run by
+  one operator still mean one operator.
+* **Your own consensus node** (`tendermintHeaders`) serves `/commit`.
+  The kit checks the consensus chain ID and trusts the node's headers.
+* **A pinned validator set** (`verifiedTendermintHeaders` in the library)
+  checks the header hash and signatures representing more than two thirds
+  of the pinned voting power. Supply a current set independently. A valid
+  old commit can be replayed.
+
+The proof covers native storage at height h. Header h + 1 commits that
+state and header h gives the time used for expiry. Compare `provenTime`
+with a trusted clock before using a site. Different origins are required
+even on loopback. Different paths on the same origin do not count.
+
+Set `allowSameOrigin: true` in the resolution options only for your own
+trusted node. Use `evmHeaders(url, { chainId, evmChainId: 125 })` to specify
+the expected EVM ID explicitly. Supply the consensus ID from trusted
+configuration to both the source and the resolver. Each EVM header read
+allows 15 seconds and 4 MiB per response. Block times must be positive
+Unix seconds at most five minutes ahead of the local clock.
+
+For a consensus node, set `NAMES_CONSENSUS_RPC_URL` instead of
+`NAMES_HEADER_RPC_URL` in the example. With neither set the example
+uses local ports 8545 and 26657.
 
 ## What a proof means
 
@@ -46,13 +80,16 @@ An unset resolver (including new subnames) uses the native service.
 Every node below `pax` must exist and its stored link must match the
 expected parent and version. There can be at most eight subname levels.
 
-The kit reads the consensus tip before requesting all slots at `latest`.
-After verifying the batch against one root it reads the consensus tip again.
-It searches newest first, starting with the latest available header and
-going back as far as 12 commits below the original tip. It checks new
-headers up to 12 commits above the higher of those two tips. Later tips
-cannot extend the search. The search stops after 15 seconds at most.
-A missing match is final.
+The kit reads the header tip before requesting all slots at `latest`.
+After verifying the batch against one root it reads the header tip again.
+Consensus sources search newest first. EVM sources check the initial root
+and newer commits first, polling for a new header before searching older
+blocks in groups of up to four. The lower bound is 12 commits below the
+original tip. The upper bound is 12 commits above the higher of the tips. EVM sources
+allow one extra forward commit because state 12 blocks ahead needs its
+following header. Later tips cannot extend either bound. Consensus searches
+stop after 15 seconds. An EVM follower can catch up within the shared
+60-second read deadline. A missing match is final.
 
 If a proof fails verification, reports the wrong height or encounters a
 storage proof query failure (RPC −32000, code 26), the kit discards the
@@ -66,7 +103,9 @@ proof starts are at least one second apart. The first batch to pass
 the full proof and header checks wins and cancels the other request.
 If either request gets an HTTP error or loses its connection, the kit
 waits for the other request if one is open. A transport error alone
-does not start a new attempt. If both requests fail, the read fails.
+does not start a new attempt. The open request retains its normal proof
+retry and rate-limit handling. A transport error with no other request
+open ends the read.
 
 Operators can raise `sc-historical-proof-rate-limit`, `sc-historical-proof-burst` and
 `sc-historical-proof-max-inflight`. A historical proof rate limit or busy
@@ -85,7 +124,7 @@ Times are bigint Unix seconds. Header h supplies time, header h + 1 commits
 the resulting state. The last live second is `endTime = expiry + grace`.
 Compare `provenTime`
 with your own clock and refuse stale headers or a local time past `endTime`.
-An old proof can still verify after a name is sold or expires. Choose a current consensus source independently
+An old proof can still verify after a name is sold or expires. Choose a current header source independently
 of the storage RPC. `tendermintHeaders` trusts that endpoint, while
 `verifiedTendermintHeaders(url, { chainId, validators })` checks both commits against
 a pinned validator set. Supply a current set and guard against replay.
@@ -129,7 +168,7 @@ and register it again for its owner afterwards.
 | `contenthashSlot`, `resolveContent`, `resolveContentDetailed` | Derive a slot or request and verify a live record using the native resolver and a header source. The 0.2.3 resolver refuses October contract addresses. Use the 0.1.0 package for those contracts. |
 | `verifyStorageProof`, `verifyStorageAbsence` | Check membership or absence against an application hash. |
 | `headerHash`, `validatorSetHash`, `voteSignBytes`, `verifyCommit` | Compute consensus inputs and check commit signatures. |
-| `tendermintHeaders`, `verifiedTendermintHeaders` | Read headers from a trusted endpoint or verify them with a trusted validator set. |
+| `evmHeaders`, `tendermintHeaders`, `verifiedTendermintHeaders` | Read independent EVM or consensus headers, or verify commits with a pinned validator set. |
 
 For fixed storage tags use `nodeOwnerSlot`, `nodeResolverSlot`,
 `nodeVersionSlot`, `nodeParentSlot`, `nodeParentVersionSlot`, `nodeDepthSlot`,

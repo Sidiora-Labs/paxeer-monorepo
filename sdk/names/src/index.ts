@@ -1,3 +1,4 @@
+export { evmHeaders } from './evm.js';
 export { labelhash, namehash, normalize } from './namehash.js';
 export {
   canonicalManifest,

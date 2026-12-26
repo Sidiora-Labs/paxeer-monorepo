@@ -14,7 +14,7 @@ import {
 import { createWalletClient, http, parseAbi, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
-import { CommandError, inspect, network, reasons, writeNonce } from './network.ts';
+import { type HeaderOptions, CommandError, inspect, network, reasons, writeNonce } from './network.ts';
 
 export const resolverAbi = parseAbi([
   'function isRecordsApprovedForAll(address owner,address operator) view returns (bool)',
@@ -28,7 +28,7 @@ export const resolverAbi = parseAbi([
 
 export const immutableCacheControl = 'public, max-age=31536000, immutable';
 
-export type PublishOptions = {
+export type PublishOptions = HeaderOptions & {
   dir: string;
   name: string;
   bucket: {
@@ -38,9 +38,7 @@ export type PublishOptions = {
     publicBaseUrl: string;
     credentials: { accessKeyId: string; secretAccessKey: string; sessionToken?: string };
   };
-  rpcUrl: string;
   resolver?: Address;
-  consensusRpcUrl?: string;
   privateKey: Hex;
 };
 

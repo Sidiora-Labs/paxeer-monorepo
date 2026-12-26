@@ -37,14 +37,14 @@ async function fixture(t: TestContext) {
       credentials: { accessKeyId: 'test-access', secretAccessKey: 'test-secret' },
     },
     rpcUrl,
-    consensusRpcUrl: rpcUrl,
+    consensusRpcUrl: rpc.headerUrl,
     resolver,
     privateKey,
   };
   const verifyOptions = {
     name: options.name,
     rpcUrl,
-    consensusRpcUrl: rpcUrl,
+    consensusRpcUrl: rpc.headerUrl,
     resolver,
     publicBaseUrl: options.bucket.publicBaseUrl,
   };
@@ -228,4 +228,12 @@ test('only owner and records operators can publish, after simulation', async (t)
   await publish(f.options);
   assert.equal(f.state.simulations, 3);
   assert.equal(f.transactions.length, 2);
+});
+
+test('publish and verify accept independent EVM headers', async (t) => {
+  const f = await fixture(t);
+  const source = { consensusRpcUrl: undefined, headerRpcUrl: f.headerUrl };
+  const result = await publish({ ...f.options, ...source });
+  assert.equal(result.uploaded, 2);
+  assert.deepEqual(await verify({ ...f.verifyOptions, ...source }), []);
 });
