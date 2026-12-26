@@ -51,16 +51,22 @@ defmodule BlockScoutWeb.API.V2.DetailLookupTest do
       [{_, caller, delay, result}] = :ets.lookup(__MODULE__, kind)
       send(caller, {kind, self()})
 
-      if delay == :pause do
-        receive do
-          :resume -> :ok
-        end
-      else
-        Process.sleep(delay)
-      end
-
+      wait(delay)
       if result == :crash, do: exit(:lookup_failed), else: result
     end
+
+    defp wait({:pause_after, delay}) do
+      Process.sleep(delay)
+      wait(:pause)
+    end
+
+    defp wait(:pause) do
+      receive do
+        :resume -> :ok
+      end
+    end
+
+    defp wait(delay), do: Process.sleep(delay)
   end
 
   setup do
@@ -250,14 +256,41 @@ defmodule BlockScoutWeb.API.V2.DetailLookupTest do
 
   for delay <- [800, 3_000] do
     test "first discovery at #{delay} ms finishes after the page returns", %{address: address, target: target} do
-      stub(:rpc, target, unquote(delay))
-      start = now()
-      assert [] == visit(address.hash, "smart-contracts")["implementations"]
-      assert (now() - start) in 480..750
+      stub(:rpc, target, {:pause_after, unquote(delay)})
+      assert_discovery_timeout(address.hash)
       assert_received {:rpc, pid}
+      assert Process.alive?(pid)
+      send(pid, :resume)
       await_exit(pid)
       assert [%{"name" => "Logic"}] = visit(address.hash)["implementations"]
       refute_received {:rpc, _}
+    end
+  end
+
+  # Measure the deadline set at discovery, excluding request setup and rendering.
+  defp assert_discovery_timeout(hash) do
+    Code.ensure_loaded!(DetailLookup)
+    session = :trace.session_create(:discovery, self(), [])
+
+    try do
+      1 = :trace.function(session, {DetailLookup, :start, 3}, true, [])
+      1 = :trace.function(session, {DetailLookup, :wait, 2}, [{:_, [], [{:return_trace}]}], [])
+
+      request =
+        Task.async(fn ->
+          :trace.process(session, self(), true, [:call, :monotonic_timestamp])
+          visit(hash, "smart-contracts")
+        end)
+
+      assert [] == Task.await(request)["implementations"]
+      pid = request.pid
+      assert_receive {:trace_ts, ^pid, :call, {DetailLookup, :start, [{:proxy, ^hash}, _, _]}, start}
+      assert_receive {:trace_ts, ^pid, :call, {DetailLookup, :wait, [_, deadline]}, _}
+      assert_receive {:trace_ts, ^pid, :return_from, {DetailLookup, :wait, 2}, :timeout, finish}
+      assert (deadline - System.convert_time_unit(start, :native, :millisecond)) in 480..500
+      assert System.convert_time_unit(finish, :native, :millisecond) >= deadline
+    after
+      :trace.session_destroy(session)
     end
   end
 

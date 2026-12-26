@@ -334,9 +334,9 @@ paxeer_x_receipt_authority =
   end
 
 config :explorer, Explorer.Chain.PaxeerX.SequencerReceipt,
-  node_rpc_url: ConfigHelper.parse_url_env_var("PAXEER_X_NODE_RPC_URL"),
-  gateway_url: ConfigHelper.parse_url_env_var("PAXEER_X_GATEWAY_URL"),
-  router_url: ConfigHelper.parse_url_env_var("PAXEER_X_GATEWAY_URL"),
+  node_rpc_url: ConfigHelper.parse_http_url_env_var("PAXEER_X_NODE_RPC_URL"),
+  gateway_url: ConfigHelper.parse_http_url_env_var("PAXEER_X_GATEWAY_URL"),
+  router_url: ConfigHelper.parse_http_url_env_var("PAXEER_X_GATEWAY_URL"),
   chain_id: paxeer_x_receipt_authority[:chain_id],
   receipt_keys: paxeer_x_receipt_authority[:receipt_keys],
   validator_checkpoints: paxeer_x_receipt_authority[:validator_checkpoints],

@@ -382,16 +382,23 @@ defmodule ConfigHelper do
   def parse_url_env_var(env_var, default_value \\ nil, trailing_slash_needed? \\ false) do
     case safe_get_env(env_var, default_value) do
       "" -> default_value
-      value -> normalize_url(value, env_var, trailing_slash_needed?)
+      value -> value |> String.trim() |> with_scheme() |> normalize_url(env_var, trailing_slash_needed?, :any)
     end
   end
 
-  defp normalize_url(value, env_var, trailing_slash_needed?) do
-    url = value |> String.trim() |> with_scheme()
+  @spec parse_http_url_env_var(String.t()) :: String.t() | nil
+  def parse_http_url_env_var(env_var) do
+    case safe_get_env(env_var, nil) do
+      "" -> nil
+      value -> normalize_url(String.trim(value), env_var, false, :http)
+    end
+  end
 
+  defp normalize_url(url, env_var, trailing_slash_needed?, mode) do
     case URI.new(url) do
       {:ok, %URI{scheme: scheme, host: host, port: port}}
-      when is_binary(host) and (host != "" or scheme not in ["http", "https", "ws", "wss"]) and
+      when (mode == :any or scheme in ["http", "https"]) and is_binary(host) and
+             (host != "" or scheme not in ["http", "https", "ws", "wss"]) and
              (is_nil(port) or port in 0..65535) ->
         String.trim_trailing(url, "/") <> if(trailing_slash_needed?, do: "/", else: "")
 

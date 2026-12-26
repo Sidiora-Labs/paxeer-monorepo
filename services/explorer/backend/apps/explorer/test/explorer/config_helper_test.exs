@@ -123,6 +123,28 @@ defmodule ConfigHelperTest do
     end
   end
 
+  test "HTTP endpoints require an explicit HTTP or HTTPS scheme" do
+    System.delete_env("TEST_URL")
+    assert is_nil(ConfigHelper.parse_http_url_env_var("TEST_URL"))
+
+    for url <- ["http://node.example:8545", "https://gateway.example/rpc"] do
+      System.put_env("TEST_URL", " #{url}/ ")
+      assert ConfigHelper.parse_http_url_env_var("TEST_URL") == url
+    end
+
+    for url <- ["private", "//private", "wss://private", "https:///private", "http://private:70000"] do
+      System.put_env("TEST_URL", url)
+
+      log =
+        CaptureLog.capture_log(fn ->
+          assert is_nil(ConfigHelper.parse_http_url_env_var("TEST_URL"))
+        end)
+
+      assert log =~ "Invalid URL in TEST_URL"
+      refute log =~ "private"
+    end
+  end
+
   test "invalid URLs only identify the variable in logs" do
     for helper <- [ConfigHelper, Utils.ConfigHelper] do
       System.put_env("TEST_URL", "https://sensitive@bad value:70000")
