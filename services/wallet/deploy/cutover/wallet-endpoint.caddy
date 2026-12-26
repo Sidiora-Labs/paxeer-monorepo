@@ -6,6 +6,6 @@ reverse_proxy https://__CUTOVER_GATEWAY_HOST__ {
 	transport http {
 		tls_server_name __CUTOVER_GATEWAY_HOST__
 		dial_timeout 5s
-		response_header_timeout 30s
+		response_header_timeout 120s
 	}
 }

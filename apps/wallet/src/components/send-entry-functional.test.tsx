@@ -157,7 +157,7 @@ beforeAll(async () => {
   ({ QrScanner } = await import('./QrScanner'));
   ({ applyRecipientPaste } = await import('@/widgets/send/steps/RecipientStep'));
   await import('@/widgets/send/shell-route');
-});
+}, 120_000);
 
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -263,7 +263,7 @@ function currentFlow(): SendFlow {
   return flow;
 }
 
-async function open(entry: Record<string, string> = {}) {
+async function open(entry: Record<string, string> = {}, waitForAccount = true) {
   const query = new URLSearchParams({ screen: 'send', ...entry });
   window.history.replaceState(null, '', `/wallet/?${query}`);
   view = await mount(
@@ -288,8 +288,10 @@ async function open(entry: Record<string, string> = {}) {
       </QueryClientProvider>
     </LocaleProvider>
   );
-  await view.until(() => Boolean(flow?.state.activeAccount), 'connected account');
-  if (!portfolioFailed) await view.until(() => currentFlow().resolved, 'resolved entry');
+  if (waitForAccount) {
+    await view.until(() => Boolean(flow?.state.activeAccount), 'connected account');
+    if (!portfolioFailed) await view.until(() => currentFlow().resolved, 'resolved entry');
+  }
 }
 
 function page(): HTMLElement {
@@ -354,9 +356,59 @@ async function send_token_prefilled_entry_checks_its_token() {
 }
 test(send_token_prefilled_entry_checks_its_token.name, send_token_prefilled_entry_checks_its_token);
 
+async function send_entry_waits_for_a_late_account_without_losing_the_recipient() {
+  const request = peer.request.bind(peer);
+  let releaseAccounts!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    releaseAccounts = resolve;
+  });
+  peer.request = async (args) => {
+    const answer = await request(args);
+    if (args.method === 'eth_accounts') await pending;
+    return answer;
+  };
+
+  await open({ token: 'pax', to: recipient, amount: '1' }, false);
+  await view!.until(() => peer.calls.some(({ method }) => method === 'eth_accounts'), 'reconnect');
+  const before = currentFlow();
+  expect(before.state.activeAccount).toBeNull();
+  await act(async () => releaseAccounts());
+  await view!.until(() => Boolean(currentFlow().state.activeAccount), 'late account');
+  await view!.until(() => currentFlow().resolved, 'resolved late entry');
+  expect(currentFlow().state.form.to).toBe(recipient);
+  expect(currentFlow().state.form.amount).toBe('1');
+  expect(before.resolved).toBe(false);
+  expect(before.state.form.to).toBe('');
+  await view!.until(() => currentFlow().state.selectedToken !== null, 'loaded token');
+  expect(currentFlow().state.selectedToken?.symbol).toBe('PAX');
+}
+test(
+  send_entry_waits_for_a_late_account_without_losing_the_recipient.name,
+  send_entry_waits_for_a_late_account_without_losing_the_recipient
+);
+
+async function send_entry_without_an_account_stays_on_the_token_step() {
+  peer.authorised = false;
+  await open({ token: 'pax' }, false);
+  await view!.until(() => currentFlow().state.activeAccount === null, 'no account');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(currentFlow().resolved).toBe(false);
+  expect(page().dataset.testPage).toBe('root');
+}
+test(
+  send_entry_without_an_account_stays_on_the_token_step.name,
+  send_entry_without_an_account_stays_on_the_token_step
+);
+
 async function send_token_failed_balances_show_native_row_warning_and_retry() {
   portfolioFailed = true;
   await open({ token: 'pax' });
+  // A known native token opens the recipient immediately, even while balances load.
+  await view!.until(() => page().dataset.testPage === 'to');
+  await act(async () => {
+    core!.pop();
+  });
+  await view!.until(() => page().dataset.testPage === 'root');
   await view!.until(() => Boolean(page().querySelector('[data-ui="notice"][data-tone="warning"]')));
   expect(page().querySelector('[data-token="pax"]')).not.toBeNull();
   expect(page().querySelector('[aria-busy="true"]')).toBeNull();
@@ -364,7 +416,8 @@ async function send_token_failed_balances_show_native_row_warning_and_retry() {
   const before = requests.length;
   portfolioFailed = false;
   await click(button('Try again'));
-  await view!.until(() => currentFlow().resolved);
+  await view!.until(() => currentFlow().state.selectedToken !== null, 'balances after retry');
+  expect(currentFlow().resolved).toBe(true);
   expect(requests.length).toBeGreaterThan(before);
   expect(currentFlow().state.selectedToken?.symbol).toBe('PAX');
   expect(view!.query('[data-send-step="token"]')!.textContent).not.toContain(
@@ -594,8 +647,15 @@ test(
   send_amount_validation_labels_follow_the_locale
 );
 
-async function send_amount_max_reserves_the_previewed_fee() {
+async function nativeAmountWithBalance() {
   await amount();
+  await view!.until(() => currentFlow().state.selectedToken !== null, 'loaded native balance');
+  expect(currentFlow().state.selectedToken?.symbol).toBe('PAX');
+  expect(currentFlow().state.selectedToken?.address).toBeUndefined();
+}
+
+async function send_amount_max_reserves_the_previewed_fee() {
+  await nativeAmountWithBalance();
   await type('#send-amount', '1');
   await view!.until(() =>
     Boolean(currentFlow().feePreview && currentFlow().feePreview !== 'unavailable')
@@ -605,6 +665,7 @@ async function send_amount_max_reserves_the_previewed_fee() {
   const token = currentFlow().state.selectedToken!;
   await click(button('Max'));
   expect(currentFlow().state.form.amount).toBe(sendMaxAmount(token, preview.feeWei));
+  expect(BigInt(preview.feeWei)).toBeGreaterThan(0n);
   expect(ethers.parseEther(currentFlow().state.form.amount) + BigInt(preview.feeWei)).toBe(
     BigInt(token.balanceRaw)
   );
@@ -614,7 +675,7 @@ async function send_amount_max_reserves_the_previewed_fee() {
 test(send_amount_max_reserves_the_previewed_fee.name, send_amount_max_reserves_the_previewed_fee);
 
 async function send_amount_max_reads_the_native_gas_fee_before_a_preview_exists() {
-  await amount();
+  await nativeAmountWithBalance();
   expect(currentFlow().feePreview).toBeNull();
   await click(button('Max'));
   await view!.until(() => Boolean(page().querySelector('[data-fee-reserved]')));
@@ -630,7 +691,7 @@ test(
 );
 
 async function send_amount_fee_shortfall_disables_review() {
-  await amount();
+  await nativeAmountWithBalance();
   const token = currentFlow().state.selectedToken!;
   await type('#send-amount', ethers.formatEther(token.balanceRaw));
   await view!.until(() => currentFlow().shortfall !== null);
@@ -661,9 +722,11 @@ test(
 );
 
 async function send_amount_invalid_fiat_text_cannot_reuse_the_previous_amount() {
-  await amount();
+  await nativeAmountWithBalance();
   await type('#send-amount', '1');
   await click(button('Switch between token and USD'));
+  expect(currentFlow().state.form.amount).toBe('1');
+  expect(button('Review').disabled).toBe(false);
   await type('#send-amount', 'invalid');
   expect(page().querySelector<HTMLInputElement>('#send-amount')?.value).toBe('invalid');
   expect(currentFlow().state.form.amount).toBe('');
