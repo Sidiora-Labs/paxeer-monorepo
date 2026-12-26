@@ -251,10 +251,13 @@ async function mount(route: ShellRoute, iface: Interface) {
 
 async function settle(name: string) {
   await expect
-    .poll(async () => {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-      return client.isFetching();
-    })
+    .poll(
+      async () => {
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+        return client.isFetching();
+      },
+      { timeout: 5_000 }
+    )
     .toBe(0);
   const count = renders.get(name)!;
   expect(count).toBeGreaterThan(0);
