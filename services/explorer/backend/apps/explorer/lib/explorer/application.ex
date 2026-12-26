@@ -91,6 +91,11 @@ defmodule Explorer.Application do
       Transactions,
       Uncles,
       AddressTabsElementsCount,
+      con_cache_child_spec(Explorer.SmartContract.RustVerifierInterface,
+        ttl_check_interval: 500,
+        global_ttl: :timer.seconds(10),
+        acquire_lock_timeout: :timer.seconds(15)
+      ),
       con_cache_child_spec(MarketHistoryCache.cache_name()),
       con_cache_child_spec(Explorer.Chain.Cache.Counters.AddressActivity,
         ttl_check_interval: 1_000,

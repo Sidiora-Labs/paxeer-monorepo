@@ -23,8 +23,9 @@ where
 {
     let fetcher: Arc<dyn Fetcher<Version = Ver>> = match fetcher_settings {
         FetcherSettings::List(list_settings) => Arc::new(
-            ListFetcher::new(
+            ListFetcher::with_additional_list(
                 list_settings.list_url,
+                list_settings.additional_list_url,
                 compilers_dir,
                 Some(schedule),
                 validator,

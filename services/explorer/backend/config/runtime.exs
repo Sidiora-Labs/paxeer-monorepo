@@ -818,16 +818,17 @@ config :explorer, Explorer.ThirdPartyIntegrations.Keycloak,
   client_secret: System.get_env("ACCOUNT_KEYCLOAK_CLIENT_SECRET"),
   email_webhook_url: ConfigHelper.parse_url_env_var("ACCOUNT_KEYCLOAK_EMAIL_WEBHOOK_URL")
 
-enabled? = ConfigHelper.parse_bool_env_var("MICROSERVICE_SC_VERIFIER_ENABLED", "true")
-# or "eth_bytecode_db"
+verifier_url =
+  ConfigHelper.parse_url_env_var(
+    "MICROSERVICE_SC_VERIFIER_URL",
+    "https://eth-bytecode-db.services.blockscout.com"
+  )
+
+enabled? = ConfigHelper.parse_bool_env_var("MICROSERVICE_SC_VERIFIER_ENABLED", "true") and not is_nil(verifier_url)
 type = System.get_env("MICROSERVICE_SC_VERIFIER_TYPE", "sc_verifier")
 
 config :explorer, Explorer.SmartContract.RustVerifierInterfaceBehaviour,
-  service_url:
-    ConfigHelper.parse_url_env_var(
-      "MICROSERVICE_SC_VERIFIER_URL",
-      "https://eth-bytecode-db.services.blockscout.com"
-    ),
+  service_url: verifier_url,
   enabled: enabled?,
   type: type,
   eth_bytecode_db?: enabled? && type == "eth_bytecode_db",

@@ -10,7 +10,8 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
       require Logger
 
       @post_timeout :timer.minutes(5)
-      @request_error_msg "Error while sending request to verification microservice"
+      @connect_timeout :timer.seconds(3)
+      @request_error_msg "Verification service unavailable. Please retry later."
 
       def verify_multi_part(
             %{
@@ -78,22 +79,18 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
       def http_post_request(url, body, options \\ []) do
         headers = [{"Content-Type", "application/json"}]
 
-        case HttpClient.post(url, Jason.encode!(body), put_api_key_header(headers), recv_timeout: @post_timeout) do
-          {:ok, %{body: body, status_code: _}} ->
+        case HttpClient.post(url, Jason.encode!(body), put_api_key_header(headers),
+               timeout: @connect_timeout,
+               recv_timeout: @post_timeout
+             ) do
+          {:ok, %{status_code: status}} when status in [429, 502, 503, 504] ->
+            {:error, @request_error_msg}
+
+          {:ok, %{body: body}} ->
             process_verifier_response(body, options)
 
-          {:error, error} ->
-            old_truncate = Application.get_env(:logger, :truncate)
-            Logger.configure(truncate: :infinity)
-
-            Logger.error(fn ->
-              [
-                "Error while sending request to verification microservice url: #{url}, body: #{inspect(body, limit: :infinity, printable_limit: :infinity)}: ",
-                inspect(error, limit: :infinity, printable_limit: :infinity)
-              ]
-            end)
-
-            Logger.configure(truncate: old_truncate)
+          {:error, _} ->
+            Logger.error(@request_error_msg)
             {:error, @request_error_msg}
         end
       end
@@ -116,18 +113,8 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
           {:ok, %{body: body, status_code: _}} ->
             {:error, body}
 
-          {:error, error} ->
-            old_truncate = Application.get_env(:logger, :truncate)
-            Logger.configure(truncate: :infinity)
-
-            Logger.error(fn ->
-              [
-                "Error while sending request to verification microservice url: #{url}: ",
-                inspect(error, limit: :infinity, printable_limit: :infinity)
-              ]
-            end)
-
-            Logger.configure(truncate: old_truncate)
+          {:error, _} ->
+            Logger.error(@request_error_msg)
             {:error, @request_error_msg}
         end
       end

@@ -706,3 +706,54 @@ async fn rejected_recovery_never_becomes_a_hit_when_replacement_fails() {
     );
     assert_eq!(distribution.count("/a"), 4);
 }
+
+#[tokio::test]
+async fn newly_installed_compiler_can_execute_during_validation() {
+    let distribution = Distribution::start().await;
+    let root = tempfile::tempdir().unwrap();
+    let executable = b"#!/bin/sh\necho 'Version: 0.8.15+commit.e14f2714'\n";
+    distribution.set("/list.json", Reply::bytes(catalogue(executable, BINARY_B)));
+    distribution.set("/a", Reply::bytes(executable.as_slice()));
+    let fetcher = ListFetcher::new(
+        distribution.url.parse().unwrap(),
+        root.path().to_path_buf(),
+        None,
+        Some(Arc::new(smart_contract_verifier::SolcValidator::default())),
+    )
+    .await
+    .unwrap();
+    let path = fetcher.fetch(&version_a()).await.unwrap();
+    assert_eq!(fs::read(path).unwrap(), executable);
+}
+
+#[tokio::test]
+async fn supplemental_catalogue_adds_versions_without_replacing_primary_checksums() {
+    let primary = Distribution::start().await;
+    let supplemental = Distribution::start().await;
+    let root = tempfile::tempdir().unwrap();
+    let mut list: serde_json::Value =
+        serde_json::from_slice(&catalogue(BINARY_A, BINARY_B)).unwrap();
+    list["builds"].as_array_mut().unwrap().truncate(1);
+    primary.set(
+        "/list.json",
+        Reply::bytes(serde_json::to_vec(&list).unwrap()),
+    );
+    supplemental.set("/list.json", Reply::bytes(catalogue(BINARY_B, BINARY_B)));
+    let fetcher = ListFetcher::with_additional_list(
+        primary.url.parse().unwrap(),
+        Some(supplemental.url.parse().unwrap()),
+        root.path().to_path_buf(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(fetcher.all_versions().len(), 2);
+    let a = fetcher.fetch(&version_a()).await.unwrap();
+    let b = fetcher.fetch(&VERSION_B.parse().unwrap()).await.unwrap();
+    assert_eq!(fs::read(a).unwrap(), BINARY_A);
+    assert_eq!(fs::read(b).unwrap(), BINARY_B);
+    assert_eq!(primary.count("/a"), 1);
+    assert_eq!(supplemental.count("/a"), 0);
+    assert_eq!(supplemental.count("/b"), 1);
+}
