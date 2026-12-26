@@ -648,3 +648,212 @@ fn names_abi_topics_match_the_interface() -> Checked<()> {
     }
     Ok(())
 }
+
+fn lifetime_block(height: u64, rows: &[(&str, &str, &str, Value)]) -> layerx_indexer::store::Unit {
+    use layerx_indexer::store::{NameEventRow, Unit};
+    Unit {
+        chain: "paxeer".to_owned(),
+        position: height,
+        hash: height.to_string(),
+        parent: (height - 1).to_string(),
+        link: height.to_string(),
+        boundary: height,
+        names_timestamp: Some(height),
+        name_events: rows
+            .iter()
+            .zip(0..)
+            .map(
+                |(&(node, contract, event, ref changes), log_index)| NameEventRow {
+                    height,
+                    tx_hash: height.to_string(),
+                    log_index,
+                    node: node.to_owned(),
+                    action: event.to_owned(),
+                    from_address: hex0x(&[1; 20]),
+                    timestamp: height,
+                    data: json!({"contract":contract, "emitter":hex0x(&[7;20]), "event":event,
+                "args":changes, "changes":changes}),
+                },
+            )
+            .collect(),
+        ..Unit::default()
+    }
+}
+
+#[test]
+fn reverse_confirmation_follows_the_forward_address_across_a_sale() -> Checked<()> {
+    use layerx_indexer::names::{child_node, pax_node, reverse_node};
+    let store = Store::open_in_memory()?;
+    let first = hex0x(&[1; 20]);
+    let next = hex0x(&[2; 20]);
+    let node = hex0x(&child_node(pax_node(), keccak(b"sample")));
+    let reverse = hex0x(&reverse_node(&first).ok_or("reverse")?);
+    let addresses = [first.clone()].into_iter().collect();
+    store.commit(
+        &lifetime_block(
+            1,
+            &[
+                (
+                    &node,
+                    "names_controller",
+                    "NameRegistered",
+                    json!({"label":"sample","name":"sample.pax","owner":first,"expires_at":"500"}),
+                ),
+                (
+                    &node,
+                    "names_resolver",
+                    "AddrChanged",
+                    json!({"resolved_address":first}),
+                ),
+                (
+                    &reverse,
+                    "names_resolver",
+                    "NameChanged",
+                    json!({"name":"sample.pax"}),
+                ),
+            ],
+        ),
+        10,
+    )?;
+    assert!(store.name_for_address(&first)?.is_some());
+    for (height, owner) in [(2, &next), (3, &first)] {
+        store.commit(
+            &lifetime_block(
+                height,
+                &[(
+                    &node,
+                    "names_registrar",
+                    "Transfer",
+                    json!({"owner":owner,"registrant":owner}),
+                )],
+            ),
+            10,
+        )?;
+        assert!(store.name_for_address(&first)?.is_none());
+        assert!(store.primary_names_for_addresses(&addresses)?.is_empty());
+    }
+    store.commit(
+        &lifetime_block(
+            4,
+            &[(
+                &node,
+                "names_resolver",
+                "AddrChanged",
+                json!({"resolved_address":first}),
+            )],
+        ),
+        10,
+    )?;
+    assert_eq!(
+        store
+            .name_for_address(&first)?
+            .ok_or("lost reverse record")?
+            .name,
+        "sample.pax"
+    );
+    assert_eq!(
+        store
+            .primary_names_for_addresses(&addresses)?
+            .values()
+            .next()
+            .map(String::as_str),
+        Some("sample.pax")
+    );
+    store.commit(
+        &lifetime_block(
+            5,
+            &[
+                (
+                    &reverse,
+                    "names_registry",
+                    "Transfer",
+                    json!({"owner":first}),
+                ),
+                (
+                    &reverse,
+                    "names_registry",
+                    "Transfer",
+                    json!({"owner":next}),
+                ),
+            ],
+        ),
+        10,
+    )?;
+    assert!(store.name_for_address(&first)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn zero_owner_ends_subname_history_and_recreation_starts_empty() -> Checked<()> {
+    use layerx_indexer::names::{child_node, pax_node};
+    let store = Store::open_in_memory()?;
+    let owner = hex0x(&[1; 20]);
+    let parent = hex0x(&child_node(pax_node(), keccak(b"sample")));
+    let child = hex0x(&child_node(unhex_fixed(&parent)?, keccak(b"sub")));
+    let assignment = json!({"owner":owner,"node":parent,"label":hex0x(&keccak(b"sub"))});
+    store.commit(
+        &lifetime_block(
+            1,
+            &[
+                (
+                    &parent,
+                    "names_controller",
+                    "NameRegistered",
+                    json!({"label":"sample","name":"sample.pax","owner":owner,"expires_at":"500"}),
+                ),
+                (&child, "names_registry", "NewOwner", assignment.clone()),
+                (
+                    &child,
+                    "names_registry",
+                    "NewResolver",
+                    json!({"resolver":hex0x(&[7;20])}),
+                ),
+                (
+                    &child,
+                    "names_resolver",
+                    "AddrChanged",
+                    json!({"resolved_address":owner}),
+                ),
+                (&child, "names_registry", "NewOwner", assignment.clone()),
+            ],
+        ),
+        10,
+    )?;
+    assert_eq!(
+        store
+            .name("sub.sample.pax")?
+            .ok_or("child")?
+            .resolved_address,
+        Some(owner)
+    );
+    store.commit(
+        &lifetime_block(
+            2,
+            &[
+                (
+                    &child,
+                    "names_registry",
+                    "Transfer",
+                    json!({"owner":hex0x(&[0;20])}),
+                ),
+                (
+                    &child,
+                    "names_resolver",
+                    "AddrChanged",
+                    json!({"resolved_address":hex0x(&[0;20])}),
+                ),
+            ],
+        ),
+        10,
+    )?;
+    assert!(store.name("sub.sample.pax")?.is_none());
+    store.commit(
+        &lifetime_block(3, &[(&child, "names_registry", "NewOwner", assignment)]),
+        10,
+    )?;
+    let recreated = store.name("sub.sample.pax")?.ok_or("new child")?;
+    assert!(recreated.resolved_address.is_none());
+    assert_eq!(recreated.resolver, Some(hex0x(&[7; 20])));
+    assert_eq!(store.name_events(&child, Default::default())?.len(), 1);
+    Ok(())
+}

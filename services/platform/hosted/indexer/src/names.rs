@@ -279,6 +279,15 @@ pub(crate) fn migrate(db: &mut rusqlite::Connection) -> Result<(), IndexError> {
             ) AS current_time_s;
         ",
         )?;
+    }
+    // Earlier projections erased independent reverse records on a sale.
+    // Reconstruct them from the ordered log once, including on older stores.
+    if tx.execute(
+        "INSERT OR IGNORE INTO store_migrations VALUES ('names-lifetime-v2')",
+        [],
+    )? != 0
+    {
+        tx.execute_batch("ALTER TABLE names ADD COLUMN forward_target TEXT;")?;
         replay(&tx)?;
     }
     tx.commit()?;
@@ -310,13 +319,9 @@ fn clear(db: &Connection, node: &str) -> Result<(), IndexError> {
         &format!("{DESCENDANTS} DELETE FROM names WHERE node IN descendants"),
         [node],
     )?;
+    // Other nodes can still point here. Confirm their address at read time.
     db.execute(
-        "UPDATE names SET name=NULL, record_name=NULL WHERE label IS NULL
-        AND lower(name)=(SELECT lower(name) FROM names WHERE node=?1)",
-        [node],
-    )?;
-    db.execute(
-        "UPDATE names SET record_name=NULL, texts='{}', resolved_address=NULL,
+        "UPDATE names SET record_name=NULL, forward_target=NULL, texts='{}', resolved_address=NULL,
         contenthash=NULL, provider=NULL, name=CASE WHEN label IS NOT NULL THEN name END
         WHERE node=?1",
         [node],
@@ -392,7 +397,15 @@ pub(crate) fn project(
                 "UPDATE names SET owner=?2,registrant=coalesce(?3,registrant) WHERE node=?1",
                 params![node, owner, field("registrant")],
             )?;
-            if event == "NewOwner" {
+            // A released subnode has no lifetime of its own. Clearing logs
+            // can still follow, but cannot make it visible again.
+            if owner == Some(hex0x(&[0; 20]).as_str()) {
+                db.execute(
+                    "UPDATE names SET owner=NULL,label=NULL,name=NULL,registered_at=NULL,
+                     expires_at=NULL WHERE node=?1 AND token_id IS NULL",
+                    [node],
+                )?;
+            } else if event == "NewOwner" {
                 let parent = data["args"]["node"].as_str();
                 db.execute(
                     "UPDATE names SET parent=?2 WHERE node=?1",
@@ -401,8 +414,8 @@ pub(crate) fn project(
                 // Hash-only labels are displayed in bracket notation until a
                 // matching clear name is observed.
                 db.execute("UPDATE names AS c SET label=?3,name=?3||'.'||p.name,expires_at=p.expires_at,
-                    registered_at=?4 FROM names p WHERE c.node=?1 AND p.node=?2 AND c.label IS NULL AND p.label IS NOT NULL",
-                    params![node,parent,format!("[{}]",data["args"]["label"].as_str().unwrap_or_default().trim_start_matches("0x")),timestamp])?;
+                    registered_at=?4,first_height=?5,first_log=?6 FROM names p WHERE c.node=?1 AND p.node=?2 AND c.label IS NULL AND p.label IS NOT NULL",
+                    params![node,parent,format!("[{}]",data["args"]["label"].as_str().unwrap_or_default().trim_start_matches("0x")),timestamp,height,log])?;
             }
         }
         "NewResolver" => {
@@ -431,8 +444,13 @@ pub(crate) fn project(
                 }
                 "NameChanged" => {
                     let name = field("name").unwrap_or_default();
-                    db.execute("UPDATE names SET record_name=nullif(?2,''),name=CASE WHEN label IS NULL THEN nullif(?2,'') ELSE name END WHERE node=?1",params![node,name])?;
-                    if let Some(target) = forward_node(name) {
+                    let target = forward_node(name);
+                    db.execute(
+                        "UPDATE names SET record_name=nullif(?2,''),forward_target=?3,
+                         name=CASE WHEN label IS NULL THEN nullif(?2,'') ELSE name END WHERE node=?1",
+                        params![node, name, target],
+                    )?;
+                    if let Some(target) = target {
                         db.execute(
                             "UPDATE names SET name=lower(?2) WHERE node=?1 AND label LIKE '[%]'",
                             params![target, name],

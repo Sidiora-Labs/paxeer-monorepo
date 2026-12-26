@@ -21,6 +21,12 @@ use serde_json::{json, Value};
 use crate::chains::{ChainRecord, ChainRow, ChainTransaction};
 use crate::IndexError;
 
+// Keep both lookups indexed. Combining them with OR can scan every name
+// because the display-name index is partial.
+const NAME_LOOKUP: &str = "n.node IN (
+    SELECT ?1 UNION ALL SELECT node FROM visible_names WHERE lower(name)=?2
+)";
+
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS chains(
     id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, operator TEXT NOT NULL,
@@ -2464,7 +2470,7 @@ impl Store {
         };
         let mut record = Self::query_names(
             &*self.lock()?,
-            "n.node=?1 OR lower(n.name)=?2",
+            NAME_LOOKUP,
             params![node, name],
             NameOrder::Desc,
         )?
@@ -2516,14 +2522,17 @@ impl Store {
     pub fn name_for_address(&self, address: &str) -> Result<Option<NameRecord>, IndexError> {
         let connection = self.lock()?;
         let matches = Self::primary_nodes(&connection, [address])?;
-        let Some((node, _, _)) = matches.first() else {
+        let Some((node, name, _)) = matches.first() else {
             return Ok(None);
         };
-        Ok(
+        let mut record =
             Self::query_names(&connection, "n.node = ?1", params![node], NameOrder::Desc)?
                 .into_iter()
-                .next(),
-        )
+                .next();
+        if let Some(domain) = &mut record {
+            domain.name.clone_from(name);
+        }
+        Ok(record)
     }
 
     // Share the binding check with the single-address endpoint. The JSON object
@@ -2542,10 +2551,10 @@ impl Store {
             );
         }
         let mut statement = connection.prepare(
-            "SELECT n.node, n.name, request.value
+            "SELECT n.node, lower(r.record_name), request.value
              FROM json_each(?1) request
              CROSS JOIN names r ON r.node = request.key
-             CROSS JOIN visible_names n ON lower(n.name) = lower(r.name)
+             CROSS JOIN visible_names n ON n.node = r.forward_target
              WHERE n.label IS NOT NULL AND n.name IS NOT NULL AND n.owner IS NOT NULL
                AND lower(n.resolved_address) = request.value
                AND (n.resolver IS NULL OR n.provider IS NULL OR n.resolver=n.provider)
@@ -2925,6 +2934,23 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn name_lookup_uses_indexed_candidates() -> Result<(), IndexError> {
+        let store = Store::open_in_memory()?;
+        let db = store.lock()?;
+        let mut statement = db.prepare(&format!(
+            "EXPLAIN QUERY PLAN SELECT n.node FROM visible_names n WHERE ({NAME_LOOKUP}) LIMIT 501"
+        ))?;
+        let plan = statement
+            .query_map(params!["node", "sample.pax"], |r| r.get::<_, String>(3))?
+            .collect::<Result<Vec<_>, _>>()?;
+        assert!(
+            !plan.iter().any(|step| step.starts_with("SCAN names")),
+            "{plan:?}"
+        );
+        Ok(())
+    }
 
     fn unit(position: u64, hash: &str, parent: &str, rows: usize) -> Unit {
         Unit {
