@@ -41,7 +41,10 @@ OPTIMIZED_ASSETS = {
     "apps/wallet/public/paxeerCOEX_light.svg": (256, 128),
 }
 LARGE_ASSET_ALLOWLIST = {
-    "apps/explorer/public/openapi.yaml": (631_987, "Published API schema"),
+    "apps/explorer/public/openapi.yaml": (
+        637_274,
+        "Published API schema, grows with each documented route and field",
+    ),
     "apps/explorer/public/static/fonts/Inter-fallback.sfd": (
         3_912_143,
         "Existing font source",
