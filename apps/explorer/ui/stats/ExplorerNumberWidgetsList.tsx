@@ -88,9 +88,7 @@ export default function ExplorerNumberWidgetsList() {
   ];
   const waiting = transactions.isPending && !timedOut;
   const transactionCounters: Array<Counter> = [
-    !waiting && txs?.transactions_count_24h == null ?
-      { label: 'Transactions today', value: data?.transactions_today, format: formatCount } :
-      { label: 'Transactions (24h)', value: txs?.transactions_count_24h, format: formatCount },
+    { label: 'Transactions (24h)', value: txs?.transactions_count_24h, format: formatCount },
     { label: 'Pending transactions', value: txs?.pending_transactions_count, format: formatCount },
     { label: 'Total transaction fees (24h)', value: fee(txs?.transaction_fees_sum_24h), units: currency.symbol },
     { label: 'Average transaction fee (24h)', value: fee(txs?.transaction_fees_avg_24h), units: currency.symbol },

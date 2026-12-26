@@ -7,6 +7,7 @@ import config from 'configs/app';
 import ContractVerificationMethod from '../ContractVerificationMethod';
 import ContractVerificationFieldAutodetectArgs from '../fields/ContractVerificationFieldAutodetectArgs';
 import ContractVerificationFieldCompiler from '../fields/ContractVerificationFieldCompiler';
+import ContractVerificationFieldFilePath from '../fields/ContractVerificationFieldFilePath';
 import ContractVerificationFieldName from '../fields/ContractVerificationFieldName';
 import ContractVerificationFieldSources from '../fields/ContractVerificationFieldSources';
 import ContractVerificationFieldZkCompiler from '../fields/ContractVerificationFieldZkCompiler';
@@ -18,11 +19,12 @@ const rollupFeature = config.features.rollup;
 const ContractVerificationStandardInput = ({ config }: { config: SmartContractVerificationConfig }) => {
   return (
     <ContractVerificationMethod title="Contract verification via Solidity (standard JSON input) " disableScroll={ config.verification_options.length === 1 }>
-      { !config?.is_rust_verifier_microservice_enabled && <ContractVerificationFieldName/> }
+      <ContractVerificationFieldName hint="Enter the contract name exactly as it appears in the compiler output."/>
       <VerificationHeading>Compiler</VerificationHeading>
       <ContractVerificationFieldCompiler config={ config }/>
       { rollupFeature.isEnabled && rollupFeature.type === 'zkSync' && <ContractVerificationFieldZkCompiler config={ config }/> }
       <VerificationHeading>Sources</VerificationHeading>
+      <ContractVerificationFieldFilePath/>
       <ContractVerificationFieldSources
         fileTypes={ FILE_TYPES }
         title="Standard Input JSON"

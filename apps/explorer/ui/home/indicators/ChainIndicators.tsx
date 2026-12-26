@@ -23,7 +23,7 @@ const ChainIndicators = () => {
   const statsMicroserviceQueryResult = useApiQuery('stats:pages_main', {
     queryOptions: {
       refetchOnMount: false,
-      enabled: isStatsFeatureEnabled,
+      enabled: isStatsFeatureEnabled && (isArbitrumRollup || isOptimisticRollup),
       placeholderData: HOMEPAGE_STATS_MICROSERVICE,
     },
   });
@@ -39,31 +39,10 @@ const ChainIndicators = () => {
     return [
       {
         id: 'daily_txs' as const,
-        title: (() => {
-          if (isStatsFeatureEnabled && statsMicroserviceQueryResult?.data?.daily_new_transactions?.info?.title) {
-            return statsMicroserviceQueryResult.data.daily_new_transactions.info.title;
-          }
-          return 'Daily transactions';
-        })(),
-        value: (() => {
-          const STRING_FORMAT = { maximumFractionDigits: 2, notation: 'compact' as const };
-          if (isStatsFeatureEnabled) {
-            if (typeof statsMicroserviceQueryResult?.data?.yesterday_transactions?.value === 'string') {
-              return Number(statsMicroserviceQueryResult.data.yesterday_transactions.value).toLocaleString(undefined, STRING_FORMAT);
-            }
-          } else {
-            if (typeof statsApiQueryResult?.data?.transactions_today === 'string') {
-              return Number(statsApiQueryResult.data.transactions_today).toLocaleString(undefined, STRING_FORMAT);
-            }
-          }
-          return 'N/A';
-        })(),
-        hint: (() => {
-          if (isStatsFeatureEnabled && statsMicroserviceQueryResult?.data?.daily_new_transactions?.info?.description) {
-            return statsMicroserviceQueryResult.data.daily_new_transactions.info.description;
-          }
-          return `Number of transactions yesterday (0:00 - 23:59 UTC). The chart displays daily transactions for the past 30 days.`;
-        })(),
+        title: 'Transactions today',
+        value: statsApiQueryResult.data?.transactions_today != null ?
+          Number(statsApiQueryResult.data.transactions_today).toLocaleString(undefined, { maximumFractionDigits: 2, notation: 'compact' }) : 'N/A',
+        hint: 'Transactions since midnight UTC. The chart shows daily totals.',
         // FIXME use non-navigation icon
         icon: <IconSvg name="navigation/transactions" boxSize={ 6 } bgColor="indicator.transactions" borderRadius="base" color="onAccent"/>,
       },
@@ -173,7 +152,8 @@ const ChainIndicators = () => {
     return null;
   }
 
-  const isLoading = (isStatsFeatureEnabled && statsMicroserviceQueryResult.isPlaceholderData) || statsApiQueryResult.isPlaceholderData;
+  const isLoading = (selectedIndicatorId === 'daily_operational_txs' && statsMicroserviceQueryResult.isPlaceholderData) ||
+    statsApiQueryResult.isPlaceholderData;
 
   return (
     <ChainIndicatorsContainer>
