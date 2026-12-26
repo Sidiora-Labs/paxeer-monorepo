@@ -51,12 +51,10 @@ interface Props {
 
 const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Props) => {
 
-  const handleLinkClick = React.useCallback((e: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleLinkClick = React.useCallback(() => {
     saveToRecentKeywords(searchTerm);
     mixpanel.logEvent(mixpanel.EventTypes.SEARCH_QUERY, {
-      'Search query': searchTerm,
       'Source page type': 'Search results',
-      'Result URL': e.currentTarget.href,
     });
   }, [ searchTerm ]);
 

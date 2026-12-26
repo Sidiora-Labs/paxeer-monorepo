@@ -119,6 +119,20 @@ afterAll(async() => {
   })));
 });
 
+test('forwards quick search terms without logging them', async() => {
+  const { httpLogger } = await import('nextjs/utils/logger');
+  const info = vi.spyOn(httpLogger.logger, 'info').mockImplementation(() => {});
+  try {
+    const path = '/api/v2/search/quick?q=unlisted';
+    await nodeFetch(proxyOrigin + '/explorer/node-api/proxy' + path);
+    expect(approvedRequests[0].url).toBe(path);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(info.mock.calls)).not.toContain('unlisted');
+  } finally {
+    info.mockRestore();
+  }
+});
+
 test('proxy-upstream-trust forwards account credentials only to configured upstreams', async function approvedAccountForwarding() {
   for (const selector of [ undefined, 'general', approvedOrigin ]) {
     const response = await nodeFetch(`${ proxyOrigin }/explorer/node-api/proxy/api/account?view=private`, {

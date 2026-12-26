@@ -39,9 +39,7 @@ Type extends EventTypes.PAGE_VIEW ?
   'Color theme': ColorThemeId | undefined;
 } :
 Type extends EventTypes.SEARCH_QUERY ? {
-  'Search query': string;
   'Source page type': string;
-  'Result URL': string;
 } :
 Type extends EventTypes.LOCAL_SEARCH ? {
   'Search query': string;

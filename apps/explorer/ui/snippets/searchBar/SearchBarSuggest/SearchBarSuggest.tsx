@@ -54,6 +54,7 @@ interface Props {
 
 const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searchTerm, onItemClick, category, filter = 'all', assistant }: Props) => {
   const isMobile = useIsMobile();
+  const disclosureId = React.useId();
 
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
   const marketplaceApps = useMarketplaceApps(searchTerm);
@@ -328,8 +329,12 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
           mb={ 3 }
         >
           <Text textStyle="label" role="heading" aria-level={ 3 } mb={ 2 }>ASK</Text>
+          <Text id={ disclosureId } textStyle="sm" color="text.primary">
+            Your question is sent to an outside AI model. Do not include private information.
+          </Text>
           <Button
             type="button"
+            aria-describedby={ disclosureId }
             variant="plain"
             color="text.primary"
             w="100%"

@@ -12,6 +12,7 @@ import useApiQuery from 'lib/api/useApiQuery';
 import useDebounce from 'lib/hooks/useDebounce';
 import useUpdateValueEffect from 'lib/hooks/useUpdateValueEffect';
 import getQueryParamString from 'lib/router/getQueryParamString';
+import { containsSearchIdentifier } from 'lib/search/containsSearchIdentifier';
 import type { ExternalSearchItem } from 'lib/search/externalSearch';
 import { getExternalSearchItem } from 'lib/search/externalSearch';
 import { SEARCH_RESULT_ITEM, SEARCH_RESULT_NEXT_PAGE_PARAMS } from 'stubs/search';
@@ -104,7 +105,6 @@ type AssistantSearch = {
 type AssistantAnswer = { answer: string; model: string };
 
 export function useSearchAssistant({ searchTerm, debouncedSearchTerm, query, zetaChainCCTXQuery, externalSearchItem }: AssistantSearch) {
-  const router = useRouter();
   const marketplaceApps = useMarketplaceApps(debouncedSearchTerm);
   const question = searchTerm.trim();
   const enabled = config.features.assistant.isEnabled;
@@ -112,7 +112,8 @@ export function useSearchAssistant({ searchTerm, debouncedSearchTerm, query, zet
     query.data?.length === 0 && !externalSearchItem && !marketplaceApps.isPlaceholderData && !marketplaceApps.displayedApps.length &&
     (!config.features.zetachain.isEnabled || (zetaChainCCTXQuery.isSuccess && !zetaChainCCTXQuery.isFetching &&
       zetaChainCCTXQuery.data?.items.length === 0));
-  const canAsk = enabled && question.length > 0 && (question.endsWith('?') || noMatch);
+  const canAsk = enabled && question.length > 0 && question.length <= 2000 &&
+    (question.endsWith('?') || noMatch) && !containsSearchIdentifier(question);
   const [ result, setResult ] = React.useState<{ question: string; value: AssistantAnswer }>();
   const [ error, setError ] = React.useState<{ question: string; message: string }>();
   const [ pending, setPending ] = React.useState(false);
@@ -134,17 +135,14 @@ export function useSearchAssistant({ searchTerm, debouncedSearchTerm, query, zet
     setPending(true);
     setResult(undefined);
     setError(undefined);
-    const entityKind = /^\/(address|tx|block|token)\//.exec(router.pathname)?.[1];
-    const identifier = [ router.query.hash, router.query.height_or_hash, router.query.height, router.query.id ].find(value => typeof value === 'string');
     try {
       const response = await fetch(`${ config.app.basePath }/api/assistant`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({
-          question,
-          context: { route: router.asPath, entityKind, identifier },
-        }),
+        redirect: 'error',
+        referrerPolicy: 'origin',
+        body: JSON.stringify({ question }),
       });
       if (!response.ok) throw new Error('Assistant unavailable');
       const value: unknown = await response.json();
@@ -161,7 +159,7 @@ export function useSearchAssistant({ searchTerm, debouncedSearchTerm, query, zet
         setPending(false);
       }
     }
-  }, [ canAsk, question, router.asPath, router.pathname, router.query.hash, router.query.height_or_hash, router.query.height, router.query.id ]);
+  }, [ canAsk, question ]);
 
   return {
     question,

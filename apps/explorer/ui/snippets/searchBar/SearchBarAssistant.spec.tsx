@@ -8,8 +8,9 @@ import React from 'react';
 
 import type { QuickSearchResultItem } from 'types/client/search';
 
+import { blockQuestion, privateSearchTerms, shortHexQuestion } from 'mocks/search/assistant';
 import * as searchFixture from 'mocks/search/index';
-import assistantRoute from 'pages/api/assistant';
+import * as assistantRoute from 'pages/api/assistant';
 import { Provider } from 'toolkit/chakra/provider';
 import colors from 'toolkit/theme/foundations/colors';
 import semanticTokens from 'toolkit/theme/foundations/semanticTokens';
@@ -27,7 +28,12 @@ vi.hoisted(() => {
   };
 });
 
-vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper')).nextRouterModule());
+const { push, logEvent } = vi.hoisted(() => ({ push: vi.fn(), logEvent: vi.fn() }));
+vi.mock('next/router', async() => {
+  const router = (await import('ui/shared/layout/testWrapper')).nextRouterModule();
+  return { useRouter: () => ({ ...router.useRouter(), push }) };
+});
+vi.mock('lib/mixpanel/index', async(importOriginal) => ({ ...await importOriginal<object>(), logEvent }));
 
 const EnabledSearchBarDesktop = (await import('./SearchBarDesktop')).default;
 const EnabledSearchBarMobile = (await import('./SearchBarMobile')).default;
@@ -40,7 +46,7 @@ let origin: string;
 let matches: Array<QuickSearchResultItem> = [];
 const answerText = 'Paxeer X uses chain id 125.';
 const server = createServer((req, res) => {
-  void apiResolver(req, res, {}, { 'default': assistantRoute }, {
+  void apiResolver(req, res, {}, assistantRoute, {
     dev: false,
     previewModeId: 'ask-panel-test',
     previewModeEncryptionKey: 'ask-panel-test',
@@ -65,6 +71,13 @@ beforeEach(() => {
   routerState.query = {};
   window.localStorage.clear();
   matches = [];
+  push.mockClear();
+  logEvent.mockClear();
+  const page = new URL(origin);
+  vi.stubEnv('NEXT_PUBLIC_APP_PROTOCOL', 'http');
+  vi.stubEnv('NEXT_PUBLIC_APP_HOST', page.hostname);
+  vi.stubEnv('NEXT_PUBLIC_APP_PORT', page.port);
+  vi.stubEnv('NEXT_PUBLIC_ASSISTANT_ENABLED', 'true');
   vi.stubEnv('EXPLORER_ASSISTANT_BASE_URL', 'https://assistant.example/v1');
   vi.stubEnv('EXPLORER_ASSISTANT_MODEL', 'test/model');
   vi.stubEnv('EXPLORER_ASSISTANT_API_KEY', 'panel-test-secret');
@@ -79,7 +92,7 @@ beforeEach(() => {
     if (request.url.endsWith('/api/assistant')) {
       const response = await nodeFetch(`${ origin }/api/assistant`, {
         method: request.method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', origin, 'sec-fetch-site': 'same-origin' },
         body: await request.text(),
       });
       return { body: await response.text(), status: response.status, headers: { 'Content-Type': 'application/json' } };
@@ -106,7 +119,7 @@ function askRow(): HTMLButtonElement | undefined {
   return Array.from(document.querySelectorAll('button')).find(button => button.textContent?.startsWith('Ask:'));
 }
 
-async function askRowPresentForQuestionsAndNoMatches(): Promise<void> {
+test('askRowPresentForQuestionsAndNoMatches', async() => {
   const SearchBarDesktop = await loadSearch(true);
   const { container } = render(<SearchBarDesktop/>);
   typeQuestion(container, 'Explain this network');
@@ -117,10 +130,9 @@ async function askRowPresentForQuestionsAndNoMatches(): Promise<void> {
   await vi.waitFor(() => expect(askRow()?.textContent).toBe('Ask: What is this address?'));
   await vi.waitFor(() => expect(document.querySelector('[data-scroll-target="cat_address"]')).not.toBeNull());
   expect(document.querySelector('[role="heading"]')?.textContent).toBe('ASK');
-}
-test(askRowPresentForQuestionsAndNoMatches.name, askRowPresentForQuestionsAndNoMatches, 20_000);
+}, 20_000);
 
-async function askRowAndPanelAbsentWhenDisabled(): Promise<void> {
+test('askRowAndPanelAbsentWhenDisabled', async() => {
   const SearchBarDesktop = await loadSearch(false);
   const { container } = render(<SearchBarDesktop/>);
   typeQuestion(container, 'What is Paxeer?');
@@ -129,10 +141,9 @@ async function askRowAndPanelAbsentWhenDisabled(): Promise<void> {
   expect(Array.from(document.querySelectorAll('[role="heading"]')).some(el => el.textContent === 'ASK')).toBe(false);
   expect(document.body.textContent).not.toContain('model output, not chain data');
   expect(fetchMock.mock.calls.some(([ url ]) => String(url).endsWith('/api/assistant'))).toBe(false);
-}
-test(askRowAndPanelAbsentWhenDisabled.name, askRowAndPanelAbsentWhenDisabled, 20_000);
+}, 20_000);
 
-async function entityMatchesKeepOrdinarySearchWithoutAsk(): Promise<void> {
+test('entityMatchesKeepOrdinarySearchWithoutAsk', async() => {
   matches = [ searchFixture.address1 ];
   const SearchBarDesktop = await loadSearch(true);
   const { container } = render(<SearchBarDesktop/>);
@@ -140,10 +151,9 @@ async function entityMatchesKeepOrdinarySearchWithoutAsk(): Promise<void> {
   await vi.waitFor(() => expect(document.querySelector('[data-scroll-target="cat_address"]')).not.toBeNull());
   expect(askRow()).toBeUndefined();
   expect(document.body.textContent).not.toContain('model output, not chain data');
-}
-test(entityMatchesKeepOrdinarySearchWithoutAsk.name, entityMatchesKeepOrdinarySearchWithoutAsk, 20_000);
+}, 20_000);
 
-async function askClickRendersRealRouteAnswerAndLabel(): Promise<void> {
+test('askClickRendersRealRouteAnswerAndLabel', async() => {
   routerState.pathname = '/address/[hash]';
   routerState.query = { hash: '0x123' };
   const SearchBarDesktop = await loadSearch(true);
@@ -159,43 +169,122 @@ async function askClickRendersRealRouteAnswerAndLabel(): Promise<void> {
   const sent = fetchMock.mock.calls.find(([ url ]) => String(url).endsWith('/api/assistant'))!;
   expect(String(sent[0])).toBe('/explorer/api/assistant');
   expect(sent[1]?.method).toBe('POST');
-  expect(JSON.parse(String(sent[1]?.body))).toEqual({
-    question: 'What chain is this?', context: { route: '/address/[hash]', entityKind: 'address', identifier: '0x123' },
-  });
+  expect(JSON.parse(String(sent[1]?.body))).toEqual({ question: 'What chain is this?' });
+  expect(sent[1]?.referrerPolicy).toBe('origin');
+  expect(sent[1]?.redirect).toBe('error');
   expect(fetchMock.mock.calls.filter(([ url ]) => String(url).includes('/chat/completions'))).toHaveLength(1);
   expect(document.body.textContent).not.toContain('panel-test-secret');
   typeQuestion(container, 'Another question?');
   await vi.waitFor(() => expect(document.body.textContent).not.toContain(answerText));
-}
-test(askClickRendersRealRouteAnswerAndLabel.name, askClickRendersRealRouteAnswerAndLabel, 20_000);
+}, 20_000);
 
-async function enterSubmitsAskAndShowsUnavailableError(): Promise<void> {
+test('askShowsUnavailableError', async() => {
   vi.stubEnv('EXPLORER_ASSISTANT_BASE_URL', '');
   const SearchBarDesktop = await loadSearch(true);
   const { container } = render(<SearchBarDesktop/>);
-  const input = typeQuestion(container, 'Can you help?');
+  typeQuestion(container, 'Can you help?');
   await vi.waitFor(() => expect(askRow()).toBeDefined());
-  fireEvent.submit(input.closest('form')!);
+  fireEvent.click(askRow()!);
   await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent)
     .toBe('Assistant unavailable. Please try again later.'));
   expect(fetchMock.mock.calls.filter(([ url ]) => String(url).endsWith('/api/assistant'))).toHaveLength(1);
   expect(fetchMock.mock.calls.filter(([ url ]) => String(url).includes('/chat/completions'))).toHaveLength(0);
   expect(document.body.textContent).not.toContain('model output, not chain data');
-}
-test(enterSubmitsAskAndShowsUnavailableError.name, enterSubmitsAskAndShowsUnavailableError, 20_000);
+}, 20_000);
 
-async function mobileAskUsesTheSameRouteAndPanel(): Promise<void> {
-  render(<EnabledSearchBarMobile/>);
-  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-  await vi.waitFor(() => expect(document.querySelector('input')).not.toBeNull());
-  typeQuestion(document.body, 'What is Paxeer?');
-  await vi.waitFor(() => expect(askRow()).toBeDefined());
-  fireEvent.click(askRow()!);
-  await vi.waitFor(() => expect(document.body.textContent).toContain(answerText));
-  expect(document.body.textContent).toContain('model output, not chain data · test/model');
-  expect(Array.from(document.querySelectorAll('[role="heading"]')).some(el => el.textContent === 'ASK')).toBe(true);
+const disclosure = 'Your question is sent to an outside AI model. Do not include private information.';
+const assistantCalls = () => fetchMock.mock.calls.filter(([ url ]) => String(url).endsWith('/api/assistant'));
+
+async function openSearch(variant: string) {
+  if (variant === 'mobile') {
+    render(<EnabledSearchBarMobile/>);
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    await vi.waitFor(() => expect(document.querySelector('input')).not.toBeNull());
+  } else {
+    render(<EnabledSearchBarDesktop/>);
+  }
+  const input = document.querySelector('input')!;
+  input.focus();
+  return input;
 }
-test(mobileAskUsesTheSameRouteAndPanel.name, mobileAskUsesTheSameRouteAndPanel, 20_000);
+
+// Supply the native key defaults missing from the DOM test environment.
+function tabToAsk(input: HTMLInputElement) {
+  const controls = Array.from(document.querySelectorAll<HTMLElement>('input, button, a[href]'))
+    .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[hidden], [inert]'));
+  // The drawer's focus trap excludes zero-size controls in a layout-free document.
+  for (const control of controls) Object.defineProperty(control, 'offsetHeight', { value: 32 });
+  input.focus();
+  expect(document.activeElement).toBe(input);
+  for (const next of controls.slice(controls.indexOf(input) + 1)) {
+    if (fireEvent.keyDown(document.activeElement!, { key: 'Tab' })) next.focus();
+    if (document.activeElement === askRow()) break;
+  }
+  expect(document.activeElement).toBe(askRow());
+}
+
+for (const variant of [ 'desktop', 'mobile' ]) {
+  test.each([ 'What is a receipt?', 'Explain the network' ])(variant + ' Enter searches for %s', async(term) => {
+    const input = await openSearch(variant);
+    typeQuestion(document.body, term);
+    await vi.waitFor(() => expect(askRow()).toBeDefined());
+    if (fireEvent.keyDown(input, { key: 'Enter' })) fireEvent.submit(input.form!);
+    expect(assistantCalls()).toHaveLength(0);
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith(
+      { pathname: '/search-results', query: { q: term, redirect: 'true' } }, undefined, { shallow: true },
+    ));
+    expect(logEvent).toHaveBeenCalledWith('Search query', { 'Source page type': 'Homepage' });
+  });
+
+  test(variant + ' discloses the destination before Ask', async() => {
+    await openSearch(variant);
+    typeQuestion(document.body, shortHexQuestion);
+    await vi.waitFor(() => expect(askRow()).toBeDefined());
+    expect(askRow()!.parentElement?.textContent).toContain(disclosure);
+    expect(document.getElementById(askRow()!.getAttribute('aria-describedby')!)?.textContent).toBe(disclosure);
+    expect(assistantCalls()).toHaveLength(0);
+  });
+
+  test.each([ 'click', 'Tab and Enter' ])(variant + ' sends only the question on Ask by %s', async(action) => {
+    routerState.pathname = '/address/[hash]';
+    routerState.query = { hash: '0x123', q: 'previous' };
+    const input = await openSearch(variant);
+    typeQuestion(document.body, blockQuestion);
+    await vi.waitFor(() => expect(askRow()).toBeDefined());
+    expect(assistantCalls()).toHaveLength(0);
+    const button = askRow()!;
+    expect(button.type).toBe('button');
+    if (action === 'click') {
+      fireEvent.click(button);
+    } else {
+      tabToAsk(input);
+      if (fireEvent.keyDown(button, { key: 'Enter' })) fireEvent.click(button, { detail: 0 });
+    }
+    await vi.waitFor(() => expect(document.body.textContent).toContain(answerText));
+    expect(document.body.textContent).toContain('model output, not chain data · test/model');
+    expect(assistantCalls()).toHaveLength(1);
+    expect(JSON.parse(String(assistantCalls()[0][1]?.body))).toEqual({ question: blockQuestion });
+    expect(fetchMock.mock.calls.filter(([ url ]) => String(url).includes('/chat/completions'))).toHaveLength(1);
+    expect(push).not.toHaveBeenCalled();
+    expect(logEvent).not.toHaveBeenCalled();
+  });
+
+  test(variant + ' hides Ask for private searches and questions', async() => {
+    await openSearch(variant);
+    for (const term of privateSearchTerms) {
+      typeQuestion(document.body, 'Explain (' + term + ')?');
+      expect(askRow()).toBeUndefined();
+      typeQuestion(document.body, term);
+      await vi.waitFor(() => {
+        expect(fetchMock.mock.calls.some(([ url ]) => String(url).includes('/search/quick') &&
+          new URL(String(url), origin).searchParams.get('q') === term)).toBe(true);
+        expect(document.body.textContent).toContain('No results found.');
+      }, { timeout: 5000 });
+      expect(askRow()).toBeUndefined();
+    }
+    expect(assistantCalls()).toHaveLength(0);
+  });
+}
 
 function atPath(root: unknown, path: string): unknown {
   return path.split('.').reduce<unknown>((node, key) => {
@@ -216,7 +305,7 @@ function resolveColour(path: string, mode: '_light' | '_dark', visited = new Set
   return reference ? resolveColour(reference[1], mode, next) : raw;
 }
 
-async function answerPanelResolvesTokensInBothColourModes(): Promise<void> {
+test('answerPanelResolvesTokensInBothColourModes', async() => {
   const SearchBarDesktop = await loadSearch(true);
   for (const mode of [ 'light', 'dark' ] as const) {
     const Wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -226,6 +315,9 @@ async function answerPanelResolvesTokensInBothColourModes(): Promise<void> {
     await vi.waitFor(() => expect(document.documentElement.classList.contains(mode)).toBe(true));
     typeQuestion(container, 'What chain is this?');
     await vi.waitFor(() => expect(askRow()).toBeDefined());
+    const warning = document.getElementById(askRow()!.getAttribute('aria-describedby')!)!;
+    expect(warning.textContent).toBe(disclosure);
+    expect(window.getComputedStyle(warning).color).toBe('var(--chakra-colors-text-primary)');
     fireEvent.click(askRow()!);
     await vi.waitFor(() => expect(document.body.textContent).toContain(answerText));
     const heading = Array.from(document.querySelectorAll('[role="heading"]')).find(el => el.textContent === 'ASK')!;
@@ -239,5 +331,4 @@ async function answerPanelResolvesTokensInBothColourModes(): Promise<void> {
     }
     unmount();
   }
-}
-test(answerPanelResolvesTokensInBothColourModes.name, answerPanelResolvesTokensInBothColourModes, 30_000);
+}, 30_000);

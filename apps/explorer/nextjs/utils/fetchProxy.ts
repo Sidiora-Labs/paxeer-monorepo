@@ -40,9 +40,7 @@ export default function fetchFactory(
 
     httpLogger.logger.info({
       message: 'API fetch via Next.js proxy',
-      url,
-      // headers,
-      // init,
+      url: url.split('?')[0],
     });
 
     const body = (() => {

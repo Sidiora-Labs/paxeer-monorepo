@@ -3,8 +3,6 @@ import { useRouter } from 'next/router';
 import type { FormEvent } from 'react';
 import React from 'react';
 
-import { route } from 'nextjs-routes';
-
 import config from 'configs/app';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import * as mixpanel from 'lib/mixpanel/index';
@@ -95,11 +93,8 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
         return;
       }
 
-      const url = route(resultRoute);
       mixpanel.logEvent(mixpanel.EventTypes.SEARCH_QUERY, {
-        'Search query': searchTerm,
         'Source page type': mixpanel.getPageType(router.pathname),
-        'Result URL': url,
       });
       saveToRecentKeywords(searchTerm);
       if (onGoToSearchResults && resultRoute.pathname === '/search-results') {
@@ -113,14 +108,8 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
 
   const handleSubmit = React.useCallback((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (assistant.canAsk) {
-      searchGuard.discard();
-      void assistant.ask();
-      onOpen();
-      return;
-    }
     navigateToResults(true);
-  }, [ assistant, navigateToResults, searchGuard, onOpen ]);
+  }, [ navigateToResults ]);
 
   const handleViewAllResultsClick = React.useCallback(() => {
     navigateToResults(false);
@@ -159,12 +148,10 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
     inputRef.current?.querySelector('input')?.focus();
   }, [ handleTermChange ]);
 
-  const handleItemClick = React.useCallback((event: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleItemClick = React.useCallback(() => {
     searchGuard.discard();
     mixpanel.logEvent(mixpanel.EventTypes.SEARCH_QUERY, {
-      'Search query': searchTerm,
       'Source page type': mixpanel.getPageType(router.pathname),
-      'Result URL': event.currentTarget.href,
     });
     saveToRecentKeywords(searchTerm);
     onClose();
