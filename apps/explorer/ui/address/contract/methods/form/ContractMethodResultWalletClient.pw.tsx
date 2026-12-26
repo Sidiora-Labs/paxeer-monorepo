@@ -25,6 +25,7 @@ test('success', async({ render }) => {
   const props = {
     txInfo: {
       status: 'success' as const,
+      data: { status: 'success', transactionHash: '0x363574E6C5C71c343d7348093D84320c76d5Dd29' },
       error: null,
     } as PropsDumb['txInfo'],
     data: {
@@ -37,23 +38,18 @@ test('success', async({ render }) => {
   await expect(component).toHaveScreenshot();
 });
 
-test('error +@mobile', async({ render }) => {
-  const props = {
-    txInfo: {
-      status: 'error' as const,
-      error: {
-        // eslint-disable-next-line max-len
-        message: 'missing revert data in call exception; Transaction reverted without a reason string [ See: https://links.ethers.org/v5-errors-CALL_EXCEPTION ]',
-      } as Error,
-    } as PropsDumb['txInfo'],
-    data: {
-      hash: '0x363574E6C5C71c343d7348093D84320c76d5Dd29' as `0x${ string }`,
-    },
+test('unconfirmed +@mobile', async({ render }) => {
+  const hash = '0x363574E6C5C71c343d7348093D84320c76d5Dd29';
+  const props: PropsDumb = {
+    txInfo: { status: 'error', error: new Error('Receipt unavailable.'), refetch: () => {} },
+    data: { hash },
     onSettle: () => {},
   };
 
   const component = await render(<ContractMethodResultWalletClientDumb { ...props }/>);
-  await expect(component).toHaveScreenshot();
+  await expect(component.getByText('Transaction is not confirmed yet.')).toBeVisible();
+  await expect(component.getByRole('link')).toHaveAttribute('href', `/tx/${ hash }`);
+  await expect(component.getByRole('button', { name: 'Check again' })).toBeVisible();
 });
 
 test('error in result', async({ render }) => {
