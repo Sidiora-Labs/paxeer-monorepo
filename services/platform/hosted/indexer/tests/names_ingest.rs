@@ -12,7 +12,7 @@ use layerx_indexer::codec::{hex0x, unhex, unhex_fixed};
 use layerx_indexer::follow::{FollowPolicy, StepOutcome};
 use layerx_indexer::names::{names_abi, NamesConfig};
 use layerx_indexer::paxeer::{AttributeEncoding, PaxeerIngester};
-use layerx_indexer::store::Store;
+use layerx_indexer::store::{NameOrder, Store};
 use layerx_indexer::transport::{Endpoint, Security};
 use layerx_indexer::IndexError;
 use rusqlite::{Connection, OptionalExtension};
@@ -854,6 +854,343 @@ fn zero_owner_ends_subname_history_and_recreation_starts_empty() -> Checked<()> 
     let recreated = store.name("sub.sample.pax")?.ok_or("new child")?;
     assert!(recreated.resolved_address.is_none());
     assert_eq!(recreated.resolver, Some(hex0x(&[7; 20])));
-    assert_eq!(store.name_events(&child, Default::default())?.len(), 1);
+    assert_eq!(store.name_events(&child, NameOrder::default())?.len(), 1);
     Ok(())
+}
+
+mod handover {
+    use super::{hex0x, json, keccak, lifetime_block, Checked, Connection, Database, Store, Value};
+    use layerx_indexer::names::{child_node, pax_node, reverse_node};
+    use layerx_indexer::store::Unit;
+
+    const REGISTRY: &str = "names_registry";
+    const RESOLVER: &str = "names_resolver";
+    const REGISTRAR: &str = "names_registrar";
+    const ACCOUNT: &str = "0x1111111111111111111111111111111111111111";
+    const OTHER: &str = "0x2222222222222222222222222222222222222222";
+
+    fn reverse() -> String {
+        hex0x(&reverse_node(ACCOUNT).unwrap_or_else(|| panic!("reverse node")))
+    }
+
+    fn forward() -> String {
+        hex0x(&child_node(pax_node(), keccak(b"sample")))
+    }
+
+    fn claim(height: u64, owner: &str, name: Option<&str>) -> Unit {
+        let service = hex0x(&[7; 20]);
+        let node = reverse();
+        let parent = child_node(child_node([0; 32], keccak(b"reverse")), keccak(b"addr"));
+        let label = hex0x(&keccak(&ACCOUNT.as_bytes()[2..]));
+        let assignment = |to: &str| json!({"node":hex0x(&parent),"label":label,"owner":to});
+        let resolver = json!({"resolver":service});
+        let mut rows = vec![
+            (node.as_str(), REGISTRY, "NewOwner", assignment(&service)),
+            (&node, REGISTRY, "NewResolver", resolver.clone()),
+        ];
+        if let Some(name) = name {
+            rows.push((&node, RESOLVER, "NameChanged", json!({"name":name})));
+        }
+        rows.push((&node, REGISTRY, "NewOwner", assignment(owner)));
+        rows.push((&node, REGISTRY, "NewResolver", resolver));
+        lifetime_block(height, &rows)
+    }
+
+    fn records(db: &Connection) -> Checked<Value> {
+        Ok(db.query_row(
+            "SELECT owner,record_name,texts,resolver FROM names WHERE node=?1",
+            [reverse()],
+            |r| {
+                Ok(json!([
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?
+                ]))
+            },
+        )?)
+    }
+
+    fn with_text() -> Checked<(Database, Store)> {
+        let db = Database::new();
+        let store = Store::open(&db.0)?;
+        let node = reverse();
+        let mut first = claim(1, ACCOUNT, Some("old.pax"));
+        first.name_events.extend(
+            lifetime_block(
+                1,
+                &[(
+                    &node,
+                    RESOLVER,
+                    "TextChanged",
+                    json!({"key":"url","value":"saved"}),
+                )],
+            )
+            .name_events,
+        );
+        renumber(&mut first);
+        store.commit(&first, 10)?;
+        Ok((db, store))
+    }
+
+    #[test]
+    fn first_claim_confirms_single_and_batch() -> Checked<()> {
+        let store = Store::open_in_memory()?;
+        let node = forward();
+        let registration =
+            json!({"owner":ACCOUNT,"label":"sample","name":"sample.pax","expires_at":"500"});
+        store.commit(
+            &lifetime_block(
+                1,
+                &[
+                    (&node, "names_controller", "NameRegistered", registration),
+                    (
+                        &node,
+                        RESOLVER,
+                        "AddrChanged",
+                        json!({"resolved_address":ACCOUNT}),
+                    ),
+                ],
+            ),
+            10,
+        )?;
+        store.commit(&claim(2, ACCOUNT, Some("sample.pax")), 10)?;
+        assert_eq!(
+            store.name_for_address(ACCOUNT)?.ok_or("primary")?.name,
+            "sample.pax"
+        );
+        let batch =
+            store.primary_names_for_addresses(&[ACCOUNT.to_owned()].into_iter().collect())?;
+        assert_eq!(batch[ACCOUNT], "sample.pax");
+        Ok(())
+    }
+
+    #[test]
+    fn repeat_claim_keeps_text() -> Checked<()> {
+        let (db, store) = with_text()?;
+        store.commit(&claim(2, ACCOUNT, Some("new.pax")), 10)?;
+        assert_eq!(
+            records(&db.read()?)?,
+            json!([ACCOUNT, "new.pax", r#"{"url":"saved"}"#, hex0x(&[7; 20])])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn set_name_for_another_owner_replaces_old_records() -> Checked<()> {
+        let (db, store) = with_text()?;
+        store.commit(&claim(2, OTHER, Some("new.pax")), 10)?;
+        assert_eq!(
+            records(&db.read()?)?,
+            json!([OTHER, "new.pax", "{}", hex0x(&[7; 20])])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn claim_without_a_name_only_clears_on_owner_change() -> Checked<()> {
+        let (db, store) = with_text()?;
+        store.commit(&claim(2, ACCOUNT, None), 10)?;
+        assert_eq!(
+            records(&db.read()?)?,
+            json!([ACCOUNT, "old.pax", r#"{"url":"saved"}"#, hex0x(&[7; 20])])
+        );
+        store.commit(&claim(3, OTHER, None), 10)?;
+        assert_eq!(
+            records(&db.read()?)?,
+            json!([OTHER, null, "{}", hex0x(&[7; 20])])
+        );
+        Ok(())
+    }
+
+    fn registration(buyer: &str) -> Unit {
+        let node = forward();
+        let service = hex0x(&[7; 20]);
+        let label = keccak(b"sample");
+        let token = layerx_indexer::codec::be_decimal(&label);
+        let assign = |to: &str| json!({"owner":to,"node":hex0x(&pax_node()),"label":hex0x(&label)});
+        let transfer = |to: &str| json!({"owner":to,"registrant":to,"token_id":token});
+        let mut block = lifetime_block(
+            1,
+            &[
+                (&node, REGISTRY, "NewOwner", assign(&service)),
+                (&node, REGISTRAR, "Transfer", transfer(&service)),
+                (
+                    &node,
+                    REGISTRAR,
+                    "NameRegistered",
+                    json!({"owner":service,"token_id":token,"expires_at":"500"}),
+                ),
+                (&node, REGISTRY, "NewResolver", json!({"resolver":service})),
+                (
+                    &node,
+                    RESOLVER,
+                    "AddrChanged",
+                    json!({"resolved_address":ACCOUNT}),
+                ),
+                (
+                    &node,
+                    RESOLVER,
+                    "TextChanged",
+                    json!({"key":"url","value":"saved"}),
+                ),
+                (
+                    &node,
+                    RESOLVER,
+                    "ContenthashChanged",
+                    json!({"contenthash":"0xab"}),
+                ),
+                (&node, REGISTRY, "NewOwner", assign(buyer)),
+                (&node, REGISTRAR, "Transfer", transfer(buyer)),
+            ],
+        );
+        block
+            .name_events
+            .extend(claim(1, buyer, Some("sample.pax")).name_events);
+        let registered = json!({
+            "owner":buyer,"label":"sample","name":"sample.pax","token_id":token,"expires_at":"500"
+        });
+        block.name_events.extend(
+            lifetime_block(
+                1,
+                &[(&node, "names_controller", "NameRegistered", registered)],
+            )
+            .name_events,
+        );
+        if buyer != ACCOUNT {
+            block.name_events.extend(
+                lifetime_block(
+                    1,
+                    &[
+                        (&node, REGISTRY, "NewOwner", assign(ACCOUNT)),
+                        (&node, REGISTRAR, "Transfer", transfer(ACCOUNT)),
+                    ],
+                )
+                .name_events,
+            );
+        }
+        renumber(&mut block);
+        block
+    }
+
+    fn renumber(block: &mut Unit) {
+        for (index, event) in (0..).zip(&mut block.name_events) {
+            event.log_index = index;
+        }
+    }
+
+    fn data(db: &Database) -> Checked<(String, Option<String>)> {
+        Ok(db.read()?.query_row(
+            "SELECT texts,contenthash FROM names WHERE node=?1",
+            [forward()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?)
+    }
+
+    #[test]
+    fn registration_handover_keeps_data_and_primary() -> Checked<()> {
+        let db = Database::new();
+        let store = Store::open(&db.0)?;
+        store.commit(&registration(ACCOUNT), 10)?;
+        let row = store.name("sample.pax")?.ok_or("registration")?;
+        assert_eq!(row.resolved_address.as_deref(), Some(ACCOUNT));
+        assert_eq!(row.resolver, Some(hex0x(&[7; 20])));
+        assert_eq!(
+            data(&db)?,
+            (r#"{"url":"saved"}"#.to_owned(), Some("0xab".to_owned()))
+        );
+        assert_eq!(
+            store.name_for_address(ACCOUNT)?.ok_or("primary")?.name,
+            "sample.pax"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn foreign_handover_clears_forward_records_but_keeps_reverse() -> Checked<()> {
+        let db = Database::new();
+        let store = Store::open(&db.0)?;
+        store.commit(&registration(OTHER), 10)?;
+        let row = store.name("sample.pax")?.ok_or("registration")?;
+        assert_eq!(row.owner, ACCOUNT);
+        assert!(row.resolved_address.is_none());
+        assert_eq!(data(&db)?, ("{}".to_owned(), None));
+        assert!(store.name_for_address(ACCOUNT)?.is_none());
+        store.commit(
+            &lifetime_block(
+                2,
+                &[(
+                    &forward(),
+                    RESOLVER,
+                    "AddrChanged",
+                    json!({"resolved_address":ACCOUNT}),
+                )],
+            ),
+            10,
+        )?;
+        assert_eq!(
+            store.name_for_address(ACCOUNT)?.ok_or("primary")?.name,
+            "sample.pax"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn token_transfer_to_registry_delegate_clears_their_writes() -> Checked<()> {
+        let store = Store::open_in_memory()?;
+        store.commit(&registration(ACCOUNT), 10)?;
+        let node = forward();
+        let delegate = json!({"owner":OTHER});
+        let records = json!({"resolved_address":OTHER});
+        let sale = json!({"owner":OTHER,"registrant":OTHER});
+        store.commit(
+            &lifetime_block(
+                2,
+                &[
+                    (&node, REGISTRY, "Transfer", delegate),
+                    (&node, RESOLVER, "AddrChanged", records),
+                    (&node, REGISTRAR, "Transfer", sale),
+                ],
+            ),
+            10,
+        )?;
+        assert!(store
+            .name("sample.pax")?
+            .ok_or("registration")?
+            .resolved_address
+            .is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn rollback_matches_fresh_registration() -> Checked<()> {
+        let db = Database::new();
+        let fresh = Database::new();
+        let store = Store::open(&db.0)?;
+        let reference = Store::open(&fresh.0)?;
+        let block = registration(ACCOUNT);
+        store.commit(&block, 10)?;
+        reference.commit(&block, 10)?;
+        store.commit(&claim(2, OTHER, Some("changed.pax")), 10)?;
+        store.rollback("paxeer", Some(1))?;
+        let connection = db.read()?;
+        connection.execute(
+            "ATTACH DATABASE ?1 AS fresh",
+            [fresh.0.to_str().ok_or("path")?],
+        )?;
+        for table in ["names", "name_events", "name_blocks"] {
+            for (left, right) in [("main", "fresh"), ("fresh", "main")] {
+                let sql = format!("SELECT EXISTS(SELECT * FROM {left}.{table} EXCEPT SELECT * FROM {right}.{table})");
+                assert!(
+                    !connection.query_row(&sql, [], |r| r.get::<_, bool>(0))?,
+                    "{table}"
+                );
+            }
+        }
+        assert_eq!(
+            store.name_for_address(ACCOUNT)?.ok_or("primary")?.name,
+            "sample.pax"
+        );
+        Ok(())
+    }
 }

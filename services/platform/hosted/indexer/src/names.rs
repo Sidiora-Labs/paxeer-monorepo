@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension as _};
 use serde_json::{json, Map, Value};
 
 use crate::abi::{keccak, AbiRegistry, DecodedEvent, LoadedAbi};
@@ -280,14 +280,19 @@ pub(crate) fn migrate(db: &mut rusqlite::Connection) -> Result<(), IndexError> {
         ",
         )?;
     }
-    // Earlier projections erased independent reverse records on a sale.
-    // Reconstruct them from the ordered log once, including on older stores.
     if tx.execute(
         "INSERT OR IGNORE INTO store_migrations VALUES ('names-lifetime-v2')",
         [],
     )? != 0
     {
         tx.execute_batch("ALTER TABLE names ADD COLUMN forward_target TEXT;")?;
+    }
+    // Older projections cleared records during temporary service ownership.
+    if tx.execute(
+        "INSERT OR IGNORE INTO store_migrations VALUES ('names-lifetime-v3')",
+        [],
+    )? != 0
+    {
         replay(&tx)?;
     }
     tx.commit()?;
@@ -329,6 +334,29 @@ fn clear(db: &Connection, node: &str) -> Result<(), IndexError> {
     Ok(())
 }
 
+fn handover_recipient(
+    db: &Connection,
+    node: &str,
+    height: i64,
+    tx: &str,
+    log: i64,
+    emitter: &str,
+) -> rusqlite::Result<Option<String>> {
+    // Apply the ownership change at the start of the call, before its writes.
+    // Stop at the first recipient. A later transfer in the same transaction
+    // starts another change, even if it returns the node to its original owner.
+    db.query_row(
+        "SELECT data->>'$.changes.owner' FROM name_events
+         WHERE node=?1 AND height=?2 AND tx_hash=?3 AND log_index>?4
+           AND data->>'$.emitter'=?5 AND data->>'$.changes.owner'<>?5
+           AND data->>'$.event' IN ('NewOwner','Transfer')
+         ORDER BY log_index LIMIT 1",
+        params![node, height, tx, log, emitter],
+        |row| row.get::<_, String>(0),
+    )
+    .optional()
+}
+
 pub(crate) fn project(
     db: &Connection,
     node: &str,
@@ -343,6 +371,13 @@ pub(crate) fn project(
     let emitter = data["emitter"].as_str();
     let event = data["event"].as_str().unwrap_or_default();
     let registrar = data["contract"] == "names_registrar";
+    let recipient = match emitter {
+        Some(service) if field("owner") == Some(service) => {
+            handover_recipient(db, node, height, tx, log, service)?
+        }
+        _ => None,
+    };
+    let owner = recipient.as_deref().or_else(|| field("owner"));
     db.execute(
         "INSERT OR IGNORE INTO names(node,first_height,first_log) VALUES (?1,?2,?3)",
         params![node, height, log],
@@ -370,7 +405,7 @@ pub(crate) fn project(
               expires_at=?5,label=coalesce(?6,label),name=coalesce(?7,name) WHERE node=?1",
                 params![
                     node,
-                    field("owner"),
+                    owner,
                     field("token_id"),
                     changes["registered_at"].as_i64(),
                     field("expires_at"),
@@ -383,11 +418,12 @@ pub(crate) fn project(
             db.execute(&format!("{DESCENDANTS} UPDATE names SET expires_at=?2 WHERE node=?1 OR node IN descendants"),params![node,field("expires_at")])?;
         }
         "Transfer" | "NewOwner" => {
-            let owner = field("owner");
+            let registrant = field("registrant").and(owner);
             let reset = db.query_row(
-                "SELECT owner IS NOT NULL AND owner IS NOT ?2
-              AND NOT (registration_tx IS ?3 AND owner IS ?4) FROM names WHERE node=?1",
-                params![node, owner, tx, emitter],
+                "SELECT (owner IS NOT ?2 AND (owner IS NOT NULL OR ?3))
+                     OR (?4 IS NOT NULL AND registrant IS NOT NULL AND registrant IS NOT ?4)
+                 FROM names WHERE node=?1",
+                params![node, owner, event == "NewOwner", registrant],
                 |r| r.get::<_, bool>(0),
             )?;
             if reset {
@@ -395,7 +431,7 @@ pub(crate) fn project(
             }
             db.execute(
                 "UPDATE names SET owner=?2,registrant=coalesce(?3,registrant) WHERE node=?1",
-                params![node, owner, field("registrant")],
+                params![node, owner, registrant],
             )?;
             // A released subnode has no lifetime of its own. Clearing logs
             // can still follow, but cannot make it visible again.
@@ -424,60 +460,70 @@ pub(crate) fn project(
                 params![node, field("resolver")],
             )?;
         }
-        _ if data["contract"] == "names_resolver" => {
+        _ if data["contract"] == "names_resolver" => project_record(db, node, event, data)?,
+        _ => {}
+    }
+    Ok(())
+}
+
+fn project_record(
+    db: &Connection,
+    node: &str,
+    event: &str,
+    data: &Value,
+) -> Result<(), IndexError> {
+    let emitter = data["emitter"].as_str();
+    let field = |key: &str| data["changes"][key].as_str();
+    db.execute(
+        "UPDATE names SET provider=?2 WHERE node=?1",
+        params![node, emitter],
+    )?;
+    match event {
+        "AddrChanged" => {
             db.execute(
-                "UPDATE names SET provider=?2 WHERE node=?1",
-                params![node, emitter],
+                "UPDATE names SET resolved_address=nullif(?2,?3) WHERE node=?1",
+                params![node, field("resolved_address"), hex0x(&[0; 20])],
             )?;
-            match event {
-                "AddrChanged" => {
-                    db.execute(
-                        "UPDATE names SET resolved_address=nullif(?2,?3) WHERE node=?1",
-                        params![node, field("resolved_address"), hex0x(&[0; 20])],
-                    )?;
+        }
+        "ContenthashChanged" => {
+            db.execute(
+                "UPDATE names SET contenthash=nullif(?2,'0x') WHERE node=?1",
+                params![node, field("contenthash")],
+            )?;
+        }
+        "NameChanged" => {
+            let name = field("name").unwrap_or_default();
+            let target = forward_node(name);
+            db.execute(
+                "UPDATE names SET record_name=nullif(?2,''),forward_target=?3,
+                 name=CASE WHEN label IS NULL THEN nullif(?2,'') ELSE name END WHERE node=?1",
+                params![node, name, target],
+            )?;
+            if let Some(target) = target {
+                db.execute(
+                    "UPDATE names SET name=lower(?2) WHERE node=?1 AND label LIKE '[%]'",
+                    params![target, name],
+                )?;
+            }
+        }
+        "TextChanged" => {
+            let mut texts: Map<String, Value> = serde_json::from_str(&db.query_row(
+                "SELECT texts FROM names WHERE node=?1",
+                [node],
+                |r| r.get::<_, String>(0),
+            )?)
+            .map_err(|e| IndexError::Store(e.to_string()))?;
+            if let Some(key) = data["args"]["key"].as_str() {
+                let value = &data["args"]["value"];
+                if value == "" {
+                    texts.remove(key);
+                } else {
+                    texts.insert(key.to_owned(), value.clone());
                 }
-                "ContenthashChanged" => {
-                    db.execute(
-                        "UPDATE names SET contenthash=nullif(?2,'0x') WHERE node=?1",
-                        params![node, field("contenthash")],
-                    )?;
-                }
-                "NameChanged" => {
-                    let name = field("name").unwrap_or_default();
-                    let target = forward_node(name);
-                    db.execute(
-                        "UPDATE names SET record_name=nullif(?2,''),forward_target=?3,
-                         name=CASE WHEN label IS NULL THEN nullif(?2,'') ELSE name END WHERE node=?1",
-                        params![node, name, target],
-                    )?;
-                    if let Some(target) = target {
-                        db.execute(
-                            "UPDATE names SET name=lower(?2) WHERE node=?1 AND label LIKE '[%]'",
-                            params![target, name],
-                        )?;
-                    }
-                }
-                "TextChanged" => {
-                    let mut texts: Map<String, Value> = serde_json::from_str(&db.query_row(
-                        "SELECT texts FROM names WHERE node=?1",
-                        [node],
-                        |r| r.get::<_, String>(0),
-                    )?)
-                    .map_err(|e| IndexError::Store(e.to_string()))?;
-                    if let Some(key) = data["args"]["key"].as_str() {
-                        let value = &data["args"]["value"];
-                        if value == "" {
-                            texts.remove(key);
-                        } else {
-                            texts.insert(key.to_owned(), value.clone());
-                        }
-                        db.execute(
-                            "UPDATE names SET texts=?2 WHERE node=?1",
-                            params![node, Value::Object(texts).to_string()],
-                        )?;
-                    }
-                }
-                _ => {}
+                db.execute(
+                    "UPDATE names SET texts=?2 WHERE node=?1",
+                    params![node, Value::Object(texts).to_string()],
+                )?;
             }
         }
         _ => {}

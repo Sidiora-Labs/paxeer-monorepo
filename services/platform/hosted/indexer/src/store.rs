@@ -1342,7 +1342,7 @@ impl Store {
         }
         let mut events: Vec<_> = unit.name_events.iter().collect();
         events.sort_by_key(|e| (e.height, e.log_index));
-        for event in events {
+        for event in &events {
             if event.height > unit.boundary {
                 return Err(IndexError::Integrity(
                     "name event exceeds unit boundary".to_owned(),
@@ -1365,6 +1365,9 @@ impl Store {
                     event.data.to_string()
                 ],
             )?;
+        }
+        // Make the whole handover visible to projection, just as on replay.
+        for event in events {
             crate::names::project(
                 transaction,
                 &event.node,
