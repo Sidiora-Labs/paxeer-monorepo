@@ -7,136 +7,136 @@ defmodule Explorer.SmartContract.SigProviderInterface do
   alias Explorer.Utility.Microservice
   require Logger
 
-  @request_error_msg "Error while sending request to sig-provider"
-  @post_timeout :timer.seconds(60)
+  # The receive timeout also wraps the entire HTTP exchange, including connection setup.
+  @request_options [timeout: 1_500, recv_timeout: 1_500]
+  @max_entries 1_024
 
-  @spec decode_function_call(map()) :: {:ok, list()} | {:error, any}
+  @spec decode_function_call(map()) :: {:ok, list()} | {:error, term()}
   def decode_function_call(input) do
-    base_url = transaction_input_decode_url()
-
-    url =
-      base_url
-      |> URI.parse()
-      |> Map.put(:query, URI.encode_query(%{"txInput" => to_string(input)}))
-      |> URI.to_string()
-
-    http_get_request(url)
+    get(transaction_input_decode_url(), %{"txInput" => to_string(input)})
   end
 
-  @spec decode_event([String.t()], String.t()) :: {:ok, list()} | {:error, any}
+  @spec decode_event(list(), term()) :: {:ok, list()} | {:error, term()}
   def decode_event(topics, data) do
-    base_url = decode_event_url()
-
-    url =
-      base_url
-      |> URI.parse()
-      |> Map.put(
-        :query,
-        URI.encode_query(%{"topics" => topics |> Enum.reject(&is_nil/1) |> Enum.join(","), "data" => to_string(data)})
-      )
-      |> URI.to_string()
-
-    http_get_request(url)
+    get(decode_event_url(), %{
+      "topics" => topics |> Enum.reject(&is_nil/1) |> Enum.join(","),
+      "data" => to_string(data)
+    })
   end
 
-  @doc """
-  Decodes a batch of events by sending a POST request to /api/v1/abi/events:batch-get endpoint of the Sig-provider microservice.
+  defp get(url, params) do
+    url = url <> "?" <> URI.encode_query(params)
+    key = :crypto.hash(:sha256, url)
 
-  ## Parameters
+    case ConCache.get(__MODULE__, key) do
+      nil ->
+        with {:ok, _} = result <- request(fn -> HttpClient.get(url, [], @request_options) end) do
+          remember(key, result)
+        end
 
-    - `input`: A list of maps, where each map represents an event with the following keys:
-      - `:topics` (String.t()): The topics associated with the event.
-      - `:data` (String.t()): The data associated with the event.
+      cached ->
+        cached
+    end
+  end
 
-  ## Returns
-
-    - The response from the HTTP POST request.
-
-  ## Example
-
-      iex> decode_events_in_batch([
-      ...>   %{topics: "topic1,topic2", data: "data1"},
-      ...>   %{topics: "topic3,topic4", data: "data2"}
-      ...> ])
-      {:ok, response}
-
-  """
-  @spec decode_events_in_batch([
-          %{
-            :topics => String.t(),
-            :data => String.t()
-          }
-        ]) :: {:ok, [map]} | {:error, any}
+  @doc "Send distinct uncached events once and restore the original order, including duplicates."
+  @spec decode_events_in_batch([map()]) :: {:ok, [map()]} | {:error, term()}
   def decode_events_in_batch(input) do
     url = decode_events_batch_url()
+    events = Enum.uniq(input)
+    cached = Map.new(events, &{&1, ConCache.get(__MODULE__, event_key(url, &1))})
+    requests = Enum.filter(events, &is_nil(cached[&1]))
 
-    body = %{
-      :requests => input
-    }
-
-    http_post_request(url, body)
-  end
-
-  defp http_get_request(url) do
-    case HttpClient.get(url) do
-      {:ok, %{body: body, status_code: 200}} ->
-        process_sig_provider_response(body)
-
-      {:ok, %{body: body, status_code: _}} ->
-        {:error, body}
-
-      {:error, error} ->
-        old_truncate = Application.get_env(:logger, :truncate)
-        Logger.configure(truncate: :infinity)
-
-        Logger.error(fn ->
-          [
-            "Error while sending request to sig-provider url: #{url}: ",
-            inspect(error, limit: :infinity, printable_limit: :infinity)
-          ]
-        end)
-
-        Logger.configure(truncate: old_truncate)
-        {:error, @request_error_msg}
+    with {:ok, results} <- post(url, requests) do
+      # Keep the response independent of concurrent cache eviction or expiry.
+      answers = Enum.into(Enum.zip(requests, results), cached)
+      {:ok, Enum.map(input, &Map.fetch!(answers, &1))}
     end
   end
 
-  defp http_post_request(url, body) do
-    headers = [{"Content-Type", "application/json"}]
+  defp event_key(url, event), do: :crypto.hash(:sha256, [url, event.topics, ":", event.data])
 
-    case HttpClient.post(url, Jason.encode!(body), headers, recv_timeout: @post_timeout) do
-      {:ok, %{body: body, status_code: 200}} ->
-        body |> Jason.decode()
+  defp post(_, []), do: {:ok, []}
 
-      error ->
-        old_truncate = Application.get_env(:logger, :truncate)
-        Logger.configure(truncate: :infinity)
+  defp post(url, requests) do
+    body = Jason.encode!(%{requests: requests})
+    key = :crypto.hash(:sha256, [url, body])
 
-        Logger.error(fn ->
-          [
-            "Error while sending request to sig-provider url: #{url}, body: #{inspect(body, limit: :infinity, printable_limit: :infinity)}: ",
-            inspect(error, limit: :infinity, printable_limit: :infinity)
-          ]
-        end)
+    ConCache.get(__MODULE__, key) ||
+      case request(fn -> HttpClient.post(url, body, [{"Content-Type", "application/json"}], @request_options) end) do
+        {:ok, results} when length(results) == length(requests) ->
+          Enum.each(Enum.zip(requests, results), fn
+            {event, %{"abi" => abi}} when is_list(abi) -> remember(event_key(url, event), %{"abi" => abi})
+            _ -> :ok
+          end)
 
-        Logger.configure(truncate: old_truncate)
-        {:error, @request_error_msg}
+          {:ok, results}
+
+        {:ok, _} ->
+          # A partial response cannot be assigned to any individual event.
+          remember(key, {:error, :invalid_batch})
+
+        error ->
+          error
+      end
+  end
+
+  # Serialize only cache admission, never HTTP. Reserve one slot for the endpoint.
+  defp remember(key, value) do
+    ConCache.isolated(__MODULE__, :admission, fn ->
+      if ConCache.size(__MODULE__) >= @max_entries - 1 do
+        evict_one()
+      end
+
+      ConCache.dirty_put(__MODULE__, key, value)
+    end)
+
+    value
+  end
+
+  defp evict_one do
+    # Only response keys are binary. Keep the cooldown independent of input churn.
+    case :ets.select(ConCache.ets(__MODULE__), [{{:"$1", :_}, [{:is_binary, :"$1"}], [:"$1"]}], 1) do
+      {[key], _} -> ConCache.dirty_delete(__MODULE__, key)
+      _ -> :ok
     end
   end
 
-  defp process_sig_provider_response(body) when is_binary(body) do
+  defp request(send_request) do
+    endpoint = base_url()
+
+    if ConCache.get(__MODULE__, :unavailable) == endpoint do
+      {:error, :unavailable}
+    else
+      handle_response(send_request.(), endpoint)
+    end
+  end
+
+  defp handle_response({:ok, %{status_code: 200, body: body}}, endpoint) do
     case Jason.decode(body) do
-      {:ok, decoded} ->
-        process_sig_provider_response(decoded)
-
-      _ ->
-        {:error, body}
+      {:ok, result} when is_list(result) -> {:ok, result}
+      {:ok, _} -> {:error, :invalid_response}
+      {:error, _} -> unavailable(endpoint, :invalid_json)
     end
   end
 
-  defp process_sig_provider_response(results) when is_list(results), do: {:ok, results}
+  defp handle_response({:ok, %{status_code: status}}, _) when status in [400, 404, 422], do: {:ok, []}
 
-  defp process_sig_provider_response(other_responses), do: {:error, other_responses}
+  defp handle_response({:ok, %{status_code: status}}, endpoint) when status == 429 or status in 500..599,
+    do: unavailable(endpoint, status)
+
+  defp handle_response({:error, %{reason: reason}}, endpoint), do: handle_response({:error, reason}, endpoint)
+
+  defp handle_response({:error, reason}, endpoint) when reason in [:timeout, :connect_timeout, :econnrefused],
+    do: unavailable(endpoint, reason)
+
+  defp handle_response(_, _), do: {:error, :request_failed}
+
+  defp unavailable(endpoint, reason) do
+    ConCache.put(__MODULE__, :unavailable, endpoint)
+    Logger.warning("Signature provider unavailable (#{reason})")
+    {:error, :unavailable}
+  end
 
   defp transaction_input_decode_url, do: "#{base_api_url()}" <> "/function"
 
@@ -152,5 +152,5 @@ defmodule Explorer.SmartContract.SigProviderInterface do
     Microservice.base_url(__MODULE__)
   end
 
-  def enabled?, do: Application.get_env(:explorer, __MODULE__)[:enabled]
+  def enabled?, do: Microservice.check_enabled(__MODULE__) == :ok
 end

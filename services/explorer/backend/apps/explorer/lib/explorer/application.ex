@@ -97,6 +97,10 @@ defmodule Explorer.Application do
         acquire_lock_timeout: :timer.seconds(15)
       ),
       con_cache_child_spec(MarketHistoryCache.cache_name()),
+      con_cache_child_spec(Explorer.SmartContract.SigProviderInterface,
+        ttl_check_interval: 500,
+        global_ttl: :timer.seconds(10)
+      ),
       con_cache_child_spec(Explorer.Chain.Cache.Counters.AddressActivity,
         ttl_check_interval: 1_000,
         global_ttl: 30_000
