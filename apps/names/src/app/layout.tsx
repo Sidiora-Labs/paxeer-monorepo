@@ -15,8 +15,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata = {
-  title: 'Paxeer Names shell',
-  description: 'Serve published .pax sites after storage-proof verification.',
+  title: 'Paxeer Names',
+  description: 'Check a .pax name and open the site its owner published.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

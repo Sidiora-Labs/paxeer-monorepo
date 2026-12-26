@@ -394,3 +394,30 @@ test('a proof limit gives an actionable 503 without a bucket request', async () 
     message: 'This node is limiting proof requests. Try again or use another RPC.',
   });
 });
+
+test('simultaneous visitors share one proof and never reuse an old result', async (t) => {
+  const f = await fixture(t);
+  const { shellDependencies } = await import('../src/app/_pns/[label]/[[...path]]/route.ts');
+  t.mock.property(process, 'env', {
+    ...process.env,
+    NAMES_RPC_URL: f.rpc.rpcUrl,
+    NAMES_CONSENSUS_RPC_URL: f.rpc.rpcUrl,
+    NAMES_CHAIN_ID: chainId,
+    NAMES_BUCKET_BASE_URL: f.deps.bucketBaseUrl,
+  });
+  f.rpc.calls.length = 0;
+  f.rpc.state.fixed = false;
+  const lookup = (signal?: AbortSignal) => shellDependencies().resolve(f.vector.name, signal);
+  const controller = new AbortController();
+  const first = lookup(controller.signal);
+  const others = Array.from({ length: 19 }, () => lookup());
+  controller.abort();
+  await assert.rejects(first);
+  for (const result of await Promise.all(others)) assert.ok(result && 'status' in result && result.status === 'resolved');
+  const count = () => f.rpc.calls.filter((method) => method === 'eth_getProof').length;
+  assert.equal(count(), 1);
+  f.rpc.records.clear();
+  const next = await lookup();
+  assert.ok(next && 'status' in next && next.status === 'unresolved');
+  assert.equal(count(), 2);
+});

@@ -12,7 +12,7 @@ export default function VerificationForm({ children }: { children: ReactNode }) 
       </button>
       {checking && (
         <span className="field-hint" role="status">
-          Checking the name proof. This may take up to a minute.
+          Checking the name proof. This may take up to 15 seconds.
         </span>
       )}
     </form>

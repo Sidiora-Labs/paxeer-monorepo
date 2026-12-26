@@ -453,6 +453,16 @@
     background: var(--color-accent-strong);
   }
 
+  .open-site {
+    display: grid;
+    place-items: center;
+    padding-block: var(--space-2);
+    max-inline-size: 100%;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
   .primary-action:active {
     transform: translateY(var(--space-1));
   }
@@ -473,6 +483,7 @@
 
   .status {
     display: flex;
+    overflow-wrap: anywhere;
     align-items: flex-start;
     min-block-size: calc(1lh + (var(--space-4) * 2) + (var(--border-width) * 2));
     gap: var(--space-3);
@@ -585,7 +596,16 @@
     }
 
     .shell-header {
-      align-items: flex-start;
+      flex-wrap: nowrap;
+    }
+
+    .theme-toggle {
+      min-inline-size: var(--control-size);
+      padding-inline: var(--space-3);
+    }
+
+    .theme-toggle span {
+      display: none;
     }
 
     .brand span {

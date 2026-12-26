@@ -1,5 +1,6 @@
 import { NAMES_RESOLVER } from '@sidioralabs/paxeer-names';
 import { shellDependencies } from './_pns/[label]/[[...path]]/route.ts';
+import { answers, nameProblem } from '../lib/answers.ts';
 import { serve } from '../lib/serve.ts';
 import VerificationForm from '../components/verification-form.tsx';
 import ThemeToggle from '../components/theme-toggle.tsx';
@@ -13,25 +14,26 @@ export default async function StatusPage({
 }) {
   const query = await searchParams;
   const name = typeof query.name === 'string' ? query.name.trim().toLowerCase() : '';
+  const domain = process.env.NAMES_SHELL_DOMAIN;
   let response: Response | undefined;
   let error = '';
   if (name) {
-    if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\.pax$/.test(name)) {
-      error = 'Enter a valid .pax name.';
+    const problem = nameProblem(name);
+    if (problem) {
+      error = answers[problem];
     } else {
       try {
-        const domain = process.env.NAMES_SHELL_DOMAIN;
-        if (!domain) throw new Error('Shell configuration unavailable');
+        if (!domain || !/^[a-z0-9.-]+(?::[0-9]+)?$/i.test(domain)) throw new Error();
         response = await serve(
-          new Request(`https://${name}.${domain}/`, { method: 'HEAD' }),
+          new Request(`https://${name}.${domain}/`, { method: 'HEAD', signal: AbortSignal.timeout(14_000) }),
           shellDependencies()
         );
         if (!response.ok) {
-          const { message } = await response.json();
-          error = message || `Site verification failed (HTTP ${response.status}).`;
+          const { code, message }: { code: keyof typeof answers; message?: string } = await response.json();
+          error = message || answers[code];
         }
       } catch {
-        error = 'Shell configuration unavailable.';
+        error = 'This site cannot check names right now.';
       }
     }
   }
@@ -49,7 +51,7 @@ export default async function StatusPage({
               <path d="M6 5.5h7.2a4.3 4.3 0 1 1 0 8.6H6M6 5.5v13M6 5.5l5.7 5.7" />
             </svg>
           </span>
-          <span>Paxeer Names shell</span>
+          <span>Paxeer Names</span>
         </a>
         <ThemeToggle />
       </header>
@@ -57,9 +59,9 @@ export default async function StatusPage({
       <main className="shell-main" id="main-content">
         <section className="hero" aria-labelledby="page-title">
           <p className="eyebrow">Published sites</p>
-          <h1 id="page-title">Verify a .pax site before you visit</h1>
+          <h1 id="page-title">Check a .pax name and open its site</h1>
           <p className="hero-copy">
-            Check the name resolution and storage proof for a published site. The shell only serves content after both proofs are valid.
+            This site checks that the files match what the name’s owner published.
           </p>
         </section>
 
@@ -67,7 +69,7 @@ export default async function StatusPage({
           <section className="card" aria-labelledby="verify-heading">
             <div className="card-heading">
               <h2 id="verify-heading">Site verification</h2>
-              <p>Enter a published name to inspect its latest manifest and proven height.</p>
+              <p>Enter a name to see whether it has a published site.</p>
             </div>
             <VerificationForm>
               <div className="field">
@@ -81,19 +83,19 @@ export default async function StatusPage({
                   spellCheck={false}
                   placeholder="example.pax"
                   defaultValue={name}
-                  pattern="[a-z0-9][a-z0-9\-]{1,61}[a-z0-9][.]pax"
-                  aria-describedby="name-hint"
-                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'name-hint name-error' : 'name-hint'}
+                  aria-invalid={Boolean(nameProblem(name) && name)}
                   required
                 />
-                <span className="field-hint" id="name-hint">Use 3–63 lowercase letters, numbers or hyphens, followed by .pax.</span>
+                <span className="field-hint" id="name-hint">Use one label of 3–63 letters, digits or hyphens followed by .pax.</span>
+                {error && <p className="status" data-state="error" id="name-error" role="status">{error}</p>}
               </div>
             </VerificationForm>
 
-            {name && (
+            {verified && domain && (
               <section className="result" aria-label="Verification result">
                 <h2 className="result-title">{name}</h2>
-                <p className="status" data-state={verified ? 'verified' : error ? 'error' : 'pending'} role="status" aria-live="polite">
+                <p className="status" data-state="verified" role="status" aria-live="polite">
                   <svg
                     className="status-icon"
                     aria-hidden="true"
@@ -104,17 +106,11 @@ export default async function StatusPage({
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   >
-                    {verified ? (
-                      <path d="m5 12 4 4L19 6" />
-                    ) : (
-                      <>
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5m0 4h.01" />
-                      </>
-                    )}
+                    <path d="m5 12 4 4L19 6" />
                   </svg>
-                  <span>{verified ? 'Verified storage proof and site content' : error || 'This site is not verified.'}</span>
+                  <span>This site matches what {name} published.</span>
                 </p>
+                <a className="primary-action open-site" href={`//${name}.${domain}/`}>Open {name}</a>
                 <dl className="facts">
                   <div className="fact">
                     <dt>Manifest digest</dt>

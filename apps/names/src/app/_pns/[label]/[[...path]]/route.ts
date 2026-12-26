@@ -1,3 +1,4 @@
+import { shareProofs } from '../../../../lib/proofs.ts';
 import { resolveContentDetailed, tendermintHeaders } from '@sidioralabs/paxeer-names';
 import type { NextRequest } from 'next/server.js';
 import { nameForHost, serve, type ServeDependencies } from '../../../../lib/serve.ts';
@@ -11,14 +12,21 @@ function required(name: string): string {
   return value;
 }
 
+const readProof = shareProofs();
+
 export function shellDependencies(): ServeDependencies {
   const rpcUrl = required('NAMES_RPC_URL');
   const resolver = process.env.NAMES_RESOLVER || undefined;
   const chainId = process.env.NAMES_CHAIN_ID || 'hyperpax_125-1';
-  const headers = tendermintHeaders(required('NAMES_CONSENSUS_RPC_URL'), { chainId });
+  const consensus = required('NAMES_CONSENSUS_RPC_URL');
+  const headers = tendermintHeaders(consensus, { chainId });
   return {
     resolve: (name, signal) =>
-      resolveContentDetailed(name, { rpcUrl, chainId, resolver, headers, signal }),
+      readProof(
+        JSON.stringify([name, rpcUrl, consensus, chainId, resolver]),
+        (shared) => resolveContentDetailed(name, { rpcUrl, chainId, resolver, headers, signal: shared }),
+        signal
+      ),
     bucketBaseUrl: required('NAMES_BUCKET_BASE_URL'),
     fetch: globalThis.fetch,
   };
