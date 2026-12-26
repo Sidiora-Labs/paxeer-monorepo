@@ -9,6 +9,7 @@ defmodule Explorer.Chain.PaxeerX.PriceCounters do
   require Logger
 
   alias Explorer.Chain.PaxeerX.PriceFeed
+  alias Explorer.Chain.Transaction.History.{TodayStats, TransactionStatsBackfill}
   alias Explorer.Repo
 
   @batch 10_000
@@ -35,6 +36,20 @@ defmodule Explorer.Chain.PaxeerX.PriceCounters do
       Logger.warning("Price counter #{job} failed: #{Exception.message(error)}")
       Process.send_after(self(), :run, 5_000)
       {:noreply, job}
+  end
+
+  defp run(:today) do
+    case TodayStats.renew() do
+      :busy -> 5_000
+      _ -> 60_000 - rem(System.system_time(:millisecond), 60_000)
+    end
+  end
+
+  defp run(:transaction_history) do
+    case TransactionStatsBackfill.step() do
+      :done -> :done
+      :more -> 1_000
+    end
   end
 
   defp run(:daily) do

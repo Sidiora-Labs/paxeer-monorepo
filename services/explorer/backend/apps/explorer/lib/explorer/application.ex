@@ -367,9 +367,15 @@ defmodule Explorer.Application do
   end
 
   defp price_counter_workers do
-    if Application.get_env(:explorer, :chain_type) == :paxeer_x and
-         Application.fetch_env!(:explorer, Explorer.Chain.PaxeerX.PriceFeed)[:update_count_24h_cache_period] > 0 do
-      [{Explorer.Chain.PaxeerX.PriceCounters, :daily}, {Explorer.Chain.PaxeerX.PriceCounters, :feeders}]
+    if Application.get_env(:explorer, :chain_type) == :paxeer_x and Mix.env() != :test do
+      periodic =
+        if Application.fetch_env!(:explorer, Explorer.Chain.PaxeerX.PriceFeed)[:update_count_24h_cache_period] > 0 do
+          [:daily, :feeders]
+        else
+          []
+        end
+
+      Enum.map(periodic ++ [:today, :transaction_history], &{Explorer.Chain.PaxeerX.PriceCounters, &1})
     else
       []
     end
