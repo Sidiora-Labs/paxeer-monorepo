@@ -1,3 +1,4 @@
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { MouseEventHandler, useMemo } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { Flex, Text, Box, Tooltip, Column, Badge } from "@paxeer-network/ui";
@@ -93,13 +94,15 @@ export const useMarketsListFullColumns = (
         onSort: true,
         render: (value, record) => {
           return (
-            <Text.numeral
-              dp={record.quote_dp ?? 2}
-              tick={record.quote_tick}
-              currency="$"
-            >
-              {value}
-            </Text.numeral>
+            <MarketPrice symbol={record.symbol} compact>
+              <Text.numeral
+                dp={record.quote_dp ?? 2}
+                tick={record.quote_tick}
+                currency="$"
+              >
+                {value}
+              </Text.numeral>
+            </MarketPrice>
           );
         },
       },

@@ -88,9 +88,11 @@ async function streamChangeUsesThePriceAtTheStartOfTheWindow() {
 async function streamMetricsUseTheServiceNamesAndUnits() {
   const { normalizeMarket, tickerFromSnapshot } = await marketModules();
   const row = streamRow();
-  const market = normalizeMarket(row);
+  const receivedAt = row.last_updated + 86_400_000;
+  const market = normalizeMarket(row, receivedAt);
   assert.ok(market);
-  assert.equal(market.price_updated_at, row.last_updated);
+  assert.equal(market.last_updated, row.last_updated);
+  assert.equal(market.price_updated_at, receivedAt);
   assert.equal(market.volume_24h, 550);
   assert.equal(market.amount_24h, 5);
   assert.equal(market.open_interest, 220);
@@ -114,10 +116,14 @@ async function streamMetricsUseTheServiceNamesAndUnits() {
   assert.equal(ticker["24h_volume"], 550);
   assert.equal(ticker["24h_high"], null);
   assert.equal(ticker["24h_low"], null);
-  const absent = normalizeMarket({ ...row, price: null, last_updated: null });
+  const absent = normalizeMarket(
+    { ...row, price: null, last_updated: null },
+    receivedAt,
+  );
   assert.ok(absent);
   assert.equal(absent.price, null);
-  assert.equal(absent.price_updated_at, null);
+  assert.equal(absent.last_updated, null);
+  assert.equal(absent.price_updated_at, receivedAt);
 }
 
 async function freshTickersUseTheMarkPriceWindowAndKeepNullMetrics() {
@@ -165,18 +171,22 @@ async function freshTickersUseTheMarkPriceWindowAndKeepNullMetrics() {
   assert.equal(absent.funding_8h, null);
 }
 
-async function tickersWithoutAFreshPriceTimeAreDropped() {
+async function tickerReceiptIsIndependentOfWireTime() {
   const { normalizeFeedMarkets, tickersFromWire } = await marketModules();
   const now = Date.now();
   for (const updated_at of [now - 30001, now + 60000, null, undefined]) {
     const row = tickerRow(updated_at ?? null);
     if (updated_at === undefined) Reflect.deleteProperty(row, "updated_at");
+    const [market] = normalizeFeedMarkets([row], now);
+    assert.equal(market.price_updated_at, now);
+    assert.equal(market.last_updated, updated_at ?? null);
+    assert.equal(tickersFromWire([row]).BTC.mark_price, row.mark_price);
+  }
+  for (const mark_price of [null, 0, -1, NaN, Infinity]) {
+    const row = { ...tickerRow(), mark_price };
     assert.deepEqual(normalizeFeedMarkets([row], now), []);
     assert.deepEqual(tickersFromWire([row]), {});
   }
-  assert.deepEqual(normalizeFeedMarkets([tickerRow(now + 5001)], now), []);
-  assert.equal(normalizeFeedMarkets([tickerRow(now - 30000)], now).length, 1);
-  assert.equal(normalizeFeedMarkets([tickerRow(now + 5000)], now).length, 1);
 }
 
 async function workspaceRowsPreserveThePriceWindowAndNotionalUnits() {
@@ -277,7 +287,7 @@ function serviceFieldListsCarryThePriceWindowAndTickerTime() {
 test(streamChangeUsesThePriceAtTheStartOfTheWindow);
 test(streamMetricsUseTheServiceNamesAndUnits);
 test(freshTickersUseTheMarkPriceWindowAndKeepNullMetrics);
-test(tickersWithoutAFreshPriceTimeAreDropped);
+test(tickerReceiptIsIndependentOfWireTime);
 test(workspaceRowsPreserveThePriceWindowAndNotionalUnits);
 test(serviceFieldListsCarryThePriceWindowAndTickerTime);
 

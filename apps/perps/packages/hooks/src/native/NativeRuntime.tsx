@@ -1,4 +1,8 @@
-import { useState, useEffect, useLayoutEffect } from "react";
+import {
+  hasStaleReadings,
+  PAUSE_CONFIRM_MS,
+} from "@paxeer-network/paxeer-backend/marketPause";
+import { useState, useEffect, useLayoutEffect, useMemo } from "react";
 import { formatUnits } from "viem";
 import { useAccount as useWagmiAccount } from "@paxeer-network/paxeer-backend/walletRuntime";
 import { Decimal } from "@paxeer-network/utils";
@@ -20,7 +24,14 @@ import {
   nativeHoldingRows,
 } from "@paxeer-network/paxeer-backend/nativeClient";
 import { COLLATERAL_TOKENS } from "@paxeer-network/paxeer-backend/core/perps/config";
-import { useMarketsSnapshot } from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
+import {
+  useMarketsFrame,
+  type MarketSnapshot,
+} from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
+import {
+  isPriceFresh,
+  usePriceFreshness,
+} from "@paxeer-network/paxeer-backend/hooks/perps/usePriceFreshness";
 import { usePerpsMarkets } from "@paxeer-network/paxeer-backend/hooks/perps/usePerpsMarkets";
 import { useFeeTier } from "@paxeer-network/paxeer-backend/hooks/perps/useFeeTier";
 import { useMarginMode } from "@paxeer-network/paxeer-backend/hooks/perps/useMarginMode";
@@ -42,52 +53,88 @@ import { useMainTokenStore } from "../provider/store/mainTokenStore";
 import { useTestTokenStore } from "../provider/store/testTokenStore";
 import { useMarketStore } from "../paxeer-network/useMarket/market.store";
 const EMPTY_CATALOG: ReturnType<typeof usePerpsMarkets>["catalog"] = [];
+const EMPTY_MARKETS: Pick<
+  MarketSnapshot,
+  "symbol" | "mark_price" | "price_updated_at"
+>[] = [];
 
 export function NativeRuntime() {
   const wallet = useWagmiAccount();
   const { catalog: loadedCatalog } = usePerpsMarkets();
   const catalog = loadedCatalog.length ? loadedCatalog : EMPTY_CATALOG;
-  const feedMarkets = useMarketsSnapshot();
-  const [chainMarkets, setChainMarkets] = useState<any[]>([]);
+  const frame = useMarketsFrame();
+  const [chainMarkets, setChainMarkets] = useState(EMPTY_MARKETS);
   const [quotesPending, setQuotesPending] = useState(true);
+  const [watchStale, setWatchStale] = useState(false);
   const [walletBalanceVersion, setWalletBalanceVersion] = useState(0);
-  const markets = feedMarkets.length ? feedMarkets : chainMarkets;
+  // Retained rows are display-only until the new socket sends a catalog.
+  const hasLiveFrame = frame !== null && !frame.retained;
+  const now = usePriceFreshness(hasLiveFrame ? null : chainMarkets);
+  const markets = useMemo(() => {
+    if (frame && !frame.retained) return frame.rows;
+    if (chainMarkets.every((row) => isPriceFresh(row, now)))
+      return chainMarkets;
+    return chainMarkets.map((row) =>
+      isPriceFresh(row, now) ? row : { ...row, mark_price: null },
+    );
+  }, [frame, chainMarkets, now]);
   const margin = useMarginMode(wallet.address);
   const feeTier = useFeeTier(wallet.address);
   const portfolio = usePortfolioStats();
   useLayoutEffect(() => {
-    if (feedMarkets.length) return;
+    if (hasLiveFrame) {
+      setWatchStale(false);
+      setChainMarkets(EMPTY_MARKETS);
+      return;
+    }
     let active = true;
+    function accept(rows: typeof EMPTY_MARKETS) {
+      if (!active || !rows.length) return;
+      // A partial reply cannot renew or prematurely erase another quote.
+      setChainMarkets((previous) => {
+        const symbols = new Set(rows.map((row) => row.symbol));
+        const missing = previous.filter(
+          (row) => !symbols.has(row.symbol) && isPriceFresh(row, Date.now()),
+        );
+        return missing.length ? [...rows, ...missing] : rows;
+      });
+    }
     const stop = activePoll(
       async () => {
         try {
           try {
             const { readAuthenticatedFeedMarkets } =
               await import("@paxeer-network/paxeer-backend/nativeFeedMarkets");
+            if (!active) return;
             const rows = await readAuthenticatedFeedMarkets();
             if (rows.length) {
-              if (active) setChainMarkets(rows);
+              accept(rows);
               return;
             }
           } catch {
             /* Native quotes remain an independent fallback. */
           }
+          if (!active) return;
           const { readNativeChainMarkets } =
             await import("@paxeer-network/paxeer-backend/nativeChainMarkets");
+          if (!active) return;
           const rows = await readNativeChainMarkets();
-          if (active) setChainMarkets(rows);
+          accept(rows);
         } finally {
-          if (active) setQuotesPending(false);
+          if (active) {
+            setQuotesPending(false);
+            setWatchStale(hasStaleReadings());
+          }
         }
       },
-      10000,
+      watchStale ? PAUSE_CONFIRM_MS : 10000,
       "now",
     );
     return () => {
       active = false;
       stop();
     };
-  }, [feedMarkets.length]);
+  }, [hasLiveFrame, watchStale]);
   useLayoutEffect(() => {
     updateNativeSnapshot({ marketCatalog: catalog, markets });
     const symbols = nativeSymbols();
@@ -147,7 +194,7 @@ export function NativeRuntime() {
       .getState()
       .actions.updateMarket(
         nativeMarketRows() as any,
-        quotesPending && feedMarkets.length === 0,
+        quotesPending && !hasLiveFrame,
       );
     useApiStatusStore
       .getState()
@@ -195,9 +242,11 @@ export function NativeRuntime() {
       .getState()
       .actions.updateMarkPrice(
         Object.fromEntries(
-          markets
-            .filter((row) => row.mark_price > 0)
-            .map((row) => [`PERP_${row.symbol}_USDC`, row.mark_price]),
+          markets.flatMap((row) =>
+            row.mark_price == null
+              ? []
+              : [[`PERP_${row.symbol}_USDC`, row.mark_price]],
+          ),
         ),
       );
   }, [
@@ -209,7 +258,7 @@ export function NativeRuntime() {
     wallet.isConnected,
     markets,
     quotesPending,
-    feedMarkets.length,
+    hasLiveFrame,
     portfolio.equityUsd,
     portfolio.positions,
     portfolio.positionsAwaited,

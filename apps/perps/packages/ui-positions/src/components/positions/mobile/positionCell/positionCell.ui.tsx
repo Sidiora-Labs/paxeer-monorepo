@@ -1,3 +1,4 @@
+import { PauseWarning } from "@paxeer-network/ui/marketPause";
 import { FC } from "react";
 import { OrderType } from "@paxeer-network/types";
 import { cn, Divider, Flex, Grid } from "@paxeer-network/ui";
@@ -68,6 +69,7 @@ export const PositionCell: FC<
       className={cn(className, "oui-min-h-row-dense oui-bg-base-9")}
     >
       {header}
+      <PauseWarning symbol={props.item.symbol} position />
       <Divider intensity={6} className="oui-w-full" />
       {body}
       <TPSLPrice {...rest} />

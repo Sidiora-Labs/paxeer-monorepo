@@ -1,3 +1,4 @@
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { FC, ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import {
@@ -235,16 +236,18 @@ const ListItem: React.FC<ListItemProps> = (props) => {
       </SymbolDisplay>
 
       <Flex justify="end">
-        <Text.numeral
-          currency="$"
-          size="sm"
-          weight="semibold"
-          dp={item.quote_dp}
-          tick={item.quote_tick}
-          className="oui-tabular-nums oui-text-end"
-        >
-          {item.mark_price}
-        </Text.numeral>
+        <MarketPrice symbol={item.symbol} compact>
+          <Text.numeral
+            currency="$"
+            size="sm"
+            weight="semibold"
+            dp={item.quote_dp}
+            tick={item.quote_tick}
+            className="oui-tabular-nums oui-text-end"
+          >
+            {item.mark_price}
+          </Text.numeral>
+        </MarketPrice>
       </Flex>
 
       <Flex justify="end">

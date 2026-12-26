@@ -1,3 +1,5 @@
+import { PauseWarning } from "@paxeer-network/ui/marketPause";
+import { useMarketPause } from "@paxeer-network/paxeer-backend/marketPause";
 import { FC, useMemo } from "react";
 import { useMarkPriceBySymbol } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -162,6 +164,7 @@ export const MarketCloseConfirm: FC<{
 }> = (props) => {
   const { t } = useTranslation();
 
+  const pause = useMarketPause(props.base ?? "");
   const onCancel = () => {
     const func = props?.onClose ?? props.close;
     func?.();
@@ -179,9 +182,12 @@ export const MarketCloseConfirm: FC<{
           base: props.base,
         })}
       </Text>
+      <PauseWarning symbol={props.base ?? ""} position />
       <ConfirmFooter
+        disabled={!!pause}
         onCancel={onCancel}
         onConfirm={async () => {
+          if (pause) return;
           await props.onConfirm?.();
           onCancel();
         }}

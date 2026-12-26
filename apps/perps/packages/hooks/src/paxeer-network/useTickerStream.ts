@@ -8,7 +8,15 @@ import {
 import { useQuery } from "../useQuery";
 import { useWS } from "../useWS";
 import { useIndexPrice } from "./useIndexPrice";
-import { useMarkPrice } from "./useMarkPrice";
+import {
+  useMarketSnapshot,
+  useMarketsRetained,
+} from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
+import {
+  usePriceFreshness,
+  isPriceFresh,
+} from "@paxeer-network/paxeer-backend/hooks/perps/usePriceFreshness";
+import { toNativeSymbol } from "@paxeer-network/paxeer-backend/nativeMetadata";
 import { useMarkPricesStream } from "./useMarkPricesStream";
 import { useMarketMap } from "./useMarket/market.store";
 import { useOpenInterest } from "./useOpenInterest";
@@ -36,7 +44,10 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
       refreshInterval: DIRECT_TICKER_REFRESH_MS,
     },
   );
-  const info = queriedInfo ?? marketMap?.[symbol];
+  const info = marketMap?.[symbol] ?? queriedInfo;
+  const snapshot = useMarketSnapshot(toNativeSymbol(symbol));
+  const retained = useMarketsRetained();
+  const now = usePriceFreshness(retained && snapshot ? [snapshot] : null);
 
   const [tickerState, setTickerState] = useState<
     { value: any; receivedAt: number } | undefined
@@ -96,7 +107,37 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
   }, [markPrices, symbol]);
 
   const value = useMemo(() => {
+    // Keep the catalog's window figures together. During reconnect, match
+    // the order form as soon as it has an independently fresh mark.
+    if (snapshot) {
+      const mark = snapshot.mark_price;
+      const open = snapshot.price_24h;
+      const change = priceWindowChange(mark, open);
+      const price = retained
+        ? (markPrice ?? (isPriceFresh(snapshot, now) ? mark : undefined))
+        : (mark ?? undefined);
+      const index = snapshot.index_price;
+      return {
+        ...info,
+        symbol,
+        mark_price: price,
+        index_price: index,
+        open_interest: index ? snapshot.open_interest / index : undefined,
+        last_price: snapshot.last_price,
+        "24h_close": price,
+        "24h_open": open || undefined,
+        "24h_high": snapshot.high_24h,
+        "24h_low": snapshot.low_24h,
+        "24h_amount": snapshot.volume_24h,
+        "24h_volume": snapshot.amount_24h,
+        "24h_volumn": snapshot.amount_24h,
+        change: change === null ? undefined : change / 100,
+        "24h_change":
+          change === null || mark === null ? undefined : mark - open,
+      };
+    }
     if (!info) return null;
+    if (marketMap?.[symbol] && info.mark_price == null) return info;
     const tickerMarkPrice =
       ticker && ticker.symbol === symbol && Number.isFinite(ticker.mark_price)
         ? ticker.mark_price
@@ -148,6 +189,9 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
       change === null ? undefined : displayPrice - ticker.open;
     return config;
   }, [
+    snapshot,
+    retained,
+    now,
     info,
     symbol,
     ticker,

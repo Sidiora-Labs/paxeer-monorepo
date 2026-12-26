@@ -1,9 +1,10 @@
 "use client";
+import { observePrices } from "../../marketPause";
 import { useMemo } from "react";
-import { usePriceFreshness, PRICE_FRESHNESS_MS } from "./usePriceFreshness";
+import { usePriceFreshness, isPriceFresh } from "./usePriceFreshness";
 import { MARKET_DATA_URL } from "@paxeer-network/paxeer-backend/core/feeds";
 import { fetchJsonWithPolicy } from "@paxeer-network/paxeer-backend/core/net/fetch";
-import { useMarketsSnapshot, type MarketSnapshot } from "./useMarketsStream";
+import { useMarketsFrame, type MarketSnapshot } from "./useMarketsStream";
 import {
   normalizeFeedMarkets,
   type FeedMarket,
@@ -76,25 +77,22 @@ export function tickersFromWire(rows: TickerWire[]): TickerMap {
 export function useRealtimePrices({
   enabled = true,
 }: { enabled?: boolean } = {}): RealtimePricesResult {
-  const rows = useMarketsSnapshot(enabled);
-  const now = usePriceFreshness(rows);
+  const frame = useMarketsFrame(enabled);
+  const now = usePriceFreshness(frame?.retained ? frame.rows : null);
   return useMemo(() => {
     const prices: Record<string, number> = {};
     const tickers: TickerMap = {};
-    for (const row of rows) {
+    for (const row of frame?.rows ?? []) {
       if (
         row.mark_price === null ||
-        row.mark_price <= 0 ||
-        row.price_updated_at === null ||
-        !Number.isFinite(row.price_updated_at) ||
-        now - row.price_updated_at >= PRICE_FRESHNESS_MS
+        (frame?.retained && !isPriceFresh(row, now))
       )
         continue;
       prices[row.symbol] = row.mark_price;
       tickers[row.symbol] = tickerFromSnapshot(row);
     }
     return { prices, tickers };
-  }, [rows, now]);
+  }, [frame, now]);
 }
 // Imperative callers may request a bounded, deduplicated one-shot read.
 // No module-level polling and no connections without active subscribers.
@@ -107,6 +105,7 @@ export function fetchTickers(): Promise<TickerMap> {
       .then((body) => {
         if (!body.success || !Array.isArray(body.data))
           throw new Error("Ticker feed unavailable");
+        observePrices(body.data);
         return tickersFromWire(body.data);
       })
       .finally(() => {

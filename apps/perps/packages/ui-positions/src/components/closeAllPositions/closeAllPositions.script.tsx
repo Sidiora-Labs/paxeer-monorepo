@@ -1,3 +1,7 @@
+import {
+  marketPause,
+  usePausedMarkets,
+} from "@paxeer-network/paxeer-backend/marketPause";
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useMemo } from "react";
 import {
@@ -65,10 +69,11 @@ export const useCloseAllPositionsScript = (
     );
   }, [positionsData]);
 
-  // Check if there are open positions
-  const hasOpenPositions = useMemo(() => {
-    return openPositions.length > 0;
-  }, [openPositions]);
+  usePausedMarkets();
+  const skippedMarkets = openPositions
+    .filter((p) => marketPause(p.symbol))
+    .map((p) => p.symbol);
+  const hasOpenPositions = openPositions.length > skippedMarkets.length;
 
   const [doBatchCreateOrder, { isMutating }] = useSubAccountMutation(
     "/v1/batch-order",
@@ -87,8 +92,10 @@ export const useCloseAllPositionsScript = (
           side,
           order_quantity: quantity,
           reduce_only: true,
-          native_position_id:(position as API.PositionTPSLExt & {position_id?:string|number}).position_id,
-          native_close_all:true,
+          native_position_id: (
+            position as API.PositionTPSLExt & { position_id?: string | number }
+          ).position_id,
+          native_close_all: true,
           margin_mode: position.margin_mode,
         };
       }),
@@ -97,7 +104,7 @@ export const useCloseAllPositionsScript = (
 
   // Close positions via batch-order API (accepts list to support ALL/PROFIT/LOSS filtering)
   const closePositions = useCallback(
-    async (positionsToClose: API.PositionTPSLExt[]) => {
+    async (positionsToClose: API.PositionTPSLExt[], skipped: string[]) => {
       if (positionsToClose.length === 0) return false;
 
       try {
@@ -117,7 +124,11 @@ export const useCloseAllPositionsScript = (
           }
         }
 
-        toast.success(t("positions.closeAll.success"));
+        toast.success(
+          skipped.length
+            ? t("markets.pause.partialClose", { markets: skipped.join(", ") })
+            : t("positions.closeAll.success"),
+        );
         onSuccess?.();
 
         return true;
@@ -131,10 +142,19 @@ export const useCloseAllPositionsScript = (
 
   const confirmAndCloseAll = useCallback(
     async (closeType: CloseType): Promise<boolean> => {
-      const positionsToClose = getPositionsByCloseType(
-        openPositions,
-        closeType,
-      );
+      const selected = getPositionsByCloseType(openPositions, closeType);
+      const skipped: string[] = [];
+      const positionsToClose = selected.filter((position) => {
+        if (!marketPause(position.symbol)) return true;
+        skipped.push(position.symbol);
+        return false;
+      });
+      if (skipped.length && !positionsToClose.length) {
+        toast.error(
+          t("markets.pause.skipped", { markets: skipped.join(", ") }),
+        );
+        return false;
+      }
       if (positionsToClose.length === 0) {
         if (closeType === CloseType.PROFIT || closeType === CloseType.LOSS) {
           const msg =
@@ -151,7 +171,7 @@ export const useCloseAllPositionsScript = (
         positions_count: positionsToClose.length,
       });
       cue("confirm");
-      return closePositions(positionsToClose);
+      return closePositions(positionsToClose, skipped);
     },
     [openPositions, tracking, closePositions, t, onSuccess],
   );
@@ -159,6 +179,7 @@ export const useCloseAllPositionsScript = (
   return {
     confirmAndCloseAll,
     hasOpenPositions,
+    skippedMarkets,
     isClosing: isMutating,
     openPositionsCount: openPositions.length,
     symbol,

@@ -1,3 +1,4 @@
+import { useMarketPause } from "@paxeer-network/paxeer-backend/marketPause";
 import { useTranslation } from "@paxeer-network/i18n";
 import {
   ArrowLeftRightIcon,
@@ -9,11 +10,13 @@ import { ReversePositionDialogId } from "../../reversePosition";
 
 export const ReversePositionButton = (props: { position: any }) => {
   const { position } = props;
+  const pause = useMarketPause(position.symbol);
   const { isMobile } = useScreen();
   const { t } = useTranslation();
 
   return (
     <Button
+      disabled={!!pause}
       type="button"
       aria-label={t("positions.reverse.title")}
       variant={isMobile ? "outlined" : "text"}

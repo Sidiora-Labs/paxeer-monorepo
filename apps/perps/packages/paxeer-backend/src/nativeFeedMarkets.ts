@@ -1,3 +1,9 @@
+import {
+  observePrices,
+  hasStaleReadings,
+  PAUSE_CONFIRM_MS,
+  type PriceVerdict,
+} from "./marketPause";
 import { MARKET_DATA_URL } from "./core/feeds";
 import { fetchJsonWithPolicy } from "./core/net/fetch";
 import { priceWindowChange } from "./core/perps/priceWindow";
@@ -6,7 +12,7 @@ import {
   type MarketSnapshot,
 } from "./hooks/perps/useMarketsStream";
 
-export interface FeedTicker {
+export interface FeedTicker extends PriceVerdict {
   paxeerSymbol: string;
   symbol: string;
   mark_price: number | null;
@@ -30,17 +36,13 @@ export type FeedMarket = Omit<
 
 export function normalizeFeedMarkets(
   rows: FeedTicker[],
-  now = Date.now(),
+  receivedAt = Date.now(),
 ): FeedMarket[] {
   return rows.flatMap((row) => {
     if (
       row.mark_price === null ||
       !Number.isFinite(row.mark_price) ||
-      row.mark_price <= 0 ||
-      row.updated_at == null ||
-      !Number.isFinite(row.updated_at) ||
-      now - row.updated_at > 30_000 ||
-      row.updated_at > now + 5_000
+      row.mark_price <= 0
     )
       return [];
     const hourly = marketFundingHourly(
@@ -56,8 +58,8 @@ export function normalizeFeedMarkets(
         mark_price: row.mark_price,
         last_price: row["24h_close"],
         index_price: row.index_price,
-        price_updated_at: row.updated_at,
-        last_updated: row.updated_at,
+        price_updated_at: receivedAt,
+        last_updated: row.updated_at ?? null,
         change_24h: priceWindowChange(row.mark_price, row.price_24h),
         volume_24h: row["24h_volume"],
         reported_volume_24h: row["24h_volume"],
@@ -100,7 +102,9 @@ export function getAuthenticatedFeedMarket(
 export function readAuthenticatedFeedMarkets(): Promise<FeedMarket[]> {
   // Keep the bootstrap answer available while the workspace chunk finishes
   // mounting. The stream remains authoritative once it is connected.
-  if (cached && Date.now() - cached.receivedAt < 15_000)
+  // A cached answer cannot confirm or clear a stale verdict.
+  const cacheMs = hasStaleReadings() ? PAUSE_CONFIRM_MS : 15_000;
+  if (cached && Date.now() - cached.receivedAt < cacheMs)
     return Promise.resolve(cached.rows);
   if (!pending) {
     const request = fetchJsonWithPolicy<{
@@ -110,8 +114,10 @@ export function readAuthenticatedFeedMarkets(): Promise<FeedMarket[]> {
       .then((body) => {
         if (!body.success || !Array.isArray(body.data))
           throw new Error("Ticker feed unavailable");
-        const rows = normalizeFeedMarkets(body.data);
-        cached = { rows, receivedAt: Date.now() };
+        const receivedAt = Date.now();
+        observePrices(body.data);
+        const rows = normalizeFeedMarkets(body.data, receivedAt);
+        cached = { rows, receivedAt };
         return rows;
       })
       .finally(() => {

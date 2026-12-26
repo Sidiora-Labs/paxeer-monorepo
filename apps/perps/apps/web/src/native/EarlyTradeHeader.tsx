@@ -1,3 +1,4 @@
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { useEffect, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { preconnectMarketsStream } from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
@@ -103,16 +104,18 @@ export function EarlyTradeHeader() {
     >
       <strong className="oui-shrink-0 oui-text-base">{symbol}</strong>
       <div className="oui-flex oui-min-w-0 oui-flex-1 oui-items-center oui-gap-6 oui-overflow-hidden">
-        {fields.map(([label, render]) => (
-          <div key={label} className="oui-min-w-20 oui-shrink-0">
-            <div className="oui-text-xs oui-text-base-contrast-54">
-              {t(label)}
+        <MarketPrice symbol={symbol}>
+          {fields.map(([label, render]) => (
+            <div key={label} className="oui-min-w-20 oui-shrink-0">
+              <div className="oui-text-xs oui-text-base-contrast-54">
+                {t(label)}
+              </div>
+              <div className="oui-data-value oui-num oui-text-sm">
+                {quote ? render(quote) : "--"}
+              </div>
             </div>
-            <div className="oui-data-value oui-num oui-text-sm">
-              {quote ? render(quote) : "--"}
-            </div>
-          </div>
-        ))}
+          ))}
+        </MarketPrice>
       </div>
     </header>
   );

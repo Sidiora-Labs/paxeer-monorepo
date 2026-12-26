@@ -1,3 +1,5 @@
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
+import { useMarketPause } from "@paxeer-network/paxeer-backend/marketPause";
 import React, { ReactNode, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -212,6 +214,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
 
   const { t } = useTranslation();
   const { isDesktop } = useScreen();
+  const pause = useMarketPause(symbol);
   // At 1024 and wider the bar row goes into the top bar's band target when the top bar provides one;
   // the trading page mounts this widget only after the top bar is in the document.
   const band = useMemo(
@@ -259,7 +262,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
       scroller.style.maxWidth = "";
       strip.style.paddingInlineEnd = "";
     };
-  }, [band, containerRef]);
+  }, [band, containerRef, pause]);
   const symbolsInfo = useSymbolsInfo();
   const { brokerId, brokerName, brokerNameRaw, displaySymbolName } =
     useBadgeBySymbol(symbol);
@@ -406,7 +409,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
               tick={quoteTick}
               data-testid="oui-testid-tokenInfo-markPrice-value"
             >
-              {data?.["mark_price"]}
+              {pause ? undefined : data?.["mark_price"]}
             </Text.numeral>
           }
           hint={t("markets.symbolInfoBar.Mark.tooltip")}
@@ -417,7 +420,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
           label={t("markets.symbolInfoBar.Index")}
           value={
             <Text.numeral dp={quotoDp} tick={quoteTick}>
-              {data?.["index_price"]}
+              {pause ? undefined : data?.["index_price"]}
             </Text.numeral>
           }
           hint={t("markets.symbolInfoBar.Index.tooltip")}
@@ -465,7 +468,15 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
       className={cn(props.className, band && "oui-px-1 oui-pe-0")}
       trailing={props.trailing}
       leftSection={leftSection}
-      priceSection={priceSection}
+      priceSection={
+        pause ? (
+          <div className="oui-w-[28rem] oui-shrink-0">
+            <MarketPrice symbol={symbol} />
+          </div>
+        ) : (
+          priceSection
+        )
+      }
       scrollableContent={scrollableContent}
       containerRef={containerRef}
       leadingVisible={leadingVisible}

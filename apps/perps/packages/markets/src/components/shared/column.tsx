@@ -1,3 +1,4 @@
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { ReactNode } from "react";
 import { i18n } from "@paxeer-network/i18n";
 import { Text, Column, Flex, TokenIcon, Badge, cn } from "@paxeer-network/ui";
@@ -107,13 +108,15 @@ export function getLastColumn() {
     width: 100,
     render: (value, record) => {
       return (
-        <Text.numeral
-          dp={record.quote_dp ?? 2}
-          tick={record.quote_tick}
-          size="2xs"
-        >
-          {value}
-        </Text.numeral>
+        <MarketPrice symbol={record.symbol} compact>
+          <Text.numeral
+            dp={record.quote_dp ?? 2}
+            tick={record.quote_tick}
+            size="2xs"
+          >
+            {value}
+          </Text.numeral>
+        </MarketPrice>
       );
     },
   } as Column<any>;
@@ -128,13 +131,15 @@ export function getMarkColumn() {
     width: 100,
     render: (value, record) => {
       return (
-        <Text.numeral
-          dp={record.quote_dp ?? 2}
-          tick={record.quote_tick}
-          size="2xs"
-        >
-          {value}
-        </Text.numeral>
+        <MarketPrice symbol={record.symbol} compact>
+          <Text.numeral
+            dp={record.quote_dp ?? 2}
+            tick={record.quote_tick}
+            size="2xs"
+          >
+            {value}
+          </Text.numeral>
+        </MarketPrice>
       );
     },
   } as Column<any>;
@@ -149,13 +154,15 @@ export function getIndexColumn() {
     width: 100,
     render: (value, record) => {
       return (
-        <Text.numeral
-          dp={record.quote_dp ?? 2}
-          tick={record.quote_tick}
-          size="2xs"
-        >
-          {value}
-        </Text.numeral>
+        <MarketPrice symbol={record.symbol} compact>
+          <Text.numeral
+            dp={record.quote_dp ?? 2}
+            tick={record.quote_tick}
+            size="2xs"
+          >
+            {value}
+          </Text.numeral>
+        </MarketPrice>
       );
     },
   } as Column<any>;
@@ -288,13 +295,15 @@ export function getLastAnd24hPercentageColumn(
               isFavoriteList && "group-hover:oui-invisible",
             )}
           >
-            <Text.numeral
-              dp={record.quote_dp ?? 2}
-              tick={record.quote_tick}
-              size="xs"
-            >
-              {record.mark_price}
-            </Text.numeral>
+            <MarketPrice symbol={record.symbol} compact>
+              <Text.numeral
+                dp={record.quote_dp ?? 2}
+                tick={record.quote_tick}
+                size="xs"
+              >
+                {record.mark_price}
+              </Text.numeral>
+            </MarketPrice>
             <Text.numeral
               rule="percentages"
               coloring
@@ -331,23 +340,25 @@ export function getMarkIndexColumn() {
       ],
     },
     render: (value, record) => (
-      <Flex direction="column" itemAlign="end" gapY={1}>
-        <Text.numeral
-          dp={record.quote_dp ?? 2}
-          tick={record.quote_tick}
-          size="2xs"
-        >
-          {value}
-        </Text.numeral>
-        <Text.numeral
-          dp={record.quote_dp ?? 2}
-          tick={record.quote_tick}
-          size="2xs"
-          intensity={54}
-        >
-          {record.index_price}
-        </Text.numeral>
-      </Flex>
+      <MarketPrice symbol={record.symbol} compact>
+        <Flex direction="column" itemAlign="end" gapY={1}>
+          <Text.numeral
+            dp={record.quote_dp ?? 2}
+            tick={record.quote_tick}
+            size="2xs"
+          >
+            {value}
+          </Text.numeral>
+          <Text.numeral
+            dp={record.quote_dp ?? 2}
+            tick={record.quote_tick}
+            size="2xs"
+            intensity={54}
+          >
+            {record.index_price}
+          </Text.numeral>
+        </Flex>
+      </MarketPrice>
     ),
   } as Column<any>;
 }

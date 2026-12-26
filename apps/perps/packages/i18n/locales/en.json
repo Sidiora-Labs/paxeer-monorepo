@@ -1,4 +1,13 @@
 {
+  "markets.pause.short": "Paused",
+  "markets.pause.reason": "Paused, no fresh price",
+  "markets.pause.since": "Paused since {{time}}, no fresh price",
+  "markets.pause.resume": "Trading resumes by itself when a fresh price arrives. Open orders stay and can fill at once at that price; cancel any you do not want.",
+  "markets.pause.risk": "Stop loss, take profit and liquidation do not run while this market is paused.",
+  "markets.pause.values": "Position value and profit or loss use the last price.",
+  "markets.pause.limit": "Opening and market orders are unavailable. To reduce a position, use a reduce-only limit order.",
+  "markets.pause.partialClose": "Closed the other positions. Skipped {{markets}} because there is no fresh price. Use a reduce-only limit order.",
+  "markets.pause.skipped": "Skipped {{markets}}. No fresh price. Use a reduce-only limit order.",
   "common.cancel": "Cancel",
   "common.close": "Close",
   "common.confirm": "Confirm",

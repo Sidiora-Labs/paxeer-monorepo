@@ -1,4 +1,8 @@
 import {
+  isLimitReduction,
+  useMarketPause,
+} from "@paxeer-network/paxeer-backend/marketPause";
+import {
   classifyError,
   makeError,
 } from "@paxeer-network/paxeer-backend/core/errors/classify";
@@ -99,6 +103,7 @@ export function useNativeOrderEntry(
     getNativeSnapshot,
     getNativeSnapshot,
   );
+  const pause = useMarketPause(order.symbol ?? "");
   const leverage = nativeFormLeverage(state, order.symbol, selectedLeverage);
   const [quote, setQuote] = useState<Awaited<
     ReturnType<typeof prepareNativeQuote>
@@ -215,6 +220,7 @@ export function useNativeOrderEntry(
   useEffect(() => {
     setQuoteError(null);
     if (
+      pause ||
       !state.address ||
       !Number(order.order_quantity) ||
       !Number.isFinite(markPrice) ||
@@ -230,7 +236,7 @@ export function useNativeOrderEntry(
       return;
     ensureNativeQuoteRequest(key);
     return undefined;
-  }, [key, markPrice, tick]);
+  }, [key, markPrice, tick, pause]);
   const current =
     quote?.key === key &&
     Date.now() - quote.timestamp <= NATIVE_QUOTE_MAX_AGE_MS
@@ -238,6 +244,19 @@ export function useNativeOrderEntry(
       : null;
   const validate = async (orderOverride?: Partial<typeof order>) => {
     const candidate = orderOverride ? { ...order, ...orderOverride } : order;
+    // A position limit uses close sizing, with no entry quote or collateral.
+    if (
+      isLimitReduction(
+        candidate.order_type ?? candidate.type,
+        candidate.reduce_only,
+      )
+    ) {
+      if (!(Number(candidate.order_price) > 0))
+        throw traderFacingError("Enter a positive order price.");
+      if (!(Number(candidate.order_quantity) > 0))
+        throw traderFacingError("Enter a positive close quantity.");
+      return candidate;
+    }
     const plan = planNativeOrder(
       candidate,
       markPrice,

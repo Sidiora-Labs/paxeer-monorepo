@@ -1,4 +1,5 @@
 "use client";
+import { observePrices, interruptPriceReadings } from "../../marketPause";
 import {
   sequenceGuard,
   isPageActive,
@@ -9,7 +10,7 @@ import {
 } from "@paxeer-network/paxeer-backend/core/net/realtime";
 
 import { getStreamSocketOrigin } from "@paxeer-network/paxeer-backend/core/feeds";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { priceWindowChange } from "../../core/perps/priceWindow";
 import { parseFundingRateHourly } from "@paxeer-network/paxeer-backend/core/perps/fundingRate";
 
@@ -36,8 +37,7 @@ export const MARKETS_WS_URL = `${getStreamSocketOrigin()}/ws/markets`;
 // ── Public types ──────────────────────────────────────────────────────
 
 /**
- * One row from the `markets@all` topic. `last_updated` is server wall-clock
- * epoch milliseconds. Numeric fields are already decoded to JS numbers.
+ * One row from `markets@all`. The wire `last_updated` dates the last trade.
  */
 export interface MarketSnapshot {
   symbol: string;
@@ -62,6 +62,7 @@ export interface MarketSnapshot {
   volume_30d: number;
   trades_count: number;
   last_updated: number | null;
+  /** Local receipt time in ms. Only retained and fallback marks expire by age. */
   price_updated_at: number | null;
   price_24h: number;
   high_24h: number | null;
@@ -89,14 +90,19 @@ export type ConnectionState = "idle" | "connecting" | "open" | "closed";
 
 // ── Internal singleton state ──────────────────────────────────────────
 
+interface MarketsFrame {
+  rows: MarketSnapshot[];
+  retained: boolean;
+}
+
 interface StreamState {
   ws: WebSocket | null;
-  markets: MarketSnapshot[];
+  frame: MarketsFrame | null;
   marketsBySymbol: Map<string, MarketSnapshot>;
   totals: MarketsTotals | null;
   connection: ConnectionState;
 
-  subsMarkets: Set<(m: MarketSnapshot[]) => void>;
+  subsMarkets: Set<() => void>;
   subsTotals: Set<(t: MarketsTotals | null) => void>;
   subsConnection: Set<(c: ConnectionState) => void>;
 
@@ -113,11 +119,12 @@ interface StreamState {
 
 const INITIAL_RECONNECT_DELAY = 500;
 const MAX_RECONNECT_DELAY = 60_000;
+const RETENTION_MS = 60_000;
 const PING_INTERVAL = 25_000;
 
 const state: StreamState = {
   ws: null,
-  markets: [],
+  frame: null,
   marketsBySymbol: new Map(),
   totals: null,
   connection: "idle",
@@ -144,13 +151,78 @@ export function isMarketsStreamPreconnected(): boolean {
   return preconnected;
 }
 
+let hiddenSince: number | undefined;
+
+// Each topic waits for its own replacement. A retry or an open socket
+// without data must never restart the deadline.
+function retention(clear: () => void) {
+  let deadline = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let receivedAt = 0;
+  function reset() {
+    clearTimeout(timer);
+    deadline = 0;
+    receivedAt = Date.now();
+  }
+  function expire() {
+    reset();
+    clear();
+  }
+  return {
+    reset,
+    expire,
+    start() {
+      if (deadline) return;
+      // A suspended tab can receive the close event only as it wakes up.
+      const awaySince = Math.max(receivedAt, hiddenSince ?? Date.now());
+      deadline = awaySince + RETENTION_MS;
+      timer = setTimeout(expire, Math.max(0, deadline - Date.now()));
+    },
+    resume() {
+      // A suspended page may have run neither its close nor its timer.
+      if (Date.now() >= (deadline || receivedAt + RETENTION_MS)) expire();
+    },
+  };
+}
+
+function publishFrame(frame: MarketsFrame | null) {
+  state.frame = frame;
+  state.subsMarkets.forEach((notify) => notify());
+}
+
+const marketsRetention = retention(() => {
+  state.marketsBySymbol.clear();
+  publishFrame(null);
+});
+const totalsRetention = retention(() => {
+  state.totals = null;
+  state.subsTotals.forEach((cb) => cb(null));
+});
+
+function checkVisibility() {
+  if (document.hidden) {
+    hiddenSince = Date.now();
+    return;
+  }
+  hiddenSince = undefined;
+  if (state.frame) marketsRetention.resume();
+  if (state.totals) totalsRetention.resume();
+}
+
 function setConnection(next: ConnectionState) {
-  if (next === "closed" || next === "idle") {
-    state.markets = [];
-    state.marketsBySymbol.clear();
-    state.totals = null;
-    state.subsTotals.forEach((cb) => cb(null));
-    state.subsMarkets.forEach((cb) => cb([]));
+  if (next === "closed" || next === "idle") interruptPriceReadings();
+  if (next === "closed") {
+    if (state.frame && !state.frame.retained) {
+      marketsRetention.start();
+      publishFrame({ ...state.frame, retained: true });
+    }
+    if (state.totals) totalsRetention.start();
+  } else if (next === "idle") {
+    marketsRetention.expire();
+    totalsRetention.expire();
+    hiddenSince = undefined;
+    if (typeof document !== "undefined")
+      document.removeEventListener("visibilitychange", checkVisibility);
   }
   if (state.connection === next) return;
   state.connection = next;
@@ -165,28 +237,22 @@ function setConnection(next: ConnectionState) {
 
 /** Merge a single subscribed market without dropping the rest of the catalog. */
 export function applyMarketUpdate(symbol: string, data: unknown): void {
+  if (!state.frame || state.frame.retained) return;
   const [row] = normalizeMarketsFrame([data]);
   if (!row || row.symbol !== symbol || !state.marketsBySymbol.has(symbol))
     return;
+  observePrices([data as { symbol: string }], false);
   state.marketsBySymbol.set(symbol, row);
-  state.markets = state.markets.map((current) =>
+  const rows = state.frame.rows.map((current) =>
     current.symbol === symbol ? row : current,
   );
-  state.subsMarkets.forEach((cb) => cb(state.markets));
+  publishFrame({ rows, retained: false });
 }
 
 function ensureConnected(): void {
   if (typeof window === "undefined") return;
-  if (state.reconnectTimer) return;
-  if (
-    state.ws &&
-    (state.ws.readyState === WebSocket.OPEN ||
-      state.ws.readyState === WebSocket.CONNECTING)
-  ) {
-    // Socket is already live — nothing to do. Subscribe frames were sent
-    // either on open or on the previous subscribe path.
-    return;
-  }
+  // Even a closing socket still owns the close event that retires its prices.
+  if (state.ws || state.reconnectTimer) return;
   connect();
 }
 
@@ -209,6 +275,7 @@ function connect(): void {
     return;
   }
   state.ws = ws;
+  document.addEventListener("visibilitychange", checkVisibility);
   watchSocket(
     ws,
     () => {
@@ -219,6 +286,7 @@ function connect(): void {
   );
 
   ws.addEventListener("open", () => {
+    if (state.ws !== ws) return;
     notifyStreamResync(MARKETS_WS_URL);
     setConnection("open");
     sendSubscribes();
@@ -237,6 +305,7 @@ function connect(): void {
 
   const acceptSequence = sequenceGuard();
   ws.addEventListener("message", (ev) => {
+    if (state.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
     let msg: unknown;
     try {
       msg = JSON.parse(ev.data);
@@ -256,21 +325,17 @@ function connect(): void {
 
     if (topic === "markets@all" && Array.isArray(data)) {
       const rows = normalizeMarketsFrame(data);
-      state.markets = rows;
+      observePrices(data);
+      marketsRetention.reset();
       state.marketsBySymbol = new Map(rows.map((r) => [r.symbol, r]));
-      state.subsMarkets.forEach((cb) => {
-        try {
-          cb(rows);
-        } catch {
-          /* ignore */
-        }
-      });
+      publishFrame({ rows, retained: false });
       return;
     }
 
     if (topic === "markets@totals" && data && typeof data === "object") {
       const t = normalizeTotals(data, ts);
       if (t) {
+        totalsRetention.reset();
         state.totals = t;
         state.subsTotals.forEach((cb) => {
           try {
@@ -288,11 +353,12 @@ function connect(): void {
   });
 
   const onClosed = () => {
+    if (state.ws !== ws) return;
     if (state.pingTimer) {
       clearInterval(state.pingTimer);
       state.pingTimer = null;
     }
-    if (state.ws === ws) state.ws = null;
+    state.ws = null;
     state.sentSubscribes = false;
     setConnection("closed");
     scheduleReconnect();
@@ -431,7 +497,10 @@ export function marketFundingHourly(
   }
 }
 
-export function normalizeMarket(raw: unknown): MarketSnapshot | null {
+export function normalizeMarket(
+  raw: unknown,
+  receivedAt = Date.now(),
+): MarketSnapshot | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   const symbol = typeof r.symbol === "string" ? r.symbol : null;
@@ -471,7 +540,7 @@ export function normalizeMarket(raw: unknown): MarketSnapshot | null {
     volume_30d: num(r.volume_30d),
     trades_count: num(r.trades_count),
     last_updated: r.last_updated == null ? null : num(r.last_updated),
-    price_updated_at: r.last_updated == null ? null : num(r.last_updated),
+    price_updated_at: receivedAt,
     price_24h: price24h > 0 ? price24h : 0,
     high_24h: num(r.high_24h) > 0 ? num(r.high_24h) : null,
     low_24h: num(r.low_24h) > 0 ? num(r.low_24h) : null,
@@ -491,8 +560,9 @@ export function normalizeMarket(raw: unknown): MarketSnapshot | null {
 
 /** Every market of one markets@all frame; each row parses on its own, so a malformed row never drops its siblings. */
 export function normalizeMarketsFrame(data: unknown[]): MarketSnapshot[] {
+  const receivedAt = Date.now();
   return data
-    .map(normalizeMarket)
+    .map((raw) => normalizeMarket(raw, receivedAt))
     .filter((m): m is MarketSnapshot => m !== null);
 }
 
@@ -516,71 +586,53 @@ function normalizeTotals(raw: unknown, ts: number): MarketsTotals | null {
 
 // ── React hooks ───────────────────────────────────────────────────────
 
-/**
- * Subscribe to the live per-market snapshot array (`markets@all`).
- * Returns the most recent snapshot synchronously (may be empty on first
- * render before the first frame lands).
- */
-export function useMarketsSnapshot(enabled = true): MarketSnapshot[] {
-  const [rows, setRows] = useState<MarketSnapshot[]>(state.markets);
+const EMPTY_ROWS: MarketSnapshot[] = [];
+const noFrame = () => null;
+const noSubscription = () => () => {};
+const currentFrame = () => state.frame;
 
-  useEffect(() => {
-    if (!enabled) {
-      setRows([]);
-      return;
-    }
-    state.subsMarkets.add(setRows);
-    ensureConnected();
-    // Sync any frames that arrived between module-eval and subscribe.
-    if (rows !== state.markets) setRows(state.markets);
-    return () => {
-      state.subsMarkets.delete(setRows);
-      // Defer tear-down so a remount within the same tick doesn't flap
-      // the socket.
-      queueMicrotask(teardownIfIdle);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
-
-  return rows;
+function subscribeMarkets(notify: () => void) {
+  state.subsMarkets.add(notify);
+  ensureConnected();
+  return () => {
+    state.subsMarkets.delete(notify);
+    // A same-tick remount should not flap the socket.
+    queueMicrotask(teardownIfIdle);
+  };
 }
 
-/**
- * Look up one symbol's snapshot from the shared cache. Re-renders only
- * when that symbol's frame changes. Returns `undefined` until the first
- * `markets@all` frame arrives (or if the symbol isn't in the feed).
- */
+/** Only a full frame on the current socket can supply trading inputs. */
+export function useMarketsFrame(enabled = true) {
+  return useSyncExternalStore(
+    enabled ? subscribeMarkets : noSubscription,
+    enabled ? currentFrame : noFrame,
+    noFrame,
+  );
+}
+
+/** Display rows include the last catalog during a bounded reconnect. */
+export function useMarketsSnapshot(enabled = true): MarketSnapshot[] {
+  return useMarketsFrame(enabled)?.rows ?? EMPTY_ROWS;
+}
+
+export function useMarketsRetained(): boolean {
+  return useSyncExternalStore(
+    subscribeMarkets,
+    () => state.frame?.retained ?? false,
+    () => false,
+  );
+}
+
+/** Look up a display row without rerendering on other symbols' updates. */
 export function useMarketSnapshot(
   symbol: string | undefined | null,
 ): MarketSnapshot | undefined {
-  const key = symbol ? symbol.toUpperCase() : "";
-  const [snap, setSnap] = useState<MarketSnapshot | undefined>(() =>
-    key ? state.marketsBySymbol.get(key) : undefined,
+  const key = symbol?.toUpperCase();
+  return useSyncExternalStore(
+    key ? subscribeMarkets : noSubscription,
+    () => (key ? state.marketsBySymbol.get(key) : undefined),
+    () => undefined,
   );
-
-  useEffect(() => {
-    if (!key) {
-      setSnap(undefined);
-      return;
-    }
-    queueMicrotask(ensureConnected);
-    setSnap(state.marketsBySymbol.get(key));
-    const onAll = (rows: MarketSnapshot[]) => {
-      // O(1) thanks to the symbol index we rebuilt in `message`.
-      const next = state.marketsBySymbol.get(key);
-      setSnap(next);
-      // `rows` param is required by the subscriber signature but we index
-      // through the shared map for speed.
-      void rows;
-    };
-    state.subsMarkets.add(onAll);
-    return () => {
-      state.subsMarkets.delete(onAll);
-      queueMicrotask(teardownIfIdle);
-    };
-  }, [key]);
-
-  return snap;
 }
 
 /**
