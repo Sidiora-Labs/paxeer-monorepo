@@ -7,6 +7,7 @@ import type { UserInfo } from 'types/api/account';
 import { route } from 'nextjs-routes';
 
 import config from 'configs/app';
+import { supportsWalletServices } from 'configs/app/features/blockchainInteraction';
 import { useMarketplaceContext } from 'lib/contexts/marketplace';
 import shortenString from 'lib/shortenString';
 import { Button } from 'toolkit/chakra/button';
@@ -73,7 +74,7 @@ const UserProfileContent = ({ data, onClose, onLogin, onAddEmail, onAddAddress }
     return (
       <Box>
         { isAutoConnectDisabled && <UserWalletAutoConnectAlert/> }
-        { config.features.blockchainInteraction.isEnabled && <UserProfileContentWallet onClose={ onClose }/> }
+        { supportsWalletServices && <UserProfileContentWallet onClose={ onClose }/> }
         <Button mt={ 3 } onClick={ onLogin } size="sm" w="100%">Log in</Button>
       </Box>
     );
@@ -92,7 +93,7 @@ const UserProfileContent = ({ data, onClose, onLogin, onAddEmail, onAddAddress }
         borderRadius="base"
         color="text.secondary"
       >
-        { config.features.blockchainInteraction.isEnabled && (
+        { supportsWalletServices && (
           <Flex p={ 2 } borderColor="border.divider" borderBottomWidth="var(--chakra-border-widths-1)">
             <Box>Address</Box>
             <Hint
@@ -111,7 +112,7 @@ const UserProfileContent = ({ data, onClose, onLogin, onAddEmail, onAddAddress }
         </Flex>
       </Box>
 
-      { config.features.blockchainInteraction.isEnabled && <UserProfileContentWallet onClose={ onClose } mt={ 3 }/> }
+      { supportsWalletServices && <UserProfileContentWallet onClose={ onClose } mt={ 3 }/> }
 
       <VStack as="ul" gap="0" alignItems="flex-start" overflow="hidden" mt={ 4 }>
         { navLinks.map((item) => (

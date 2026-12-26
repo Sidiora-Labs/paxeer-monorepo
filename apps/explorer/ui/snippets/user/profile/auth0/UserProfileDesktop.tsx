@@ -3,7 +3,7 @@ import React from 'react';
 
 import type { Screen } from 'ui/snippets/auth/types';
 
-import config from 'configs/app';
+import { supportsWalletServices } from 'configs/app/features/blockchainInteraction';
 import * as mixpanel from 'lib/mixpanel';
 import useAccount from 'lib/web3/useAccount';
 import type { ButtonProps } from 'toolkit/chakra/button';
@@ -21,7 +21,7 @@ interface Props {
 }
 
 const initialScreen = {
-  type: config.features.blockchainInteraction.isEnabled ? 'select_method' as const : 'email' as const,
+  type: supportsWalletServices ? 'select_method' as const : 'email' as const,
 };
 
 const UserProfileDesktop = ({ buttonSize, buttonVariant = 'header' }: Props) => {
@@ -41,7 +41,7 @@ const UserProfileDesktop = ({ buttonSize, buttonVariant = 'header' }: Props) => 
       return;
     }
 
-    if (router.pathname === '/apps/[id]' && config.features.blockchainInteraction.isEnabled) {
+    if (router.pathname === '/apps/[id]' && supportsWalletServices) {
       setAuthInitialScreen({ type: 'connect_wallet', loginToRewards: true });
     }
 

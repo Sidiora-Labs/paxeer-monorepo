@@ -12,6 +12,8 @@ export function blockchainInteraction(): CspDev.DirectiveDescriptor {
   }
 
   switch (feature.connectorType) {
+    case 'injected':
+      return {};
     case 'reown': {
       return {
         'connect-src': [

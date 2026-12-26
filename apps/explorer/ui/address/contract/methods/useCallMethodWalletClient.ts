@@ -1,5 +1,5 @@
 import React from 'react';
-import { getAddress, type Abi } from 'viem';
+import { encodeFunctionData, getAddress, isHex, numberToHex, type Abi } from 'viem';
 import { useAccount, useSwitchChain, useWriteContract, useSendTransaction } from 'wagmi';
 
 import type { FormSubmitResult, SmartContractMethod } from './types';
@@ -7,6 +7,9 @@ import type { FormSubmitResult, SmartContractMethod } from './types';
 import config from 'configs/app';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import useRewardsActivity from 'lib/hooks/useRewardsActivity';
+import { currentChain } from 'lib/web3/chains';
+import { useInjectedWallet } from 'lib/web3/injected';
+import sendInjectedTransaction from 'lib/web3/sendInjectedTransaction';
 import useWallet from 'lib/web3/useWallet';
 
 import { getNativeCoinValue } from './utils';
@@ -20,6 +23,7 @@ interface Params {
 }
 
 export default function useCallMethodWalletClient(): (params: Params) => Promise<FormSubmitResult> {
+  const injected = useInjectedWallet();
   const multichainContext = useMultichainContext();
   const chainConfig = (multichainContext?.chain.app_config ?? config).chain;
   const targetChainId = chainConfig?.id ? Number(chainConfig.id) : undefined;
@@ -33,6 +37,21 @@ export default function useCallMethodWalletClient(): (params: Params) => Promise
   const { type: walletType } = useWallet({ source: 'Smart contracts' });
 
   return React.useCallback(async({ args, item, addressHash }) => {
+    const address = getAddress(addressHash);
+    const inputs = 'inputs' in item ? item.inputs : [];
+    const _args = args.slice(0, inputs.length);
+    const value = getNativeCoinValue(args[inputs.length]);
+
+    if (feature.isEnabled && feature.connectorType === 'injected') {
+      if (!injected?.session) throw new Error('Connect your wallet before writing.');
+      if (!currentChain || currentChain.id !== targetChainId) throw new Error('Network is not configured.');
+      const fallbackData = isHex(_args[0]) ? _args[0] : undefined;
+      const data = item.type === 'function' ?
+        encodeFunctionData({ abi: [ item ], functionName: item.name, args: _args }) : fallbackData;
+      const hash = await sendInjectedTransaction(injected.session, currentChain, { to: address, value: numberToHex(value), data });
+      return { source: 'wallet_client', data: { hash } };
+    }
+
     if (!isConnected) {
       throw new Error('Wallet is not connected');
     }
@@ -41,13 +60,7 @@ export default function useCallMethodWalletClient(): (params: Params) => Promise
       await switchChainAsync({ chainId: targetChainId });
     }
 
-    const address = getAddress(addressHash);
     const activityResponse = await trackTransaction(account ?? '', address);
-
-    // for payable methods we add additional input for native coin value
-    const inputs = 'inputs' in item ? item.inputs : [];
-    const _args = args.slice(0, inputs.length);
-    const value = getNativeCoinValue(args[inputs.length]);
 
     if (item.type === 'receive' || item.type === 'fallback') {
       // if the fallback method acts as a read method, it can only have one input of type bytes
@@ -109,6 +122,7 @@ export default function useCallMethodWalletClient(): (params: Params) => Promise
 
     return { source: 'wallet_client', data: { hash } };
   }, [
+    injected,
     isConnected,
     chainId,
     targetChainId,

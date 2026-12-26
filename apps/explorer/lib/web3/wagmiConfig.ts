@@ -46,7 +46,7 @@ const reduceExternalChainsToTransportConfig = (readOnly: boolean): Record<string
 
 const wagmi = await (async() => {
 
-  if (!feature.isEnabled || feature.connectorType === 'dynamic') {
+  if (!feature.isEnabled || feature.connectorType !== 'reown') {
     const wagmiConfig = createConfig({
       chains: chains as [Chain, ...Array<Chain>],
       transports: {
@@ -56,7 +56,9 @@ const wagmi = await (async() => {
       },
       ssr: true,
       batch: { multicall: { wait: 100, batchSize: 5 } },
-      multiInjectedProviderDiscovery: feature.isEnabled && feature.connectorType === 'dynamic' ? false : true,
+      multiInjectedProviderDiscovery: !feature.isEnabled,
+      // An injected session is local to the explorer controls, outside the dapp connector store.
+      ...(feature.isEnabled && feature.connectorType === 'injected' && { storage: null, ssr: false }),
     });
 
     return { config: wagmiConfig, adapter: null };

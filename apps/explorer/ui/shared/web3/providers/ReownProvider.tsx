@@ -38,7 +38,7 @@ export class ReownInitialization {
     try {
       let options = this.options;
       if (!options) {
-        if (!feature.isEnabled || feature.connectorType === 'dynamic') {
+        if (!feature.isEnabled || feature.connectorType !== 'reown') {
           this.state = { status: 'disabled' };
           return this.state;
         }

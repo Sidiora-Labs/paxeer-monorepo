@@ -5,7 +5,7 @@ import apis from '../apis';
 import app from '../app';
 import chain from '../chain';
 import { getEnvValue, getExternalAssetFilePath, parseEnvJson } from '../utils';
-import blockchainInteraction from './blockchainInteraction';
+import { supportsWalletServices } from './blockchainInteraction';
 
 const defaultTitles: MarketplaceTitles = {
   entity_name: 'Dapp',
@@ -61,7 +61,7 @@ const config: Feature<(
         linkUrl: bannerLinkUrl,
       } : undefined,
       graphLinksUrl,
-      essentialDapps: blockchainInteraction.isEnabled ? (essentialDappsConfig || undefined) : undefined,
+      essentialDapps: supportsWalletServices ? (essentialDappsConfig || undefined) : undefined,
       essentialDappsAdEnabled,
       titles: { ...defaultTitles, ...customTitles },
     };

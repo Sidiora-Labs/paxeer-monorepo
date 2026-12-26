@@ -11,7 +11,7 @@ import getErrorMessage from 'lib/errors/getErrorMessage';
 import getErrorObj from 'lib/errors/getErrorObj';
 import getErrorObjPayload from 'lib/errors/getErrorObjPayload';
 import type * as mixpanel from 'lib/mixpanel';
-import useWalletReown from 'lib/web3/wallet/useWalletReown';
+import useWallet from 'lib/web3/useWallet';
 import { toaster } from 'toolkit/chakra/toaster';
 import { YEAR } from 'toolkit/utils/consts';
 
@@ -51,7 +51,7 @@ function useSignInWithWallet({ onSuccess, onError, source = 'Login', isAuth, log
   const isConnectingWalletRef = React.useRef(false);
 
   const apiFetch = useApiFetch();
-  const web3Wallet = useWalletReown({ source });
+  const web3Wallet = useWallet({ source });
   const { signMessageAsync } = useSignMessage();
   const { switchChainAsync } = useSwitchChain();
   const authenticate = useWalletSignInSession({ isAuth, fetchProtectedResource });
@@ -149,4 +149,5 @@ function useSignInWithWalletFallback() {
   return React.useMemo(() => ({ start: () => {}, isPending: false }), [ ]);
 }
 
-export default config.features.blockchainInteraction.isEnabled ? useSignInWithWallet : useSignInWithWalletFallback;
+const feature = config.features.blockchainInteraction;
+export default feature.isEnabled && feature.connectorType === 'reown' ? useSignInWithWallet : useSignInWithWalletFallback;

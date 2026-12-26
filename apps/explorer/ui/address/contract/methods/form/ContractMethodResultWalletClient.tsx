@@ -1,12 +1,14 @@
 import { chakra, Spinner, Box } from '@chakra-ui/react';
+import { useQuery } from '@tanstack/react-query';
 import React from 'react';
-import type { UseWaitForTransactionReceiptReturnType } from 'wagmi';
-import { useWaitForTransactionReceipt } from 'wagmi';
+import { usePublicClient, useWaitForTransactionReceipt } from 'wagmi';
 
 import type { FormSubmitResultWalletClient } from '../types';
 
 import { route } from 'nextjs-routes';
 
+import config from 'configs/app';
+import { isInjected } from 'configs/app/features/blockchainInteraction';
 import { Alert } from 'toolkit/chakra/alert';
 import { Link } from 'toolkit/chakra/link';
 
@@ -24,10 +26,30 @@ const ContractMethodResultWalletClient = ({ data, onSettle }: Props) => {
   return <ContractMethodResultWalletClientDumb data={ data } onSettle={ onSettle } txInfo={ txInfo }/>;
 };
 
+// Read the actual receipt status without replaying a reverted transaction.
+const InjectedResult = ({ data, onSettle }: Props) => {
+  const chainId = Number(config.chain.id);
+  const client = usePublicClient({ chainId });
+  const hash = 'hash' in data ? data.hash : undefined;
+  const txInfo = useQuery({
+    queryKey: [ 'injectedReceipt', chainId, hash ],
+    enabled: Boolean(hash),
+    queryFn: async() => {
+      if (!client || !hash) throw new Error('Receipt unavailable.');
+      return client.waitForTransactionReceipt({ hash, pollingInterval: 1_000 });
+    },
+  });
+  return <ContractMethodResultWalletClientDumb data={ data } onSettle={ onSettle } txInfo={ txInfo }/>;
+};
+
 export interface PropsDumb {
   data: FormSubmitResultWalletClient['data'];
   onSettle: () => void;
-  txInfo: UseWaitForTransactionReceiptReturnType;
+  txInfo: {
+    status: 'pending' | 'error' | 'success';
+    data?: { status: string };
+    error: Error | null;
+  };
 }
 
 export const ContractMethodResultWalletClientDumb = ({ data, onSettle, txInfo }: PropsDumb) => {
@@ -60,6 +82,9 @@ export const ContractMethodResultWalletClientDumb = ({ data, onSettle, txInfo }:
 
     switch (txInfo.status) {
       case 'success': {
+        if (txInfo.data?.status === 'reverted') {
+          return <Alert status="error" textStyle="sm">Transaction reverted. { txLink }</Alert>;
+        }
         return (
           <>
             <span>Transaction has been confirmed. </span>
@@ -102,4 +127,4 @@ export const ContractMethodResultWalletClientDumb = ({ data, onSettle, txInfo }:
   );
 };
 
-export default React.memo(ContractMethodResultWalletClient);
+export default React.memo(isInjected ? InjectedResult : ContractMethodResultWalletClient);

@@ -41,15 +41,23 @@ is evaluated separately. Outside private mode, it requires complete single-chain
 parameters (ID, name, currency and a non-empty RPC URL list) or enabled multichain
 configuration. With those parameters, a Dynamic account environment selects the
 Dynamic connector; otherwise `NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID` selects
-Reown. With neither connector configured, blockchain interaction is disabled.
+Reown. On a single chain, `NEXT_PUBLIC_INJECTED_WALLET=true` selects the
+browser wallet when neither of those providers is configured. It defaults to
+off. The validator also accepts `false` and an empty value.
+
+The browser wallet is for contract interactions only. It works with
+`NEXT_PUBLIC_IS_ACCOUNT_SUPPORTED=false`. The header and mobile menu open a
+local wallet dialog. Reloading checks the selected provider for an authorized
+account, and Disconnect clears the selection. This mode keeps the account out
+of marketplace and sign-in flows and disables external analytics and error
+reporting to prevent automatic capture of addresses.
 [Web3Provider](../../shared/web3/Web3Provider.tsx) selects the matching provider.
 
 For Paxeer, set `NEXT_PUBLIC_NETWORK_ID=125` and supply
 `NEXT_PUBLIC_NETWORK_RPC_URL` with a node root URL alongside the other chain
 parameters.
 The RPC input accepts a URL or JSON array of URLs in
-[chain.ts](../../../configs/app/chain.ts). The tracked Paxeer presets supply the
-chain identity and currency but leave this RPC input unset.
+[chain.ts](../../../configs/app/chain.ts). Confirm the active preset supplies the intended RPC URL.
 
 Dynamic's profile can represent an email-only account, but its SDK context still
 comes from the [Dynamic web3 provider](../../shared/web3/providers/DynamicProvider.tsx).
@@ -63,8 +71,7 @@ The Auth0 [desktop](./profile/auth0/UserProfileDesktop.tsx) and
 [UserProfileContent](./profile/auth0/UserProfileContent.tsx). Their login flow
 starts with `select_method` when blockchain interaction is enabled and `email`
 otherwise. Account navigation and email controls remain available without wallet
-interaction; linked-address and connected-wallet sections are gated by
-`config.features.blockchainInteraction.isEnabled`.
+interaction; linked-address and connected-wallet sections require a connector that supports wallet services.
 
 The Dynamic [UserProfile](./profile/dynamic/UserProfile.tsx) has three branches:
 

@@ -11,6 +11,8 @@ const walletConnectProjectId = getEnvValue('NEXT_PUBLIC_WALLET_CONNECT_PROJECT_I
 const title = 'Blockchain interaction (writing to contract, etc.)';
 
 type FeaturePayload = {
+  connectorType: 'injected';
+} | {
   connectorType: 'reown';
   reown: { projectId: string; featuredWalletIds: Array<string> };
 } | {
@@ -56,6 +58,12 @@ const config: Feature<FeaturePayload> = (() => {
           featuredWalletIds: parseEnvJson<Array<string>>(getEnvValue('NEXT_PUBLIC_WALLET_CONNECT_FEATURED_WALLET_IDS')) ?? [],
         },
       });
+    } else if (
+      isSingleChain && !isMultichain &&
+      Number.isSafeInteger(Number(chain.id)) && Number(chain.id) > 0 &&
+      getEnvValue('NEXT_PUBLIC_INJECTED_WALLET') === 'true'
+    ) {
+      return Object.freeze({ title, isEnabled: true, connectorType: 'injected' });
     }
   }
 
@@ -64,5 +72,8 @@ const config: Feature<FeaturePayload> = (() => {
     isEnabled: false,
   });
 })();
+
+export const isInjected = config.isEnabled && config.connectorType === 'injected';
+export const supportsWalletServices = config.isEnabled && !isInjected;
 
 export default config;

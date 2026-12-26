@@ -5,6 +5,7 @@ import type { AddressVerificationFormFirstStepFields, AddressCheckStatusSuccess 
 import type { VerifiedAddress } from 'types/api/account';
 
 import config from 'configs/app';
+import { supportsWalletServices } from 'configs/app/features/blockchainInteraction';
 import { FallbackProvider } from 'lib/contexts/fallback';
 import * as mixpanel from 'lib/mixpanel/index';
 import { DialogBody, DialogContent, DialogHeader, DialogRoot } from 'toolkit/chakra/dialog';
@@ -19,7 +20,7 @@ type StateData = AddressVerificationFormFirstStepFields & AddressCheckStatusSucc
 
 const feature = config.features.blockchainInteraction;
 // Dynamic providers cannot be nested, so a dummy provider is used here
-const Web3Provider = feature.isEnabled && feature.connectorType === 'dynamic' ? FallbackProvider : Web3ProviderBase;
+const Web3Provider = feature.isEnabled && feature.connectorType !== 'reown' ? FallbackProvider : Web3ProviderBase;
 
 interface Props {
   open: boolean;
@@ -89,7 +90,7 @@ const AddressVerificationModal = ({ defaultAddress, open, onOpenChange, onSubmit
         <AddressVerificationStepSignature
           { ...data }
           onContinue={ handleGoToThirdStep }
-          noWeb3Provider={ !config.features.blockchainInteraction.isEnabled }
+          noWeb3Provider={ !supportsWalletServices }
         />
       ),
     },

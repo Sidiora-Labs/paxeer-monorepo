@@ -6,6 +6,7 @@ import type { FormSubmitResult, MethodCallStrategy, SmartContractMethod } from '
 
 import config from 'configs/app';
 import { useMultichainContext } from 'lib/contexts/multichain';
+import { useInjectedWallet } from 'lib/web3/injected';
 import useAccount from 'lib/web3/useAccount';
 
 import { getNativeCoinValue } from './utils';
@@ -21,14 +22,16 @@ export default function useCallMethodPublicClient(): (params: Params) => Promise
   const multichainContext = useMultichainContext();
   const chainId = Number((multichainContext?.chain.app_config ?? config).chain?.id);
   const publicClient = usePublicClient({ chainId });
-  const { address: account } = useAccount();
+  const { address } = useAccount();
+  const injectedAddress = useInjectedWallet()?.session?.address;
 
   return React.useCallback(async({ args, item, addressHash, strategy }) => {
     if (!publicClient) {
       throw new Error('Public Client is not defined');
     }
 
-    const address = getAddress(addressHash);
+    const account = strategy === 'simulate' ? injectedAddress ?? address : address;
+    const contract = getAddress(addressHash);
 
     // for payable methods we add additional input for native coin value
     const inputs = 'inputs' in item ? item.inputs : [];
@@ -41,13 +44,13 @@ export default function useCallMethodPublicClient(): (params: Params) => Promise
       const data = typeof _args[0] === 'string' && _args[0].startsWith('0x') ? _args[0] as `0x${ string }` : undefined;
       const result = await publicClient.call({
         account,
-        to: address,
+        to: contract,
         value,
         data,
       });
       const estimatedGas = await publicClient.estimateGas({
         account,
-        to: address,
+        to: contract,
         value,
         data,
       });
@@ -62,7 +65,7 @@ export default function useCallMethodPublicClient(): (params: Params) => Promise
     if (item.type === 'receive') {
       const estimatedGas = await publicClient.estimateGas({
         account,
-        to: address,
+        to: contract,
         value,
       });
 
@@ -77,14 +80,14 @@ export default function useCallMethodPublicClient(): (params: Params) => Promise
       abi: [ item ],
       functionName: item.name,
       args: _args,
-      address,
+      address: contract,
       account,
       value,
     };
     const paramsForGasEstimate = {
       account,
       value,
-      to: address,
+      to: contract,
       data: encodeFunctionData({
         abi: [ item ],
         functionName: item.name,
@@ -101,5 +104,5 @@ export default function useCallMethodPublicClient(): (params: Params) => Promise
       estimatedGas,
     };
 
-  }, [ account, publicClient ]);
+  }, [ address, injectedAddress, publicClient ]);
 }

@@ -4,7 +4,7 @@ import React from 'react';
 import type { Screen } from '../types';
 import type { UserInfo } from 'types/api/account';
 
-import config from 'configs/app';
+import { supportsWalletServices } from 'configs/app/features/blockchainInteraction';
 import { Button } from 'toolkit/chakra/button';
 
 interface Props {
@@ -45,7 +45,7 @@ const AuthModalScreenSuccessEmail = ({ email, onConnectWallet, onClose, isAuth, 
         <chakra.span fontWeight="bold">{ email }</chakra.span>{ ' ' }
         email has been successfully used to log in to your Paxscan account.
       </Text>
-      { !profile?.address_hash && config.features.blockchainInteraction.isEnabled ? (
+      { !profile?.address_hash && supportsWalletServices ? (
         <>
           <Text mt={ 6 }>Add your web3 wallet to safely interact with smart contracts and dapps inside Paxscan.</Text>
           <Button mt={ 6 } onClick={ handleConnectWalletClick }>Connect wallet</Button>

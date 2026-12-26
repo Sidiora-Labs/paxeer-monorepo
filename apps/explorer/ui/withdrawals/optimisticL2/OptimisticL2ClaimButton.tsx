@@ -4,6 +4,7 @@ import type { AddressParam } from 'types/api/addressParams';
 import type { OptimisticL2WithdrawalClaimInfo } from 'types/api/optimisticL2';
 
 import config from 'configs/app';
+import { supportsWalletServices } from 'configs/app/features/blockchainInteraction';
 import { parentChain } from 'lib/web3/chains';
 import { Button } from 'toolkit/chakra/button';
 import { Link } from 'toolkit/chakra/link';
@@ -15,7 +16,7 @@ const rollupFeature = config.features.rollup;
 
 export const canClaimDirectlyGuard = (data: OptimisticL2WithdrawalClaimInfo) => {
   return (
-    config.features.blockchainInteraction.isEnabled &&
+    supportsWalletServices &&
     Boolean(parentChain) &&
     data.portal_contract_address_hash !== null &&
     data.msg_sender_address_hash !== null &&

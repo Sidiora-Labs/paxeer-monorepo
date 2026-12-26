@@ -33,6 +33,8 @@ make_registry_file() {
     return 1
   fi
 
+  # Include the explorer's local wallet option alongside the shared registry.
+  var_names=$(printf '%s\n' "$var_names" NEXT_PUBLIC_INJECTED_WALLET | sort -u)
   while IFS= read -r var_name; do
     echo "$var_name=__"
   done <<< "$var_names" > "$output_file"

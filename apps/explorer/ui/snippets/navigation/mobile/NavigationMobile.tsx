@@ -1,9 +1,11 @@
 import { Box, Flex, VStack } from '@chakra-ui/react';
 import React from 'react';
 
+import { isInjected } from 'configs/app/features/blockchainInteraction';
 import useNavItems, { isGroupItem } from 'lib/hooks/useNavItems';
 import useIsAuth from 'ui/snippets/auth/useIsAuth';
 import TopBar from 'ui/snippets/topBar/TopBar';
+import InjectedWalletButton from 'ui/snippets/user/wallet/InjectedWalletButton';
 
 import NavLink from '../horizontal/NavLink';
 import NavigationPromoBanner from '../promoBanner/NavigationPromoBanner';
@@ -35,6 +37,7 @@ const NavigationMobile = ({ onNavLinkClick, isMarketplaceAppPage }: Props) => {
           )) }
         </VStack>
       </Box>
+      { isInjected && <InjectedWalletButton onSelect={ onNavLinkClick } variant="outline"/> }
       { isAuth && (
         <Box
           as="nav"

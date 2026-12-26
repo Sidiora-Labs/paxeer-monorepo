@@ -2,13 +2,14 @@ import type { Feature } from './types';
 
 import app from '../app';
 import { getEnvValue } from '../utils';
+import { isInjected } from './blockchainInteraction';
 
 const propertyId = getEnvValue('NEXT_PUBLIC_GOOGLE_ANALYTICS_PROPERTY_ID');
 
 const title = 'Google analytics';
 
 const config: Feature<{ propertyId: string }> = (() => {
-  if (!app.isPrivateMode && propertyId) {
+  if (!app.isPrivateMode && !isInjected && propertyId) {
     return Object.freeze({
       title,
       isEnabled: true,

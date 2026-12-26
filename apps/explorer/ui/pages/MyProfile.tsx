@@ -3,7 +3,7 @@ import React from 'react';
 
 import type { Screen } from 'ui/snippets/auth/types';
 
-import config from 'configs/app';
+import { supportsWalletServices } from 'configs/app/features/blockchainInteraction';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import { useDisclosure } from 'toolkit/hooks/useDisclosure';
 import MyProfileEmail from 'ui/myProfile/MyProfileEmail';
@@ -53,7 +53,7 @@ const MyProfile = () => {
         </AccountPageDescription>
         <Flex maxW="var(--chakra-spacing-100)" mt={ 8 } flexDir="column" rowGap={ 12 }>
           <MyProfileEmail profileQuery={ profileQuery }/>
-          { config.features.blockchainInteraction.isEnabled &&
+          { supportsWalletServices &&
             <MyProfileWallet profileQuery={ profileQuery } onAddWallet={ handleAddWalletClick }/> }
         </Flex>
         { authModal.open && authInitialScreen &&

@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { useInjectedWallet } from 'lib/web3/injected';
 import useAccount from 'lib/web3/useAccount';
 import { Button } from 'toolkit/chakra/button';
 import { Tooltip } from 'toolkit/chakra/tooltip';
@@ -10,7 +11,8 @@ interface Props {
 }
 
 const ContractMethodAddressButton = ({ onClick, isDisabled }: Props) => {
-  const { address } = useAccount();
+  const account = useAccount();
+  const address = useInjectedWallet()?.session?.address ?? account.address;
 
   const handleClick = React.useCallback(() => {
     address && onClick(address);
