@@ -7,6 +7,8 @@ let waitId = 0;
 export default async function waitForWriteReceipt(client: PublicClient, hash: Hash, signal: AbortSignal) {
   let reason: ReplacementReason | undefined;
   let original: { from: Address; nonce: number } | undefined;
+  let firstHeight: bigint | undefined;
+  let latestHeight: bigint | undefined;
   let nextCheck = Date.now() + 3_000;
   let misses = 0;
   let stopped = signal.aborted;
@@ -32,6 +34,8 @@ export default async function waitForWriteReceipt(client: PublicClient, hash: Ha
       unwatch = client.watchBlockNumber({
         ...options,
         onBlockNumber(height, previous) {
+          firstHeight ??= height;
+          latestHeight = height;
           queue = queue.then(() => {
             if (!stopped) return onBlockNumber(height, previous);
           });
@@ -60,14 +64,24 @@ export default async function waitForWriteReceipt(client: PublicClient, hash: Ha
           const count = await client.getTransactionCount({ address: original.from, blockTag: 'latest' }).catch(() => undefined);
           nextCheck = Date.now() + 3_000;
           misses = count !== undefined && count > original.nonce ? misses + 1 : 0;
-          if (misses === 3) throw new ReplacementWithoutReceipt();
         }
         throw error;
       }
     },
-    getBlock(options: Parameters<PublicClient['getBlock']>[0]) {
+    async getBlock(options: Parameters<PublicClient['getBlock']>[0]) {
       checkActive();
-      return client.getBlock(options);
+      if (misses < 3 || !original || firstHeight === undefined || latestHeight === undefined) return client.getBlock(options);
+
+      // Widen the final replacement check and let the receipt action classify the match.
+      const { from, nonce } = original;
+      const start = firstHeight > BigInt(0) ? firstHeight - BigInt(1) : firstHeight;
+      const latest = latestHeight;
+      for (let height = start; height <= latest && height < start + BigInt(20); height++) {
+        checkActive();
+        const block = await client.getBlock({ blockNumber: height, includeTransactions: true }).catch(() => undefined);
+        if (block?.transactions.some((tx) => tx.from === from && tx.nonce === nonce)) return block;
+      }
+      throw new ReplacementWithoutReceipt();
     },
   };
 
@@ -83,7 +97,7 @@ export default async function waitForWriteReceipt(client: PublicClient, hash: Ha
     });
     return { status: receipt.status, transactionHash: receipt.transactionHash, reason };
   } catch (error) {
-    if (error instanceof ReplacementWithoutReceipt) return { reason: 'replaced' as const };
+    if (error instanceof ReplacementWithoutReceipt) return { reason: 'replacementWithoutReceipt' as const };
     throw error;
   } finally {
     stop();

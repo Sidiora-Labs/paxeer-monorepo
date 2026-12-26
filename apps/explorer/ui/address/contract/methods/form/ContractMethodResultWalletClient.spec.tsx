@@ -37,6 +37,7 @@ const confirmedText = 'Transaction has been confirmed.';
 const revertedText = 'Transaction reverted.';
 const cancelledText = 'You cancelled this call in your wallet. It did not run.';
 const replacedText = 'Your wallet sent a different transaction. This call did not run.';
+const uncertainReplacementText = 'Your wallet replaced this transaction. Check your wallet to see whether the call ran before you send it again.';
 const unknownText = 'Transaction is not confirmed yet.';
 
 const receipt = (transactionHash: Hash, status = '0x1') => ({ transactionHash, status, blockNumber: '0x10', logs: [] });
@@ -95,6 +96,10 @@ function show() {
 function check(text: string, target?: Hash) {
   expect(screen.getByText(text)).toBeTruthy();
   if (text !== confirmedText) expect(screen.queryByText(confirmedText)).toBeNull();
+  if (text === uncertainReplacementText || text === confirmedText) {
+    expect(screen.queryByText(/did not run/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+  }
   if (text === unknownText) expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
   const link = screen.queryByRole('link', { name: 'View transaction details' });
   if (target) {
@@ -132,13 +137,13 @@ test.each([
   expect(onSettle).toHaveBeenCalledOnce();
 });
 
-test.each([ true, false ])('a foreign receipt without a reason is a replacement (injected %s)', async(injected) => {
+test.each([ true, false ])('a foreign receipt without a reason is uncertain (injected %s)', async(injected) => {
   wallet.injected = injected;
   const { rpc } = network();
   rpc.receipt = () => receipt(otherHash);
   const { onSettle } = show();
   await advance();
-  check(replacedText, otherHash);
+  check(uncertainReplacementText, otherHash);
   expect(onSettle).toHaveBeenCalledOnce();
 });
 
@@ -208,20 +213,50 @@ test('leaving the page stops pending reads', async() => {
   expect(onSettle).not.toHaveBeenCalled();
 });
 
-test('three spaced missing receipts and a spent nonce show replacement without a guessed link', async() => {
-  const { rpc, request } = network();
+async function spendNonce(rpc: Network, step = 3) {
   rpc.count = () => '0x8';
   const { onSettle } = show();
   await advance();
   for (let i = 0; i < 3; i++) {
     expect(onSettle).not.toHaveBeenCalled();
     await advance(2_000);
-    rpc.head += 3;
+    rpc.head += step;
     await advance(1_000);
   }
+  return onSettle;
+}
+
+test('three spaced missing receipts and a spent nonce show replacement without a guessed link', async() => {
+  const { rpc, request } = network();
+  const onSettle = await spendNonce(rpc);
   const counts = request.mock.calls.filter(([ { method } ]) => method === 'eth_getTransactionCount');
   expect(counts.map(([ { params } ]) => params)).toEqual(Array(3).fill([ from, 'latest' ]));
-  check(replacedText);
+  check(uncertainReplacementText);
+  expect(onSettle).toHaveBeenCalledOnce();
+});
+
+test.each([
+  { name: 'fee change', tx: repriced, status: '0x1', text: confirmedText },
+  { name: 'reverted fee change', tx: repriced, status: '0x0', text: revertedText },
+  { name: 'cancellation', tx: cancelled, status: '0x1', text: cancelledText },
+  { name: 'different call', tx: replaced, status: '0x1', text: replacedText },
+])('$name mined just before the first observed block', async({ tx, status, text }) => {
+  const { rpc } = network();
+  rpc.block = (height) => height === 15 ? [ { ...cancelled, nonce: '0x6' }, { ...replaced, from: original.to }, tx ] : [];
+  rpc.receipt = (id) => id === otherHash ? receipt(otherHash, status) : null;
+  const onSettle = await spendNonce(rpc);
+  check(text, otherHash);
+  expect(onSettle).toHaveBeenCalledOnce();
+});
+
+test('the search after the third nonce check is limited to 20 blocks', async() => {
+  const { rpc, request } = network();
+  const onSettle = await spendNonce(rpc, 10);
+  const reads = request.mock.calls.map(([ call ]) => call);
+  const lastCount = reads.map(({ method }) => method).lastIndexOf('eth_getTransactionCount');
+  const blocks = reads.slice(lastCount + 1).filter(({ method }) => method === 'eth_getBlockByNumber');
+  expect(blocks).toHaveLength(20);
+  check(uncertainReplacementText);
   expect(onSettle).toHaveBeenCalledOnce();
 });
 

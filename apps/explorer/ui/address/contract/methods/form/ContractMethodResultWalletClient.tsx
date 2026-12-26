@@ -42,7 +42,7 @@ const ContractMethodResultWalletClient = ({ data, onSettle }: Props) => {
 export interface PropsDumb extends Props {
   txInfo: {
     status: 'pending' | 'error' | 'success';
-    data?: { status?: string; transactionHash?: Hash; reason?: ReplacementReason };
+    data?: { status?: string; transactionHash?: Hash; reason?: ReplacementReason | 'replacementWithoutReceipt' };
     refetch?: () => void;
     error: Error | null;
   };
@@ -89,9 +89,13 @@ export const ContractMethodResultWalletClientDumb = ({ data, onSettle, txInfo }:
       return <>You cancelled this call in your wallet. It did not run. { txLink }</>;
     }
 
-    const differentHash = receipt?.transactionHash && receipt.transactionHash.toLowerCase() !== submittedHash?.toLowerCase();
-    if (receipt?.reason === 'replaced' || (differentHash && receipt?.reason !== 'repriced')) {
+    if (receipt?.reason === 'replaced') {
       return <>Your wallet sent a different transaction. This call did not run. { txLink }</>;
+    }
+
+    const differentHash = receipt?.transactionHash && receipt.transactionHash.toLowerCase() !== submittedHash?.toLowerCase();
+    if (receipt?.reason === 'replacementWithoutReceipt' || (differentHash && !receipt?.reason)) {
+      return <>Your wallet replaced this transaction. Check your wallet to see whether the call ran before you send it again. { txLink }</>;
     }
 
     if (receipt?.status === 'reverted') {
