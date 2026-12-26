@@ -8,8 +8,9 @@ defmodule BlockScoutWeb.API.V2.TransactionControllerTest do
   import Explorer.Chain, only: [hash_to_lower_case_string: 1]
   import Mox
 
+  alias BlockScoutWeb.AddressView
   alias Explorer.Account.{Identity, WatchlistAddress}
-  alias Explorer.Chain.{Address, InternalTransaction, Log, Token, TokenTransfer, Transaction, Wei}
+  alias Explorer.Chain.{Address, Data, Hash, InternalTransaction, Log, Token, TokenTransfer, Transaction, Wei}
   alias Explorer.Chain.Beacon.Deposit, as: BeaconDeposit
   alias Explorer.{Repo, TestHelper}
 
@@ -20,6 +21,164 @@ defmodule BlockScoutWeb.API.V2.TransactionControllerTest do
     Supervisor.restart_child(Explorer.Supervisor, Explorer.Chain.Cache.Transactions.child_id())
 
     :ok
+  end
+
+  @tag :native
+  test "native calls have the same method and arguments on all transaction routes", %{conn: conn} do
+    {:ok, hash} = Hash.Address.cast(<<0x1015::160>>)
+    address = insert(:address, hash: hash, contract_code: nil)
+    input = %Data{bytes: <<0x514FCAC7::32, 0x46125::256>>}
+    transaction = :transaction |> insert(to_address: address, input: input) |> with_block(status: :ok)
+
+    detail = conn |> get("/api/v2/transactions/#{transaction.hash}") |> json_response(200)
+    assert detail["method"] == "cancelOrder"
+    assert detail["to"]["name"] == "Exchange"
+    assert detail["to"]["is_verified"] == false
+
+    assert %{
+             "method_id" => "514fcac7",
+             "method_call" => "cancelOrder(uint256 orderId)",
+             "parameters" => [%{"name" => "orderId", "type" => "uint256", "value" => "287013"}]
+           } = detail["decoded_input"]
+
+    for path <- ["/api/v2/transactions", "/api/v2/main-page/transactions", "/api/v2/addresses/#{hash}/transactions"] do
+      response = conn |> get(path) |> json_response(200)
+      [item] = if is_list(response), do: response, else: response["items"]
+      assert item["method"] == detail["method"]
+      assert item["decoded_input"] == detail["decoded_input"]
+      assert item["to"]["name"] == "Exchange"
+    end
+
+    assert %{"name" => "Exchange"} = conn |> get("/api/v2/addresses/#{hash}") |> json_response(200)
+  end
+
+  @tag :native
+  test "search labels a native address without classifying it as a verified contract", %{conn: conn} do
+    {:ok, hash} = Hash.Address.cast(<<0x1028::160>>)
+    insert(:address, hash: hash, contract_code: nil)
+
+    response = conn |> get("/api/v2/search?q=#{hash}") |> json_response(200)
+    assert [%{"type" => "address", "name" => "Names", "is_smart_contract_address" => false} = item] = response["items"]
+    refute item["is_smart_contract_verified"]
+  end
+
+  @tag :native
+  test "legacy address links include native names" do
+    {:ok, hash} = Hash.Address.cast(<<0x1028::160>>)
+    assert AddressView.primary_name(%Address{hash: hash, names: []}) == "Names"
+  end
+
+  @tag :native
+  test "the names registry, registrar, controller and resolvers share one address", %{conn: conn} do
+    {:ok, hash} = Hash.Address.cast(<<0x1028::160>>)
+    address = insert(:address, hash: hash, contract_code: nil)
+    owner = "0x" <> Base.encode16(<<1::160>>)
+    node = hex_word(2)
+    label = <<3::256, "pax", 0::232>>
+    key = <<3::256, "url", 0::232>>
+    addr = <<0xD5FA2B00::32, 2::256, 1::256>>
+    text = <<0x10F13A8C::32, 2::256, 96::256, 160::256, key::binary, label::binary>>
+    calls = <<2::256, 64::256, 192::256, 68::256, addr::binary, 0::224, 228::256, text::binary, 0::224>>
+    inner = [hex_data(addr), hex_data(text)]
+
+    registration =
+      <<32::256, 256::256, 1::256, 60::256, 2::256, 1::256, 320::256, 1::256, 2::256, label::binary, calls::binary>>
+
+    fixtures = [
+      {"register(uint256,address,uint256)", <<2::256, 1::256, 60::256>>, ["2", owner, "60"]},
+      {"register((string,address,uint256,bytes32,address,bytes[],uint8,bytes32))", registration,
+       [["pax", owner, "60", node, owner, inner, "1", node]]},
+      {"renew(uint256,uint256)", <<2::256, 60::256>>, ["2", "60"]},
+      {"renew(string,uint256)", <<64::256, 60::256, label::binary>>, ["pax", "60"]},
+      {"setText(bytes32,string,string)", binary_part(text, 4, 224), [node, "url", "pax"]},
+      {"setAddr(bytes32,address)", binary_part(addr, 4, 64), [node, owner]},
+      {"setName(bytes32,string)", <<2::256, 64::256, label::binary>>, [node, "pax"]},
+      {"setName(string)", <<32::256, label::binary>>, ["pax"]},
+      {"multicall(bytes[])", <<32::256, calls::binary>>, [inner]},
+      {"safeTransferFrom(address,address,uint256)", <<1::256, 1::256, 2::256>>, [owner, owner, "2"]},
+      {"safeTransferFrom(address,address,uint256,bytes)", <<1::256, 1::256, 2::256, 128::256, label::binary>>,
+       [owner, owner, "2", "0x706178"]},
+      {"commit(bytes32)", <<2::256>>, [node]}
+    ]
+
+    transactions =
+      for {sig, args, values} <- fixtures do
+        <<selector::binary-size(4), _::binary>> = ExKeccak.hash_256(sig)
+
+        tx =
+          :transaction |> insert(to_address: address, input: %Data{bytes: selector <> args}) |> with_block(status: :ok)
+
+        detail = conn |> get("/api/v2/transactions/#{tx.hash}") |> json_response(200)
+        assert detail["method"] == hd(String.split(sig, "("))
+        assert Enum.map(detail["decoded_input"]["parameters"], & &1["value"]) == values
+        detail
+      end
+
+    list = conn |> get("/api/v2/transactions") |> json_response(200)
+
+    for detail <- transactions do
+      item = Enum.find(list["items"], &(&1["hash"] == detail["hash"]))
+      assert item["method"] == detail["method"]
+      assert item["decoded_input"] == detail["decoded_input"]
+    end
+  end
+
+  defp hex_data(bytes), do: "0x" <> Base.encode16(bytes, case: :lower)
+  defp hex_word(n), do: hex_data(<<n::256>>)
+
+  @tag :native
+  test "names events distinguish indexed layouts and preserve indexed strings as hashes", %{conn: conn} do
+    {:ok, hash} = Hash.Address.cast(<<0x1028::160>>)
+    address = insert(:address, hash: hash, contract_code: nil)
+    tx = :transaction |> insert(to_address: address) |> with_block(status: :ok)
+    owner = "0x" <> Base.encode16(<<1::160>>)
+    node = hex_word(2)
+    key_hash = ExKeccak.hash_256("url")
+    label = <<3::256, "pax", 0::232>>
+
+    fixtures = [
+      {"Transfer(bytes32,address)", [<<2::256>>], <<1::256>>, [node, owner]},
+      {"Transfer(address,address,uint256)", [<<1::256>>, <<1::256>>, <<2::256>>], <<>>, [owner, owner, "2"]},
+      {"NameRegistered(uint256,address,uint256)", [<<2::256>>, <<1::256>>], <<60::256>>, ["2", owner, "60"]},
+      {"NameRegistered(string,bytes32,address,uint256,uint256,bytes32)", [<<2::256>>, <<1::256>>],
+       <<128::256, 7::256, 60::256, 2::256, label::binary>>, ["pax", node, owner, "7", "60", node]},
+      {"TextChanged(bytes32,string,string,string)", [<<2::256>>, key_hash],
+       <<64::256, 128::256, 3::256, "url", 0::232, label::binary>>, [node, hex_data(key_hash), "url", "pax"]},
+      {"AddrChanged(bytes32,address)", [<<2::256>>], <<1::256>>, [node, owner]}
+    ]
+
+    for {{sig, topics, data, _}, index} <- Enum.with_index(fixtures) do
+      [a, b, c, d] =
+        Enum.map([ExKeccak.hash_256(sig) | topics], fn bytes ->
+          {:ok, topic} = Hash.Full.cast(bytes)
+          topic
+        end) ++ List.duplicate(nil, 3 - length(topics))
+
+      insert(:log,
+        address: address,
+        transaction: tx,
+        index: index,
+        block: tx.block,
+        block_number: tx.block_number,
+        first_topic: a,
+        second_topic: b,
+        third_topic: c,
+        fourth_topic: d,
+        data: %Data{bytes: data}
+      )
+    end
+
+    response = conn |> get("/api/v2/transactions/#{tx.hash}/logs") |> json_response(200)
+    assert length(response["items"]) == length(fixtures)
+
+    for item <- response["items"] do
+      {sig, topics, _, values} = Enum.at(fixtures, item["index"])
+      decoded = item["decoded"]
+      assert String.starts_with?(decoded["method_call"], hd(String.split(sig, "(")) <> "(")
+      assert Enum.map(decoded["parameters"], & &1["value"]) == values
+      assert Enum.count(decoded["parameters"], & &1["indexed"]) == length(topics)
+      assert item["address"]["name"] == "Names"
+    end
   end
 
   describe "/transactions" do

@@ -195,7 +195,7 @@ defmodule BlockScoutWeb.AddressView do
       bytecode_twin.name
     else
       _ ->
-        nil
+        APIV2Helper.address_name(address)
     end
   end
 
