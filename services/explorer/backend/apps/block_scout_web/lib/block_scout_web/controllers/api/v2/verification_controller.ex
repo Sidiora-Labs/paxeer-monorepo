@@ -226,7 +226,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         %{"address_hash" => address_hash_string, "compiler_version" => compiler_version, "source_code" => source_code} =
           params
       ) do
-    Logger.info("API v2 smart-contract #{address_hash_string} verification via flattened file")
+    Logger.info("API v2 smart-contract verification via flattened file")
 
     with :validated <- validate_address(conn, params) do
       verification_params =
@@ -249,7 +249,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         |> Map.put("is_yul", Map.get(params, "is_yul_contract", false))
         |> Map.put("license_type", Map.get(params, "license_type"))
 
-      log_sc_verification_started(address_hash_string)
+      log_sc_verification_started()
       Que.add(SolidityPublisherWorker, {"flattened_api_v2", verification_params})
 
       conn
@@ -262,7 +262,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         conn,
         %{"address_hash" => address_hash_string, "files" => _files, "compiler_version" => compiler_version} = params
       ) do
-    Logger.info("API v2 smart-contract #{address_hash_string} verification via standard json input")
+    Logger.info("API v2 smart-contract verification via standard json input")
 
     with {:json_input, json_input} <- validate_params_standard_json_input(conn, params) do
       verification_params =
@@ -279,7 +279,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
               else: &1
             )).()
 
-      log_sc_verification_started(address_hash_string)
+      log_sc_verification_started()
       Que.add(SolidityPublisherWorker, {"json_api_v2", verification_params, json_input})
 
       conn
@@ -289,7 +289,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
   end
 
   def verification_via_sourcify(conn, %{"address_hash" => address_hash_string, "files" => files} = params) do
-    Logger.info("API v2 smart-contract #{address_hash_string} verification via Sourcify")
+    Logger.info("API v2 smart-contract verification via Sourcify")
 
     with {:not_found, true} <-
            {:not_found, Application.get_env(:explorer, Explorer.ThirdPartyIntegrations.Sourcify)[:enabled]},
@@ -300,7 +300,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
          files_content <- PublishHelper.read_files(files_array) do
       chosen_contract = params["chosen_contract_index"]
 
-      log_sc_verification_started(address_hash_string)
+      log_sc_verification_started()
 
       Que.add(
         SolidityPublisherWorker,
@@ -317,7 +317,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         conn,
         %{"address_hash" => address_hash_string, "compiler_version" => compiler_version, "files" => files} = params
       ) do
-    Logger.info("API v2 smart-contract #{address_hash_string} verification via multipart")
+    Logger.info("API v2 smart-contract verification via multipart")
 
     with :verifier_enabled <- check_microservice(),
          :validated <- validate_address(conn, params),
@@ -346,7 +346,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         |> PublishHelper.prepare_files_array()
         |> PublishHelper.read_files()
 
-      log_sc_verification_started(address_hash_string)
+      log_sc_verification_started()
       Que.add(SolidityPublisherWorker, {"multipart_api_v2", verification_params, files_array})
 
       conn
@@ -377,7 +377,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         |> Map.put("evm_version", Map.get(params, "evm_version"))
         |> Map.put("license_type", Map.get(params, "license_type"))
 
-      log_sc_verification_started(address_hash_string)
+      log_sc_verification_started()
       Que.add(VyperPublisherWorker, {"vyper_flattened", verification_params})
 
       conn
@@ -390,7 +390,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         conn,
         %{"address_hash" => address_hash_string, "compiler_version" => compiler_version, "files" => files} = params
       ) do
-    Logger.info("API v2 vyper smart-contract #{address_hash_string} verification")
+    Logger.info("API v2 vyper smart-contract verification")
 
     with :verifier_enabled <- check_microservice(),
          :validated <- validate_address(conn, params) do
@@ -410,7 +410,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         |> PublishHelper.prepare_files_array()
         |> PublishHelper.read_files()
 
-      log_sc_verification_started(address_hash_string)
+      log_sc_verification_started()
       Que.add(VyperPublisherWorker, {"vyper_multipart", verification_params, files_array})
 
       conn
@@ -423,7 +423,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         conn,
         %{"address_hash" => address_hash_string, "files" => _files, "compiler_version" => compiler_version} = params
       ) do
-    Logger.info("API v2 vyper smart-contract #{address_hash_string} verification via standard json input")
+    Logger.info("API v2 vyper smart-contract verification via standard json input")
 
     with :verifier_enabled <- check_microservice(),
          {:json_input, json_input} <- validate_params_standard_json_input(conn, params) do
@@ -434,7 +434,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         "license_type" => Map.get(params, "license_type")
       }
 
-      log_sc_verification_started(address_hash_string)
+      log_sc_verification_started()
       Que.add(VyperPublisherWorker, {"vyper_standard_json", verification_params})
 
       conn
@@ -476,18 +476,18 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
   def verification_via_stylus_github_repository(
         conn,
         %{
-          "address_hash" => address_hash_string,
+          "address_hash" => _,
           "cargo_stylus_version" => _,
           "repository_url" => _,
           "commit" => _,
           "path_prefix" => _
         } = params
       ) do
-    Logger.info("API v2 stylus smart-contract #{address_hash_string} verification via github repository")
+    Logger.info("API v2 stylus smart-contract verification via github repository")
 
     with {:not_found, true} <- {:not_found, StylusVerifierInterface.enabled?()},
          :validated <- validate_address(conn, params) do
-      log_sc_verification_started(address_hash_string)
+      log_sc_verification_started()
       Que.add(StylusPublisherWorker, {"github_repository", params})
 
       conn
@@ -548,7 +548,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
     end
   end
 
-  defp log_sc_verification_started(address_hash_string) do
-    Logger.info("API v2 smart-contract #{address_hash_string} verification request sent to the microservice")
+  defp log_sc_verification_started() do
+    Logger.info("API v2 smart-contract verification request sent to the microservice")
   end
 end

@@ -142,10 +142,8 @@ defmodule Indexer.Fetcher.OnDemand.InternalTransaction do
         |> Repo.preload(:block)
         |> InternalTransaction.preload_error()
 
-      error ->
-        Logger.error(
-          "Failed to fetch internal transactions for transaction #{inspect(transaction.hash)}: #{inspect(error)}"
-        )
+      _ ->
+        Logger.error("Failed to fetch internal transactions for transaction")
 
         []
     end
@@ -539,8 +537,8 @@ defmodule Indexer.Fetcher.OnDemand.InternalTransaction do
         {:ok, result} ->
           result
 
-        error ->
-          Logger.error("Failed to fetch internal transactions for blocks #{inspect(block_numbers)}: #{inspect(error)}")
+        _ ->
+          Logger.error("Failed to fetch internal transactions for blocks")
           []
       end
     else
@@ -571,8 +569,8 @@ defmodule Indexer.Fetcher.OnDemand.InternalTransaction do
           {:ok, internal_transactions} ->
             internal_transactions ++ acc_list
 
-          error_or_ignore ->
-            Logger.error("Failed to fetch internal transactions for block #{block_number}: #{inspect(error_or_ignore)}")
+          _ ->
+            Logger.error("Failed to fetch internal transactions for block")
 
             acc_list
         end

@@ -1280,10 +1280,8 @@ defmodule Explorer.Chain.SmartContract do
 
     changeset
   rescue
-    exception ->
-      message = Exception.format(:error, exception, __STACKTRACE__)
-
-      Logger.error(fn -> ["Error while upserting contract methods: ", message] end)
+    _ ->
+      Logger.error("Error while upserting contract methods")
 
       changeset
   end
@@ -1325,8 +1323,8 @@ defmodule Explorer.Chain.SmartContract do
   defp error_message(string) when is_binary(string), do: error_message_with_log(string)
   defp error_message(%{"message" => string} = error) when is_map(error), do: error_message_with_log(string)
 
-  defp error_message(error) do
-    Logger.warning(fn -> ["Unknown verifier error: ", inspect(error)] end)
+  defp error_message(_) do
+    Logger.warning("Unknown verifier error")
     "There was an error validating your contract, please try again."
   end
 
@@ -1334,7 +1332,7 @@ defmodule Explorer.Chain.SmartContract do
     do: error_message_with_log("There was an error compiling your contract: #{error_message}")
 
   defp error_message_with_log(error_string) do
-    Logger.error("Smart-contract verification error: #{error_string}")
+    Logger.error("Smart-contract verification error")
     error_string
   end
 
@@ -1639,13 +1637,8 @@ defmodule Explorer.Chain.SmartContract do
       [DecodingHelper.value_json(type, value), input_arg]
     end)
   rescue
-    exception ->
-      Logger.warning(fn ->
-        [
-          "Error formatting constructor arguments for abi: #{inspect(abi)}, args: #{inspect(constructor_arguments)}: ",
-          Exception.format(:error, exception)
-        ]
-      end)
+    _ ->
+      Logger.warning("Error formatting constructor arguments")
 
       nil
   end

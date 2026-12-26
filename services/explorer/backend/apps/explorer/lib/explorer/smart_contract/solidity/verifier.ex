@@ -37,12 +37,7 @@ defmodule Explorer.SmartContract.Solidity.Verifier do
       evaluate_authenticity_inner(RustVerifierInterface.enabled?(), address_hash, params)
     rescue
       exception ->
-        Logger.error(fn ->
-          [
-            "Error while verifying smart-contract address: #{address_hash}, params: #{inspect(params, limit: :infinity, printable_limit: :infinity)}: ",
-            Exception.format(:error, exception, __STACKTRACE__)
-          ]
-        end)
+        Logger.error("Contract verification failed: #{inspect(exception.__struct__)}")
     end
   end
 
@@ -124,12 +119,7 @@ defmodule Explorer.SmartContract.Solidity.Verifier do
       )
     rescue
       exception ->
-        Logger.error(fn ->
-          [
-            "Error while verifying smart-contract address: #{address_hash}, params: #{inspect(params, limit: :infinity, printable_limit: :infinity)}, json_input: #{inspect(json_input, limit: :infinity, printable_limit: :infinity)}: ",
-            Exception.format(:error, exception, __STACKTRACE__)
-          ]
-        end)
+        Logger.error("Contract verification failed: #{inspect(exception.__struct__)}")
     end
   end
 

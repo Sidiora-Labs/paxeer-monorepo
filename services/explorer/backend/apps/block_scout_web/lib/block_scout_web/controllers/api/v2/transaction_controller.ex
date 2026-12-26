@@ -461,7 +461,7 @@ defmodule BlockScoutWeb.API.V2.TransactionController do
           |> json(linked_transactions)
 
         {:error, reason} ->
-          Logger.error("Fetching external linked transactions failed: #{inspect(reason)}")
+          Logger.error("Fetching external linked transactions failed")
 
           conn
           |> put_status(500)

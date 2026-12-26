@@ -103,8 +103,8 @@ defmodule Explorer.ThirdPartyIntegrations.UniversalProxy do
            HttpClient.request(method, url, headers, body, recv_timeout: @recv_timeout) do
       {Helper.decode_json(body), status}
     else
-      err ->
-        Logger.error(fn -> ["#{@unexpected_error}: ", inspect(err)] end)
+      _ ->
+        Logger.error(@unexpected_error)
         {@unexpected_error, 500}
     end
   end

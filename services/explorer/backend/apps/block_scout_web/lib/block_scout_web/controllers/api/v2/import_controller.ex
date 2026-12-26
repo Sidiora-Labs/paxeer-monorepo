@@ -112,8 +112,8 @@ defmodule BlockScoutWeb.API.V2.ImportController do
           |> put_view(ApiView)
           |> render(:message, %{message: "Success"})
 
-        error ->
-          Logger.warning(fn -> ["Error on importing token info: ", inspect(error)] end)
+        _ ->
+          Logger.warning("Error on importing token info")
 
           conn
           |> put_view(ApiView)
@@ -146,8 +146,8 @@ defmodule BlockScoutWeb.API.V2.ImportController do
           |> put_view(ApiView)
           |> render(:message, %{message: "Success"})
 
-        error ->
-          Logger.warning(fn -> ["Error on importing token info: ", inspect(error)] end)
+        _ ->
+          Logger.warning("Error on importing token info")
 
           conn
           |> put_view(ApiView)
@@ -239,8 +239,8 @@ defmodule BlockScoutWeb.API.V2.ImportController do
           |> put_view(ApiView)
           |> render(:message, %{message: "Success"})
 
-        error ->
-          Logger.warning(fn -> ["Error on deleting token info: ", inspect(error)] end)
+        _ ->
+          Logger.warning("Error on deleting token info")
 
           conn
           |> put_view(ApiView)
@@ -295,7 +295,7 @@ defmodule BlockScoutWeb.API.V2.ImportController do
           |> render(:message, %{message: "Success"})
 
         {:error, changeset} ->
-          Logger.warning(fn -> ["Error on importing audit report: ", inspect(changeset)] end)
+          Logger.warning("Error on importing audit report")
 
           conn
           |> put_view(ApiView)

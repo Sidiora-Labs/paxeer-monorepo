@@ -96,7 +96,7 @@ defmodule BlockScoutWeb.RateLimit do
     )
     |> case do
       nil ->
-        Logger.error("Misconfiguration issue for #{conn.request_path}")
+        Logger.error("Missing rate limit configuration")
         {:allow, -1}
 
       result ->
@@ -304,8 +304,8 @@ defmodule BlockScoutWeb.RateLimit do
       {:deny, time_to_reset} ->
         {:deny, time_to_reset, limit, time_interval}
 
-      {:error, error} ->
-        Logger.error(fn -> ["Rate limit check error: ", inspect(error)] end)
+      {:error, _} ->
+        Logger.error("Rate limit check failed")
         {:allow, -1}
     end
   end

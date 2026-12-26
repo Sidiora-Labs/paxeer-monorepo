@@ -1131,7 +1131,7 @@ defmodule Explorer.Chain.Transaction do
     IO.iodata_to_binary([name, "(", text, ")"])
   end
 
-  defp find_and_decode(abi, data, hash) do
+  defp find_and_decode(abi, data, _hash) do
     with {%FunctionSelector{}, _mapping} = result <-
            abi
            |> ABI.parse_specification()
@@ -1139,14 +1139,8 @@ defmodule Explorer.Chain.Transaction do
       {:ok, alter_inputs_names(result)}
     end
   rescue
-    e ->
-      Logger.warning(fn ->
-        [
-          "Could not decode input data for transaction: ",
-          Hash.to_iodata(hash),
-          Exception.format(:error, e, __STACKTRACE__)
-        ]
-      end)
+    _ ->
+      Logger.warning("Could not decode input data for transaction")
 
       {:error, :could_not_decode}
   end
@@ -1162,21 +1156,15 @@ defmodule Explorer.Chain.Transaction do
     {%FunctionSelector{selector | input_names: names}, mapping}
   end
 
-  defp selector_mapping(selector, values, hash) do
+  defp selector_mapping(selector, values, _hash) do
     types = Enum.map(selector.types, &FunctionSelector.encode_type/1)
 
     mapping = Enum.zip([selector.input_names, types, values])
 
     {:ok, mapping}
   rescue
-    e ->
-      Logger.warning(fn ->
-        [
-          "Could not decode input data for transaction: ",
-          Hash.to_iodata(hash),
-          Exception.format(:error, e, __STACKTRACE__)
-        ]
-      end)
+    _ ->
+      Logger.warning("Could not decode input data for transaction")
 
       {:error, :could_not_decode}
   end

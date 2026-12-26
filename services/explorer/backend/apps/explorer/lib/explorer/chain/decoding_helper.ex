@@ -12,10 +12,8 @@ defmodule Explorer.Chain.DecodingHelper do
 
     do_value_json(decoded_type, value)
   rescue
-    exception ->
-      Logger.warning(fn ->
-        ["Error determining value json for #{inspect(type)}: ", Exception.format(:error, exception, __STACKTRACE__)]
-      end)
+    _ ->
+      Logger.warning("Error decoding ABI value")
 
       nil
   end

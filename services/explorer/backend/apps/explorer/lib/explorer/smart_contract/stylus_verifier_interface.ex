@@ -59,13 +59,8 @@ defmodule Explorer.SmartContract.StylusVerifierInterface do
       {:ok, %{body: body, status_code: _}} ->
         process_verifier_response(body)
 
-      {:error, error} ->
-        Logger.error(fn ->
-          [
-            "Error while sending request to verification microservice url: #{url}, body: #{inspect(body, limit: :infinity, printable_limit: :infinity)}: ",
-            inspect(error, limit: :infinity, printable_limit: :infinity)
-          ]
-        end)
+      {:error, _} ->
+        Logger.error(@request_error_msg)
 
         {:error, @request_error_msg}
     end
@@ -80,13 +75,8 @@ defmodule Explorer.SmartContract.StylusVerifierInterface do
       {:ok, %{body: body, status_code: _}} ->
         {:error, body}
 
-      {:error, error} ->
-        Logger.error(fn ->
-          [
-            "Error while sending request to verification microservice url: #{url}: ",
-            inspect(error, limit: :infinity, printable_limit: :infinity)
-          ]
-        end)
+      {:error, _} ->
+        Logger.error(@request_error_msg)
 
         {:error, @request_error_msg}
     end
