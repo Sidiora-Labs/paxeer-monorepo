@@ -53,6 +53,7 @@ defmodule Indexer.Fetcher.PaxeerX.PriceGateRetryTest do
 
       assert_receive {:request, "/block_results"}, 3_000
       wait_until(fn -> :queue.len(:sys.get_state(PriceGate).writers) == 1 end)
+      assert PriceFeed.block_updates(block.number) == []
       refute Repo.get(PriceFeedScannedBlock, block.number)
       :erlang.trace(queue, true, [:receive])
       :ok = Supervisor.terminate_child(Explorer.Supervisor, PriceGate)

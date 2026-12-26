@@ -1,8 +1,7 @@
 defmodule Explorer.Chain.PaxeerX.PriceGate do
   @moduledoc """
   Local admission before checkout. The caller keeps transaction ownership.
-  Writers wait in FIFO order. Readers have a bounded queue and a deadline,
-  with capacity reserved for short reads when history is busy.
+  Writers wait in FIFO order. Only paged market histories need a read permit.
   """
   use GenServer
   require Logger
@@ -16,7 +15,10 @@ defmodule Explorer.Chain.PaxeerX.PriceGate do
   def write(fun), do: run(:writer, fun)
 
   def read(fun, kind \\ :reader) do
-    run(kind, fn -> Explorer.Repo.replica().checkout(fun, timeout: 2_000) end)
+    case kind do
+      :reader -> fun.()
+      :history -> run(:history, fun)
+    end
   rescue
     _ in [DBConnection.ConnectionError, Postgrex.Error] -> raise Unavailable
   end
@@ -37,8 +39,8 @@ defmodule Explorer.Chain.PaxeerX.PriceGate do
 
   @impl true
   def init(_) do
-    limit = max(1, Application.get_env(:explorer, :price_read_limit, 6))
-    {:ok, %{limit: limit, active: %{}, writers: :queue.new(), readers: [], warned: nil}}
+    limit = max(1, Application.get_env(:explorer, :price_read_limit, 4))
+    {:ok, %{limit: limit, active: %{}, writers: :queue.new(), warned: nil}}
   end
 
   @impl true
@@ -50,22 +52,11 @@ defmodule Explorer.Chain.PaxeerX.PriceGate do
     end
   end
 
-  def handle_call(kind, from, state) do
-    used = Enum.count(state.active, fn {_, k} -> k != :writer end)
-
-    cond do
-      kind == :history and used >= max(1, state.limit - 2) ->
-        {:reply, :busy, warn(state)}
-
-      used < state.limit ->
-        {:noreply, grant(state, from, kind)}
-
-      length(state.readers) < 48 ->
-        timer = Process.send_after(self(), {:expire, from}, 400)
-        {:noreply, %{warn(state) | readers: state.readers ++ [{from, timer}]}}
-
-      true ->
-        {:reply, :busy, warn(state)}
+  def handle_call(:history, from, state) do
+    if Enum.count(state.active, fn {_, kind} -> kind == :history end) < state.limit do
+      {:noreply, grant(state, from, :history)}
+    else
+      {:reply, :busy, warn(state)}
     end
   end
 
@@ -74,11 +65,6 @@ defmodule Explorer.Chain.PaxeerX.PriceGate do
 
   @impl true
   def handle_info({:DOWN, ref, :process, _, _}, state), do: {:noreply, release(state, ref)}
-
-  def handle_info({:expire, from}, state) do
-    if List.keymember?(state.readers, from, 0), do: GenServer.reply(from, :busy)
-    {:noreply, %{state | readers: List.keydelete(state.readers, from, 0)}}
-  end
 
   defp grant(state, {pid, _} = from, kind) do
     ref = Process.monitor(pid)
@@ -91,25 +77,9 @@ defmodule Explorer.Chain.PaxeerX.PriceGate do
     {kind, active} = Map.pop(state.active, ref)
     state = %{state | active: active}
 
-    case kind do
-      nil ->
-        state
-
-      :writer ->
-        case :queue.out(state.writers) do
-          {:empty, _} -> state
-          {{:value, from}, rest} -> grant(%{state | writers: rest}, from, :writer)
-        end
-
-      _ ->
-        case state.readers do
-          [] ->
-            state
-
-          [{from, timer} | rest] ->
-            Process.cancel_timer(timer)
-            grant(%{state | readers: rest}, from, :reader)
-        end
+    case {kind, :queue.out(state.writers)} do
+      {:writer, {{:value, from}, rest}} -> grant(%{state | writers: rest}, from, :writer)
+      _ -> state
     end
   end
 
@@ -117,7 +87,7 @@ defmodule Explorer.Chain.PaxeerX.PriceGate do
     now = System.monotonic_time(:second)
 
     if is_nil(state.warned) or now - state.warned >= 60 do
-      Logger.warning("Price submission read limit reached")
+      Logger.warning("Market history read limit reached")
       %{state | warned: now}
     else
       state

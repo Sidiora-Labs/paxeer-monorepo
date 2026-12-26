@@ -6,7 +6,7 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.PriceRead do
       def action(conn, opts) do
         super(conn, opts)
       rescue
-        Explorer.Chain.PaxeerX.PriceGate.Unavailable ->
+        _ in [Explorer.Chain.PaxeerX.PriceGate.Unavailable, DBConnection.ConnectionError] ->
           conn
           |> put_resp_header("retry-after", "1")
           |> put_status(:service_unavailable)

@@ -10,26 +10,76 @@ defmodule BlockScoutWeb.API.V2.PageReadsTest do
   alias Explorer.Repo
 
   @history "/api/v2/paxeer-x/feed/markets/0/updates?block_number=100&index=0"
+  @markets "/api/v2/paxeer-x/feed/markets"
   @status "/api/v2/main-page/indexing-status"
 
   test "four history reads fill the default history budget and leave short reads available", %{conn: conn} do
     assert get(conn, @history).status == 200
 
-    with_permits(:history, 4, fn ->
+    with_histories(fn ->
       {elapsed, response} = :timer.tc(fn -> get(conn, @history) end)
       assert response.status == 503
       assert get_resp_header(response, "retry-after") == ["1"]
       assert elapsed < 400_000
-      assert get(conn, "/api/v2/paxeer-x/feed/markets").status == 200
+      assert get(conn, @markets).status == 200
     end)
 
     assert get(conn, @history).status == 200
   end
 
+  test "a three-second market list succeeds with four histories active", %{conn: conn} do
+    with_histories(fn -> assert_slow_read(conn, @markets) end)
+  end
+
+  test "an admitted three-second history succeeds", %{conn: conn} do
+    assert_slow_read(conn, @history)
+  end
+
+  test "sixty simultaneous market lists are all answered", %{conn: conn} do
+    owner = self()
+
+    with_mock Repo, [:passthrough],
+      all: fn query ->
+        send(owner, {:entered, self()})
+        assert_receive :continue, 3_000
+        :meck.passthrough([query])
+      end do
+      requests = for _ <- 1..60, do: Task.async(fn -> get(conn, @markets).status end)
+
+      try do
+        for request <- requests do
+          pid = request.pid
+          assert_receive {:entered, ^pid}, 2_000
+        end
+      after
+        for request <- requests, do: send(request.pid, :continue)
+      end
+
+      assert Task.await_many(requests, 10_000) == List.duplicate(200, 60)
+    end
+  end
+
+  test "connection failures are retryable for ordinary and deep reads", %{conn: conn} do
+    with_mock Repo, [:passthrough], all: fn _ -> raise DBConnection.ConnectionError, message: "busy" end do
+      for path <- [@markets, @history] do
+        response = get(conn, path)
+        assert response.status == 503
+        assert get_resp_header(response, "retry-after") == ["1"]
+      end
+    end
+  end
+
   test "block lists keep both counts null when submissions are unavailable", %{conn: conn} do
     block = insert(:block)
 
-    with_permits(:reader, 6, fn ->
+    with_mock Repo, [:passthrough],
+      all: fn
+        %Ecto.Query{from: %{source: {"paxeer_x_price_updates", _}}} ->
+          raise DBConnection.ConnectionError, message: "busy"
+
+        query ->
+          :meck.passthrough([query])
+      end do
       for path <- ["/api/v2/blocks", "/api/v2/main-page/blocks"] do
         body = Phoenix.ConnTest.json_response(get(conn, path), 200)
         items = if is_map(body), do: Map.fetch!(body, "items"), else: body
@@ -37,22 +87,21 @@ defmodule BlockScoutWeb.API.V2.PageReadsTest do
         assert %{"transactions_count" => nil, "price_update_count" => nil} =
                  Enum.find(items, &(&1["height"] == block.number))
       end
-    end)
+    end
   end
 
-  test "indexing status bounds checkout at 650 ms and answers even on timeout", %{conn: conn} do
-    assert get(conn, @status).status == 200
-    owner = self()
+  test "indexing status returns progress without a checkout deadline", %{conn: conn} do
+    with_mock Repo, [:passthrough], checkout: fn _, _ -> flunk("unexpected checkout") end do
+      assert %{"indexed_blocks_ratio" => _} = Phoenix.ConnTest.json_response(get(conn, @status), 200)
+    end
+  end
 
-    with_mock Repo, [:passthrough],
-      checkout: fn _callback, opts ->
-        send(owner, {:timeout, opts[:timeout]})
-        raise DBConnection.ConnectionError, message: "checkout timed out"
-      end do
-      {elapsed, response} = :timer.tc(fn -> get(conn, @status) end)
-      assert_received {:timeout, 650}
-      assert Phoenix.ConnTest.json_response(response, 200) == %{}
-      assert elapsed < 650_000
+  test "a connection failure reading indexing progress is retryable", %{conn: conn} do
+    with_mock Explorer.Chain, [:passthrough],
+      indexed_ratio_blocks: fn _ -> raise DBConnection.ConnectionError, message: "busy" end do
+      response = get(conn, @status)
+      assert response.status == 503
+      assert get_resp_header(response, "retry-after") == ["1"]
     end
   end
 
@@ -126,16 +175,31 @@ defmodule BlockScoutWeb.API.V2.PageReadsTest do
     end
   end
 
-  # Reserve permits without occupying the shared sandbox connection.
-  defp with_permits(kind, count, fun) do
-    refs =
-      for _ <- 1..count do
-        ref = GenServer.call(PriceGate, kind)
-        assert is_reference(ref)
-        ref
-      end
+  # Use a separate pool so the sandbox's owning transaction cannot mask a checkout timeout.
+  defp assert_slow_read(conn, path) do
+    pool = start_supervised!({Repo, name: nil, pool: DBConnection.ConnectionPool, pool_size: 1})
+    previous = Repo.put_dynamic_repo(pool)
 
     try do
+      with_mock Repo, [:passthrough],
+        all: fn query ->
+          Repo.query!("SELECT pg_sleep(3)")
+          :meck.passthrough([query])
+        end do
+        {elapsed, response} = :timer.tc(fn -> get(conn, path) end)
+        assert response.status == 200
+        assert elapsed >= 3_000_000
+      end
+    after
+      Repo.put_dynamic_repo(previous)
+    end
+  end
+
+  defp with_histories(fun) do
+    refs = for _ <- 1..4, do: GenServer.call(PriceGate, :history)
+
+    try do
+      assert Enum.all?(refs, &is_reference/1)
       fun.()
     after
       Enum.each(refs, &GenServer.cast(PriceGate, {:release, &1}))

@@ -59,50 +59,49 @@ defmodule Explorer.Chain.PaxeerX.PriceGateTest do
     refute_received {:entered, :dead}
   end
 
-  test "nested reads hold two permits on one connection, then release both" do
+  test "ordinary reads take no permits even inside another read" do
     PriceGate.read(fn ->
-      connection = Repo.query!("SELECT pg_backend_pid()").rows
+      PriceGate.read(fn -> assert :sys.get_state(PriceGate).active == %{} end)
+    end)
+  end
 
-      PriceGate.read(fn ->
-        assert Repo.query!("SELECT pg_backend_pid()").rows == connection
-        assert Map.values(:sys.get_state(PriceGate).active) == [:reader, :reader]
-      end)
+  test "six configured slots admit six histories independently of a writer" do
+    {:ok, state} = PriceGate.init(nil)
+    state = %{state | limit: 6}
 
-      assert Map.values(:sys.get_state(PriceGate).active) == [:reader]
+    :sys.replace_state(PriceGate, fn _ -> state end)
+    on_exit(fn -> :sys.replace_state(PriceGate, fn _ -> elem(PriceGate.init(nil), 1) end) end)
+
+    PriceGate.write(fn ->
+      hold_histories(6)
     end)
 
     assert :sys.get_state(PriceGate).active == %{}
   end
 
-  test "a restart exits waiting calls but leaves admitted callbacks with their callers" do
-    assert :finished =
-             PriceGate.write(fn ->
-               PriceGate.read(fn ->
-                 %{limit: limit} = :sys.get_state(PriceGate)
-                 for _ <- 2..limit, do: GenServer.call(PriceGate, :reader)
+  test "restarting the gate interrupts waiting writers but ordinary reads still work" do
+    PriceGate.write(fn ->
+      writer = Task.async(fn -> catch_exit(PriceGate.write(fn -> :unexpected end)) end)
+      await_writers([writer.pid])
+      :ok = Supervisor.terminate_child(Explorer.Supervisor, PriceGate)
 
-                 writer = Task.async(fn -> catch_exit(PriceGate.write(fn -> :unexpected end)) end)
-                 await_writers([writer.pid])
-                 reader = Task.async(fn -> catch_exit(PriceGate.read(fn -> :unexpected end)) end)
-                 await_state(fn state -> state.readers != [] end)
-
-                 :ok = Supervisor.terminate_child(Explorer.Supervisor, PriceGate)
-                 {:ok, _} = Supervisor.restart_child(Explorer.Supervisor, PriceGate)
-
-                 for waiter <- [writer, reader] do
-                   assert {:shutdown, {GenServer, :call, _}} = Task.await(waiter)
-                 end
-
-                 assert :sys.get_state(PriceGate).active == %{}
-                 assert Repo.query!("SELECT 1").rows == [[1]]
-                 :finished
-               end)
-             end)
+      try do
+        assert {:shutdown, {GenServer, :call, _}} = Task.await(writer)
+        assert PriceGate.read(fn -> Repo.query!("SELECT 1").rows end) == [[1]]
+      after
+        {:ok, _} = Supervisor.restart_child(Explorer.Supervisor, PriceGate)
+      end
+    end)
 
     assert PriceGate.write(fn -> :ok end) == :ok
-    assert PriceGate.read(fn -> :ok end) == :ok
     assert :sys.get_state(PriceGate).active == %{}
   end
+
+  defp hold_histories(0) do
+    assert_raise PriceGate.Unavailable, fn -> PriceGate.read(fn -> :unexpected end, :history) end
+  end
+
+  defp hold_histories(count), do: PriceGate.read(fn -> hold_histories(count - 1) end, :history)
 
   defp await_writers(expected) do
     await_state(fn state -> Enum.map(:queue.to_list(state.writers), &elem(&1, 0)) == expected end)
