@@ -4,6 +4,21 @@ defmodule BlockScoutWeb.API.V2.UtilsControllerTest do
   alias Explorer.TestHelper
 
   describe "/api/v2/utils/decode-calldata" do
+    test "uses the destination token type for unverified approvals", %{conn: conn} do
+      address = insert(:contract_address)
+      insert(:token, contract_address: address, type: "ERC-721")
+      data = ABI.encode("approve(address,uint256)", [<<1::160>>, 42])
+      EthereumJSONRPC.Mox |> TestHelper.mock_generic_proxy_requests()
+
+      assert %{"result" => %{"method_call" => "approve(address to, uint256 tokenId)"}} =
+               conn
+               |> get("/api/v2/utils/decode-calldata", %{
+                 "calldata" => "0x" <> Base.encode16(data, case: :lower),
+                 "address_hash" => to_string(address.hash)
+               })
+               |> json_response(200)
+    end
+
     test "success decodes calldata", %{conn: conn} do
       transaction =
         :transaction_to_verified_contract

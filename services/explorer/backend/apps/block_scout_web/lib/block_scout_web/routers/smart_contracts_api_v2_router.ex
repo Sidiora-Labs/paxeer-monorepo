@@ -53,6 +53,7 @@ defmodule BlockScoutWeb.Routers.SmartContractsApiV2Router do
     get("/:address_hash_param", V2.SmartContractController, :smart_contract)
     get("/:address_hash_param/audit-reports", V2.SmartContractController, :audit_reports_list)
 
+    get("/verification/health", V2.VerificationController, :health)
     get("/verification/config", V2.VerificationController, :config)
   end
 

@@ -4,6 +4,7 @@ defmodule Explorer.Chain.Cache.Accounts do
   """
 
   alias Explorer.Chain.Address
+  alias Explorer.Chain.Cache.{Blocks, Transactions, Uncles}
 
   use Explorer.Chain.OrderedCache,
     name: :accounts,
@@ -54,6 +55,38 @@ defmodule Explorer.Chain.Cache.Accounts do
   end
 
   def drop(address), do: drop([address])
+
+  @doc "Evicts cached address snapshots on receipt of a bytecode event."
+  def invalidate(hash) do
+    evict(__MODULE__, fn {_balance, key} -> key == hash end)
+
+    evict(Transactions, fn id ->
+      case Transactions.get(id) do
+        nil -> false
+        tx -> hash in [tx.from_address_hash, tx.to_address_hash, tx.created_contract_address_hash]
+      end
+    end)
+
+    for cache <- [Blocks, Uncles] do
+      evict(cache, fn id -> match?(%{miner_hash: ^hash}, cache.get(id)) end)
+    end
+
+    :ok
+  end
+
+  # Expiration callbacks are disabled on caches without a TTL. Remove IDs
+  # explicitly before deleting values, so readers never follow a stale index.
+  defp evict(cache, matches?) do
+    ids = Enum.filter(cache.ids_list(), matches?)
+
+    if ids != [] do
+      ConCache.update(cache.cache_name(), cache.ids_list_key(), fn keys ->
+        {:ok, %ConCache.Item{value: (keys || []) -- ids, ttl: :infinity}}
+      end)
+
+      Enum.each(ids, &ConCache.delete(cache.cache_name(), &1))
+    end
+  end
 
   defp drop_needed?(ids, _addresses) when is_nil(ids), do: false
 

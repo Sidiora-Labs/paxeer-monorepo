@@ -380,18 +380,38 @@ defmodule ConfigHelper do
 
   @spec parse_url_env_var(String.t(), String.t() | nil, boolean()) :: String.t() | nil
   def parse_url_env_var(env_var, default_value \\ nil, trailing_slash_needed? \\ false) do
-    with url when url != "" <- safe_get_env(env_var, default_value),
-         true <- valid_url?(url),
-         url <- String.trim_trailing(url, "/"),
-         {url, true} <- {url, trailing_slash_needed?} do
-      url <> "/"
-    else
-      {url, false} ->
-        url
+    case safe_get_env(env_var, default_value) do
+      "" -> default_value
+      value -> value |> String.trim() |> with_scheme() |> normalize_url(env_var, trailing_slash_needed?, :any)
+    end
+  end
+
+  @spec parse_http_url_env_var(String.t()) :: String.t() | nil
+  def parse_http_url_env_var(env_var) do
+    case safe_get_env(env_var, nil) do
+      "" -> nil
+      value -> normalize_url(String.trim(value), env_var, false, :http)
+    end
+  end
+
+  defp normalize_url(url, env_var, trailing_slash_needed?, mode) do
+    case URI.new(url) do
+      {:ok, %URI{scheme: scheme, host: host, port: port}}
+      when (mode == :any or scheme in ["http", "https"]) and is_binary(host) and
+             (host != "" or scheme not in ["http", "https", "ws", "wss"]) and
+             (is_nil(port) or port in 0..65535) ->
+        String.trim_trailing(url, "/") <> if(trailing_slash_needed?, do: "/", else: "")
 
       _ ->
-        default_value
+        Logger.error("Invalid URL in #{env_var}")
+        nil
     end
+  end
+
+  defp with_scheme("//" <> _ = value), do: "https:" <> value
+
+  defp with_scheme(value) do
+    if Regex.match?(~r{^[a-z][a-z0-9+.\-]*://}i, value), do: value, else: "https://" <> value
   end
 
   @spec safe_get_env(String.t(), any()) :: String.t()
@@ -594,17 +614,6 @@ defmodule ConfigHelper do
 
     url
   end
-
-  # Validates if the given string is a valid URL by checking if it has both scheme (like http,
-  # https, ftp) and host components.
-  @spec valid_url?(term()) :: boolean()
-  defp valid_url?(string) when is_binary(string) do
-    uri = URI.parse(string)
-
-    !is_nil(uri.scheme) && !is_nil(uri.host)
-  end
-
-  defp valid_url?(_), do: false
 
   defp define_urls_vars(:http), do: {"ETHEREUM_JSONRPC_HTTP_URLS", "ETHEREUM_JSONRPC_HTTP_URL"}
   defp define_urls_vars(:trace), do: {"ETHEREUM_JSONRPC_TRACE_URLS", "ETHEREUM_JSONRPC_TRACE_URL"}

@@ -21,6 +21,7 @@ defmodule Explorer.Chain.SmartContract.VerificationStatus do
   typed_schema "smart_contract_verification_statuses" do
     field(:uid, :string, primary_key: true, null: false)
     field(:status, :integer, null: false)
+    field(:failure_reason, :string)
     field(:contract_address_hash, Hash.Address, null: false)
 
     timestamps()
@@ -32,7 +33,7 @@ defmodule Explorer.Chain.SmartContract.VerificationStatus do
     casted_params = encode_status(params)
 
     struct
-    |> cast(casted_params, @required_fields)
+    |> cast(casted_params, [:failure_reason | @required_fields])
     |> validate_required(@required_fields)
     |> validate_change(:uid, fn :uid, uid ->
       case validate_uid(uid) do
@@ -102,21 +103,26 @@ defmodule Explorer.Chain.SmartContract.VerificationStatus do
     end
   end
 
-  def update_status(uid, status) do
+  def update_status(uid, status, reason \\ nil) do
     __MODULE__
     |> Repo.get_by(uid: uid)
-    |> changeset(%{status: status})
+    |> changeset(%{status: status, failure_reason: reason})
     |> Repo.update()
   end
 
-  def fetch_status(uid) do
+  def fetch_status(uid), do: fetch_status(uid, false)
+
+  def fetch_status(uid, with_reason?) do
     case validate_uid(uid) do
       {:ok, valid_uid} ->
-        __MODULE__
-        |> Repo.get_by(uid: valid_uid)
-        |> (&if(is_nil(&1), do: 3, else: Map.get(&1, :status))).()
-        |> decode_status()
-        |> mb_find_uid_in_queue(uid)
+        status =
+          case Repo.get_by(__MODULE__, uid: valid_uid) do
+            nil -> :unknown_uid
+            %{status: 2, failure_reason: reason} when with_reason? and is_binary(reason) -> {:fail, reason}
+            %{status: status} -> decode_status(status)
+          end
+
+        mb_find_uid_in_queue(status, uid)
 
       _ ->
         :unknown_uid

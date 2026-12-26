@@ -22,6 +22,7 @@ defmodule Explorer.Chain.SmartContract.Proxy.VerificationStatus do
   typed_schema "proxy_smart_contract_verification_statuses" do
     field(:uid, :string, primary_key: true, null: false)
     field(:status, Ecto.Enum, values: [pending: 0, pass: 1, fail: 2], null: false)
+    field(:failure_reason, :string)
     field(:contract_address_hash, Hash.Address, null: false)
 
     timestamps()
@@ -35,7 +36,7 @@ defmodule Explorer.Chain.SmartContract.Proxy.VerificationStatus do
   @spec changeset(Explorer.Chain.SmartContract.Proxy.VerificationStatus.t()) :: Ecto.Changeset.t()
   def changeset(%__MODULE__{} = struct, params \\ %{}) do
     struct
-    |> cast(params, @required_fields)
+    |> cast(params, [:failure_reason | @required_fields])
     |> validate_required(@required_fields)
     |> unique_constraint(:uid, name: :proxy_smart_contract_verification_statuses_pkey)
   end
@@ -59,10 +60,10 @@ defmodule Explorer.Chain.SmartContract.Proxy.VerificationStatus do
     Updates verification status
   """
   @spec update_status(String.t(), status()) :: __MODULE__.t()
-  def update_status(uid, status) do
+  def update_status(uid, status, reason \\ nil) do
     __MODULE__
     |> Repo.get_by(uid: uid)
-    |> changeset(%{status: status})
+    |> changeset(%{status: status, failure_reason: reason})
     |> Repo.update()
   end
 
@@ -120,5 +121,14 @@ defmodule Explorer.Chain.SmartContract.Proxy.VerificationStatus do
   @spec set_proxy_verification_result(Implementation.t() | :empty | :error, String.t()) :: __MODULE__.t()
   def set_proxy_verification_result(%Implementation{}, uid), do: update_status(uid, :pass)
 
-  def set_proxy_verification_result(_empty_or_error, uid), do: update_status(uid, :fail)
+  def set_proxy_verification_result(:error, uid),
+    do: update_status(uid, :fail, "Implementation lookup failed. Please retry.")
+
+  def set_proxy_verification_result(_empty, uid),
+    do:
+      update_status(
+        uid,
+        :fail,
+        "A corresponding implementation contract was unfortunately not detected for the proxy address."
+      )
 end

@@ -145,7 +145,7 @@ defmodule Explorer.SmartContract.Solidity.Publisher do
          "sourceFiles" => _,
          "compilerSettings" => _
        } = result_params} ->
-        process_rust_verifier_response(result_params, address_hash, params, false, true)
+        process_rust_verifier_response(result_params, address_hash, params, true, true)
 
       {:error, error} ->
         {:error, unverified_smart_contract(address_hash, params, error, nil, true)}

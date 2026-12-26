@@ -86,12 +86,28 @@ defmodule Explorer.SmartContract.Solidity.PublisherWorker do
   defp publish_and_update_status(method, args, address_hash, uid) do
     VerificationStatus.insert_status(uid, :pending, address_hash)
 
-    case apply(Publisher, method, args) do
+    case publish_result(method, args) do
       {:ok, _contract} ->
         VerificationStatus.update_status(uid, :pass)
 
-      {:error, _changeset} ->
-        VerificationStatus.update_status(uid, :fail)
+      {:error, reason} ->
+        VerificationStatus.update_status(uid, :fail, failure_reason(reason))
     end
+  end
+
+  defp publish_result(method, args) do
+    apply(Publisher, method, args)
+  rescue
+    exception ->
+      Logger.error("Verification worker failed: #{inspect(exception.__struct__)}")
+      {:error, :worker}
+  end
+
+  defp failure_reason(%Ecto.Changeset{errors: [{_, {message, _}} | _]}) do
+    String.slice(message, 0, 512)
+  end
+
+  defp failure_reason(_) do
+    "Verification worker failed. Please retry."
   end
 end

@@ -52,6 +52,7 @@ defmodule BlockScoutWeb.API.V2.UtilsController do
         Transaction.decoded_input_data(
           %Transaction{
             input: data,
+            to_address_hash: address_hash && elem(address_hash, 1),
             to_address: %Address{contract_code: %Data{bytes: ""}, smart_contract: smart_contract}
           },
           @api_true

@@ -1,6 +1,8 @@
 defmodule ConfigHelperTest do
   use ExUnit.Case
 
+  alias ExUnit.CaptureLog
+
   setup do
     current_env_vars = System.get_env()
     clear_env_variables()
@@ -96,6 +98,70 @@ defmodule ConfigHelperTest do
     end
   end
 
+  test "URL parsing preserves authenticated endpoints and adds missing schemes" do
+    for helper <- [ConfigHelper, Utils.ConfigHelper] do
+      for scheme <- ~w(https http ws wss postgres postgresql redis rediss) do
+        value = "#{scheme}://user:p%40ss@[::1]:1234/path?q=one"
+        System.put_env("TEST_URL", value)
+        assert helper.parse_url_env_var("TEST_URL") == value
+      end
+
+      for value <- ["service:4000/", "//service:4000/"] do
+        System.put_env("TEST_URL", value)
+        assert helper.parse_url_env_var("TEST_URL") == "https://service:4000"
+        assert helper.parse_url_env_var("TEST_URL", nil, true) == "https://service:4000/"
+      end
+
+      for value <- ["postgres:///db?host=/var/lib/postgresql", "redis:///0"] do
+        System.put_env("TEST_URL", value)
+        assert helper.parse_url_env_var("TEST_URL") == value
+      end
+
+      System.put_env("TEST_URL", "")
+      assert helper.parse_url_env_var("TEST_URL", "redis://[::1]/") == "redis://[::1]"
+      assert is_nil(helper.parse_url_env_var("TEST_URL"))
+    end
+  end
+
+  test "HTTP endpoints require an explicit HTTP or HTTPS scheme" do
+    System.delete_env("TEST_URL")
+    assert is_nil(ConfigHelper.parse_http_url_env_var("TEST_URL"))
+
+    for url <- ["http://node.example:8545", "https://gateway.example/rpc"] do
+      System.put_env("TEST_URL", " #{url}/ ")
+      assert ConfigHelper.parse_http_url_env_var("TEST_URL") == url
+    end
+
+    for url <- ["private", "//private", "wss://private", "https:///private", "http://private:70000"] do
+      System.put_env("TEST_URL", url)
+
+      log =
+        CaptureLog.capture_log(fn ->
+          assert is_nil(ConfigHelper.parse_http_url_env_var("TEST_URL"))
+        end)
+
+      assert log =~ "Invalid URL in TEST_URL"
+      refute log =~ "private"
+    end
+  end
+
+  test "invalid URLs only identify the variable in logs" do
+    for helper <- [ConfigHelper, Utils.ConfigHelper] do
+      System.put_env("TEST_URL", "https://sensitive@bad value:70000")
+
+      log =
+        CaptureLog.capture_log(fn ->
+          assert is_nil(helper.parse_url_env_var("TEST_URL"))
+          System.put_env("TEST_URL", "https:///sensitive")
+          assert is_nil(helper.parse_url_env_var("TEST_URL"))
+        end)
+
+      assert log =~ "TEST_URL"
+      refute log =~ "sensitive"
+      refute log =~ "bad value"
+    end
+  end
+
   describe "parse_microservice_url/2" do
     test "returns nil when the service is disabled and no URL is set" do
       assert ConfigHelper.parse_microservice_url("MICROSERVICE_METADATA_URL", "MICROSERVICE_METADATA_ENABLED") == nil
@@ -112,7 +178,7 @@ defmodule ConfigHelperTest do
     test "raises when an enabled service has no usable URL" do
       System.put_env("MICROSERVICE_METADATA_ENABLED", "true")
 
-      for url <- [nil, "", "metadata.example", "wss://metadata.example"] do
+      for url <- [nil, "", "bad url", "wss://metadata.example"] do
         if url,
           do: System.put_env("MICROSERVICE_METADATA_URL", url),
           else: System.delete_env("MICROSERVICE_METADATA_URL")
