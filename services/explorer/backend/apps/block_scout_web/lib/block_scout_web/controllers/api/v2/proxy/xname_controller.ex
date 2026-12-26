@@ -5,6 +5,8 @@ defmodule BlockScoutWeb.API.V2.Proxy.XnameController do
 
   alias Explorer.ThirdPartyIntegrations.Xname
 
+  plug(BlockScoutWeb.Plug.CheckProxy, {Xname, [:api_key, :service_url]})
+
   action_fallback(BlockScoutWeb.API.V2.FallbackController)
 
   @doc """

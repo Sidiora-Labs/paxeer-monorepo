@@ -5,6 +5,8 @@ defmodule BlockScoutWeb.API.V2.Proxy.NovesFiController do
   alias BlockScoutWeb.API.V2.TransactionController
   alias Explorer.ThirdPartyIntegrations.NovesFi
 
+  plug(BlockScoutWeb.Plug.CheckProxy, {NovesFi, [:api_key, :chain_name, :service_url]})
+
   action_fallback(BlockScoutWeb.API.V2.FallbackController)
 
   @doc """
