@@ -184,7 +184,7 @@ defmodule BlockScoutWeb.API.V2.PageReadsTest do
       with_mock Repo, [:passthrough],
         all: fn query ->
           Repo.query!("SELECT pg_sleep(3)")
-          :meck.passthrough([query])
+          Repo.all(query, [])
         end do
         {elapsed, response} = :timer.tc(fn -> get(conn, path) end)
         assert response.status == 200
