@@ -326,11 +326,19 @@ impl AbiRegistry {
     /// Adds one ABI.
     pub fn insert(&mut self, abi: LoadedAbi) {
         let slot = self.abis.len();
+        // The configured roles take precedence over overlapping directory ABIs.
+        let role = abi.address.is_some()
+            && matches!(
+                abi.contract.as_str(),
+                "names_registry" | "names_registrar" | "names_controller" | "names_resolver"
+            );
         for (index, event) in abi.events.iter().enumerate() {
-            self.by_topic
-                .entry(event.topic)
-                .or_default()
-                .push((slot, index));
+            let candidates = self.by_topic.entry(event.topic).or_default();
+            if role {
+                candidates.insert(0, (slot, index));
+            } else {
+                candidates.push((slot, index));
+            }
         }
         self.abis.push(abi);
     }

@@ -45,3 +45,4 @@ tools/qualification/output
 !docker/platform-indexer/package-abis.sh
 !docker/platform-indexer/health-config.sh
 !docker/platform-indexer/init.sh
+!docker/platform-indexer/entrypoint.sh

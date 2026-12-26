@@ -12,8 +12,10 @@ serve) ;;
 *) echo "usage: indexer-init backfill | serve" >&2; exit 2 ;;
 esac
 
-# Names-only deployments have no chain source or TLS backfill volume.
+# Names-only serving uses the EVM source directly.
 if [ "${LAYERX_INDEXER_NAMES_ONLY:-0}" = 1 ] && [ "$1" = serve ]; then
+	export LAYERX_INDEXER_DB="${LAYERX_INDEXER_DB:-/data/state/indexer.sqlite}"
+	mkdir -p "$(dirname "$LAYERX_INDEXER_DB")"
 	exec /usr/local/bin/layerx-indexer
 fi
 

@@ -260,9 +260,10 @@ fn assert_other_name_logs(chain: &Value) -> Checked<()> {
             .collect::<Result<Vec<_>, _>>()?;
         let data = unhex(log["data"].as_str().ok_or("data missing")?)?;
         assert!(registry.decode_log([0xee; 20], &topics, &data)?.is_none());
-        assert!(registry
-            .decode_log(config().reverse, &topics, &data)?
-            .is_none());
+        assert_eq!(
+            registry.decode_log(config().reverse, &topics, &data)?.is_some(),
+            action == "name_changed"
+        );
         let (_, decoded) = registry
             .decode_log(emitter, &topics, &data)?
             .ok_or("event missing")?;
@@ -291,7 +292,7 @@ fn assert_name_reopen_events(
     assert_eq!(all[7]["action"], "set_text");
     assert_eq!(all[7]["data"]["args"]["key"], "url");
     assert_eq!(all[7]["data"]["args"]["value"], "https://alice.pax");
-    assert_eq!(all[8]["action"], "reverse_name_set");
+    assert_eq!(all[8]["action"], "name_changed");
     assert_eq!(all[8]["node"], chain["reverse_node"]);
     assert_eq!(all[8]["data"]["contract"], "names_resolver");
     assert_eq!(all[8]["data"]["event"], "NameChanged");
@@ -506,11 +507,12 @@ fn names_rollback_replays_the_view() -> Checked<()> {
     drop(store);
     let store = Store::open(&database.0)?;
     head.store(1, Ordering::SeqCst);
-    assert_eq!(
-        ingester.step(&store)?,
-        StepOutcome::RolledBack { fork: Some(1) }
-    );
+    assert_eq!(ingester.step(&store)?, StepOutcome::Idle);
     let connection = database.read()?;
+    assert_eq!(events(&connection)?.len(), 9);
+    assert_eq!(store.names_height()?, Some(3));
+    assert_eq!(store.cursor("paxeer")?.ok_or("cursor")?.position, 3);
+    store.rollback("paxeer", Some(1))?;
     let row =
         name(&connection, chain["node"].as_str().ok_or("node missing")?)?.ok_or("name missing")?;
     assert_eq!(row["owner"], chain["alice"]);
@@ -601,7 +603,7 @@ fn declarations(source: &str) -> Vec<String> {
 fn names_abi_topics_match_the_interface() -> Checked<()> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../..");
     let abis = names_abi(&config())?;
-    assert_eq!(abis.len(), 4);
+    assert_eq!(abis.len(), 5);
     assert_eq!(
         abis.iter()
             .map(|abi| (abi.contract.as_str(), abi.address))
@@ -611,6 +613,7 @@ fn names_abi_topics_match_the_interface() -> Checked<()> {
             ("names_registrar", Some(config().registrar)),
             ("names_controller", Some(config().controller)),
             ("names_resolver", Some(config().resolver)),
+            ("names_resolver", Some(config().reverse)),
         ]
     );
     let events: Vec<_> = abis.iter().flat_map(|abi| &abi.events).collect();

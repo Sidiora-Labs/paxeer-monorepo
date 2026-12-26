@@ -20,5 +20,6 @@ COPY docker/platform-indexer/files.tsv /etc/layerx/files.tsv
 COPY --chmod=0555 services/platform/hosted/indexer/env-init.sh /usr/local/bin/indexer-env-init
 COPY --chmod=0555 docker/platform-indexer/health-config.sh /usr/local/bin/indexer-health-config
 COPY --chmod=0555 docker/platform-indexer/init.sh /usr/local/bin/indexer-init
-ENTRYPOINT ["/usr/local/bin/layerx-env-files", "/usr/local/bin/indexer-init"]
+COPY --chmod=0555 docker/platform-indexer/entrypoint.sh /usr/local/bin/indexer-entrypoint
+ENTRYPOINT ["/usr/local/bin/indexer-entrypoint"]
 CMD ["serve"]

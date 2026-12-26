@@ -32,10 +32,31 @@ impl NamesConfig {
     pub fn from_lookup(
         lookup: &impl Fn(&str) -> Option<String>,
     ) -> Result<Option<Self>, IndexError> {
+        let unified = lookup("LAYERX_INDEXER_NAMES_ADDRESS");
         let keys = ["REGISTRY", "REGISTRAR", "CONTROLLER", "RESOLVER", "REVERSE"];
         let values = keys.map(|key| lookup(&format!("LAYERX_INDEXER_NAMES_{key}")));
-        if values.iter().all(Option::is_none) {
+        if unified.is_none() && values.iter().all(Option::is_none) {
             return Ok(None);
+        }
+        if unified.is_some() && values.iter().any(Option::is_some) {
+            return Err(IndexError::Config(
+                "LAYERX_INDEXER_NAMES_ADDRESS cannot be combined with role-specific names addresses"
+                    .to_owned(),
+            ));
+        }
+        if let Some(value) = unified {
+            let address = unhex_fixed(&value).map_err(|_| {
+                IndexError::Config(
+                    "LAYERX_INDEXER_NAMES_ADDRESS must be a 20-byte address".to_owned(),
+                )
+            })?;
+            return Ok(Some(Self {
+                registry: address,
+                registrar: address,
+                controller: address,
+                resolver: address,
+                reverse: address,
+            }));
         }
         let mut addresses = [[0; 20]; 5];
         for (index, value) in values.iter().enumerate() {
@@ -71,6 +92,7 @@ pub fn names_abi(config: &NamesConfig) -> Result<Vec<LoadedAbi>, IndexError> {
         ("names_registrar", config.registrar),
         ("names_controller", config.controller),
         ("names_resolver", config.resolver),
+        ("names_resolver", config.reverse),
     ]
     .into_iter()
     .map(|(contract, address)| {
@@ -97,10 +119,13 @@ pub fn child_node(parent: [u8; 32], label: [u8; 32]) -> [u8; 32] {
 }
 
 #[must_use]
-pub fn reverse_node(sender: &str) -> Option<[u8; 32]> {
-    let address = unhex_fixed::<20>(sender).ok()?;
-    let reverse = child_node([0; 32], keccak(b"reverse"));
-    let addr_reverse = child_node(reverse, keccak(b"addr"));
+pub fn reverse_node(address: &str) -> Option<[u8; 32]> {
+    static PARENT: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
+    let address = unhex_fixed::<20>(address).ok()?;
+    let addr_reverse = *PARENT.get_or_init(|| {
+        let reverse = child_node([0; 32], keccak(b"reverse"));
+        child_node(reverse, keccak(b"addr"))
+    });
     Some(child_node(
         addr_reverse,
         keccak(crate::codec::hex(&address).as_bytes()),
@@ -198,13 +223,8 @@ pub fn decode(event: &DecodedEvent, sender: &str, timestamp: u64) -> Option<Name
         ("names_resolver", "TextChanged") => (bytes32("node")?, "set_text"),
         ("names_resolver", "NameChanged") => {
             put("name", "name")?;
-            let node = bytes32("node")?;
-            let action = if node == reverse_node(sender)? {
-                "reverse_name_set"
-            } else {
-                "name_changed"
-            };
-            (node, action)
+            // Forward confirmation is evaluated against current state at read time.
+            (bytes32("node")?, "name_changed")
         }
         _ => return None,
     };
@@ -218,4 +238,40 @@ pub fn decode(event: &DecodedEvent, sender: &str, timestamp: u64) -> Option<Name
         timestamp,
         data: json!({"contract": event.contract, "event": event.name, "args": event.args, "changes": changes}),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_address_binds_every_role() {
+        let config = NamesConfig::from_lookup(&|name| {
+            (name == "LAYERX_INDEXER_NAMES_ADDRESS")
+                .then(|| "0x0000000000000000000000000000000000001abc".to_owned())
+        })
+        .unwrap_or_else(|error| panic!("{error}"))
+        .unwrap_or_else(|| panic!("names config"));
+        assert_eq!(config.registry, config.registrar);
+        assert_eq!(config.registry, config.controller);
+        assert_eq!(config.registry, config.resolver);
+        assert_eq!(config.registry, config.reverse);
+        assert_eq!(config.registry[19], 0xbc);
+    }
+
+    #[test]
+    fn one_address_rejects_role_overrides() {
+        let result = NamesConfig::from_lookup(&|name| match name {
+            "LAYERX_INDEXER_NAMES_ADDRESS" => {
+                Some("0x0000000000000000000000000000000000001abc".to_owned())
+            }
+            "LAYERX_INDEXER_NAMES_REGISTRY" => {
+                Some("0x0000000000000000000000000000000000001abd".to_owned())
+            }
+            _ => None,
+        });
+        assert!(
+            matches!(result, Err(IndexError::Config(message)) if message.contains("cannot be combined"))
+        );
+    }
 }

@@ -1485,7 +1485,14 @@ impl PaxeerIngester {
         store.record_source_head(CHAIN, Some(head))?;
         let cursor = store.cursor(CHAIN)?;
         if let Some(cursor) = &cursor {
-            if self.block_hash(cursor.position)?.as_deref() != Some(cursor.hash.as_str()) {
+            // A lagging peer is not evidence of a fork.
+            if head < cursor.position {
+                return Ok(StepOutcome::Idle);
+            }
+            let hash = self.block_hash(cursor.position)?.ok_or_else(|| {
+                IndexError::Source(format!("cursor block {} unavailable", cursor.position))
+            })?;
+            if hash != cursor.hash {
                 return self.reorg(store, cursor.position);
             }
         }
