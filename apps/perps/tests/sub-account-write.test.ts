@@ -258,11 +258,18 @@ function theWriteOfASubAccountNamesNoSigner() {
 }
 
 function theCloseOfAPositionKeepsItsIdAndItsWholeFlag() {
-  for (const path of [
-    "../packages/hooks/src/next/positions/usePositionClose.ts",
-    "../packages/ui-positions/src/components/closeAllPositions/closeAllPositions.script.tsx",
+  for (const paths of [
+    [
+      "../packages/hooks/src/next/positions/usePositionClose.ts",
+      "../packages/hooks/src/next/positions/positionCloseRequest.ts",
+    ],
+    [
+      "../packages/ui-positions/src/components/closeAllPositions/closeAllPositions.script.tsx",
+    ],
   ]) {
-    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    const source = paths
+      .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+      .join("\n");
     assert.match(source, /\bnative_position_id\b/);
     assert.match(source, /\bnative_close_all\b/);
     assert.match(source, /\buseSubAccountMutation\s*\(/);

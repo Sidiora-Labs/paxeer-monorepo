@@ -3,6 +3,7 @@ import { API, SDKError } from "@paxeer-network/types";
 import {
   infoFieldsOfTicker,
   priceWindowChange,
+  changeFraction,
   dailyPriceRange,
 } from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
 import { useQuery } from "../useQuery";
@@ -35,10 +36,20 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
   }
   const marketMap = useMarketMap();
   const bootstrap = getAuthenticatedFeedMarket(symbol);
-  const { data: queriedInfo } = useQuery<API.MarketInfo>(
+  const { data: queriedInfo } = useQuery<Partial<API.MarketInfo>>(
     `/v1/public/futures/${symbol}`,
     {
-      fallbackData: bootstrap as API.MarketInfo | undefined,
+      fallbackData: bootstrap
+        ? {
+            symbol,
+            mark_price: bootstrap.mark_price ?? undefined,
+            index_price: bootstrap.index_price ?? undefined,
+            last_funding_rate_hourly: bootstrap.last_funding_rate_hourly,
+            "24h_open": bootstrap.mark_price_24h ?? undefined,
+            "24h_high": bootstrap.high_24h ?? undefined,
+            "24h_low": bootstrap.low_24h ?? undefined,
+          }
+        : undefined,
       revalidateOnFocus: false,
       revalidateOnMount: bootstrap == null,
       refreshInterval: DIRECT_TICKER_REFRESH_MS,
@@ -107,15 +118,14 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
   }, [markPrices, symbol]);
 
   const value = useMemo(() => {
-    // Keep the catalog's window figures together. During reconnect, match
-    // the order form as soon as it has an independently fresh mark.
+    // During reconnect use the same fresh mark as the order form.
     if (snapshot) {
       const mark = snapshot.mark_price;
-      const open = snapshot.price_24h;
-      const change = priceWindowChange(mark, open);
+      const open = snapshot.mark_price_24h;
       const price = retained
         ? (markPrice ?? (isPriceFresh(snapshot, now) ? mark : undefined))
         : (mark ?? undefined);
+      const change = priceWindowChange(price, open);
       const index = snapshot.index_price;
       return {
         ...info,
@@ -131,9 +141,11 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
         "24h_amount": snapshot.volume_24h,
         "24h_volume": snapshot.amount_24h,
         "24h_volumn": snapshot.amount_24h,
-        change: change === null ? undefined : change / 100,
+        change: changeFraction(change),
         "24h_change":
-          change === null || mark === null ? undefined : mark - open,
+          change === null || price == null || open == null
+            ? undefined
+            : price - open,
       };
     }
     if (!info) return null;
@@ -158,18 +170,22 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
         !Number.isFinite(effectiveMarkPrice)
       )
         return info;
-      const change = priceWindowChange(effectiveMarkPrice, info["24h_open"]);
+      const open = info["24h_open"];
+      const change = priceWindowChange(effectiveMarkPrice, open);
       return {
         ...info,
         mark_price: effectiveMarkPrice,
         "24h_close": effectiveMarkPrice,
-        change: change === null ? undefined : change / 100,
+        "24h_open": open,
+        change: changeFraction(change),
         "24h_change":
-          change === null ? undefined : effectiveMarkPrice - info["24h_open"],
+          change === null || open == null
+            ? undefined
+            : effectiveMarkPrice - open,
       };
     }
 
-    const displayPrice = effectiveMarkPrice ?? ticker.close;
+    const displayPrice = effectiveMarkPrice;
 
     const config: any = {
       ...info,
@@ -184,9 +200,11 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
     config["24h_close"] = displayPrice;
 
     const change = priceWindowChange(displayPrice, ticker.open);
-    config["change"] = change === null ? undefined : change / 100;
+    config["change"] = changeFraction(change);
     config["24h_change"] =
-      change === null ? undefined : displayPrice - ticker.open;
+      change === null || displayPrice == null
+        ? undefined
+        : displayPrice - ticker.open;
     return config;
   }, [
     snapshot,

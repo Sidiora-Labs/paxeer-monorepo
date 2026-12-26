@@ -37,6 +37,7 @@ export const OrderBook: React.FC<OrderBookState & { className?: string }> = (
         />
       ) : (
         <DesktopOrderBook
+          symbol={props.symbol}
           level={props.level}
           asks={props.asks!}
           bids={props.bids!}

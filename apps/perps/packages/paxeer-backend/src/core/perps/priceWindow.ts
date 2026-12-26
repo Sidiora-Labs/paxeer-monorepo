@@ -1,3 +1,5 @@
+import Decimal from "decimal.js";
+
 export function priceWindowChange(
   price: number | null | undefined,
   price24h: number | null | undefined,
@@ -12,6 +14,20 @@ export function priceWindowChange(
   )
     return null;
   return (price / price24h - 1) * 100;
+}
+
+// Market percentages are displayed with two places, truncated toward zero.
+// Give every view a neutral sign when those two places are both zero.
+export function changeFraction(percent: number | null): number | undefined {
+  if (percent === null) return undefined;
+  return Math.abs(percent) < 0.01 ? 0 : percent / 100;
+}
+
+// Match the loaded header's two-place, toward-zero numeral formatting.
+export function formatWindowChange(absolute: number, percent: number): string {
+  const amount = new Decimal(absolute).toDecimalPlaces(2, Decimal.ROUND_DOWN);
+  const rate = new Decimal(changeFraction(percent) ?? 0).mul(100);
+  return `${amount.toFixed(2)} / ${rate.toFixed(2, Decimal.ROUND_DOWN)}%`;
 }
 
 type TickerRow = {

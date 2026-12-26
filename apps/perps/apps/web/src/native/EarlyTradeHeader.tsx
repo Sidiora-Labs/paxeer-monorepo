@@ -1,7 +1,12 @@
 import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { useEffect, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
-import { preconnectMarketsStream } from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
+import {
+  preconnectMarketsStream,
+  useMarkOpen,
+  withMarkOpen,
+} from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
+import { formatWindowChange } from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
 import { toNativeSymbol } from "@paxeer-network/paxeer-backend/nativeMetadata";
 import { fundingRateDisplay } from "@paxeer-network/hooks";
 import {
@@ -33,18 +38,9 @@ function fundingDisplay(value: bigint | null | undefined): string {
 
 function changeDisplay(quote: EarlyMarketQuote): string {
   const mark = quote.mark_price;
-  const previous = quote.price_24h;
-  const absolute =
-    typeof mark === "number" &&
-    typeof previous === "number" &&
-    Number.isFinite(mark) &&
-    Number.isFinite(previous)
-      ? mark - previous
-      : undefined;
-  const decimals = quoteDecimals(mark);
-  if (absolute == null || !Number.isFinite(absolute))
-    return display(quote.change_24h, 2, "%");
-  return `${display(absolute, decimals)} / ${display(quote.change_24h, 2, "%")}`;
+  const previous = quote.mark_price_24h;
+  if (mark == null || previous == null || quote.change_24h == null) return "--";
+  return formatWindowChange(mark - previous, quote.change_24h);
 }
 
 function quoteDecimals(value: number | null | undefined): number {
@@ -75,6 +71,9 @@ export function EarlyTradeHeader() {
   const { t } = useTranslation();
   const [symbol, setSymbol] = useState("PERP_ETH_USDC");
   const [quote, setQuote] = useState<EarlyMarketQuote>();
+
+  const open = useMarkOpen(quote?.symbol);
+  const current = quote && withMarkOpen(quote, open);
 
   useEffect(() => {
     preconnectMarketsStream();
@@ -111,7 +110,7 @@ export function EarlyTradeHeader() {
                 {t(label)}
               </div>
               <div className="oui-data-value oui-num oui-text-sm">
-                {quote ? render(quote) : "--"}
+                {current ? render(current) : "--"}
               </div>
             </div>
           ))}

@@ -1,3 +1,9 @@
+import {
+  priceWindowChange,
+  changeFraction,
+} from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
+import { usePausedMarkets } from "@paxeer-network/paxeer-backend/marketPause";
+import { toNativeSymbol } from "@paxeer-network/paxeer-backend/nativeMetadata";
 import { useContext, useEffect, useId, useMemo, useState } from "react";
 import { API, WSMessage } from "@paxeer-network/types";
 import { fundingWadDecimal } from "@paxeer-network/paxeer-backend/core/perps/fundingRate";
@@ -305,6 +311,7 @@ export const useMarkets = (
   type: MarketsType = MarketsType.ALL,
 ): [MarketsItem[], MarketsStore] => {
   const { data: futures } = useMarketsStream();
+  const paused = usePausedMarkets();
   const symbolsInfo = useSymbolsInfo();
   const rwaSymbolsInfo = useRwaSymbolsInfo();
 
@@ -313,7 +320,12 @@ export const useMarkets = (
   const { favorites, recent, newListing } = store;
 
   const markets = useMemo(() => {
-    const markets = addFieldToMarkets(futures, symbolsInfo, rwaSymbolsInfo);
+    const markets = addFieldToMarkets(
+      futures,
+      symbolsInfo,
+      rwaSymbolsInfo,
+      paused,
+    );
     return filterMarkets({
       markets,
       favorites,
@@ -323,6 +335,7 @@ export const useMarkets = (
     });
   }, [
     futures,
+    paused,
     symbolsInfo,
     rwaSymbolsInfo,
     favorites,
@@ -344,6 +357,7 @@ const addFieldToMarkets = (
   futures: WSMessage.Ticker[] | null,
   symbolsInfo: SymbolsInfo,
   rwaSymbolsInfo: RwaSymbolsInfo,
+  paused: ReturnType<typeof usePausedMarkets>,
 ) => {
   return (futures || [])?.map((item: any) => {
     const info = symbolsInfo[item.symbol];
@@ -365,11 +379,9 @@ const addFieldToMarkets = (
       leverage: getLeverage(info("base_imr")),
       openInterest: getOpenInterest(item.open_interest, item.index_price),
       "8h_funding": fundingRate8h(item, info("funding_period")),
-      change: get24hChange({
-        change: item.change,
-        close: item.mark_price,
-        open: item["24h_open"],
-      }),
+      change: paused.has(toNativeSymbol(item.symbol))
+        ? undefined
+        : changeFraction(priceWindowChange(item.mark_price, item["24h_open"])),
       // The native catalogue classifies markets even without session data.
       isRwa: item.is_rwa ?? info("is_rwa") ?? !!rwaInfo,
       isPreTge: Boolean(item.is_pretge ?? info("is_pretge")),
@@ -380,25 +392,6 @@ const addFieldToMarkets = (
     } as MarketsItem;
   });
 };
-
-function isEmpty(value: unknown) {
-  return value === undefined || value === null;
-}
-
-function get24hChange(params: { change: number; close: number; open: number }) {
-  const { change, close, open } = params;
-
-  if (change !== undefined) {
-    return change;
-  }
-
-  if (!isEmpty(close) && !isEmpty(open)) {
-    if (open === 0) {
-      return 0;
-    }
-    return new Decimal(close).minus(open).div(open).toNumber();
-  }
-}
 
 function getLeverage(base_imr: number) {
   return base_imr ? 1 / base_imr : undefined;

@@ -13,6 +13,7 @@ import {
   Text,
   VectorIcon,
 } from "@paxeer-network/ui";
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { BasicSymbolInfo } from "../../../types/types";
 import { BuySellRatioBar, BuySellRatio } from "../../base/orderBook";
 import {
@@ -106,33 +107,45 @@ export const OrderBook: FC<OrderBookProps> = (props) => {
             setShowBuySellRatio={setShowBuySellRatio}
           />
         </Flex>
-        <MarkPrice lastPrice={lastPrice} markPrice={markPrice} />
-        <Header quote={quote} base={base} />
-        {/* Bids on the left and asks on the right, best prices at the top,
-            meeting at the centre. Asks arrive highest first, so their list is
-            shown in reverse. */}
-        <div className="oui-grid oui-w-full oui-grid-cols-2">
-          <Bids data={props.bids} />
-          <div className="[&_.oui-orderBook-list]:oui-flex-col-reverse">
-            <Asks data={props.asks} />
+        <MarketPrice
+          symbol={props.symbol}
+          noticeClassName={cn(
+            "oui-w-full oui-content-center oui-break-words oui-text-center",
+            // The phone tab sizes to ten rows plus prices, headings and depth
+            // (6rem), with another 2rem for the optional ratio and its margin.
+            showBuySellRatio
+              ? "oui-min-h-[calc(10*var(--oui-row-book)+8rem)]"
+              : "oui-min-h-[calc(10*var(--oui-row-book)+6rem)]",
+          )}
+        >
+          <MarkPrice lastPrice={lastPrice} markPrice={markPrice} />
+          <Header quote={quote} base={base} />
+          {/* Bids on the left and asks on the right, best prices at the top,
+              meeting at the centre. Asks arrive highest first, so their list is
+              shown in reverse. */}
+          <div className="oui-grid oui-w-full oui-grid-cols-2">
+            <Bids data={props.bids} />
+            <div className="[&_.oui-orderBook-list]:oui-flex-col-reverse">
+              <Asks data={props.asks} />
+            </div>
           </div>
-        </div>
-        <DepthSelect
-          depth={props.depths || EMPTY_LIST}
-          value={props.activeDepth}
-          onChange={onDepthChange}
-        />
-        {showBuySellRatio && (
-          <BuySellRatioBar
-            ratio={buySellRatio || null}
-            className="oui-px-0 oui-text-3xs oui-h-6 oui-mt-2"
+          <DepthSelect
+            depth={props.depths || EMPTY_LIST}
+            value={props.activeDepth}
+            onChange={onDepthChange}
           />
-        )}
-        {isLoading && (
-          <div className="oui-absolute oui-inset-0 oui-z-10 oui-flex oui-h-full oui-min-h-96 oui-items-center oui-justify-center oui-bg-base-10/70">
-            <Spinner />
-          </div>
-        )}
+          {showBuySellRatio && (
+            <BuySellRatioBar
+              ratio={buySellRatio || null}
+              className="oui-px-0 oui-text-3xs oui-h-6 oui-mt-2"
+            />
+          )}
+          {isLoading && (
+            <div className="oui-absolute oui-inset-0 oui-z-10 oui-flex oui-h-full oui-min-h-96 oui-items-center oui-justify-center oui-bg-base-10/70">
+              <Spinner />
+            </div>
+          )}
+        </MarketPrice>
       </Flex>
     </OrderBookProvider>
   );
