@@ -757,9 +757,9 @@ func (p *pilot) broadcast(ctx context.Context, placementOK ...func() bool) error
 	if a.Intent.Request.Method == Place {
 		err = p.submit(ctx, tx, a.Intent.Request.Method, stillValid)
 	} else {
-		var unanswered bool
-		err, unanswered = p.sendCancel(ctx, tx, 1500*time.Millisecond)
-		_ = unanswered
+		sendCtx, cancel := p.cancelContext(ctx, 1)
+		err, _ = p.sendCancel(sendCtx, tx, 1500*time.Millisecond)
+		cancel()
 	}
 	p.addPhase(&p.stepSend, sendStarted)
 	p.stepLastSend = time.Now()

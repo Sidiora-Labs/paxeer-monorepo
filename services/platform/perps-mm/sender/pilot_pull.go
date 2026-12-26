@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"sync"
 	"time"
 
 	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
@@ -80,6 +81,102 @@ func slicesContainsTrue(values []bool) bool {
 	return false
 }
 
+var errNonceWindow = errors.New("nonce outside nonce window")
+
+// A worker owns one signed nonce, including its retries. Only the committed
+// prefix can retire workers. The caller still verifies every receipt by hash.
+func (p *pilot) sendCancelWindow(ctx context.Context, txs []*types.Transaction, poll func(context.Context) (uint64, error)) error {
+	first := txs[0].Nonce()
+	end := first + uint64(len(txs))
+	var workers sync.WaitGroup
+	stops := make([]context.CancelFunc, 0, len(txs))
+	defer func() {
+		for _, stop := range stops {
+			stop()
+		}
+		workers.Wait()
+	}()
+
+	// Count the union of active RPC intervals even when retries overlap.
+	var mu sync.Mutex
+	var opened time.Time
+	active := 0
+	for _, tx := range txs {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		attempt, stop := context.WithCancel(ctx)
+		stops = append(stops, stop)
+		written := new(sync.WaitGroup)
+		written.Add(1)
+		if p.sendRPC != nil {
+			written.Add(1)
+		}
+		workers.Go(func() {
+			gate := written
+			for {
+				mu.Lock()
+				if active == 0 {
+					opened = time.Now()
+				}
+				active++
+				p.stepSends++
+				mu.Unlock()
+				err, _ := p.sendCancelOrdered(attempt, tx, 1500*time.Millisecond, gate)
+				gate = nil
+				mu.Lock()
+				active--
+				if active == 0 {
+					p.addPhase(&p.stepSend, opened)
+					p.stepLastSend = time.Now()
+					p.stepWriteAtSend = p.stepWriteTotal
+				}
+				if err == nil && p.afterSend != nil {
+					p.afterSend()
+				}
+				mu.Unlock()
+
+				// Reoffer a refused nonce promptly even if another request
+				// remains silent. Allow time for accepted writes to mine.
+				delay := 400 * time.Millisecond
+				if err != nil && !submissionUnanswered(err) {
+					delay = 80 * time.Millisecond
+				}
+				select {
+				case <-attempt.Done():
+					return
+				case <-time.After(delay):
+				}
+			}
+		})
+		written.Wait()
+	}
+
+	next := first
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(45 * time.Millisecond):
+		}
+		n, err := poll(ctx)
+		if err == errNonceWindow {
+			return err
+		}
+		if err != nil || n < next {
+			// A failed read or lagging node cannot undo a mined prefix.
+			continue
+		}
+		for next < n {
+			stops[next-first]()
+			next++
+		}
+		if n == end {
+			return nil
+		}
+	}
+}
+
 // Recover by hash, including when killed after admission of a prefix.
 // Admission is ordered. No receipt wait occurs between submissions.
 func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) (err error) {
@@ -106,55 +203,52 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 		txs[i] = tx
 	}
 	end := first + uint64(len(w))
-	var retry time.Time
-	fastCancel := false
-	for {
-		committed = first
-		if !fresh {
-			var err error
-			committed, err = retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
-			if err != nil {
-				return err
+	readNonce := func(ctx context.Context) (uint64, error) {
+		n, err := retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
+		if err != nil {
+			return 0, err
+		}
+		// Validate against the whole window, even when resuming a suffix.
+		if n < first || n > end {
+			return 0, errNonceWindow
+		}
+		committed, committedKnown = max(committed, n), true
+		return n, nil
+	}
+	if !fresh {
+		if _, err := readNonce(ctx); err != nil {
+			return err
+		}
+	}
+	if !placing && committed < end {
+		sendCtx, cancel := p.cancelContext(ctx, len(w))
+		err = p.sendCancelWindow(sendCtx, txs[committed-first:], readNonce)
+		cancel()
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			// All senders have joined. Spend only the nonce read in the
+			// reserve to check for mining during the last interrupted poll.
+			_, read, _ := p.timing.stats()
+			final, stop := context.WithTimeout(ctx, read+50*time.Millisecond)
+			if _, readErr := readNonce(final); readErr == errNonceWindow {
+				err = readErr
+			} else if readErr == nil && committed == end {
+				err = nil
 			}
-			committedKnown = true
+			stop()
 		}
-		fresh = false
-		if committed < first || committed > end {
-			return errors.New("nonce outside nonce window")
+		if err != nil {
+			return err
 		}
-		if committed == end {
-			break
-		}
-		// Never replay a placement after an interruption or an ambiguous write.
-		if !placing && time.Now().After(retry) {
-			for _, tx := range txs[committed-first:] {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				// Even a failed RPC can mean accepted. Reconcile the entire suffix.
-				sendStarted := time.Now()
-				timeout := 1500 * time.Millisecond
-				if fastCancel {
-					timeout = 500 * time.Millisecond
-				}
-				err, unanswered := p.sendCancel(ctx, tx, timeout)
-				if unanswered {
-					fastCancel = true
-				}
-				p.addPhase(&p.stepSend, sendStarted)
-				p.stepLastSend = time.Now()
-				p.stepWriteAtSend = p.stepWriteTotal
-				p.stepSends++
-				if err == nil && p.afterSend != nil {
-					p.afterSend()
-				}
-			}
-			retry = time.Now().Add(400 * time.Millisecond)
-		}
+	}
+	// Never replay a placement after an interruption or an ambiguous write.
+	for committed != end {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(45 * time.Millisecond):
+		}
+		if _, err := readNonce(ctx); err != nil {
+			return err
 		}
 	}
 	receipts := make([]*types.Receipt, len(w))

@@ -129,11 +129,24 @@ func (p *pilot) fits(ctx context.Context, s bookState, issued, remaining int) bo
 	// The watchdog and receipt reserve cover tail reads. Forecast the
 	// ordered prefix at typical latency, then re-evaluate after each RPC.
 	send := time.Duration(remaining) * typical
-	settle := time.Duration(1+2*p.waves(issued+remaining))*read + 500*time.Millisecond
+	settle := p.receiptReserve(issued+remaining, read)
 	deadline, ok := ctx.Deadline()
 	now := time.Now()
 	return ctx.Err() == nil && s.fresh(p.cfg) &&
 		now.Add(send).Before(time.Unix(int64(s.Head.Timestamp)+5, 0)) &&
 		now.Add(send).Before(time.UnixMilli(int64(s.Feed.TimestampMs+p.cfg.PriceSeconds*1000))) &&
 		(!ok || now.Add(send+settle).Before(deadline))
+}
+
+func (p *pilot) receiptReserve(n int, read time.Duration) time.Duration {
+	return time.Duration(1+2*p.waves(n))*read + 500*time.Millisecond
+}
+
+// Leave the parent deadline intact for the final nonce, receipts and blocks.
+func (p *pilot) cancelContext(ctx context.Context, n int) (context.Context, context.CancelFunc) {
+	if end, ok := ctx.Deadline(); ok {
+		_, read, _ := p.timing.stats()
+		return context.WithDeadline(ctx, end.Add(-p.receiptReserve(n, read)))
+	}
+	return context.WithCancel(ctx)
 }

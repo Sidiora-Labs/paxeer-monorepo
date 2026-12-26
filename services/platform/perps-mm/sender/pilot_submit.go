@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"sync"
 	"time"
@@ -91,58 +92,105 @@ func (p *pilot) submit(ctx context.Context, tx *types.Transaction, method Method
 // sendCancel bounds each attempt independently. The retry uses the same
 // signed bytes, and a fresh primary connection when no secondary is present.
 func (p *pilot) sendCancel(ctx context.Context, tx *types.Transaction, timeout time.Duration) (error, bool) {
+	return p.sendCancelOrdered(ctx, tx, timeout, nil)
+}
+
+// Release the next nonce once both requests have left, without waiting for
+// replies. A failure before the write must release the next nonce too.
+func (p *pilot) sendCancelOrdered(ctx context.Context, tx *types.Transaction, timeout time.Duration, written *sync.WaitGroup) (error, bool) {
 	if p.sendMu == nil {
 		p.sendMu = new(sync.Mutex)
 	}
 	p.sendMu.Lock()
-	prefer2 := p.preferSend2 && time.Since(p.sendSwitched) < 60*time.Second
 	first, second := p.rpc, p.sendRPC
 	firstNode, secondNode := 1, 2
-	if prefer2 {
+	if second != nil && p.preferSend2 && time.Since(p.sendSwitched) < 60*time.Second {
 		first, second = second, first
 		firstNode, secondNode = 2, 1
 	}
 	p.sendMu.Unlock()
-	baseCtx := context.WithoutCancel(ctx)
-	try := func(client *ethclient.Client, d time.Duration) error {
-		attempt := context.WithValue(ctx, submission{}, true)
-		attempt, cancel := context.WithTimeout(attempt, d)
+
+	ctx = context.WithValue(ctx, submission{}, true)
+	try := func(ctx context.Context, client *ethclient.Client) error {
+		attempt, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		return client.SendTransaction(attempt, tx)
+		if written != nil {
+			done := sync.OnceFunc(written.Done)
+			defer done()
+			attempt = httptrace.WithClientTrace(attempt, &httptrace.ClientTrace{
+				WroteRequest: func(httptrace.WroteRequestInfo) { done() },
+			})
+		}
+		for {
+			err := client.SendTransaction(attempt, tx)
+			if err == nil || !strings.Contains(strings.ToLower(err.Error()), "nonce too high") {
+				return err
+			}
+			// This front can catch up independently of a silent sibling.
+			select {
+			case <-attempt.Done():
+				return attempt.Err()
+			case <-time.After(80 * time.Millisecond):
+			}
+		}
+	}
+	if second != nil {
+		// Only acceptance, proof of mining or the attempt/step deadline
+		// can cut short an unanswered write. A refusal cannot win the race.
+		type result struct {
+			node int
+			err  error
+			ms   int64
+		}
+		both, cancel := context.WithCancel(ctx)
+		defer cancel()
+		results := make(chan result, 2)
+		var sends sync.WaitGroup
+		send := func(node int, client *ethclient.Client) {
+			started := time.Now()
+			err := try(both, client)
+			results <- result{node, err, time.Since(started).Milliseconds()}
+		}
+		sends.Go(func() { send(firstNode, first) })
+		sends.Go(func() { send(secondNode, second) })
+		var elapsed [3]int64
+		var failure error
+		winner := 0
+		for range 2 {
+			r := <-results
+			elapsed[r.node] = r.ms
+			if r.err == nil || knownSubmission(r.err) {
+				if winner == 0 {
+					winner = r.node
+					cancel()
+					p.rememberSendNode(winner)
+				}
+			} else if failure == nil || submissionUnanswered(failure) {
+				failure = r.err
+			}
+		}
+		sends.Wait()
+		answer, node := "error", secondNode
+		if winner != 0 {
+			answer, node, failure = "ok", winner, nil
+		}
+		if !p.keeper {
+			fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=%s node=%d\n", CancelClient, tx.Nonce(), elapsed[firstNode], elapsed[secondNode], answer, node)
+		}
+		return failure, true
 	}
 	started := time.Now()
-	err := try(first, timeout)
+	err := try(ctx, first)
 	if err == nil || knownSubmission(err) {
 		p.rememberSendNode(firstNode)
 		return nil, false
 	}
-	if !submissionUnanswered(err) {
+	if ctx.Err() != nil || !submissionUnanswered(err) {
 		return err, false
 	}
 	firstMS := time.Since(started).Milliseconds()
-	if second != nil {
-		secondStarted := time.Now()
-		retryCtx := context.WithValue(baseCtx, submission{}, true)
-		retryCtx, retryCancel := context.WithTimeout(retryCtx, 1500*time.Millisecond)
-		err2 := second.SendTransaction(retryCtx, tx)
-		retryCancel()
-		secondMS := time.Since(secondStarted).Milliseconds()
-		answer := "error"
-		if err2 == nil || knownSubmission(err2) {
-			answer = "ok"
-			p.rememberSendNode(secondNode)
-		}
-		if !p.keeper {
-			fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=%s node=%d\n", CancelClient, tx.Nonce(), firstMS, secondMS, answer, secondNode)
-		}
-		if err2 == nil || knownSubmission(err2) {
-			return nil, true
-		}
-		return err2, true
-	}
 	secondStarted := time.Now()
-	retryCtx := context.WithValue(baseCtx, submission{}, true)
-	retryCtx, retryCancel := context.WithTimeout(retryCtx, 1500*time.Millisecond)
+	retryCtx, retryCancel := context.WithTimeout(ctx, timeout)
 	defer retryCancel()
 	base, _ := http.DefaultTransport.(*http.Transport)
 	transport := http.DefaultTransport
