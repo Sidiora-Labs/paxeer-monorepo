@@ -13,6 +13,7 @@ import type { TimeChartItem } from 'toolkit/components/charts';
 import { ChartWidgetContent, useChartZoom } from 'toolkit/components/charts';
 import { Hint } from 'toolkit/components/Hint/Hint';
 import { chartStyles, useChartsConfig } from 'ui/shared/chart/config';
+import HistoryStart from 'ui/shared/HistoryStart';
 import IconSvg from 'ui/shared/IconSvg';
 import { STATS_INTERVALS } from 'ui/stats/constants';
 
@@ -150,6 +151,7 @@ const ChartWidgetPanel = ({
       { (currentValue !== undefined || showMissingValue || isLoading) && (
         <Skeleton loading={ isLoading } mt={ 1 } fontSize="18px" fontWeight="semibold" color="text.primary" w="fit-content" minH="1lh" flexShrink={ 0 }>
           <chakra.span data-chart-value color={ currentValue === undefined ? 'text.muted' : undefined }>{ !isLoading && (currentValue ?? '—') }</chakra.span>
+          { id === 'accountsGrowth' && !isLoading && currentValue !== undefined && <HistoryStart inline/> }
         </Skeleton>
       ) }
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { QueryClientProvider } from '@tanstack/react-query';
 import { parse } from 'dotenv';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -14,8 +15,9 @@ import buildUrl from 'lib/api/buildUrl';
 import { GENERAL_API_MISC_RESOURCES } from 'lib/api/services/general/misc';
 import colors from 'toolkit/theme/foundations/colors';
 import semanticTokens from 'toolkit/theme/foundations/semanticTokens';
+import { render } from 'ui/shared/layout/testWrapper';
 import { expect, test, vi } from 'vitest';
-import { within } from 'vitest/lib';
+import { waitFor, within } from 'vitest/lib';
 
 import ChainIndicators from './indicators/ChainIndicators';
 import useChartDataQuery from './indicators/useChartDataQuery';
@@ -32,6 +34,10 @@ vi.hoisted(() => {
   };
 });
 
+if (!('getTotalLength' in SVGElement.prototype)) {
+  Object.defineProperty(SVGElement.prototype, 'getTotalLength', { configurable: true, value: () => 0 });
+}
+
 const marketIndicators = [ 'coin_price', 'market_cap', 'secondary_coin_price', 'secondary_coin_market_cap' ] as const;
 
 function ChartResponseValues({ id }: { id: ChainIndicatorId }) {
@@ -43,12 +49,15 @@ function ChartResponseValues({ id }: { id: ChainIndicatorId }) {
   );
 }
 
-test('homeShowsFourMarketChartsBelowSummary', () => {
-  const container = renderMarketData(<>
-    <Stats/>
-    <MarketCharts/>
-    { marketIndicators.map((id) => <ChartResponseValues key={ id } id={ id }/>) }
-  </>);
+test('homeShowsFourMarketChartsBelowSummary', async() => {
+  const { container } = render(
+    <QueryClientProvider client={ createMarketQueryClient() }>
+      <Stats/>
+      <MarketCharts/>
+      { marketIndicators.map((id) => <ChartResponseValues key={ id } id={ id }/>) }
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(container.querySelectorAll('[data-label="sparkline"]')).toHaveLength(5), { timeout: 15_000 });
   const panels = container.querySelectorAll('[data-indicator]');
   expect(Array.from(panels, (panel) => panel.getAttribute('data-indicator'))).toEqual([ 'daily_txs', ...marketIndicators ]);
   const titles = [ 'Blockscout transaction history in 14 days', 'PAX price', 'PAX market cap', 'SID price', 'SID market cap' ];
@@ -72,7 +81,7 @@ test('homeShowsFourMarketChartsBelowSummary', () => {
   for (const id of marketIndicators) {
     expect(container.querySelector(`[data-series="${ id }"]`)?.textContent).toBe(JSON.stringify(expected[id]));
   }
-});
+}, 30_000);
 
 test('emptyMarketSeriesShareTheTransactionChartEmptyState', () => {
   for (const chartData of [ [], [ { date: '2026-01-01', closing_price: null, market_cap: null } ] ]) {

@@ -4,16 +4,19 @@ import config from 'configs/app';
 
 import { getIncipioPoolsSnapshot, replaceIncipioPoolLabels, subscribeIncipioPools } from './incipioPools';
 
-let loaderStarted = false;
+let subscribers = 0;
+let stopLoader: (() => void) | undefined;
+
 function startIncipioPoolLoader() {
-  if (loaderStarted) return;
-  loaderStarted = true;
+  const controller = new AbortController();
+  const { signal } = controller;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryIndex = 0;
   let readInFlight = false;
   let readDue = true;
 
   const schedule = (delay: number) => {
+    if (signal.aborted) return;
     if (retryTimer) clearTimeout(retryTimer);
     readDue = false;
     retryTimer = setTimeout(() => {
@@ -24,13 +27,14 @@ function startIncipioPoolLoader() {
   };
 
   async function load() {
-    if (readInFlight || document.visibilityState !== 'visible') return;
+    if (signal.aborted || readInFlight || document.visibilityState !== 'visible') return;
     readInFlight = true;
     readDue = false;
     try {
-      const response = await fetch(`${ config.app.basePath }/node-api/incipio-pools`);
+      const response = await fetch(`${ config.app.basePath }/node-api/incipio-pools`, { signal });
       if (!response.ok) throw new Error(`incipio pools ${ response.status }`);
       const body = await response.json() as { complete?: unknown; pools?: Array<{ address?: unknown; tokenAddress?: unknown; symbol?: unknown }> };
+      if (signal.aborted) return;
       if (Array.isArray(body.pools)) {
         const pools = body.pools.filter((pool): pool is { address: string; tokenAddress: string; symbol: string } =>
           typeof pool.address === 'string' && typeof pool.tokenAddress === 'string' && typeof pool.symbol === 'string');
@@ -57,15 +61,29 @@ function startIncipioPoolLoader() {
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
   // The first read waits for a quiet page, so that it never stands before the search field or the first rows.
-  if ('requestIdleCallback' in window) window.requestIdleCallback(() => void load(), { timeout: 10_000 });
-  else setTimeout(() => void load(), 3_000);
+  const idle = 'requestIdleCallback' in window ? window.requestIdleCallback(() => void load(), { timeout: 10_000 }) : undefined;
+  if (idle === undefined) retryTimer = setTimeout(() => void load(), 3_000);
+
+  return () => {
+    controller.abort();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    if (idle !== undefined) window.cancelIdleCallback(idle);
+    clearTimeout(retryTimer);
+  };
 }
 
 export default function useIncipioPools() {
   const snapshot = React.useSyncExternalStore(subscribeIncipioPools, getIncipioPoolsSnapshot, getIncipioPoolsSnapshot);
 
   React.useEffect(() => {
-    startIncipioPoolLoader();
+    subscribers++;
+    stopLoader ??= startIncipioPoolLoader();
+    return () => {
+      if (--subscribers === 0) {
+        stopLoader?.();
+        stopLoader = undefined;
+      }
+    };
   }, []);
 
   return snapshot;

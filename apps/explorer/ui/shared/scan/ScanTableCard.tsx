@@ -1,6 +1,8 @@
 import { Box, chakra, Flex } from '@chakra-ui/react';
 import React from 'react';
 
+import HistoryStart from 'ui/shared/HistoryStart';
+
 export type ScanTableCountKind = 'more_than' | 'total' | 'latest';
 
 export interface ScanTableCount {
@@ -12,6 +14,7 @@ export interface ScanTableCount {
 
 export interface ScanTableCardProps {
   title: React.ReactNode;
+  historical?: boolean;
   note?: React.ReactNode;
   actions?: React.ReactNode;
   pagination?: React.ReactNode;
@@ -56,7 +59,7 @@ const BODY_GUTTER = {
   },
 };
 
-const ScanTableCard = ({ title, note, actions, pagination, showRows, children, className }: ScanTableCardProps) => {
+const ScanTableCard = ({ title, historical, note, actions, pagination, showRows, children, className }: ScanTableCardProps) => {
   const hasFooter = Boolean(showRows || pagination);
 
   return (
@@ -85,6 +88,7 @@ const ScanTableCard = ({ title, note, actions, pagination, showRows, children, c
       >
         <Box minW={ 0 }>
           <chakra.p textStyle="sm" fontWeight="medium" color="text.primary" data-title>{ title }</chakra.p>
+          { historical && <HistoryStart/> }
           { note && <chakra.p textStyle="xs" color="text.muted" data-note>{ note }</chakra.p> }
         </Box>
         <Flex alignItems="center" flexWrap="wrap" columnGap={ 2 } rowGap={ 2 } minW={ 0 } data-actions>

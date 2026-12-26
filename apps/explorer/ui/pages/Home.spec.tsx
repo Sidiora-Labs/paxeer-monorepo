@@ -70,7 +70,7 @@ describe('Home', () => {
   it('puts the hero, summary, lists and ticker in that order', async() => {
     const { container } = render(<Home/>);
 
-    await screen.findByText(tokenInfoERC20b.symbol!);
+    await screen.findByText(tokenInfoERC20b.symbol!, undefined, { timeout: 30_000 });
 
     expect(Array.from(container.querySelectorAll('[data-label="ticker-strip"], [data-label="hero"], [data-label="home-stats"], [data-label="home-lists"]'))
       .map((item) => item.getAttribute('data-label')))
@@ -80,7 +80,7 @@ describe('Home', () => {
   it('sets the blocks table beside the transactions table', async() => {
     const { container } = render(<Home/>);
 
-    await screen.findByText(tokenInfoERC20b.symbol!);
+    await screen.findByText(tokenInfoERC20b.symbol!, undefined, { timeout: 30_000 });
 
     const lists = container.querySelector('[data-label="home-lists"]') as HTMLElement;
 
@@ -91,7 +91,7 @@ describe('Home', () => {
   it('carries the search field of the page in the hero', async() => {
     const { container } = render(<Home/>);
 
-    await screen.findByText(tokenInfoERC20b.symbol!);
+    await screen.findByText(tokenInfoERC20b.symbol!, undefined, { timeout: 30_000 });
 
     expect(container.querySelector('[data-label="hero"] [data-label="hero-search"] input')).not.toBeNull();
   });

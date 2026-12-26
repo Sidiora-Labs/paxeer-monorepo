@@ -173,6 +173,50 @@ function expectedRecipeStyles(styles: SystemStyleObject) {
   return system.layers.wrap('recipes', system.css(styles));
 }
 
+function contrast(foreground: string, background: string) {
+  const rgb = (hex: string) => [ 1, 3, 5 ].map(start => parseInt(hex.slice(start, start + 2), 16));
+  const backdrop = rgb(background);
+  const [ red, green, blue, alpha = 1 ] = foreground.startsWith('rgba') ?
+    foreground.slice(5, -1).split(',').map(Number) : rgb(foreground);
+  const rendered = [ red, green, blue ].map((channel, i) => Math.round(channel * alpha + backdrop[i] * (1 - alpha)));
+
+  const luminance = (channels: Array<number>) => {
+    const [ r, g, b ] = channels.map(channel => {
+      const value = channel / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const a = luminance(rendered);
+  const b = luminance(backdrop);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+test('checkboxes, radios and switches have contrasting controls and marks in both modes', () => {
+  const selected = { bg: 'accentFill', borderColor: 'accentFill', color: 'control.mark' };
+  expect(system.sva(system.getSlotRecipe('checkbox'))({ variant: 'solid' }).control).toMatchObject(expectedRecipeStyles({
+    borderColor: 'checkbox.control.border',
+    '&:is([data-state=checked], [data-state=indeterminate])': selected,
+  }));
+  expect(system.sva(system.getSlotRecipe('radioGroup'))({ variant: 'solid' }).itemControl).toMatchObject(expectedRecipeStyles({
+    borderColor: 'radio.control.border', _checked: selected,
+  }));
+  const toggle = system.sva(system.getSlotRecipe('switch'))({ variant: 'primary' });
+  expect(toggle.control).toMatchObject(expectedRecipeStyles({ bg: 'switch.primary.bg', _checked: { bg: 'accentFill' } }));
+  expect(toggle.thumb).toMatchObject(expectedRecipeStyles({ bg: 'control.mark' }));
+
+  for (const mode of [ '_light', '_dark' ] as const) {
+    const colour = (name: string) => resolveColour(`colors.${ name }`, mode);
+    expect(contrast(colour('control.mark'), colour('accentFill'))).toBeGreaterThanOrEqual(3);
+    for (const token of [
+      'accentFill', 'checkbox.control.border', 'checkbox.control.border.hover',
+      'radio.control.border', 'radio.control.border.hover', 'switch.primary.bg',
+    ]) {
+      expect(contrast(colour(token), colour('surface'))).toBeGreaterThanOrEqual(3);
+    }
+  }
+});
+
 test('recipes resolve to the visual system', () => {
   for (const variant of [ 'line', 'scan' ] as const) {
     const table = system.sva(system.getSlotRecipe('table'))({ variant, size: 'md' });

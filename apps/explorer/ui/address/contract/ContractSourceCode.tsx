@@ -8,6 +8,7 @@ import { route } from 'nextjs/routes';
 import config from 'configs/app';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import formatLanguageName from 'lib/contracts/formatLanguageName';
+import { isLaunchpadSurfaceRuntime } from 'lib/contracts/launchpadSurfaces';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
@@ -17,6 +18,7 @@ import formatFilePath from 'ui/shared/monaco/utils/formatFilePath';
 
 import ContractCodeIdes from './ContractCodeIdes';
 import ContractExternalLibraries from './ContractExternalLibraries';
+import { getVerifiedTwin } from './utils';
 
 function getEditorData(contractInfo: SmartContract | undefined) {
   if (!contractInfo || !contractInfo.source_code) {
@@ -50,15 +52,19 @@ interface Props {
   data: SmartContract | undefined;
   sourceAddress: string;
   isLoading?: boolean;
+  isRetired?: boolean;
 }
 
-export const ContractSourceCode = ({ data, isLoading, sourceAddress }: Props) => {
+export const ContractSourceCode = ({ data, isLoading, isRetired, sourceAddress }: Props) => {
 
   const multichainContext = useMultichainContext();
 
   const editorData = React.useMemo(() => {
     return getEditorData(data);
   }, [ data ]);
+
+  const sourceOwner = editorData && !isLoading && !isRetired && !data?.is_verified &&
+    !isLaunchpadSurfaceRuntime(data?.deployed_bytecode) && !getVerifiedTwin(data) && data?.verified_twin_address_hash;
 
   const heading = (
     <Skeleton loading={ isLoading } fontWeight={ 500 }>
@@ -131,6 +137,18 @@ export const ContractSourceCode = ({ data, isLoading, sourceAddress }: Props) =>
         { ides }
         { copyToClipboard }
       </Flex>
+      { sourceOwner && (
+        <Text mb={ 3 } color="text.secondary" textStyle="sm">
+          This contract is not verified. The source below belongs to{ ' ' }
+          <Link
+            display="inline"
+            overflowWrap="anywhere"
+            href={ route({ pathname: '/address/[hash]', query: { hash: sourceOwner, tab: 'contract' } }, multichainContext) }
+          >
+            { sourceOwner }
+          </Link>
+        </Text>
+      ) }
       { content }
     </section>
   );

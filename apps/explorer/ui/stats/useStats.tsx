@@ -9,9 +9,9 @@ import useApiQuery from 'lib/api/useApiQuery';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { STATS_CHARTS } from 'stubs/stats';
 
-import { DAILY_TRANSACTIONS, EXPLORER_CHART_SECTIONS } from './explorerCharts';
-import { getStatsChartTitle } from './statsServiceLabels';
-import useStatsService from './useStatsService';
+import { DAILY_TRANSACTIONS, EXPLORER_CHART_SECTIONS, hasDailyEvm } from './explorerCharts';
+import { getStatsChartTitle, showServiceLine } from './statsServiceLabels';
+import useStatsService, { isPaxscanStats } from './useStatsService';
 
 function isSectionMatches(section: stats.LineChartSection, currentSection: string): boolean {
   return currentSection === 'all' || section.id === currentSection;
@@ -29,10 +29,16 @@ export default function useStats({ chain }: Props = {}) {
   const router = useRouter();
   const hasStatsService = useStatsService(chain);
 
+  const [ failedLines, setFailedLines ] = useState<Array<string>>([]);
+  const onLineError = useCallback((id: string) => {
+    setFailedLines(previous => previous.includes(id) ? previous : [ ...previous, id ]);
+  }, []);
+
   const serviceQuery = useApiQuery('stats:lines', {
     queryOptions: {
       enabled: hasStatsService,
-      placeholderData: STATS_CHARTS,
+      placeholderData: isPaxscanStats ? undefined : STATS_CHARTS,
+      ...(isPaxscanStats && { throwOnError: false }),
     },
     chain,
   });
@@ -40,10 +46,30 @@ export default function useStats({ chain }: Props = {}) {
   const data = useMemo(() => {
     const sections = hasStatsService ? serviceQuery.data?.sections : EXPLORER_CHART_SECTIONS;
     const daily = EXPLORER_CHART_SECTIONS[0].charts.filter(({ id }) => {
-      if (id === 'newEvmTxns') return history.data?.chart_data?.some(row => row.evm_transactions_count != null);
+      if (id === 'newEvmTxns') return hasDailyEvm(history.data);
       if (id === 'newPriceSubmissions') return history.data?.chart_data?.some(row => row.price_submissions_count != null);
       return true;
     });
+    if (isPaxscanStats) {
+      const hasEvm = history.isPending ? undefined : hasDailyEvm(history.data);
+      const merged = EXPLORER_CHART_SECTIONS.map(section => ({
+        ...section,
+        charts: section.id === 'transactions' ? [ DAILY_TRANSACTIONS, ...daily.slice(1) ] : [ ...section.charts ],
+      }));
+      const seen = new Set<string>(failedLines);
+      for (const section of sections || []) {
+        const charts = section.charts.filter(({ id }) => {
+          if (!showServiceLine(id, hasEvm) || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        }).map(chart => ({ ...chart, title: getStatsChartTitle(chart) }));
+        if (!charts.length) continue;
+        const group = merged.find(item => item.id === section.id);
+        if (group) group.charts.push(...charts);
+        else merged.push({ ...section, charts });
+      }
+      return { sections: merged };
+    }
     return {
       sections: (sections || []).map((section) => {
         const charts = section.charts.map(chart => ({ ...chart, title: getStatsChartTitle(chart) }));
@@ -51,16 +77,18 @@ export default function useStats({ chain }: Props = {}) {
         return { ...section, charts: hasStatsService ? [ DAILY_TRANSACTIONS, ...daily.slice(1), ...charts ] : daily };
       }),
     };
-  }, [ hasStatsService, serviceQuery.data, history.data ]);
+  }, [ hasStatsService, serviceQuery.data, history.data, history.isPending, failedLines ]);
   const isPlaceholderData = hasStatsService && serviceQuery.isPlaceholderData;
-  const isError = hasStatsService && serviceQuery.isError;
+  const isError = !isPaxscanStats && hasStatsService && serviceQuery.isError;
+  const serviceError = serviceQuery.isError || failedLines.length > 0;
 
-  const [ currentSection, setCurrentSection ] = useState('all');
+  const [ selectedSection, setCurrentSection ] = useState('all');
   const [ filterQuery, setFilterQuery ] = useState('');
   const [ initialFilterQuery, setInitialFilterQuery ] = React.useState('');
   const [ interval, setInterval ] = useState<StatsIntervalIds>('oneMonth');
   const sectionIds = useMemo(() => data?.sections?.map(({ id }) => id), [ data ]);
 
+  const currentSection = sectionIds.includes(selectedSection) ? selectedSection : 'all';
   React.useEffect(() => {
     if (!isPlaceholderData && !isError) {
       const chartId = getQueryParamString(router.query.chartId);
@@ -71,9 +99,7 @@ export default function useStats({ chain }: Props = {}) {
         router.replace({ pathname: '/stats' }, undefined, { scroll: false });
       }
     }
-  // run only when data is loaded
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ isPlaceholderData ]);
+  }, [ data, isPlaceholderData, isError, router ]);
 
   const displayedCharts = React.useMemo(() => {
     return data?.sections
@@ -92,6 +118,7 @@ export default function useStats({ chain }: Props = {}) {
   }, []);
 
   const handleIntervalChange = useCallback((newInterval: StatsIntervalIds) => {
+    setFailedLines([]);
     setInterval(newInterval);
   }, []);
 
@@ -102,6 +129,8 @@ export default function useStats({ chain }: Props = {}) {
   return React.useMemo(() => ({
     sections: data?.sections,
     sectionIds,
+    serviceError,
+    onLineError,
     isPlaceholderData,
     isError,
     initialFilterQuery,
@@ -115,6 +144,8 @@ export default function useStats({ chain }: Props = {}) {
   }), [
     data,
     sectionIds,
+    serviceError,
+    onLineError,
     isPlaceholderData,
     isError,
     initialFilterQuery,

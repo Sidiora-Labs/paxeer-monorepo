@@ -71,12 +71,13 @@ describe('Transactions', () => {
     expect(row.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }, PAGE_TIMEOUT);
 
-  it('counts the transactions of the chain in the card header', async() => {
+  it('distinguishes the complete list count from the chain statistic', async() => {
     const { container } = render(<Transactions/>);
 
     await waitFor(() => {
       expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-        .toBe('A total of 82,258,122 transactions found');
+        .toBe('A total of 3 transactions found');
+      expect(container.querySelector('[data-scan-stat="Total transactions"] [data-value]')?.textContent).toBe('100,000,000');
     }, { timeout: WAIT_TIMEOUT });
   }, PAGE_TIMEOUT);
 });
