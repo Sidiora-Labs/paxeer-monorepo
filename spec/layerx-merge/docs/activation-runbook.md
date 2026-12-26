@@ -40,6 +40,13 @@ handler is a function inside `RegisterUpgradeHandlers`.
 | v7.1.0 | inline | records the height; stores and module versions stay |
 | v7.2.0 | inline | records the height; stores and module versions stay |
 | v7.2.1 | runPerpsV2Upgrade | migrates the perps module from version 1; adds no store |
+| v7.4.0 | runNamesUpgrade | initializes native names at `0x1028`, sets the names module version to 1 and adds no store |
+
+The names handler requires the scheduled height to match the current positive
+block height. It rejects existing code at `0x1028` or occupied parameter slots,
+including the pause and pending governance slots. It validates the `names`
+object in the plan info (or the genesis defaults if omitted), writes the root
+owners and parameters, then sets the `0xfe` code marker.
 
 ## Merge stores
 

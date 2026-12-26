@@ -10,8 +10,8 @@ committed. The EVM chain ID is `125` (`0x7d`); public node JSON-RPC uses the roo
 
 Release **v7.4.0** carries the governed minor plan **v7.4.0**. Both fields in
 [`tools/release/version.json`](tools/release/version.json) must read `v7.4.0`.
-[`node/upgrades.go`](node/upgrades.go) registers the handler for
-[`NamesUpgrade`](precompiles/names/layout.go).
+[`node/upgrades.go`](node/upgrades.go) declares and registers `NamesUpgrade`.
+It takes the plan name from [the names precompile](precompiles/names/layout.go).
 Check the applied heights of `v7.0`, `v7.1.0` and `v7.2.0` in that order.
 
 Read the [release notes](docs/release/7.4.0-release-notes.md) and use the
