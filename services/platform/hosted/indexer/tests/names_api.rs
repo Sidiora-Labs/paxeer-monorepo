@@ -611,3 +611,82 @@ fn both_clients_can_list_names_but_cannot_select_other_chains() -> Checked<()> {
     );
     Ok(())
 }
+
+#[test]
+fn names_readiness_uses_the_names_lag_limit() -> Checked<()> {
+    let store = Store::open_in_memory()?;
+    let readiness = api::Readiness {
+        sources: vec!["paxeer"],
+        stall_after_secs: 30,
+        max_units_per_step: 64,
+        ..Default::default()
+    };
+    store.start_source("paxeer")?;
+    node(Arc::new(AtomicU64::new(2)))?.step(&store)?;
+    for (head, status, lag) in [
+        (Some(3), 200, Some(1)),
+        (Some(102), 200, Some(100)),
+        (Some(103), 503, Some(101)),
+        (Some(2), 200, Some(0)),
+        (None, 503, None),
+        (Some(1), 503, None),
+    ] {
+        store.record_source_head("paxeer", head)?;
+        store.record_source_success("paxeer", head, Some(2))?;
+        let response = api::route_with(&store, &readiness, "GET", "/readyz/names");
+        assert_eq!(response.status, status, "head {head:?}");
+        assert_eq!(
+            serde_json::from_str::<Value>(&response.body)?,
+            json!({
+                "status": if status == 200 { "ready" } else { "unavailable" },
+                "source_head": head, "indexed_cursor": 2, "names_cursor": 2, "lag": lag
+            })
+        );
+        if head == Some(102) {
+            assert_eq!(
+                api::readiness_document(&store, &readiness)?.sources[0].state,
+                "catching_up"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn names_readiness_requires_fresh_success_and_matching_cursors() -> Checked<()> {
+    let database = Database::new();
+    let store = Store::open(&database.0)?;
+    let readiness = api::Readiness {
+        sources: vec!["paxeer"],
+        stall_after_secs: 30,
+        ..Default::default()
+    };
+    let probe = || api::route_with(&store, &readiness, "GET", "/readyz/names");
+    store.start_source("paxeer")?;
+    store.record_source_head("paxeer", Some(2))?;
+    store.record_source_success("paxeer", Some(2), None)?;
+    let missing = probe();
+    assert_eq!(missing.status, 503);
+    assert_eq!(
+        serde_json::from_str::<Value>(&missing.body)?.get("lag"),
+        Some(&Value::Null)
+    );
+
+    node(Arc::new(AtomicU64::new(2)))?.step(&store)?;
+    store.record_source_success("paxeer", Some(2), Some(2))?;
+    assert_eq!(probe().status, 200);
+    let connection = rusqlite::Connection::open(&database.0)?;
+    connection.execute("UPDATE source_observations SET last_success_at = last_success_at - 31 WHERE chain = 'paxeer'", [])?;
+    assert_eq!(
+        api::readiness_document(&store, &readiness)?.sources[0].state,
+        "stalled"
+    );
+    assert_eq!(probe().status, 503);
+
+    store.record_source_success("paxeer", Some(2), Some(2))?;
+    assert_eq!(probe().status, 200);
+    connection.execute("DELETE FROM name_blocks WHERE position = 2", [])?;
+    assert_eq!(store.names_height()?, Some(1));
+    assert_eq!(probe().status, 503);
+    Ok(())
+}

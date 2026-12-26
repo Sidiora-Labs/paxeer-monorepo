@@ -15,7 +15,9 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::codec::{hex0x, percent_decode, unhex_fixed};
-use crate::store::{NameOrder, NameRecord, Page, Position, Store, MAXIMUM_NAME_RESULTS};
+use crate::store::{
+    NameOrder, NameRecord, Page, Position, SourceObservation, Store, MAXIMUM_NAME_RESULTS,
+};
 use crate::IndexError;
 
 /// Default page size.
@@ -608,34 +610,17 @@ pub fn readiness_document(
         };
         let success = observation.as_ref().and_then(|o| o.last_success_at);
         let failures = observation.as_ref().map_or(0, |o| o.consecutive_failures);
-        let (state, rank) = match success {
-            _ if !observation.as_ref().is_some_and(|o| o.reconciled) => ("starting", 2),
-            Some(at) if at > current => ("stalled", 2),
-            Some(at) if at < readiness.started_at => ("starting", 2),
-            None => ("starting", 2),
-            Some(at) if current.saturating_sub(at) > readiness.stall_after_secs => ("stalled", 2),
-            Some(_) if failures >= FAILING_AFTER => ("failing", 1),
-            Some(_) if failures > 0 => ("retrying", 1),
-            Some(_)
-                if source == "comet"
-                    && observation.as_ref().is_some_and(|o| o.tx_index_disabled) =>
-            {
-                ("index_disabled", 0)
-            }
-            Some(_)
-                if !observation
-                    .as_ref()
-                    .and_then(|o| o.source_head)
-                    .zip(indexed_position)
-                    .is_some_and(|(head, indexed)| {
-                        head.checked_sub(indexed)
-                            .is_some_and(|lag| lag <= readiness.max_units_per_step.max(1))
-                    }) =>
-            {
-                ("catching_up", 1)
-            }
-            Some(_) => ("ready", 0),
-        };
+        let (state, rank) = source_state(
+            readiness,
+            source,
+            observation.as_ref(),
+            current,
+            block_lag(
+                observation.as_ref().and_then(|o| o.source_head),
+                indexed_position,
+            )
+            .is_some_and(|lag| lag <= readiness.max_units_per_step.max(1)),
+        );
         worst = worst.max(rank);
         sources.push(SourceReadiness {
             source: source.to_owned(),
@@ -665,24 +650,53 @@ pub fn readiness_document(
     })
 }
 
+fn block_lag(head: Option<u64>, indexed: Option<u64>) -> Option<u64> {
+    head?.checked_sub(indexed?)
+}
+
+fn source_state(
+    readiness: &Readiness,
+    source: &str,
+    observation: Option<&SourceObservation>,
+    current: u64,
+    within_lag: bool,
+) -> (&'static str, usize) {
+    let Some(observation) = observation.filter(|o| o.reconciled) else {
+        return ("starting", 2);
+    };
+    match observation.last_success_at {
+        Some(at) if at > current => ("stalled", 2),
+        Some(at) if at < readiness.started_at => ("starting", 2),
+        None => ("starting", 2),
+        Some(at) if current.saturating_sub(at) > readiness.stall_after_secs => ("stalled", 2),
+        Some(_) if observation.consecutive_failures >= FAILING_AFTER => ("failing", 1),
+        Some(_) if observation.consecutive_failures > 0 => ("retrying", 1),
+        Some(_) if source == "comet" && observation.tx_index_disabled => ("index_disabled", 0),
+        Some(_) if !within_lag => ("catching_up", 1),
+        Some(_) => ("ready", 0),
+    }
+}
+
 fn names_readiness(store: &Store, readiness: &Readiness) -> Result<Response, IndexError> {
-    let document = readiness_document(store, readiness)?;
-    let source = document
-        .sources
-        .iter()
-        .find(|source| source.source == crate::paxeer::CHAIN);
-    let head = source.and_then(|s| s.source_head);
-    let indexed = source.and_then(|s| s.indexed_cursor);
-    let names = store.names_height()?;
-    let ready = source.is_some_and(|s| s.state == "ready")
-        && head.is_some()
-        && head == indexed
-        && indexed == names;
+    let progress = store.names_progress()?;
+    let indexed = progress.indexed;
+    let names = progress.names;
+    let head = progress.observation.as_ref().and_then(|o| o.source_head);
+    let lag = block_lag(head, indexed);
+    let (state, _) = source_state(
+        readiness,
+        crate::paxeer::CHAIN,
+        progress.observation.as_ref(),
+        unix_now(),
+        lag.is_some_and(|blocks| blocks <= store.names_ready_lag),
+    );
+    let ready =
+        readiness.sources.contains(&crate::paxeer::CHAIN) && state == "ready" && indexed == names;
     Ok(json(
         if ready { 200 } else { 503 },
         &json!({
             "status": if ready {"ready"} else {"unavailable"},
-            "source_head": head, "indexed_cursor": indexed, "names_cursor": names
+            "source_head": head, "indexed_cursor": indexed, "names_cursor": names, "lag": lag
         }),
     ))
 }

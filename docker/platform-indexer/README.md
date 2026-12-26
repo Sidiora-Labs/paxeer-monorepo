@@ -11,3 +11,11 @@ indexer's TLS settings unset. `LAYERX_INDEXER_LISTEN` defaults to
 The public IPv4 and IPv6 listener serves `/api/v1/` (GET, HEAD, POST and
 OPTIONS without credentials) and `/healthz` (the status and body of
 `/readyz/names`). Without `PORT` the indexer runs alone.
+
+`LAYERX_INDEXER_NAMES_READY_LAG` sets the maximum number of blocks the
+index may trail the observed head for names readiness. It defaults to 100
+and accepts nonnegative whole numbers. Set it to 0 to require an exact
+match. The source must be healthy and fresh, and the names cursor must
+match the indexed cursor. The response includes `lag` in blocks. If either
+height is unknown or the peer reports a head below the indexed cursor,
+`lag` is null and the probe returns 503.

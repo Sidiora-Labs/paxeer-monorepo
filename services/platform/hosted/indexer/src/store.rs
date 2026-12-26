@@ -547,8 +547,15 @@ fn add_bond(left: &str, right: &str) -> Result<String, IndexError> {
     Ok(sum)
 }
 
+pub(crate) struct NamesProgress {
+    pub observation: Option<SourceObservation>,
+    pub indexed: Option<u64>,
+    pub names: Option<u64>,
+}
+
 /// The shared `SQLite` store.
 pub struct Store {
+    pub(crate) names_ready_lag: u64,
     connection: Mutex<Connection>,
 }
 
@@ -785,6 +792,9 @@ impl Store {
         Self::migrate_positions(&mut connection)?;
         Self::retire_settlement_documents(&mut connection)?;
         crate::names::migrate(&mut connection)?;
+        let names_ready_lag = std::env::var("LAYERX_INDEXER_NAMES_READY_LAG")
+            .map_or(Ok(100), |s| s.parse::<u64>())
+            .map_err(|_| IndexError::Config("invalid LAYERX_INDEXER_NAMES_READY_LAG".to_owned()))?;
         let grace = std::env::var("LAYERX_INDEXER_NAMES_GRACE_SECONDS")
             .map_or(Ok(90 * 86400), |s| s.parse::<u32>())
             .map_err(|_| {
@@ -797,6 +807,7 @@ impl Store {
           AND CAST(expires_at AS INTEGER) > (SELECT current_time_s FROM name_clock) - {grace}"
         ))?;
         Ok(Self {
+            names_ready_lag,
             connection: Mutex::new(connection),
         })
     }
@@ -2885,7 +2896,31 @@ impl Store {
     /// # Errors
     /// Returns [`IndexError::Store`] on `SQLite` failure.
     pub fn source_observation(&self, chain: &str) -> Result<Option<SourceObservation>, IndexError> {
-        let connection = self.lock()?;
+        Self::read_observation(&*self.lock()?, chain)
+    }
+
+    // A block commit must not split the head and cursor reads across two snapshots.
+    pub(crate) fn names_progress(&self) -> Result<NamesProgress, IndexError> {
+        let mut connection = self.lock()?;
+        let tx = connection.transaction()?;
+        let observation = Self::read_observation(&tx, crate::paxeer::CHAIN)?;
+        let (indexed, names): (Option<i64>, Option<i64>) = tx.query_row(
+            "SELECT (SELECT position FROM cursors WHERE chain = ?1), MAX(position) FROM name_blocks",
+            [crate::paxeer::CHAIN],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        tx.commit()?;
+        Ok(NamesProgress {
+            observation,
+            indexed: indexed.map(unsigned).transpose()?,
+            names: names.map(unsigned).transpose()?,
+        })
+    }
+
+    fn read_observation(
+        connection: &Connection,
+        chain: &str,
+    ) -> Result<Option<SourceObservation>, IndexError> {
         let row = connection
             .query_row(
                 "SELECT source_head, indexed_position, last_success_at, last_error, last_error_at, consecutive_failures,
