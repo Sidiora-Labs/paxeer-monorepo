@@ -8,6 +8,7 @@ export interface SearchResultFutureBlock {
   block_number: number | string;
   block_hash: string;
   timestamp: undefined;
+  isFutureBlock: true;
   url?: string; // not used by the frontend, we build the url ourselves
 }
 

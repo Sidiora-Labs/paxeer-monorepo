@@ -16,7 +16,8 @@ import { paxNames, withoutUnverifiedNames } from 'lib/search/paxNames';
 import { Button } from 'toolkit/chakra/button';
 import AdaptiveTabs from 'toolkit/components/AdaptiveTabs/AdaptiveTabs';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
-import * as regexp from 'toolkit/utils/regexp';
+import { missingBlockResult } from 'ui/block/blockHeight';
+import useLatestBlockQuery from 'ui/block/useLatestBlockQuery';
 import useMarketplaceApps from 'ui/marketplace/useMarketplaceApps';
 import ExternalSearchItem from 'ui/shared/search/ExternalSearchItem';
 import type { ApiCategory, Category, ItemsCategoriesMap } from 'ui/shared/search/utils';
@@ -108,6 +109,10 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
 
   React.useEffect(() => () => debouncedHandleScroll.cancel(), [ debouncedHandleScroll ]);
 
+  const { height } = useLatestBlockQuery();
+  const missingBlock = React.useMemo(() => filter === 'all' ?
+    missingBlockResult(searchTerm, multichainConfig() ? undefined : height) : undefined, [ filter, height, searchTerm ]);
+
   const itemsGroups = React.useMemo(() => {
     if (!query.data && !zetaChainCCTXQuery.data?.items.length && !marketplaceApps.displayedApps) {
       return {};
@@ -140,18 +145,12 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
       map.zetaChainCCTX = zetaChainCCTXQuery.data.items;
     }
 
-    if (filter === 'all' && Object.keys(map).length > 0 && !map.block && regexp.BLOCK_HEIGHT.test(searchTerm) && !multichainConfig()) {
-      map['block'] = [ {
-        type: 'block',
-        block_type: 'block',
-        block_number: searchTerm,
-        block_hash: '',
-        timestamp: undefined,
-      } ];
+    if (Object.keys(map).length > 0 && !map.block && typeof missingBlock === 'object') {
+      map.block = [ missingBlock ];
     }
 
     return map;
-  }, [ names.items, query.data, marketplaceApps.displayedApps, searchTerm, zetaChainCCTXQuery.data?.items, category, filter ]);
+  }, [ names.items, query.data, marketplaceApps.displayedApps, missingBlock, zetaChainCCTXQuery.data?.items, category, filter ]);
 
   React.useEffect(() => {
     const resultCategories = visibleCategories.filter(cat => itemsGroups[cat.id]);
@@ -208,7 +207,10 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
       if (names.unavailable) {
         return <Text>Name service is temporarily unavailable.</Text>;
       }
-      if (filter === 'all' && regexp.BLOCK_HEIGHT.test(searchTerm)) {
+      if (typeof missingBlock === 'string') {
+        return <Text overflowWrap="anywhere">{ missingBlock }</Text>;
+      }
+      if (missingBlock) {
         return (
           <SearchBarSuggestBlockCountdown
             blockHeight={ searchTerm }
@@ -223,6 +225,9 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
 
     return (
       <>
+        { !category && !itemsGroups.block && typeof missingBlock === 'string' && (
+          <Text color="text.secondary" overflowWrap="anywhere" mb={ 2 }>{ missingBlock }</Text>
+        ) }
         { resultCategories.length > 1 && (
           <AdaptiveTabs
             tabs={ categoryTabs }

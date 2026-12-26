@@ -14,16 +14,18 @@ import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 import formatBlockData from 'lib/web3/rpc/formatBlockData';
 import { BLOCK } from 'stubs/block';
-import { GET_BLOCK } from 'stubs/RPC';
 import { SECOND } from 'toolkit/utils/consts';
 
-import useBlockRpcClient from './useBlockRpcClient';
+import { isFutureBlockHeight, parseBlockHeight } from './blockHeight';
+import useLatestBlockQuery from './useLatestBlockQuery';
 
 type RpcResponseType = GetBlockReturnType<Chain, false, 'latest'> | null;
 
 export type BlockQuery = UseQueryResult<Block, ResourceError<{ status: number }>> & {
   isDegradedData: boolean;
   isFutureBlock: boolean;
+  latestBlockHeight?: bigint;
+  isCheckingFallback: boolean;
 };
 
 interface Params {
@@ -32,7 +34,6 @@ interface Params {
 
 export default function useBlockQuery({ heightOrHash }: Params): BlockQuery {
   const [ isRefetchEnabled, setRefetchEnabled ] = React.useState(false);
-  const { rpcClient, chainId } = useBlockRpcClient();
 
   const apiQuery = useApiQuery<'general:block', { status: number }>('general:block', {
     pathParams: { height_or_hash: heightOrHash },
@@ -53,16 +54,8 @@ export default function useBlockQuery({ heightOrHash }: Params): BlockQuery {
     },
   });
 
-  const latestBlockQuery = useQuery({
-    queryKey: [ 'RPC', 'block', chainId, 'latest' ],
-    queryFn: async() => {
-      if (!rpcClient) {
-        return null;
-      }
-      return rpcClient.getBlock({ blockTag: 'latest' });
-    },
-    enabled: rpcClient !== undefined && (apiQuery.isError || apiQuery.errorUpdateCount > 0),
-  });
+  const checkFallback = apiQuery.isError || apiQuery.errorUpdateCount > 0;
+  const { rpcClient, chainId, height, isFetching } = useLatestBlockQuery(checkFallback);
 
   const rpcQuery = useQuery<RpcResponseType, unknown, Block | null>({
     queryKey: [ 'RPC', 'block', chainId, { heightOrHash } ],
@@ -77,8 +70,7 @@ export default function useBlockQuery({ heightOrHash }: Params): BlockQuery {
     select: (block) => {
       return formatBlockData(block);
     },
-    placeholderData: GET_BLOCK,
-    enabled: !latestBlockQuery.isPending,
+    enabled: Boolean(rpcClient && checkFallback && (heightOrHash.startsWith('0x') || parseBlockHeight(heightOrHash) !== undefined)),
     retry: false,
     refetchOnMount: false,
   });
@@ -96,10 +88,10 @@ export default function useBlockQuery({ heightOrHash }: Params): BlockQuery {
   }, [ apiQuery.errorUpdateCount, apiQuery.isError, apiQuery.isPlaceholderData, rpcClient ]);
 
   React.useEffect(() => {
-    if (!rpcQuery.isPlaceholderData && !rpcQuery.data) {
+    if (!rpcQuery.isPending && !rpcQuery.data) {
       setRefetchEnabled(false);
     }
-  }, [ rpcQuery.data, rpcQuery.isPlaceholderData ]);
+  }, [ rpcQuery.data, rpcQuery.isPending ]);
 
   // Price updates are indexed after their block, so the block is sent again on blocks:new_block once
   // its submissions are stored; the open block takes the transaction and price update counts from that message.
@@ -153,9 +145,8 @@ export default function useBlockQuery({ heightOrHash }: Params): BlockQuery {
   return {
     ...query,
     isDegradedData: isRpcQuery,
-    isFutureBlock: Boolean(
-      !heightOrHash.startsWith('0x') &&
-      latestBlockQuery.data && Number(latestBlockQuery.data.number) < Number(heightOrHash),
-    ),
+    isFutureBlock: isFutureBlockHeight(heightOrHash, height),
+    latestBlockHeight: height,
+    isCheckingFallback: isFetching || rpcQuery.isFetching,
   };
 }

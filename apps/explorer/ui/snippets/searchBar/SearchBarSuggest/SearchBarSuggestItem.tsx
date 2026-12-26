@@ -55,7 +55,7 @@ const SearchBarSuggestItem = ({ data, isMobile, searchTerm, onClick, addressForm
         return route({ pathname: '/tx/[hash]', query: { hash: data.transaction_hash } }, multichainContext);
       }
       case 'block': {
-        const isFutureBlock = 'timestamp' in data && data.timestamp === undefined;
+        const isFutureBlock = 'isFutureBlock' in data && data.isFutureBlock;
         if (isFutureBlock) {
           return route({ pathname: '/block/countdown/[height]', query: { height: String(data.block_number) } }, multichainContext);
         }

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { noop } from 'es-toolkit';
 import React from 'react';
 
+import { getResourceKey } from 'lib/api/useApiQuery';
 import * as searchMock from 'mocks/search/index';
 import { render } from 'ui/shared/layout/testWrapper';
 import type { Category } from 'ui/shared/search/utils';
@@ -165,7 +167,11 @@ describe('SearchBarSuggest', () => {
 
   it('keeps the block height countdown alongside the assistant', async function blockCountdownRemainsAvailable() {
     results = [];
-    const { container, findByRole } = render(<Harness withAssistant term="999999999"/>);
+    const client = new QueryClient();
+    client.setQueryData(getResourceKey('general:stats'), { total_blocks: '1000' });
+    const { container, findByRole } = render(
+      <QueryClientProvider client={ client }><Harness withAssistant term="999999999"/></QueryClientProvider>,
+    );
 
     const countdown = await findByRole('link', { name: 'estimated time for this block' });
 

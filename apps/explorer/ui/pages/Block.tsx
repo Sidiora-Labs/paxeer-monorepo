@@ -13,11 +13,13 @@ import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
+import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import AddressQrCode from 'ui/address/details/AddressQrCode';
 import BlockCeloEpochTag from 'ui/block/BlockCeloEpochTag';
 import BlockDeposits from 'ui/block/BlockDeposits';
 import BlockDetails from 'ui/block/BlockDetails';
+import { missingBlockText, parseBlockHeight } from 'ui/block/blockHeight';
 import BlockInternalTxs from 'ui/block/BlockInternalTxs';
 import BlockTransactions from 'ui/block/BlockTransactions';
 import BlockWithdrawals from 'ui/block/BlockWithdrawals';
@@ -28,6 +30,7 @@ import useBlockQuery from 'ui/block/useBlockQuery';
 import useBlockTxsQuery from 'ui/block/useBlockTxsQuery';
 import useBlockWithdrawalsQuery from 'ui/block/useBlockWithdrawalsQuery';
 import ServiceDegradationWarning from 'ui/shared/alerts/ServiceDegradationWarning';
+import AppError from 'ui/shared/AppError/AppError';
 import BlockPendingUpdateAlert from 'ui/shared/block/BlockPendingUpdateAlert';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import * as BlockEntity from 'ui/shared/entities/block/BlockEntity';
@@ -132,17 +135,34 @@ const BlockPageContent = () => {
   const previous = React.useCallback(() => height && navigate(height - 1), [ height, navigate ]);
   const next = React.useCallback(() => height !== undefined && navigate(height + 1), [ height, navigate ]);
 
+  const missingHeight = blockQuery.isError && !blockQuery.isDegradedData && blockQuery.error.status === 404 &&
+    parseBlockHeight(heightOrHash) !== undefined;
+  const showCountdown = missingHeight && !blockQuery.isCheckingFallback && blockQuery.isFutureBlock;
+
+  React.useEffect(() => {
+    if (showCountdown) {
+      void router.replace(routeParams({ pathname: '/block/countdown/[height]', query: { height: heightOrHash } }, multichainContext));
+    }
+  }, [ heightOrHash, multichainContext, router, showCountdown ]);
+
   throwOnAbsentParamError(heightOrHash);
 
-  if (blockQuery.isError) {
-    if (!blockQuery.isDegradedData && blockQuery.error.status === 404 && !heightOrHash.startsWith('0x') && blockQuery.isFutureBlock) {
-      const url = routeParams({ pathname: '/block/countdown/[height]', query: { height: heightOrHash } }, multichainContext);
-      router.push(url, undefined, { shallow: true });
-      return null;
-    } else {
-      throwOnResourceLoadError(blockQuery);
-    }
+  if (blockQuery.isPlaceholderData || (blockQuery.isError && blockQuery.isCheckingFallback) || showCountdown) {
+    return <ContentLoader/>;
   }
+
+  if (missingHeight) {
+    return (
+      <AppError
+        missingBlock={{
+          text: missingBlockText(heightOrHash, blockQuery.latestBlockHeight),
+          href: route({ pathname: '/blocks' }, multichainContext),
+        }}
+      />
+    );
+  }
+
+  throwOnResourceLoadError(blockQuery);
 
   const titleText = (() => {
     switch (blockQuery.data?.type) {

@@ -275,7 +275,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
 
       case 'block': {
         const shouldHighlightHash = data.block_hash.toLowerCase() === searchTerm.toLowerCase();
-        const isFutureBlock = data.timestamp === undefined && !isLoading;
+        const isFutureBlock = 'isFutureBlock' in data && data.isFutureBlock && !isLoading;
         const href = isFutureBlock ?
           route({ pathname: '/block/countdown/[height]', query: { height: String(data.block_number) } }) :
           route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: data.block_hash ?? String(data.block_number) } });
@@ -292,7 +292,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                 >
                   <BlockEntity.Content
                     asProp={ shouldHighlightHash ? 'span' : 'mark' }
-                    number={ Number(data.block_number) }
+                    number={ data.block_number }
                     textStyle="sm"
                     fontWeight="bold"
                     isLoading={ isLoading }
@@ -314,10 +314,10 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                 </Flex>
               ) }
             </TableCell>
-            { !isFutureBlock && data.timestamp && (
+            { !isFutureBlock && (
               <TableCell fontSize="sm" verticalAlign="middle" isNumeric>
                 <Skeleton loading={ isLoading } color="text.secondary">
-                  <TimeWithTooltip timestamp={ data.timestamp }/>
+                  { data.timestamp && <TimeWithTooltip timestamp={ data.timestamp }/> }
                 </Skeleton>
               </TableCell>
             ) }

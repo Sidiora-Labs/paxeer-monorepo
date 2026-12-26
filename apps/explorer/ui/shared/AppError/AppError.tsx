@@ -20,7 +20,8 @@ import AppErrorTxNotFound from './custom/AppErrorTxNotFound';
 
 interface Props {
   className?: string;
-  error: Error | undefined;
+  error?: Error;
+  missingBlock?: { text: string; href: string };
 }
 
 const ERROR_TEXTS: Record<string, { title: string; text: string }> = {
@@ -42,7 +43,7 @@ const ERROR_TEXTS: Record<string, { title: string; text: string }> = {
   },
 };
 
-const AppError = ({ error, className }: Props) => {
+const AppError = ({ error, className, missingBlock }: Props) => {
   const nested = React.useContext(ScanCardContext);
   const content = (() => {
     const resourceErrorPayload = getResourceErrorPayload(error);
@@ -54,7 +55,7 @@ const AppError = ({ error, className }: Props) => {
           typeof resourceErrorPayload.message === 'string' ?
             resourceErrorPayload.message :
             undefined;
-    const statusCode = getErrorCauseStatusCode(error) || getErrorObjStatusCode(error);
+    const statusCode = missingBlock ? 404 : getErrorCauseStatusCode(error) || getErrorObjStatusCode(error);
 
     const isInvalidTxHash = cause && 'resource' in cause && cause.resource === 'general:tx' && statusCode === 404;
     const isBlockConsensus = messageInPayload?.includes('Block lost consensus');
@@ -87,7 +88,8 @@ const AppError = ({ error, className }: Props) => {
       }
 
       default: {
-        const { title, text } = ERROR_TEXTS[String(statusCode)] ?? ERROR_TEXTS[500];
+        const { title, text } = missingBlock ? { title: 'Block not found', text: missingBlock.text } :
+          ERROR_TEXTS[String(statusCode)] ?? ERROR_TEXTS[500];
 
         return (
           <>
@@ -101,8 +103,8 @@ const AppError = ({ error, className }: Props) => {
               size="md"
               variant="scan_control"
             >
-              <Link href={ route({ pathname: '/' }) } variant="plain">
-                Back to home
+              <Link href={ missingBlock?.href ?? route({ pathname: '/' }) } variant="plain">
+                { missingBlock ? 'View all blocks' : 'Back to home' }
               </Link>
             </Button>
           </>

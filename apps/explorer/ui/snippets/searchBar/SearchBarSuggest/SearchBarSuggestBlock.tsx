@@ -16,7 +16,7 @@ import { resultLayout } from './resultLayout';
 const SearchBarSuggestBlock = ({ data, searchTerm, chainInfo }: ItemsProps<SearchResultBlock | multichain.QuickSearchResultBlock>) => {
   const icon = <BlockEntity.Icon chain={ chainInfo }/>;
   const shouldHighlightHash = data.block_hash?.toLowerCase() === searchTerm.toLowerCase();
-  const isFutureBlock = 'timestamp' in data && data.timestamp === undefined;
+  const isFutureBlock = 'isFutureBlock' in data && data.isFutureBlock;
   const hasOnlyHash = data.block_number === undefined && data.block_hash !== undefined;
 
   if (hasOnlyHash) {

@@ -11,7 +11,8 @@ import removeQueryParam from 'lib/router/removeQueryParam';
 import { isPaxName } from 'lib/search/displayName';
 import { paxNames, withoutUnverifiedNames } from 'lib/search/paxNames';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
-import * as regexp from 'toolkit/utils/regexp';
+import { missingBlockResult } from 'ui/block/blockHeight';
+import useLatestBlockQuery from 'ui/block/useLatestBlockQuery';
 import useMarketplaceApps from 'ui/marketplace/useMarketplaceApps';
 import SearchResultsTable from 'ui/searchResults/SearchResultsTable';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
@@ -102,6 +103,8 @@ const SearchResultsPageContent = () => {
   const isLoading = hasQuery && (marketplaceApps.isPlaceholderData || isPlaceholderData);
   const isInitialContentReady = useInitialLoadingReady(isLoading);
 
+  const { height } = useLatestBlockQuery();
+  const missingBlock = React.useMemo(() => missingBlockResult(debouncedSearchTerm, height), [ debouncedSearchTerm, height ]);
   const displayedItems: Array<SearchResultItem | SearchResultAppItem> = React.useMemo(() => {
     const apiData = withoutUnverifiedNames(data?.items || []).filter((item) => {
       if (!SEARCH_RESULT_TYPES[item.type]) {
@@ -122,19 +125,8 @@ const SearchResultsPageContent = () => {
       return true;
     });
 
-    const futureBlockItem = !isPlaceholderData &&
-      pagination.page === 1 &&
-      !data?.next_page_params &&
-      apiData.length > 0 &&
-      !apiData.some(({ type }) => type === 'block') &&
-      regexp.BLOCK_HEIGHT.test(debouncedSearchTerm) ?
-      {
-        type: 'block' as const,
-        block_type: 'block' as const,
-        block_number: debouncedSearchTerm,
-        block_hash: '',
-        timestamp: undefined,
-      } : undefined;
+    const futureBlockItem = !isPlaceholderData && pagination.page === 1 && !data?.next_page_params &&
+      apiData.length > 0 && !apiData.some(({ type }) => type === 'block') && typeof missingBlock === 'object' ? missingBlock : undefined;
 
     return [
       ...(pagination.page === 1 && !isLoading ? marketplaceApps.displayedApps.map((item) => ({ type: 'app' as const, app: item })) : []),
@@ -154,13 +146,14 @@ const SearchResultsPageContent = () => {
     data?.next_page_params,
     isPlaceholderData,
     pagination.page,
-    debouncedSearchTerm,
+    missingBlock,
     marketplaceApps.displayedApps,
     isLoading,
     zetaChainCCTXQuery.data,
   ]);
 
-  const fallback = regexp.BLOCK_HEIGHT.test(debouncedSearchTerm) ? <SearchBarSuggestBlockCountdown blockHeight={ debouncedSearchTerm }/> :
+  const fallback = typeof missingBlock === 'object' ? <SearchBarSuggestBlockCountdown blockHeight={ debouncedSearchTerm }/> :
+    missingBlock ??
     'Check the spelling or try a different address, transaction hash, block or token.';
 
   const content = (() => {
@@ -169,13 +162,17 @@ const SearchResultsPageContent = () => {
     }
     if (displayedItems.length) {
       return (
-        <SearchResultsTable
-          key={ debouncedSearchTerm }
-          items={ displayedItems }
-          searchTerm={ debouncedSearchTerm }
-          pagination={ pagination }
-          isLoading={ isLoading }
-        />
+        <>
+          { !isLoading && pagination.page === 1 && !data?.next_page_params && typeof missingBlock === 'string' &&
+            !displayedItems.some(item => item.type === 'block') && <Footnote>{ missingBlock }</Footnote> }
+          <SearchResultsTable
+            key={ debouncedSearchTerm }
+            items={ displayedItems }
+            searchTerm={ debouncedSearchTerm }
+            pagination={ pagination }
+            isLoading={ isLoading }
+          />
+        </>
       );
     }
     if (names.loading) {

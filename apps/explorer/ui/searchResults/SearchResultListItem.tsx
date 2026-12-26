@@ -194,7 +194,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
 
       case 'block': {
         const shouldHighlightHash = data.block_hash.toLowerCase() === searchTerm.toLowerCase();
-        const isFutureBlock = data.timestamp === undefined;
+        const isFutureBlock = 'isFutureBlock' in data && data.isFutureBlock;
         const href = isFutureBlock ?
           route({ pathname: '/block/countdown/[height]', query: { height: String(data.block_number) } }) :
           route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: data.block_hash ?? String(data.block_number) } });
@@ -209,7 +209,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
             >
               <BlockEntity.Content
                 asProp={ shouldHighlightHash ? 'span' : 'mark' }
-                number={ Number(data.block_number) }
+                number={ data.block_number }
                 fontSize="sm"
                 fontWeight="bold"
                 isLoading={ isLoading }
@@ -397,7 +397,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
       }
       case 'block': {
         const shouldHighlightHash = data.block_hash.toLowerCase() === searchTerm.toLowerCase();
-        const isFutureBlock = data.timestamp === undefined;
+        const isFutureBlock = 'isFutureBlock' in data && data.isFutureBlock;
 
         if (isFutureBlock) {
           return <Skeleton loading={ isLoading }>Learn estimated time for this block to be created.</Skeleton>;
@@ -409,7 +409,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
               <HashStringShortenDynamic hash={ data.block_hash } as={ shouldHighlightHash ? 'mark' : 'span' }/>
             </Skeleton>
             <Skeleton loading={ isLoading } color="text.secondary" mr={ 2 }>
-              <Time timestamp={ data.timestamp } format="lll_s"/>
+              { data.timestamp && <Time timestamp={ data.timestamp } format="lll_s"/> }
             </Skeleton>
           </>
         );

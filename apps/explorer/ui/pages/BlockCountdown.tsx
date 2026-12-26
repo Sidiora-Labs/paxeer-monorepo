@@ -2,7 +2,7 @@ import { Box, Center, Flex, SimpleGrid } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
-import { route } from 'nextjs/routes';
+import { routeParams } from 'nextjs/routes';
 
 import useApiQuery from 'lib/api/useApiQuery';
 import { useMultichainContext } from 'lib/contexts/multichain';
@@ -50,9 +50,9 @@ const BlockCountdown = ({ hideCapybaraRunner }: Props) => {
   }, [ data?.result?.EstimateTimeInSec, height, multichainContext ]);
 
   const handleTimerFinish = React.useCallback(() => {
-    const target = route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: height } }, multichainContext);
-    window.location.assign(target.startsWith('/') ? '/explorer' + target : target);
-  }, [ height, multichainContext ]);
+    const target = routeParams({ pathname: '/block/[height_or_hash]', query: { height_or_hash: height } }, multichainContext);
+    void router.replace(target);
+  }, [ height, multichainContext, router ]);
 
   React.useEffect(() => {
     if (!isError && !isPending && !data.result) {
