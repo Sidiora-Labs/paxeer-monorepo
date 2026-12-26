@@ -9,7 +9,7 @@ defmodule BlockScoutWeb.API.V2.TransactionControllerTest do
   import Mox
 
   alias Explorer.Account.{Identity, WatchlistAddress}
-  alias Explorer.Chain.{Address, InternalTransaction, Log, Token, TokenTransfer, Transaction, Wei}
+  alias Explorer.Chain.{Address, Data, Hash, InternalTransaction, Log, Token, TokenTransfer, Transaction, Wei}
   alias Explorer.Chain.Beacon.Deposit, as: BeaconDeposit
   alias Explorer.{Repo, TestHelper}
 
@@ -20,6 +20,35 @@ defmodule BlockScoutWeb.API.V2.TransactionControllerTest do
     Supervisor.restart_child(Explorer.Supervisor, Explorer.Chain.Cache.Transactions.child_id())
 
     :ok
+  end
+
+  @tag :native
+  test "native calls have the same method and arguments on all transaction routes", %{conn: conn} do
+    {:ok, hash} = Hash.Address.cast(<<0x1015::160>>)
+    address = insert(:address, hash: hash, contract_code: nil)
+    input = %Data{bytes: <<0x514FCAC7::32, 0x46125::256>>}
+    transaction = :transaction |> insert(to_address: address, input: input) |> with_block(status: :ok)
+
+    detail = conn |> get("/api/v2/transactions/#{transaction.hash}") |> json_response(200)
+    assert detail["method"] == "cancelOrder"
+    assert detail["to"]["name"] == "Exchange"
+    assert detail["to"]["is_verified"] == false
+
+    assert %{
+             "method_id" => "514fcac7",
+             "method_call" => "cancelOrder(uint256 orderId)",
+             "parameters" => [%{"name" => "orderId", "type" => "uint256", "value" => "287013"}]
+           } = detail["decoded_input"]
+
+    for path <- ["/api/v2/transactions", "/api/v2/main-page/transactions", "/api/v2/addresses/#{hash}/transactions"] do
+      response = conn |> get(path) |> json_response(200)
+      [item] = if is_list(response), do: response, else: response["items"]
+      assert item["method"] == detail["method"]
+      assert item["decoded_input"] == detail["decoded_input"]
+      assert item["to"]["name"] == "Exchange"
+    end
+
+    assert %{"name" => "Exchange"} = conn |> get("/api/v2/addresses/#{hash}") |> json_response(200)
   end
 
   describe "/transactions" do

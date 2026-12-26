@@ -22,6 +22,8 @@ defmodule Explorer.Chain.SignatureDecoder do
     end
   end
 
+  defp decode_candidate(%FunctionSelector{} = selector, _, decode), do: decode.(selector)
+
   defp decode_candidate(%{"name" => name, "inputs" => inputs} = candidate, kind, decode)
        when is_binary(name) and is_list(inputs) do
     with true <- Regex.match?(~r/\A[a-zA-Z_$][a-zA-Z0-9_$]*\z/, name),

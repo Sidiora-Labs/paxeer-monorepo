@@ -1,6 +1,7 @@
 """Generate the local ABI union from the node's versioned signature registry.
 
-Run without arguments to regenerate; --stdout emits the same ABI without writes.
+Run without arguments to regenerate both tables; --check checks both without writes.
+--stdout emits only the signature service table.
 The historical snapshot is the table served at audit 22.30.135.
 """
 
@@ -12,6 +13,42 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = next(parent for parent in HERE.parents if (parent / "node/app.go").is_file())
+BACKEND = ROOT / "services/explorer/backend/apps/explorer/lib/explorer/chain/precompiles.json"
+
+LABELS = {
+    "xweb": "XWeb", "addr": "Address", "gov": "Governance", "json": "JSON", "ibc": "IBC",
+    "pointerview": "Pointer View", "p256Verify": "P256 Verify", "perps": "Exchange",
+    "pricefeed": "Price Feed", "pmmmath": "PMM Math", "feeToken": "Fee Token",
+    "orob": "OROB", "pofq": "POFQ", "tee attestor": "TEE Attestor", "eip712": "EIP712",
+    "spot_pecor": "Spot", "spot_stoporders": "Spot Stop Orders",
+}
+
+
+def address_constant(package, symbol):
+    values = [
+        value
+        for source in sorted((ROOT / package).glob("*.go"))
+        if not source.name.endswith("_test.go")
+        for value in re.findall(r'(?m)^\s*(?:const\s+)?' + re.escape(symbol) + r'\s*=\s*(\S+)', source.read_text())
+    ]
+    if len(values) != 1:
+        raise ValueError(f"missing or ambiguous address: {package}.{symbol}")
+    value = values[0]
+    if value.startswith("types."):
+        return address_constant(f"modules/{Path(package).name}/types", value[6:])
+    if not re.fullmatch(r'"0x[0-9a-fA-F]{40}"', value):
+        raise ValueError(f"unsupported address: {value}")
+    return value.strip('"').lower()
+
+
+def input_abi(item):
+    result = {"name": item.get("name", ""), "type": item["type"]}
+    for key in ("inputs", "components"):
+        if key in item:
+            result[key] = [input_abi(arg) for arg in item[key]]
+    if "indexed" in item:
+        result["indexed"] = item["indexed"]
+    return result
 
 
 def generate():
@@ -85,12 +122,36 @@ def generate():
     if "spotprecompile.NewServedSet(keepers)" not in switch:
         raise ValueError("node spot version switch changed; update inventory derivation")
 
+    addresses = {name: address.lower() for name, address in merge_addresses.items()}
+    for name, alias, symbol in re.findall(r'"([^"\n]+)":\s*\{(\w+)\.(\w+),', registry):
+        package = "modules/spot/types" if alias == "spottypes" else setup_imports[alias]
+        addresses[name] = address_constant(package, symbol)
+    addresses["pmmmath"] = address_constant("precompiles/pmmmath", "PmmMathAddress")
+    contracts = {}
+
+    def register(name, abi, status):
+        address = addresses[name]
+        contract = contracts.setdefault(address, {"current": [], "historical": []})
+        if status != "historical":
+            label = name.removeprefix("layerx").replace("_", " ").title()
+            label = LABELS.get(name, label)
+            if contract.setdefault("name", label) != label:
+                raise ValueError(f"conflicting producers for {address}")
+        target = contract["historical" if status == "historical" else "current"]
+        for item in abi:
+            if item["type"] in ("function", "event"):
+                entry = input_abi(item)
+                if entry not in target:
+                    target.append(entry)
+
     entries = []
     inventory = []
 
-    def add(name, origin, abi, status):
+    def add(name, origin, abi, status, producer=None):
         if not isinstance(abi, list):
             raise ValueError(f"{origin} must be an ABI array")
+        if origin != "precompiles_historical.json":
+            register(producer or name, abi, status)
         entries.extend(item for item in abi if item["type"] in ("function", "event", "error"))
         inventory.append({"name": name, "origin": origin, "status": status})
 
@@ -125,26 +186,61 @@ def generate():
             origin = f"precompiles/{name}/abi.json"
             add(name, origin, json.loads((ROOT / origin).read_text()), "merge")
     for origin in sorted(set(historical)):
-        add("version-switch predecessor", origin, json.loads((ROOT / origin).read_text()), "historical")
-    add("audit-22.30.135 snapshot", "precompiles_historical.json", json.loads((HERE / "precompiles_historical.json").read_text()), "historical")
+        add("version-switch predecessor", origin, json.loads((ROOT / origin).read_text()), "historical", origin.split("/")[1])
+    snapshot = json.loads((HERE / "precompiles_historical.json").read_text())
+    add("audit-22.30.135 snapshot", "precompiles_historical.json", snapshot, "historical")
+    # The frozen snapshot concatenates four producer ABIs without address fields.
+    # Require explicit provenance for any change to its partition.
+    for name, start, end, first, last in [
+        ("addr", 0, 12, "associate", "LayerXUnbound"),
+        ("layerxexchange", 12, 29, "MarginDeposited", "withdrawMargin"),
+        ("layerxBridge", 29, 38, "bridgeIn", "BridgeOut"),
+        ("launchpad", 38, 163, "DEFAULT_ADMIN_ROLE", "TokenDeployed"),
+    ]:
+        if len(snapshot) != 163 or snapshot[start]["name"] != first or snapshot[end - 1]["name"] != last:
+            raise ValueError("historical ABI snapshot changed; check producer boundaries")
+        register(name, snapshot[start:end], "historical")
+    for contract in contracts.values():
+        contract["historical"] = [entry for entry in contract["historical"] if entry not in contract["current"]]
 
     # Keep distinct indexed layouts and overloads; canonical JSON only deduplicates
     # identical ABI records, never signatures with different input types.
     unique = {json.dumps(item, sort_keys=True, separators=(",", ":")): item for item in entries}
     abi = [unique[key] for key in sorted(unique)]
-    return abi, inventory
+    return abi, inventory, contracts
+
+
+def render_contracts(contracts):
+    # Keep one entry per line so an ABI edit produces a local diff.
+    rows = []
+    for address, contract in sorted(contracts.items()):
+        fields = ['    "name": ' + json.dumps(contract["name"])]
+        for version in ("current", "historical"):
+            items = [json.dumps(item, sort_keys=True) for item in contract[version]]
+            body = "\n      " + ",\n      ".join(items) + "\n    " if items else ""
+            fields.append(f'    "{version}": [{body}]')
+        rows.append(f'  "{address}": {{\n' + ",\n".join(fields) + "\n  }")
+    return "{\n" + ",\n".join(rows) + "\n}\n"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stdout", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stdout", action="store_true")
+    mode.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    abi, inventory = generate()
+    abi, inventory, contracts = generate()
     rendered = json.dumps({"inventory": inventory, "abi": abi}, indent=2) + "\n"
     if args.stdout:
         sys.stdout.write(rendered)
-    else:
-        (HERE / "precompiles.json").write_text(rendered)
+        return
+    outputs = {HERE / "precompiles.json": rendered, BACKEND: render_contracts(contracts)}
+    for path, content in outputs.items():
+        if args.check:
+            if not path.exists() or path.read_text() != content:
+                sys.exit(f"stale ABI table: {path}")
+        else:
+            path.write_text(content)
 
 
 if __name__ == "__main__":
