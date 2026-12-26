@@ -6,7 +6,6 @@ import * as tokenMock from 'mocks/tokens/tokenInfo';
 import * as tokenInstanceMock from 'mocks/tokens/tokenInstance';
 import * as socketServer from 'playwright/fixtures/socketServer';
 import { test, expect } from 'playwright/lib';
-import * as pwConfig from 'playwright/utils/config';
 
 import TokenInstance from './TokenInstance';
 
@@ -15,13 +14,12 @@ const id = '42';
 
 test.describe.configure({ mode: 'serial' });
 
-test.beforeEach(async({ mockApiResponse, mockAssetResponse, mockTextAd }) => {
+test.beforeEach(async({ mockApiResponse, mockAssetResponse }) => {
   await mockApiResponse('general:token', tokenMock.tokenInfo, { pathParams: { hash } });
   await mockApiResponse('general:address', addressMock.token, { pathParams: { hash } });
   await mockApiResponse('general:token_instance', tokenInstanceMock.unique, { pathParams: { hash, id } });
   await mockApiResponse('general:token_instance_transfers', { items: [], next_page_params: null }, { pathParams: { hash, id } });
   await mockApiResponse('general:token_instance_transfers_count', { transfers_count: 420 }, { pathParams: { hash, id } });
-  await mockTextAd();
   for (const marketplace of config.UI.views.nft.marketplaces) {
     await mockAssetResponse(marketplace.logo_url, './playwright/mocks/image_svg.svg');
   }
@@ -54,10 +52,7 @@ test('metadata update +@dark-mode', async({ render, page, createSocket, mockApiR
   const socket = await createSocket();
 
   // take a screenshot of initial state
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 
   // open the menu, click the button and submit form
   await page.getByLabel('Address menu').click();
@@ -72,10 +67,7 @@ test('metadata update +@dark-mode', async({ render, page, createSocket, mockApiR
   await page.getByLabel('Address menu').click();
 
   // take a screenshot of loading state
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 
   // send message in socket but with wrong token id
   socketServer.sendMessage(socket, channel, 'fetched_token_instance_metadata', {
@@ -91,10 +83,7 @@ test('metadata update +@dark-mode', async({ render, page, createSocket, mockApiR
   });
 
   // take a screenshot of updated state
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });
 
 test('metadata update failed +@dark-mode', async({ render, page }) => {
@@ -117,8 +106,5 @@ test('metadata update failed +@dark-mode', async({ render, page }) => {
   await page.getByLabel('Address menu').click();
 
   // take a screenshot of error state
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });

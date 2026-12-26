@@ -4,7 +4,6 @@ import React from 'react';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { TX } from 'stubs/tx';
 import { generateListStub } from 'stubs/utils';
-import TextAd from 'ui/shared/ad/TextAd';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 import { TitleRow } from 'ui/shared/scan';
@@ -32,7 +31,6 @@ const KettleTxs = () => {
   return (
     <>
       <TitleRow kind="Computor transactions" subject={ <AddressEntity address={{ hash }}/> }/>
-      <TextAd/>
       <TransactionSection>
         <TxsWithFrontendSorting query={ query } standalone/>
       </TransactionSection>

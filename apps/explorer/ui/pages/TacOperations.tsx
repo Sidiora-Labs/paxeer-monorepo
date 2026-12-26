@@ -90,7 +90,7 @@ const TacOperations = () => {
 
   return (
     <>
-      <PageTitle title="Operations" withTextAd/>
+      <PageTitle title="Operations"/>
       <PageDataListDisplay
         isError={ isError }
         itemsNum={ data?.items?.length }

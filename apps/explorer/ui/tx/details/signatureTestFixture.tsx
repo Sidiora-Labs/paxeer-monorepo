@@ -132,7 +132,7 @@ export function render(ui: React.ReactElement, txHash = hash) {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <RouterContext.Provider value={ router }>
       <QueryClientProvider client={ client }>
-        <AppContextProvider pageProps={{ cookies: '', referrer: '', query: { hash: txHash }, adBannerProvider: null, apiData: null, uuid: 'signature' }}>
+        <AppContextProvider pageProps={{ cookies: '', referrer: '', query: { hash: txHash }, apiData: null, uuid: 'signature' }}>
           <GrowthBookProvider>
             <SocketProvider>
               <Provider>{ children }</Provider>

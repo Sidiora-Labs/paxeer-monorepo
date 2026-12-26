@@ -42,7 +42,7 @@ the app and backend API hosts,
 It uses HTTPS for the app/API and WSS for the API socket connection. The
 [development preset](../../apps/explorer/configs/envs/paxeer-x-dev.env) uses HTTP/WS and requires
 replacement of its app and API host placeholders before use. Both presets
-disable marketplace and ad providers. The public preset shows the native coin price; the development preset hides it.
+disable the marketplace. The public preset shows the native coin price; the development preset hides it.
 
 For wallet interactions on this network, supply `NEXT_PUBLIC_NETWORK_RPC_URL`
 with a root-path public node URL. Neither tracked preset supplies this

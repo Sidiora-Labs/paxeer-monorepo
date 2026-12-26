@@ -12,7 +12,6 @@ import getQueryParamString from 'lib/router/getQueryParamString';
 import { getTokenTypes, isFungibleTokenType, NFT_TOKEN_TYPE_IDS } from 'lib/token/tokenTypes';
 import { TOKEN_INFO_ERC_20 } from 'stubs/token';
 import { generateListStub } from 'stubs/utils';
-import TextAd from 'ui/shared/ad/TextAd';
 import PopoverFilter from 'ui/shared/filters/PopoverFilter';
 import type { TokenCategory } from 'ui/shared/filters/TokenCategoryFilter';
 import TokenTypeFilter from 'ui/shared/filters/TokenTypeFilter';
@@ -200,7 +199,6 @@ const TokensContent = () => {
       <Box id="tokens-results" role="tabpanel" aria-label="Tokens">
         { renderList(Boolean(searchTerm || tokenTypes?.length || bridgeChains?.length), tab === 'bridged' ? description : undefined) }
       </Box>
-      <TextAd mt={ 4 }/>
     </>
   );
 };

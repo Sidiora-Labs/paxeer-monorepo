@@ -1,7 +1,6 @@
 import React from 'react';
 
 import { test, expect } from 'playwright/lib';
-import * as pwConfig from 'playwright/utils/config';
 
 import HeroBanner from './HeroBanner';
 
@@ -16,8 +15,5 @@ test('semantic hero and prompt +@mobile +@dark-mode', async({ render, page }) =>
     'placeholder', 'Search by Address / Txn Hash / Block / Token',
   );
   await expect(component.locator('[data-label="hero-search"] form:visible')).toHaveCSS('height', (page.viewportSize()?.width ?? 0) < 1024 ? '50px' : '52px');
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });

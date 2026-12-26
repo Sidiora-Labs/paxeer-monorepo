@@ -8,7 +8,6 @@ import { generateListStub } from 'stubs/utils';
 import { Input } from 'toolkit/chakra/input';
 import PaxeerXReceiptsListItem from 'ui/paxeerX/receipts/PaxeerXReceiptsListItem';
 import PaxeerXReceiptsTable from 'ui/paxeerX/receipts/PaxeerXReceiptsTable';
-import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import IconSvg from 'ui/shared/IconSvg';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
@@ -73,7 +72,6 @@ const PaxeerXReceipts = () => {
   return (
     <Flex direction="column" gap={ 4 }>
       <TitleRow kind="Kernel receipts (archive)" icon={ <IconSvg name="docs" color="accent" boxSize={ 7 }/> }/>
-      <TextAd/>
       <TableCard
         summary={ countLine }
         note="Receipts are shown newest first."

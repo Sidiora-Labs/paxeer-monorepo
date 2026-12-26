@@ -11,7 +11,6 @@ import getResourceErrorPayload from 'lib/errors/getResourceErrorPayload';
 import { Button } from 'toolkit/chakra/button';
 import { Link } from 'toolkit/chakra/link';
 
-import AdBanner from '../ad/AdBanner';
 import { cardSurface, ScanCardContext } from '../scan/context';
 import AppErrorIcon from './AppErrorIcon';
 import AppErrorTitle from './AppErrorTitle';
@@ -106,7 +105,6 @@ const AppError = ({ error, className }: Props) => {
                 Back to home
               </Link>
             </Button>
-            { statusCode === 404 && <AdBanner mt={ 12 }/> }
           </>
         );
       }

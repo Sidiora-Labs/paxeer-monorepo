@@ -163,7 +163,7 @@ test('searchResultsRoutesKeepOneHeaderAndLiveSearch', async() => {
               <Provider>
                 <QueryClientProvider client={ client }>
                   <AppContextProvider
-                    pageProps={{ cookies: '', referrer: '', query: initialQuery, adBannerProvider: null, apiData: null, uuid: 'search-results' }}
+                    pageProps={{ cookies: '', referrer: '', query: initialQuery, apiData: null, uuid: 'search-results' }}
                   >
                     <GrowthBookProvider>
                       <SocketProvider>

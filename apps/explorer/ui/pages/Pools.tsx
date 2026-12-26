@@ -93,7 +93,6 @@ const Pools = () => {
     <>
       <PageTitle
         title="DEX tracker"
-        withTextAd
       />
       <PageDataListDisplay
         isError={ poolsQuery.isError }

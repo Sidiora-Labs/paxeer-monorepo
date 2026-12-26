@@ -6,7 +6,6 @@ import * as portfolioMock from 'mocks/multichain/portfolio';
 import * as tokensMock from 'mocks/multichain/tokens';
 import { ENVS_MAP } from 'playwright/fixtures/mockEnvs';
 import { test, expect } from 'playwright/lib';
-import * as pwConfig from 'playwright/utils/config';
 
 import MultichainAddress from './MultichainAddress';
 
@@ -18,11 +17,10 @@ const hooksConfig = {
   },
 };
 
-test('base view', async({ mockApiResponse, render, page, mockMultichainConfig, mockEnvs, mockAssetResponse, mockTextAd }) => {
+test('base view', async({ mockApiResponse, render, mockMultichainConfig, mockEnvs, mockAssetResponse }) => {
 
   await mockMultichainConfig();
   await mockEnvs(ENVS_MAP.multichain);
-  await mockTextAd();
 
   await mockApiResponse('multichainAggregator:address', addressMock.addressA, { pathParams: { hash: CURRENT_ADDRESS } });
   await mockApiResponse('multichainAggregator:address_domains', addressMock.addressDomainsA, { pathParams: { hash: CURRENT_ADDRESS } });
@@ -45,8 +43,5 @@ test('base view', async({ mockApiResponse, render, page, mockMultichainConfig, m
     { hooksConfig },
   );
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });

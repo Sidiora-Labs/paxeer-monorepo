@@ -8,7 +8,6 @@ import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { INTERCHAIN_MESSAGE } from 'stubs/interchainIndexer';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
-import TextAd from 'ui/shared/ad/TextAd';
 import CrossChainMessageEntity from 'ui/shared/entities/crossChainMessage/CrossChainMessageEntity';
 import PageTitle from 'ui/shared/Page/PageTitle';
 
@@ -56,7 +55,6 @@ const TxCrossChain = () => {
 
   return (
     <>
-      <TextAd mb={ 6 }/>
       <PageTitle
         title="Cross-chain tx details"
         secondRow={ titleSecondRow }

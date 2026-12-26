@@ -6,9 +6,8 @@ import { test, expect } from 'playwright/lib';
 
 import Epochs from './Epochs';
 
-test('base view +@mobile +@dark-mode', async({ render, mockEnvs, mockTextAd, mockApiResponse }) => {
+test('base view +@mobile +@dark-mode', async({ render, mockEnvs, mockApiResponse }) => {
   await mockEnvs(ENVS_MAP.celo);
-  await mockTextAd();
   await mockApiResponse('general:epochs_celo', epochsList);
 
   const component = await render(<Epochs/>);

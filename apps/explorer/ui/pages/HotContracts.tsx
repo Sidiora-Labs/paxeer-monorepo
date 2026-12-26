@@ -11,7 +11,6 @@ import useTablePage from 'ui/addresses/useTablePage';
 import HotContractsIntervalSelect from 'ui/hotContracts/HotContractsIntervalSelect';
 import HotContractsTable from 'ui/hotContracts/HotContractsTable';
 import { getIntervalValueFromQuery, SORT_OPTIONS } from 'ui/hotContracts/utils';
-import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import IconSvg from 'ui/shared/IconSvg';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
@@ -73,7 +72,6 @@ const HotContracts = () => {
   return (
     <Stack gap={ 3 } minW={ 0 }>
       <TitleRow kind="Hot Contracts" icon={ <IconSvg name="flame" boxSize={ 6 }/> }/>
-      <TextAd/>
       <Box mt={ 5 } css={{ '& [data-tab]': { flexShrink: 0 } }}>
         <HotContractsIntervalSelect interval={ interval } onIntervalChange={ handleIntervalChange } isLoading={ isPlaceholderData }/>
       </Box>

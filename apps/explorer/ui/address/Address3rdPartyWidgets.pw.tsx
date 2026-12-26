@@ -4,7 +4,6 @@ import * as addressMock from 'mocks/address/address';
 import * as widgetsMock from 'mocks/address/widgets';
 import type { TestFnArgs } from 'playwright/lib';
 import { test, expect, devices } from 'playwright/lib';
-import * as pwConfig from 'playwright/utils/config';
 
 import Address3rdPartyWidgets from './Address3rdPartyWidgets';
 
@@ -38,10 +37,7 @@ const testFn = (isMobile: boolean) => async({ render, mockConfigResponse, mockAs
     await page.getByText(widgetsMock.config[widgetsMock.widgets[0]].name).hover({ force: true }); // eslint-disable-line playwright/no-force-option
   }
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 };
 
 test('base view +@dark-mode', testFn(false));

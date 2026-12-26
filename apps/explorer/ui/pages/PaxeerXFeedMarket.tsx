@@ -16,7 +16,6 @@ import PaxeerXFeedObservationsTable from 'ui/paxeerX/feed/PaxeerXFeedObservation
 import PriceChange from 'ui/paxeerX/feed/PriceChange';
 import PriceValue from 'ui/paxeerX/feed/PriceValue';
 import useFeedSocket, { FEED_HISTORY_BUFFER_LIMIT } from 'ui/paxeerX/feed/useFeedSocket';
-import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
 import IconSvg from 'ui/shared/IconSvg';
@@ -126,7 +125,6 @@ const PaxeerXFeedMarket = () => {
   return (
     <Flex direction="column" gap={ 4 }>
       <TitleRow kind="Market" subject={ market?.symbol ?? `#${ id }` } icon={ <IconSvg name="pie_chart" color="accent" boxSize={ 7 }/> }/>
-      <TextAd/>
       { isSocketDown && <Box role="alert"><SocketAlert/></Box> }
       <Grid gap={ 3 } templateColumns={{ base: '1fr', lg: 'repeat(3, minmax(0, 1fr))' }}>
         <SummaryCard title="Price">

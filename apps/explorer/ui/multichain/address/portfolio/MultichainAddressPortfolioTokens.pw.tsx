@@ -6,7 +6,6 @@ import * as portfolioMock from 'mocks/multichain/portfolio';
 import * as tokensMock from 'mocks/multichain/tokens';
 import { ENVS_MAP } from 'playwright/fixtures/mockEnvs';
 import { test, expect } from 'playwright/lib';
-import * as pwConfig from 'playwright/utils/config';
 
 import MultichainAddressPortfolioTokens from './MultichainAddressPortfolioTokens';
 
@@ -24,7 +23,7 @@ test.beforeEach(async({ mockMultichainConfig, mockAssetResponse, mockEnvs }) => 
   await mockAssetResponse(chainDataMock.chainB.logo as string, './playwright/mocks/goose.png');
 });
 
-test('many chains +@mobile +@dark-mode', async({ render, mockApiResponse, page }) => {
+test('many chains +@mobile +@dark-mode', async({ render, mockApiResponse }) => {
   await mockApiResponse('multichainAggregator:address_portfolio',
     portfolioMock.base,
     { pathParams: { hash: CURRENT_ADDRESS }, queryParams: { include_poor_reputation_tokens: false },
@@ -45,20 +44,14 @@ test('many chains +@mobile +@dark-mode', async({ render, mockApiResponse, page }
     <MultichainAddressPortfolioTokens addressData={ addressMock.addressA } isLoading={ false }/>,
     { hooksConfig },
   );
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 
   await component.getByText('show more').click();
   await component.getByLabel('White goose portfolio selector').click();
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });
 
-test('zero net worth', async({ render, mockApiResponse, page }) => {
+test('zero net worth', async({ render, mockApiResponse }) => {
   const addressData = {
     ...addressMock.addressA,
     chain_infos: {
@@ -80,8 +73,5 @@ test('zero net worth', async({ render, mockApiResponse, page }) => {
     <MultichainAddressPortfolioTokens addressData={ addressData } isLoading={ false }/>,
     { hooksConfig },
   );
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });

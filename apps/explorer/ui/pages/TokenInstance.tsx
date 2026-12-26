@@ -18,8 +18,6 @@ import {
   getTokenInstanceHoldersStub,
 } from 'stubs/token';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
-import TextAd from 'ui/shared/ad/TextAd';
-import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 import { Footnote, SummaryCard, SummaryItem, TableCard } from 'ui/shared/scan';
@@ -188,10 +186,6 @@ const TokenInstanceContent = () => {
         />
       </Box>
       <Box mt={ 4 }><Footnote>This page shows the ownership, transfers and metadata of a single token ID.</Footnote></Box>
-      <Box mt={ 4 } overflowX="auto">
-        <TextAd/>
-        <DetailedInfoSponsoredItem isLoading={ isLoading }/>
-      </Box>
 
       <TokenInstanceMetadataFetcher hash={ hash } id={ id }/>
     </MetadataUpdateProvider>

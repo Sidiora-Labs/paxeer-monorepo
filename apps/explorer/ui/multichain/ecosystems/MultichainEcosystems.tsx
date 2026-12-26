@@ -96,7 +96,6 @@ const MultichainEcosystems = ({ initialMetrics }: Props) => {
     <>
       <PageTitle
         title="Ecosystems"
-        withTextAd
       />
       <DataListDisplay
         isError={ isError || (initialMetrics?.status === 'error' && isPlaceholderData) }

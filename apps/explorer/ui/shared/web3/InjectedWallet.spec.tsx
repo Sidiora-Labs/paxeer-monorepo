@@ -6,7 +6,6 @@ import ConnectWalletAlert from 'ui/address/contract/methods/alerts/ConnectWallet
 import ContractMethodAddressButton from 'ui/address/contract/methods/form/ContractMethodAddressButton';
 import ContractMethodForm from 'ui/address/contract/methods/form/ContractMethodForm';
 import useFormSubmit from 'ui/address/contract/methods/useFormSubmit';
-import AdFrame from 'ui/shared/ad/AdFrame';
 import { render } from 'ui/shared/layout/testWrapper';
 import UserProfileDesktop from 'ui/snippets/user/UserProfileDesktop';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -53,7 +52,6 @@ function mount(write = false) {
       <UserProfileDesktop/>
       <ConnectWalletAlert/>
       <ContractMethodAddressButton onClick={ self }/>
-      <AdFrame slot="text"/>
       { write && <WriteForm/> }
     </WagmiProvider>,
   );
@@ -95,11 +93,8 @@ function announce(provider: ReturnType<typeof wallet>, name = 'Alpha', image = i
   fireEvent(window, new CustomEvent('eip6963:announceProvider', { detail: { info, provider } }));
 }
 
-it('lists distinct providers, ignores outside icons and keeps the frame and requests unchanged', async() => {
+it('lists distinct providers, ignores outside icons and makes no external requests', async() => {
   const view = mount();
-  const frame = view.container.querySelector('iframe')!;
-  const before = frame.getAttribute('src');
-  expect(before).toBe('/explorer/ad-frame/text');
   fetchMock.resetMocks();
   const a = wallet();
   const b = wallet();
@@ -118,7 +113,6 @@ it('lists distinct providers, ignores outside icons and keeps the frame and requ
   expect(JSON.stringify(localStorage)).not.toContain(first);
   fireEvent.click(screen.getByText('Self'));
   expect(view.self).toHaveBeenCalledWith(first);
-  expect(frame.getAttribute('src')).toBe(before);
   expect(fetchMock.mock.calls).toHaveLength(0);
 });
 

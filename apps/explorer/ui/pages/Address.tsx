@@ -67,7 +67,6 @@ import useAddressQuery from 'ui/address/utils/useAddressQuery';
 import useCheckAddressFormat from 'ui/address/utils/useCheckAddressFormat';
 import useCheckDomainNameParam from 'ui/address/utils/useCheckDomainNameParam';
 import AccountActionsMenu from 'ui/shared/AccountActionsMenu/AccountActionsMenu';
-import TextAd from 'ui/shared/ad/TextAd';
 import AddressAddToWallet from 'ui/shared/address/AddressAddToWallet';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import AddressIdenticon from 'ui/shared/entities/address/AddressIdenticon';
@@ -726,7 +725,6 @@ const AddressPageContent = () => {
       <Box mt={ 3 }>
         <Footnote>An address identifies an account or smart contract and lets you follow its balances and activity on the network.</Footnote>
       </Box>
-      <TextAd mt={ 6 }/>
     </>
   );
 };

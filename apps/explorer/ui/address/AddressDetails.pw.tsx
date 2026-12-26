@@ -6,7 +6,6 @@ import * as tokensMock from 'mocks/address/tokens';
 import * as widgetsMock from 'mocks/address/widgets';
 import type { TestFnArgs } from 'playwright/lib';
 import { test, expect, devices } from 'playwright/lib';
-import * as pwConfig from 'playwright/utils/config';
 
 import AddressDetails from './AddressDetails';
 import MockAddressPage from './testUtils/MockAddressPage';
@@ -51,16 +50,13 @@ const testWidgetsFn = (isMobile: boolean) => async({ render, mockConfigResponse,
     await page.getByText(widgetsMock.config[widgetsMock.widgets[0]].name).hover({ force: true }); // eslint-disable-line playwright/no-force-option
   }
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 };
 
 test.describe('mobile', () => {
   test.use({ viewport: devices['iPhone 13 Pro'].viewport });
 
-  test('contract +@dark-mode', async({ render, mockApiResponse, page }) => {
+  test('contract +@dark-mode', async({ render, mockApiResponse }) => {
     await mockApiResponse('general:address', addressMock.contract, { pathParams: { hash: ADDRESS_HASH } });
 
     const component = await render(
@@ -71,13 +67,10 @@ test.describe('mobile', () => {
       { hooksConfig },
     );
 
-    await expect(component).toHaveScreenshot({
-      mask: [ page.locator(pwConfig.adsBannerSelector) ],
-      maskColor: pwConfig.maskColor,
-    });
+    await expect(component).toHaveScreenshot();
   });
 
-  test('validator +@dark-mode', async({ render, page, mockApiResponse }) => {
+  test('validator +@dark-mode', async({ render, mockApiResponse }) => {
     await mockApiResponse('general:address', addressMock.validator, { pathParams: { hash: ADDRESS_HASH } });
 
     const component = await render(
@@ -88,13 +81,10 @@ test.describe('mobile', () => {
       { hooksConfig },
     );
 
-    await expect(component).toHaveScreenshot({
-      mask: [ page.locator(pwConfig.adsBannerSelector) ],
-      maskColor: pwConfig.maskColor,
-    });
+    await expect(component).toHaveScreenshot();
   });
 
-  test('filecoin +@dark-mode', async({ render, mockApiResponse, page }) => {
+  test('filecoin +@dark-mode', async({ render, mockApiResponse }) => {
     await mockApiResponse('general:address', addressMock.filecoin, { pathParams: { hash: ADDRESS_HASH } });
 
     const component = await render(
@@ -105,16 +95,13 @@ test.describe('mobile', () => {
       { hooksConfig },
     );
 
-    await expect(component).toHaveScreenshot({
-      mask: [ page.locator(pwConfig.adsBannerSelector) ],
-      maskColor: pwConfig.maskColor,
-    });
+    await expect(component).toHaveScreenshot();
   });
 
   test('with widgets +@dark-mode', testWidgetsFn(true));
 });
 
-test('contract +@dark-mode', async({ render, page, mockApiResponse }) => {
+test('contract +@dark-mode', async({ render, mockApiResponse }) => {
   await mockApiResponse('general:address', addressMock.contract, { pathParams: { hash: ADDRESS_HASH } });
 
   const component = await render(
@@ -125,14 +112,11 @@ test('contract +@dark-mode', async({ render, page, mockApiResponse }) => {
     { hooksConfig },
   );
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });
 
 // there's an unexpected timeout occurred in this test
-test.fixme('token', async({ render, mockApiResponse, injectMetaMaskProvider, page }) => {
+test.fixme('token', async({ render, mockApiResponse, injectMetaMaskProvider }) => {
   await mockApiResponse('general:address', addressMock.token, { pathParams: { hash: ADDRESS_HASH } });
   await mockApiResponse('general:address_tokens', tokensMock.erc20List, { pathParams: { hash: ADDRESS_HASH }, queryParams: { type: 'ERC-20' }, times: 1 });
   await mockApiResponse('general:address_tokens', tokensMock.erc721List, { pathParams: { hash: ADDRESS_HASH }, queryParams: { type: 'ERC-721' }, times: 1 });
@@ -147,13 +131,10 @@ test.fixme('token', async({ render, mockApiResponse, injectMetaMaskProvider, pag
     { hooksConfig },
   );
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });
 
-test('validator +@dark-mode', async({ render, mockApiResponse, page }) => {
+test('validator +@dark-mode', async({ render, mockApiResponse }) => {
   await mockApiResponse('general:address', addressMock.validator, { pathParams: { hash: ADDRESS_HASH } });
 
   const component = await render(
@@ -164,13 +145,10 @@ test('validator +@dark-mode', async({ render, mockApiResponse, page }) => {
     { hooksConfig },
   );
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });
 
-test('filecoin +@dark-mode', async({ render, mockApiResponse, page }) => {
+test('filecoin +@dark-mode', async({ render, mockApiResponse }) => {
   await mockApiResponse('general:address', addressMock.filecoin, { pathParams: { hash: ADDRESS_HASH } });
 
   const component = await render(
@@ -181,10 +159,7 @@ test('filecoin +@dark-mode', async({ render, mockApiResponse, page }) => {
     { hooksConfig },
   );
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });
 
 test('with widgets +@dark-mode', testWidgetsFn(false));

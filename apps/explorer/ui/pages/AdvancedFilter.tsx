@@ -30,7 +30,6 @@ import ExportCSV from 'ui/advancedFilter/ExportCSV';
 import FilterByColumn from 'ui/advancedFilter/FilterByColumn';
 import ItemByColumn from 'ui/advancedFilter/ItemByColumn';
 import { getDurationFromAge, getFilterTags } from 'ui/advancedFilter/lib';
-import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import ChainIcon from 'ui/shared/externalChains/ChainIcon';
 import IconSvg from 'ui/shared/IconSvg';
@@ -249,7 +248,6 @@ const AdvancedFilter = () => {
   return (
     <>
       <TitleRow kind="Advanced filter" icon={ <IconSvg name="advanced-filter" boxSize={ 6 }/> }/>
-      <TextAd mt={ 4 }/>
       <HStack my={ 4 } gap={ 2 }>
         <HStack gap={ 2 } overflowX="auto" minW={ 0 } py={ 1 } css={{ '& > *': { flexShrink: 0 } }}>
           { multichainContext?.chain && (

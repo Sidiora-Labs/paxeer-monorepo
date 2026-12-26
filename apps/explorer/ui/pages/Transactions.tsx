@@ -4,7 +4,6 @@ import { route } from 'nextjs/routes';
 
 import config from 'configs/app';
 import { Link } from 'toolkit/chakra/link';
-import TextAd from 'ui/shared/ad/TextAd';
 import IconSvg from 'ui/shared/IconSvg';
 import { TitleRow } from 'ui/shared/scan';
 import TransactionSection from 'ui/txs/TransactionSection';
@@ -23,7 +22,6 @@ const Transactions = () => (
         </Link>
       ) }
     />
-    <TextAd/>
     <TxsStats mt={ 4 }/>
     <TransactionSection>
       <TxsTabs displayMode="entity"/>

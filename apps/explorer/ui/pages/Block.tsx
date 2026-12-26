@@ -27,7 +27,6 @@ import useBlockInternalTxsQuery from 'ui/block/useBlockInternalTxsQuery';
 import useBlockQuery from 'ui/block/useBlockQuery';
 import useBlockTxsQuery from 'ui/block/useBlockTxsQuery';
 import useBlockWithdrawalsQuery from 'ui/block/useBlockWithdrawalsQuery';
-import TextAd from 'ui/shared/ad/TextAd';
 import ServiceDegradationWarning from 'ui/shared/alerts/ServiceDegradationWarning';
 import BlockPendingUpdateAlert from 'ui/shared/block/BlockPendingUpdateAlert';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
@@ -190,7 +189,6 @@ const BlockPageContent = () => {
       <chakra.div mt={ 8 } css={{ '& [role="tabpanel"]': { pt: 3 }, '& [role="tab"]': { flexShrink: 0 } }}>
         <RoutedTabs tabs={ tabs } displayMode="entity" defaultTabId="index" rightSlot={ apiEntry }/>
       </chakra.div>
-      <TextAd mt={ 6 }/>
     </FooterPositionAnchor>
   );
 };

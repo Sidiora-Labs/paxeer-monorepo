@@ -70,7 +70,6 @@ const MultichainInternalTxs = () => {
     <>
       <PageTitle
         title="Internal transactions"
-        withTextAd
       />
       <DataListDisplay
         isError={ isError }

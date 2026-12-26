@@ -6,7 +6,6 @@ import type { Blob } from 'types/api/blobs';
 import { Alert } from 'toolkit/chakra/alert';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
-import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import TxEntity from 'ui/shared/entities/tx/TxEntity';
 import { DetailCard, DetailGroup, DetailRow } from 'ui/shared/scan';
 
@@ -65,7 +64,6 @@ const BlobInfo = ({ data, isLoading }: Props) => {
 
       </DetailGroup>
       <Box display="grid" gridTemplateColumns={{ base: '1fr', lg: '336px minmax(0, 1fr)' }}>
-        <DetailedInfoSponsoredItem isLoading={ isLoading }/>
       </Box>
 
       { data.blob_data && (

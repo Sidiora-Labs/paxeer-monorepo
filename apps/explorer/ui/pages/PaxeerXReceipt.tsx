@@ -16,7 +16,6 @@ import throwOnAbsentParamError from 'lib/errors/throwOnAbsentParamError';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { Link } from 'toolkit/chakra/link';
 import PaxeerXReceiptDetails from 'ui/paxeerX/receipts/PaxeerXReceiptDetails';
-import TextAd from 'ui/shared/ad/TextAd';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import IconSvg from 'ui/shared/IconSvg';
 import { ScanSectionTabs, TitleRow } from 'ui/shared/scan';
@@ -200,7 +199,6 @@ const ReceiptContent = ({ id, chainId }: { id: string; chainId?: string }) => {
         <TitleRow kind="Kernel receipt" subject={ id } icon={ <IconSvg name="docs" color="accent" boxSize={ 7 }/> }
           actions={ <CopyToClipboard text={ id } isLoading={ isLoading }/> }/>
       </Box>
-      <TextAd/>
       <Text color="text.secondary" mb={ 4 } data-archive-notice>
         Kernel archive. This receipt and its verification status are frozen historical evidence.
       </Text>

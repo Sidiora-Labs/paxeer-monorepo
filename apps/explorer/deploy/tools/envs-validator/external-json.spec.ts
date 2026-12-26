@@ -116,3 +116,18 @@ describe('external JSON validation filesystem layout', () => {
     expect(validation.status, validation.stdout + validation.stderr).toBe(0);
   });
 });
+
+test.each([
+  [ 'none', 'false' ],
+  [ '', '' ],
+  [ 'obsolete', 'unexpected' ],
+])('ignores retired provider settings without registry entries (%s)', (provider, enabled) => {
+  const runtime = createRuntime({
+    NEXT_PUBLIC_AD_TEXT_PROVIDER: provider,
+    NEXT_PUBLIC_AD_BANNER_PROVIDER: provider,
+    NEXT_PUBLIC_AD_BANNER_ENABLE_SPECIFY: enabled,
+  });
+  writeFileSync(join(runtime.directory, '.env.registry'), Object.keys(baseEnvs).map(name => `${ name }=`).join('\n'));
+  const validation = runtime.validate();
+  expect(validation.status, validation.stdout + validation.stderr).toBe(0);
+});

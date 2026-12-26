@@ -1,13 +1,11 @@
 import { Box, Flex, Text } from '@chakra-ui/react';
 import React from 'react';
 
-import useIsMobile from 'lib/hooks/useIsMobile';
 import { clearRecentSearchKeywords, getRecentSearchKeywords, removeRecentSearchKeyword } from 'lib/recentSearchKeywords';
 import { isPaxName, isolatedName } from 'lib/search/displayName';
 import { paxNames } from 'lib/search/paxNames';
 import { Button } from 'toolkit/chakra/button';
 import { ClearButton } from 'toolkit/components/buttons/ClearButton';
-import TextAd from 'ui/shared/ad/TextAd';
 import DomainName from 'ui/shared/entities/ens/DomainName';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 
@@ -17,7 +15,6 @@ type Props = {
 };
 
 const SearchBarRecentKeywords = ({ onClick, onClear }: Props) => {
-  const isMobile = useIsMobile();
 
   const [ keywords, setKeywords ] = React.useState<Array<string>>(getRecentSearchKeywords());
 
@@ -47,17 +44,6 @@ const SearchBarRecentKeywords = ({ onClick, onClear }: Props) => {
 
   return (
     <>
-      { !isMobile && (
-        <Box
-          pb={ 4 }
-          mb={ 5 }
-          borderColor="hairline"
-          borderBottomWidth="var(--chakra-border-widths-1)"
-          _empty={{ display: 'none' }}
-        >
-          <TextAd textStyle={{ lg: 'sm' }}/>
-        </Box>
-      ) }
       <Flex mb={ 3 } justifyContent="space-between" fontSize="sm">
         <Text textStyle="label">Recent</Text>
         <Button onClick={ clearKeywords } variant="link" textStyle="small">Clear all</Button>

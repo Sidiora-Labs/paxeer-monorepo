@@ -4,7 +4,6 @@ import React from 'react';
 import { Heading } from 'toolkit/chakra/heading';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import AddressQrCode from 'ui/address/details/AddressQrCode';
-import TextAd from 'ui/shared/ad/TextAd';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import ChipsRow from 'ui/shared/scan/ChipsRow';
 
@@ -20,11 +19,10 @@ type Props = {
   contentAfter?: React.ReactNode;
   secondRow?: React.ReactNode;
   isLoading?: boolean;
-  withTextAd?: boolean;
 };
 
 const PageTitle = ({
-  title, kind, identifier, identifierContent, tags, contentAfter, withTextAd, className,
+  title, kind, identifier, identifierContent, tags, contentAfter, className,
   isLoading = false, afterTitle, beforeTitle, secondRow,
 }: Props) => {
   return (
@@ -64,7 +62,6 @@ const PageTitle = ({
             ) }
           </Flex>
         ) }
-        { withTextAd && <TextAd order={{ base: -1, lg: 100 }} ml="auto" w={{ base: '100%', lg: 'auto' }}/> }
       </Flex>
       { (tags || contentAfter || secondRow) && (
         <ChipsRow actions={ contentAfter }>

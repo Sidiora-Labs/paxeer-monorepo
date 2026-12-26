@@ -20,7 +20,6 @@ import AssetList from 'ui/paxeerX/account/AssetList';
 import IdentityList from 'ui/paxeerX/account/IdentityList';
 import { UNIFIED_ACCOUNT_PLACEHOLDER } from 'ui/paxeerX/account/placeholderData';
 import { listIdentities } from 'ui/paxeerX/account/utils';
-import TextAd from 'ui/shared/ad/TextAd';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import AddressIdenticon from 'ui/shared/entities/address/AddressIdenticon';
@@ -251,7 +250,6 @@ const PaxeerXAccountPageContent = () => {
           icon={ hash ? <AddressIdenticon size={ 28 } hash={ hash }/> : undefined }
           actions={ <CopyToClipboard text={ hash } isLoading={ isLoading }/> }/>
       </Box>
-      <TextAd/>
       <Box my={ 4 }>
         <ChipsRow actions={ apiEntry }>
           <Tag variant="outlined">Account</Tag>

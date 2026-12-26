@@ -14,7 +14,6 @@ import { Link } from 'toolkit/chakra/link';
 import BlocksContent from 'ui/blocks/BlocksContent';
 import BlocksTabSlot from 'ui/blocks/BlocksTabSlot';
 import Flashblocks from 'ui/blocks/Flashblocks';
-import TextAd from 'ui/shared/ad/TextAd';
 import IconSvg from 'ui/shared/IconSvg';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 import { ScanSectionTabs, TitleRow } from 'ui/shared/scan';
@@ -71,7 +70,6 @@ const BlocksPageContent = () => {
       <Box id="blocks-results" role="tabpanel" aria-label="Blocks">
         { isFlashblocksTab ? <Flashblocks/> : <BlocksContent type="block" query={ blocksQuery }/> }
       </Box>
-      <TextAd mt={ 6 }/>
     </>
   );
 };

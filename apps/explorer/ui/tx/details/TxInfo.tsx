@@ -34,7 +34,6 @@ import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import DetailedInfoNativeCoinValue from 'ui/shared/DetailedInfo/DetailedInfoNativeCoinValue';
-import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import DetailedInfoTimestamp from 'ui/shared/DetailedInfo/DetailedInfoTimestamp';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import AddressEntityInterop from 'ui/shared/entities/address/AddressEntityInterop';
@@ -534,8 +533,6 @@ const TxInfo = ({ data, tacOperations, isLoading, socketStatus, transfers, balan
           { data.allowed_peekers && data.allowed_peekers.length > 0 && (
             <TxAllowedPeekers items={ data.allowed_peekers }/>
           ) }
-
-          <DetailedInfoSponsoredItem isLoading={ isLoading }/>
 
           <DetailedInfo.ItemDivider/>
 

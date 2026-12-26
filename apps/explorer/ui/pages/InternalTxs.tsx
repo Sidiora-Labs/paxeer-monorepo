@@ -3,7 +3,6 @@ import React from 'react';
 
 import InternalTxsTable from 'ui/internalTxs/InternalTxsTable';
 import useInternalTxsQuery from 'ui/internalTxs/useInternalTxsQuery';
-import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import IconSvg from 'ui/shared/IconSvg';
 import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
@@ -23,7 +22,6 @@ const InternalTxs = () => {
   return (
     <>
       <TitleRow kind="Internal transactions" icon={ <IconSvg name="transactions" boxSize={ 6 }/> }/>
-      <TextAd/>
       <TransactionSection>
         <TableCard
           historical={ !isPlaceholderData && !isError && !debouncedSearchTerm && !pagination.hasNextPage && pagination.page === 1 }

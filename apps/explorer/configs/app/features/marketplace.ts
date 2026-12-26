@@ -26,7 +26,6 @@ const bannerContentUrl = getExternalAssetFilePath('NEXT_PUBLIC_MARKETPLACE_BANNE
 const bannerLinkUrl = getEnvValue('NEXT_PUBLIC_MARKETPLACE_BANNER_LINK_URL');
 const graphLinksUrl = getExternalAssetFilePath('NEXT_PUBLIC_MARKETPLACE_GRAPH_LINKS_URL');
 const essentialDappsConfig = parseEnvJson<EssentialDappsConfig>(getEnvValue('NEXT_PUBLIC_MARKETPLACE_ESSENTIAL_DAPPS_CONFIG'));
-const essentialDappsAdEnabled = getEnvValue('NEXT_PUBLIC_MARKETPLACE_ESSENTIAL_DAPPS_AD_ENABLED') !== 'false';
 const customTitles = parseEnvJson(getEnvValue('NEXT_PUBLIC_MARKETPLACE_TITLES')) || {};
 
 const title = 'Marketplace';
@@ -42,7 +41,6 @@ const config: Feature<(
   banner: { contentUrl: string; linkUrl: string } | undefined;
   graphLinksUrl: string | undefined;
   essentialDapps: EssentialDappsConfig | undefined;
-  essentialDappsAdEnabled: boolean;
   titles: MarketplaceTitles;
 }> = (() => {
   if (
@@ -62,7 +60,6 @@ const config: Feature<(
       } : undefined,
       graphLinksUrl,
       essentialDapps: supportsWalletServices ? (essentialDappsConfig || undefined) : undefined,
-      essentialDappsAdEnabled,
       titles: { ...defaultTitles, ...customTitles },
     };
 

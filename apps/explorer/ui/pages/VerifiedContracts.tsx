@@ -4,7 +4,6 @@ import React from 'react';
 import config from 'configs/app';
 import { FilterInput } from 'toolkit/components/filters/FilterInput';
 import useTablePage from 'ui/addresses/useTablePage';
-import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import IconSvg from 'ui/shared/IconSvg';
 import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
@@ -64,7 +63,6 @@ const VerifiedContracts = () => {
         kind={ config.meta.seo.enhancedDataEnabled ? `Verified ${ config.chain.name } Contracts` : 'Verified Contracts' }
         icon={ <IconSvg name="contracts/verified_many" boxSize={ 6 }/> }
       />
-      <TextAd/>
       <VerifiedContractsCounters/>
       <TableCard
         historical={ !isPlaceholderData && !isError && !filtered }

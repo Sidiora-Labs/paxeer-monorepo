@@ -25,7 +25,6 @@ import { ChartWidgetContent, useChartZoom } from 'toolkit/components/charts';
 import ChartMenu from 'toolkit/components/charts/parts/ChartMenu';
 import { isBrowser } from 'toolkit/utils/isBrowser';
 import ChainSelect from 'ui/multichain/components/ChainSelect';
-import TextAd from 'ui/shared/ad/TextAd';
 import { chartStyles, useChartsConfig } from 'ui/shared/chart/config';
 import useChartQuery from 'ui/shared/chart/useChartQuery';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
@@ -220,7 +219,6 @@ const Chart = () => {
       />
       <Flex my={ 4 } alignItems="center" justifyContent="space-between" wrap="wrap" gap={ 2 }>
         <Skeleton loading={ isInfoLoading } color="text.muted" fontSize="14px">{ info?.description || lineQuery.data?.info?.description }</Skeleton>
-        <TextAd/>
       </Flex>
       <Card.Root p={ 4 } mb={ 5 }>
         <Flex alignItems="center" gap={ 3 } flexWrap="wrap" minW={ 0 }>

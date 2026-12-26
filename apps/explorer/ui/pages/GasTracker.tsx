@@ -14,7 +14,6 @@ import GasTrackerChart from 'ui/gasTracker/GasTrackerChart';
 import GasTrackerFaq from 'ui/gasTracker/GasTrackerFaq';
 import GasTrackerNetworkUtilization from 'ui/gasTracker/GasTrackerNetworkUtilization';
 import GasTrackerPrices, { GasTrackerSummaries } from 'ui/gasTracker/GasTrackerPrices';
-import TextAd from 'ui/shared/ad/TextAd';
 import GasInfoUpdateTimer from 'ui/shared/gas/GasInfoUpdateTimer';
 import IconSvg from 'ui/shared/IconSvg';
 import NativeTokenIcon from 'ui/shared/NativeTokenIcon';
@@ -73,7 +72,7 @@ const GasTracker = () => {
 
   return (
     <>
-      <TitleRow kind="Gas tracker" icon={ <IconSvg name="gas" boxSize={ 6 }/> } actions={ <TextAd/> }/>
+      <TitleRow kind="Gas tracker" icon={ <IconSvg name="gas" boxSize={ 6 }/> }/>
       <Box mt={ 5 }>
         <GasTrackerSummaries prices={ prices } isLoading={ isLoading }/>
         { !hasPrices && !isLoading && <Alert status="warning" mt={ 3 }>No recent data available</Alert> }

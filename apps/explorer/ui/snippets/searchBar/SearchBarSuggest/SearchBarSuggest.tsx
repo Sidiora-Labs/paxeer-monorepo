@@ -18,7 +18,6 @@ import AdaptiveTabs from 'toolkit/components/AdaptiveTabs/AdaptiveTabs';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import * as regexp from 'toolkit/utils/regexp';
 import useMarketplaceApps from 'ui/marketplace/useMarketplaceApps';
-import TextAd from 'ui/shared/ad/TextAd';
 import ExternalSearchItem from 'ui/shared/search/ExternalSearchItem';
 import type { ApiCategory, Category, ItemsCategoriesMap } from 'ui/shared/search/utils';
 import { getItemCategory, searchCategories } from 'ui/shared/search/utils';
@@ -361,17 +360,6 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
             ) }
           </Box>
           { assistant.error && <Text role="alert" color="text.muted">{ assistant.error }</Text> }
-        </Box>
-      ) }
-      { !isMobile && (
-        <Box
-          pb={ 4 }
-          mb={ 5 }
-          borderColor="hairline"
-          borderBottomWidth="var(--chakra-border-widths-1)"
-          _empty={{ display: 'none' }}
-        >
-          <TextAd textStyle={{ lg: 'sm' }}/>
         </Box>
       ) }
       { content }

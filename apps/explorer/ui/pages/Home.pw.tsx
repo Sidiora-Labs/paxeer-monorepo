@@ -39,21 +39,15 @@ test.describe('default view', () => {
     component = await render(<Home/>);
   });
 
-  test('base view +@dark-mode', async({ page }) => {
-    await expect(component).toHaveScreenshot({
-      mask: [ page.locator(pwConfig.adsBannerSelector) ],
-      maskColor: pwConfig.maskColor,
-    });
+  test('base view +@dark-mode', async() => {
+    await expect(component).toHaveScreenshot();
   });
 
   test.describe('screen xl', () => {
     test.use({ viewport: pwConfig.viewport.xl });
 
-    test('base view +@dark-mode', async({ page }) => {
-      await expect(component).toHaveScreenshot({
-        mask: [ page.locator(pwConfig.adsBannerSelector) ],
-        maskColor: pwConfig.maskColor,
-      });
+    test('base view +@dark-mode', async() => {
+      await expect(component).toHaveScreenshot();
     });
   });
 });
@@ -62,7 +56,7 @@ test.describe('default view', () => {
 test.describe('mobile', () => {
   test.use({ viewport: devices['iPhone 13 Pro'].viewport });
 
-  test('base view +@dark-mode', async({ render, page, mockAssetResponse, mockApiResponse }) => {
+  test('base view +@dark-mode', async({ render, mockAssetResponse, mockApiResponse }) => {
     await mockAssetResponse(statsMock.base.coin_image as string, './playwright/mocks/image_s.jpg');
     await mockApiResponse('stats:pages_main', statsMainMock.base);
     await mockApiResponse('general:stats', statsMock.base);
@@ -79,10 +73,7 @@ test.describe('mobile', () => {
 
     const component = await render(<Home/>);
 
-    await expect(component).toHaveScreenshot({
-      mask: [ page.locator(pwConfig.adsBannerSelector) ],
-      maskColor: pwConfig.maskColor,
-    });
+    await expect(component).toHaveScreenshot();
   });
 });
 
@@ -135,10 +126,7 @@ test('degradation view +@dark-mode', async({ render, mockApiResponse, mockRpcRes
     await page.waitForResponse(url);
   }
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });
 
 test('error view +@dark-mode', async({ render, mockApiResponse, mockRpcResponse, page }) => {
@@ -169,8 +157,5 @@ test('error view +@dark-mode', async({ render, mockApiResponse, mockRpcResponse,
     await page.waitForResponse(url);
   }
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });

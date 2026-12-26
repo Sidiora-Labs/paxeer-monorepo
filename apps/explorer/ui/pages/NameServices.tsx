@@ -20,7 +20,6 @@ const NameServices = () => {
     <>
       <PageTitle
         title={ config.meta.seo.enhancedDataEnabled ? `${ config.chain.name } name services` : 'Names' }
-        withTextAd
       />
       <RoutedTabs tabs={ tabs }/>
     </>

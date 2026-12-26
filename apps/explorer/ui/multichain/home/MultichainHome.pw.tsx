@@ -7,7 +7,6 @@ import * as chainStatsMock from 'mocks/stats/index';
 import * as txMock from 'mocks/txs/tx';
 import { ENVS_MAP } from 'playwright/fixtures/mockEnvs';
 import { test, expect } from 'playwright/lib';
-import * as pwConfig from 'playwright/utils/config';
 
 import MultichainHome from './MultichainHome';
 
@@ -33,8 +32,5 @@ test('base view +@mobile +@dark-mode', async({ mockApiResponse, render, page, mo
 
   const component = await render(<MultichainHome/>);
   await component.getByRole('link', { name: 'OP Devnet' }).hover();
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });

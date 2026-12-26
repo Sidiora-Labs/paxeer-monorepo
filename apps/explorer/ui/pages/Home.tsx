@@ -3,7 +3,6 @@ import dynamic from 'next/dynamic';
 import React from 'react';
 
 import config from 'configs/app';
-import useIsMobile from 'lib/hooks/useIsMobile';
 import { BannersInFooter } from 'ui/home/BannersInFooter';
 import { HomeRpcDataContextProvider } from 'ui/home/fallbacks/rpcDataContext';
 import HeroBanner from 'ui/home/HeroBanner';
@@ -17,7 +16,6 @@ const loadLatestZkEvmL2Batches = () => import('ui/home/latestBatches/LatestZkEvm
 const loadPromotionalBanners = () => import('ui/home/PromotionalBanners');
 const loadTickerStrip = () => import('ui/home/TickerStrip');
 const loadTransactions = () => import('ui/home/Transactions');
-const loadAdBanner = () => import('ui/shared/ad/AdBanner');
 const Stats = dynamic(loadStats, { ssr: false });
 const MarketCharts = dynamic(() => loadStats().then(module => module.MarketCharts), { ssr: false });
 const LatestBlocks = dynamic(loadLatestBlocks, { ssr: false });
@@ -26,7 +24,6 @@ const LatestZkEvmL2Batches = dynamic(loadLatestZkEvmL2Batches, { ssr: false });
 const PromotionalBanners = dynamic(loadPromotionalBanners, { ssr: false });
 const TickerStrip = dynamic(loadTickerStrip, { ssr: false });
 const Transactions = dynamic(loadTransactions, { ssr: false });
-const AdBanner = dynamic(loadAdBanner, { ssr: false });
 
 const rollupFeature = config.features.rollup;
 
@@ -35,7 +32,6 @@ export async function preloadHomeModules(loaders: Array<() => Promise<unknown>>)
 }
 
 const Home = () => {
-  const isMobile = useIsMobile();
   const [ searchPending, setSearchPending ] = React.useState(false);
   const searchHoldExpired = React.useRef(false);
   const searchHoldTimer = React.useRef<number | undefined>(undefined);
@@ -70,11 +66,10 @@ const Home = () => {
       } else {
         loaders.push(loadLatestBlocks);
       }
-      if (isMobile) loaders.push(loadAdBanner);
       void preloadHomeModules(loaders).then(() => setModulesReady(true));
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [ isMobile ]);
+  }, []);
 
   React.useEffect(() => {
     if (searchPending || !modulesReady) return;
@@ -133,7 +128,6 @@ const Home = () => {
               </Grid>
               <TickerStrip/>
               <MarketCharts/>
-              { isMobile && <AdBanner mt={ 4 } mx="auto" justifyContent="center" format="mobile"/> }
               <PromotionalBanners/>
             </>
           ) }

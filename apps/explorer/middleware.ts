@@ -1,13 +1,26 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
-import { adFrame } from 'nextjs/adFrame';
 import * as csp from 'nextjs/csp/index';
 import * as middlewares from 'nextjs/middlewares/index';
 
+import { MARKETPLACE_SANDBOX } from 'ui/marketplace/Banner/sandbox';
+
 export async function middleware(req: NextRequest) {
-  const frame = adFrame(req);
-  if (frame) return frame;
+  if (/^\/assets\/configs\/marketplace_banner_content\.\w+$/.test(req.nextUrl.pathname)) {
+    const response = NextResponse.next();
+    response.headers.set('Content-Security-Policy', [
+      'default-src \'none\'',
+      'base-uri \'none\'',
+      'form-action \'none\'',
+      'frame-ancestors \'self\'',
+      'style-src \'unsafe-inline\'',
+      `sandbox ${ MARKETPLACE_SANDBOX }`,
+      'img-src \'self\' data:',
+    ].join(';'));
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    return response;
+  }
 
   const isPageRequest = req.headers.get('accept')?.includes('text/html');
   const start = Date.now();

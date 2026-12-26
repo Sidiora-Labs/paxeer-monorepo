@@ -7,12 +7,11 @@ import Validators from './ValidatorsZilliqa';
 
 const chainType = 'zilliqa';
 
-test('base view +@mobile +@dark-mode', async({ render, mockApiResponse, mockEnvs, mockTextAd }) => {
+test('base view +@mobile +@dark-mode', async({ render, mockApiResponse, mockEnvs }) => {
   await mockEnvs([
     [ 'NEXT_PUBLIC_VALIDATORS_CHAIN_TYPE', chainType ],
   ]);
   await mockApiResponse('general:validators_zilliqa', validatorsMock.validatorsResponse);
-  await mockTextAd();
 
   const component = await render(<Validators/>);
 

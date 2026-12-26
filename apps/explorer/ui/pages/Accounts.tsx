@@ -11,7 +11,6 @@ import { saveAsCsv } from 'toolkit/utils/file';
 import AddressesTable from 'ui/addresses/AddressesTable';
 import { getAddressBalance } from 'ui/addresses/AddressesTableItem';
 import useTablePage from 'ui/addresses/useTablePage';
-import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import IconSvg from 'ui/shared/IconSvg';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
@@ -96,7 +95,6 @@ const Accounts = () => {
   return (
     <Stack gap={ 4 } minW={ 0 }>
       <TitleRow kind="Top Accounts" icon={ <IconSvg name="profile" boxSize={ 6 }/> }/>
-      <TextAd/>
       { isError ? <DataFetchAlert/> : (
         <TableCard historical={ !isPlaceholderData && !isError }
           summary={ isPlaceholderData ? 'Loading accounts…' : title } note={ !isPlaceholderData && note }

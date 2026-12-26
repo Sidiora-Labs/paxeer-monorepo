@@ -5,11 +5,9 @@ import { getFeaturePayload } from 'configs/app/features/types';
 
 import config from 'configs/app';
 import essentialDappsChainsConfig from 'configs/essential-dapps-chains';
-import useIsMobile from 'lib/hooks/useIsMobile';
 import { useColorMode } from 'toolkit/chakra/color-mode';
 import { BODY_TYPEFACE } from 'toolkit/theme/foundations/typography';
 import MarketplaceAppIframe from 'ui/marketplace/MarketplaceAppIframe';
-import AdBanner from 'ui/shared/ad/AdBanner';
 
 const feature = getFeaturePayload(config.features.marketplace);
 const dappConfig = feature?.essentialDapps?.swap;
@@ -30,7 +28,6 @@ function getExplorerUrls() {
 }
 
 export default function Swap() {
-  const isMobile = useIsMobile();
   const { colorMode } = useColorMode();
   const scheme = colorMode === 'dark' ? '_dark' : '_light';
   const [ mainColor, borderColor ] = useToken('colors', [ `theme.accent.${ scheme }`, `theme.hairline.${ scheme }` ]);
@@ -55,15 +52,6 @@ export default function Swap() {
         message={ message }
         isEssentialDapp
       />
-      { (feature?.essentialDappsAdEnabled && !isMobile) && (
-        <AdBanner
-          format="mobile"
-          w="fit-content"
-          borderRadius="md"
-          overflow="hidden"
-          ml="auto"
-        />
-      ) }
     </Flex>
   );
 };

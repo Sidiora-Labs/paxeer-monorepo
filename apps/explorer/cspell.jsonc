@@ -22,8 +22,6 @@
     "ignoreRegExpList": [
         // Ignore filecoin f410f-like native addresses
         "f410f[a-z2-7]{39}",
-        // Specify publisher key
-        "spk_\\w+",
         // Posthog project key
         "phc_\\w+",
         // GitHub account names
@@ -36,9 +34,7 @@
         "abitype",
         "abkw",
         "ACMRT",
-        "adbutler",
         "addrs",
-        "adsbyslise",
         "aeiou",
         "Ahrefs",
         "airtable",
@@ -81,8 +77,6 @@
         "chainscout",
         "chakra",
         "clstr",
-        "coinzilla",
-        "coinzillatag",
         "commitish",
         "Computor",
         "contentscript",
@@ -215,9 +209,6 @@
         "sdiv",
         "SEMRESATTRS",
         "Semrush",
-        "servedbyadbutler",
-        "sevio",
-        "sevioads",
         "Shavuha",
         "Shavukha",
         "shibarium",
@@ -227,7 +218,6 @@
         "Signatur",
         "simonsiefke",
         "siwe",
-        "slise",
         "sload",
         "smartmuv",
         "smod",

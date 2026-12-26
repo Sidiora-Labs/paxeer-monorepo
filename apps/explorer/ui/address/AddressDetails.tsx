@@ -21,7 +21,6 @@ import isCustomAppError from 'ui/shared/AppError/isCustomAppError';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
-import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
 import DomainName from 'ui/shared/entities/ens/DomainName';
@@ -287,7 +286,6 @@ const AddressDetails = ({ addressQuery, domainExpired, countersQuery, isLoading,
             proxyType={ data.proxy_type }
           />
         ) }
-        <DetailedInfoSponsoredItem isLoading={ isLoading }/>
       </DetailedInfo.Container>
     </DetailsCard>
   );

@@ -7,7 +7,6 @@ import * as addressCountersMock from 'mocks/address/counters';
 import * as addressTabCountersMock from 'mocks/address/tabCounters';
 import * as socketServer from 'playwright/fixtures/socketServer';
 import { test, expect } from 'playwright/lib';
-import * as pwConfig from 'playwright/utils/config';
 
 import Address from './Address';
 
@@ -16,10 +15,6 @@ const hooksConfig = {
     query: { hash: addressMock.hash },
   },
 };
-
-test.beforeEach(async({ mockTextAd }) => {
-  await mockTextAd();
-});
 
 test.describe('fetched bytecode', () => {
   test('should refetch address query +@dark-mode', async({ render, mockApiResponse, createSocket, page }) => {
@@ -53,21 +48,15 @@ test('degradation view +@dark-mode', async({ render, page, mockRpcResponse, mock
   const component = await render(<Address/>, { hooksConfig });
   await page.waitForResponse(config.chain.rpcUrls[0]);
 
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });
 
-test('entity overview +@mobile +@dark-mode', async({ render, mockApiResponse, page }) => {
+test('entity overview +@mobile +@dark-mode', async({ render, mockApiResponse }) => {
   await mockApiResponse('general:address', addressMock.contract, { pathParams: { hash: addressMock.hash } });
   await mockApiResponse('general:address_counters', addressCountersMock.forContract, { pathParams: { hash: addressMock.hash } });
   await mockApiResponse('general:address_tabs_counters', addressTabCountersMock.base, { pathParams: { hash: addressMock.hash } });
   await mockApiResponse('general:address_txs', { items: [], next_page_params: null }, { pathParams: { hash: addressMock.hash } });
   const component = await render(<Address/>, { hooksConfig });
   await expect(component.locator('[data-address-card="More Info"]')).toBeVisible();
-  await expect(component).toHaveScreenshot({
-    mask: [ page.locator(pwConfig.adsBannerSelector) ],
-    maskColor: pwConfig.maskColor,
-  });
+  await expect(component).toHaveScreenshot();
 });

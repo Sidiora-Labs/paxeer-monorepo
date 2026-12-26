@@ -8,8 +8,7 @@ import { test, expect } from 'playwright/lib';
 
 import Stats from './Stats';
 
-test('network stats +@dark-mode +@mobile', async({ render, mockApiResponse, mockTextAd, page }) => {
-  await mockTextAd();
+test('network stats +@dark-mode +@mobile', async({ render, mockApiResponse, page }) => {
   await mockApiResponse('general:stats', stats);
   await mockApiResponse('general:homepage_blocks', [ block ]);
   await mockApiResponse('stats:counters', { counters: [] });

@@ -12,7 +12,6 @@ import applyPriceUpdates from 'ui/paxeerX/feed/applyPriceUpdates';
 import PaxeerXFeedMarketsTable from 'ui/paxeerX/feed/PaxeerXFeedMarketsTable';
 import useFeedSocket, { FEED_OVERVIEW_BUFFER_LIMIT } from 'ui/paxeerX/feed/useFeedSocket';
 import useTablePage from 'ui/paxeerX/useTablePage';
-import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import IconSvg from 'ui/shared/IconSvg';
 import { usePageQuerySnapshot } from 'ui/shared/PageQuerySnapshot';
@@ -70,7 +69,6 @@ const PaxeerXFeed = () => {
   return (
     <Flex direction="column" gap={ 4 }>
       <TitleRow kind="Price feed" icon={ <IconSvg name="pie_chart" boxSize={ 7 } color="accent"/> }/>
-      <TextAd/>
       <Grid templateColumns={{ base: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }} gap={ 3 }>
         <StatCard label="Markets" value={ data ? items.length.toLocaleString() : '—' }/>
         <StatCard label="With prices" value={ data ? priced.toLocaleString() : '—' }/>

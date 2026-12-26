@@ -7,7 +7,6 @@ import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { BLOB } from 'stubs/blobs';
 import BlobInfo from 'ui/blob/BlobInfo';
-import TextAd from 'ui/shared/ad/TextAd';
 import isCustomAppError from 'ui/shared/AppError/isCustomAppError';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
@@ -56,7 +55,6 @@ const BlobPageContent = () => {
           </>
         ) }
       />
-      <TextAd mt={ 4 }/>
       <Box mt={ 4 }>{ content }</Box>
     </>
   );

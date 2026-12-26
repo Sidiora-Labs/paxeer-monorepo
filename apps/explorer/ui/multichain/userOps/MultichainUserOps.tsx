@@ -74,7 +74,6 @@ const MultichainUserOps = () => {
     <>
       <PageTitle
         title="User operations"
-        withTextAd
       />
       <DataListDisplay
         isError={ query.isError }

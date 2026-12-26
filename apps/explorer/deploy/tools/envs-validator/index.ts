@@ -13,13 +13,20 @@ const distDir = dirname(currentFilePath);
 
 const silent = process.argv.includes('--silent');
 
+// These settings can remain on a deployment during rollback. They have no placeholders or runtime effect.
+const ignoredSettings = new Set([
+  'NEXT_PUBLIC_AD_TEXT_PROVIDER',
+  'NEXT_PUBLIC_AD_BANNER_PROVIDER',
+  'NEXT_PUBLIC_AD_BANNER_ENABLE_SPECIFY',
+]);
+
 run();
 
 async function run() {
   !silent && console.log();
   try {
     const appEnvs = Object.entries(process.env)
-      .filter(([ key ]) => key.startsWith('NEXT_PUBLIC_'))
+      .filter(([ key ]) => key.startsWith('NEXT_PUBLIC_') && !ignoredSettings.has(key))
       .reduce((result, [ key, value ]) => {
         result[key] = value || '';
         return result;

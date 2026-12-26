@@ -9,7 +9,6 @@ import { TOP_ADDRESS } from 'stubs/address';
 import { generateListStub } from 'stubs/utils';
 import useTablePage from 'ui/addresses/useTablePage';
 import AddressesLabelSearchTable from 'ui/addressesLabelSearch/AddressesLabelSearchTable';
-import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import EntityTag from 'ui/shared/EntityTags/EntityTag';
 import IconSvg from 'ui/shared/IconSvg';
@@ -52,7 +51,6 @@ const AccountsLabelSearch = () => {
     <Stack gap={ 4 } minW={ 0 }>
       <TitleRow kind="Search results" icon={ <IconSvg name="publictags" boxSize={ 6 }/> }
         subject={ <EntityTag data={ tagData } noLink/> }/>
-      <TextAd/>
       { isError ? <DataFetchAlert/> : (
         <TableCard summary={ isPlaceholderData ? 'Loading accounts…' : summary } pagination={ pager } pageSize={ pageSize }>
           { items.length ? (

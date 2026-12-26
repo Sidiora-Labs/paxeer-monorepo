@@ -25,8 +25,6 @@ import Address3rdPartyWidgets from 'ui/address/Address3rdPartyWidgets';
 import useAddress3rdPartyWidgets from 'ui/address/address3rdPartyWidgets/useAddress3rdPartyWidgets';
 import AddressContract from 'ui/address/AddressContract';
 import { CONTRACT_TAB_IDS } from 'ui/address/contract/utils';
-import TextAd from 'ui/shared/ad/TextAd';
-import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 import { DetailCard, Footnote, TableCard } from 'ui/shared/scan';
 import TokenDetails from 'ui/token/TokenDetails';
@@ -285,10 +283,6 @@ const TokenPageContent = () => {
         />
       </Box>
       <Box mt={ 4 }><Footnote>This token page tracks its markets, transfers and holders.</Footnote></Box>
-      <Box mt={ 4 } overflowX="auto">
-        <TextAd/>
-        <DetailedInfoSponsoredItem isLoading={ isLoading }/>
-      </Box>
     </>
   );
 };

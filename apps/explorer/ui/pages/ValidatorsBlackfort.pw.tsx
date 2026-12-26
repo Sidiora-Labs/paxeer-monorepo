@@ -7,13 +7,12 @@ import Validators from './ValidatorsBlackfort';
 
 const chainType = 'blackfort';
 
-test('base view +@mobile +@dark-mode', async({ render, mockApiResponse, mockEnvs, mockTextAd }) => {
+test('base view +@mobile +@dark-mode', async({ render, mockApiResponse, mockEnvs }) => {
   await mockEnvs([
     [ 'NEXT_PUBLIC_VALIDATORS_CHAIN_TYPE', chainType ],
   ]);
   await mockApiResponse('general:validators_blackfort', validatorsMock.validatorsResponse);
   await mockApiResponse('general:validators_blackfort_counters', validatorsMock.validatorsCountersResponse);
-  await mockTextAd();
 
   const component = await render(<Validators/>);
 

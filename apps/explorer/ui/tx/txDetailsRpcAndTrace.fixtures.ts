@@ -164,7 +164,7 @@ export function renderTransaction(ui: React.ReactElement, hash = nodeHash) {
     React.createElement(RouterContext.Provider, { value: router },
       React.createElement(QueryClientProvider, { client },
         React.createElement(AppContextProvider, {
-          pageProps: { cookies: '', referrer: '', query: { hash }, adBannerProvider: null, apiData: null, uuid: 'tx-details-rpc-and-trace' },
+          pageProps: { cookies: '', referrer: '', query: { hash }, apiData: null, uuid: 'tx-details-rpc-and-trace' },
           children: React.createElement(GrowthBookProvider, {
             children: React.createElement(SocketProvider, {
               url: `ws://127.0.0.1:${ port }/socket`, options,
