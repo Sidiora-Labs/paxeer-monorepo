@@ -5,6 +5,29 @@ use std::fmt::Write as _;
 
 use crate::IndexError;
 
+/// Renders an address in the checksum form used by Blockscout's name API.
+#[must_use]
+pub fn checksum_address(address: &str) -> Option<String> {
+    let bytes = unhex_fixed::<20>(address).ok()?;
+    let lower = hex(&bytes);
+    let digest = crate::abi::keccak(lower.as_bytes());
+    let mut output = String::with_capacity(42);
+    output.push_str("0x");
+    for (index, byte) in lower.bytes().enumerate() {
+        let nibble = if index % 2 == 0 {
+            digest[index / 2] >> 4
+        } else {
+            digest[index / 2] & 0x0f
+        };
+        output.push(if byte.is_ascii_alphabetic() && nibble >= 8 {
+            char::from(byte.to_ascii_uppercase())
+        } else {
+            char::from(byte)
+        });
+    }
+    Some(output)
+}
+
 /// Lowercase hex of `bytes` without a prefix.
 #[must_use]
 pub fn hex(bytes: &[u8]) -> String {

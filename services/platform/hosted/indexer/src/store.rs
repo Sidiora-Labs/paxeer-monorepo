@@ -21,6 +21,12 @@ use serde_json::{json, Value};
 use crate::chains::{ChainRecord, ChainRow, ChainTransaction};
 use crate::IndexError;
 
+// Keep both lookups indexed. Combining them with OR can scan every name
+// because the display-name index is partial.
+const NAME_LOOKUP: &str = "n.node IN (
+    SELECT ?1 UNION ALL SELECT node FROM visible_names WHERE lower(name)=?2
+)";
+
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS chains(
     id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, operator TEXT NOT NULL,
@@ -116,6 +122,10 @@ CREATE TABLE IF NOT EXISTS events(
 );
 CREATE INDEX IF NOT EXISTS events_account ON events(account, id);
 CREATE INDEX IF NOT EXISTS events_chain_position ON events(chain, height_or_seq);
+CREATE TABLE IF NOT EXISTS name_blocks(
+    position INTEGER PRIMARY KEY,
+    timestamp INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS name_events(
     chain TEXT NOT NULL,
     position INTEGER NOT NULL,
@@ -147,6 +157,8 @@ CREATE TABLE IF NOT EXISTS names(
 CREATE INDEX IF NOT EXISTS names_owner_expiry ON names(lower(owner), CAST(expires_at AS INTEGER))
     WHERE label IS NOT NULL AND name IS NOT NULL AND owner IS NOT NULL;
 CREATE INDEX IF NOT EXISTS names_target_expiry ON names(lower(resolved_address), CAST(expires_at AS INTEGER))
+    WHERE label IS NOT NULL AND name IS NOT NULL AND owner IS NOT NULL;
+CREATE INDEX IF NOT EXISTS names_registration ON names(registered_at, node)
     WHERE label IS NOT NULL AND name IS NOT NULL AND owner IS NOT NULL;
 CREATE INDEX IF NOT EXISTS names_name ON names(lower(name))
     WHERE label IS NOT NULL AND name IS NOT NULL AND owner IS NOT NULL;
@@ -433,6 +445,8 @@ pub struct Unit {
     pub boundary: u64,
     pub transfers: Vec<TransferRow>,
     pub events: Vec<EventRow>,
+    /// Present for every block decoded with the names registry, even without logs.
+    pub names_timestamp: Option<u64>,
     pub name_events: Vec<NameEventRow>,
     pub holders: Vec<HolderRow>,
     pub assets: Vec<AssetRow>,
@@ -770,6 +784,18 @@ impl Store {
         }
         Self::migrate_positions(&mut connection)?;
         Self::retire_settlement_documents(&mut connection)?;
+        crate::names::migrate(&mut connection)?;
+        let grace = std::env::var("LAYERX_INDEXER_NAMES_GRACE_SECONDS")
+            .map_or(Ok(90 * 86400), |s| s.parse::<u32>())
+            .map_err(|_| {
+                IndexError::Config("invalid LAYERX_INDEXER_NAMES_GRACE_SECONDS".to_owned())
+            })?;
+        connection.execute_batch(&format!(
+            "CREATE TEMP VIEW visible_names AS
+          SELECT *, CAST(expires_at AS INTEGER) > (SELECT current_time_s FROM name_clock) AS active
+          FROM names WHERE label IS NOT NULL AND name IS NOT NULL AND owner IS NOT NULL
+          AND CAST(expires_at AS INTEGER) > (SELECT current_time_s FROM name_clock) - {grace}"
+        ))?;
         Ok(Self {
             connection: Mutex::new(connection),
         })
@@ -1314,8 +1340,9 @@ impl Store {
                 accounts.push(account);
             }
         }
-        let mut nodes = Vec::new();
-        for event in &unit.name_events {
+        let mut events: Vec<_> = unit.name_events.iter().collect();
+        events.sort_by_key(|e| (e.height, e.log_index));
+        for event in &events {
             if event.height > unit.boundary {
                 return Err(IndexError::Integrity(
                     "name event exceeds unit boundary".to_owned(),
@@ -1338,9 +1365,29 @@ impl Store {
                     event.data.to_string()
                 ],
             )?;
-            nodes.push(event.node.clone());
         }
-        Self::rebuild_names(transaction, &nodes)?;
+        // Make the whole handover visible to projection, just as on replay.
+        for event in events {
+            crate::names::project(
+                transaction,
+                &event.node,
+                &event.tx_hash,
+                signed(event.height)?,
+                signed(event.log_index)?,
+                signed(event.timestamp)?,
+                &event.data,
+            )?;
+        }
+        if let Some(timestamp) = unit.names_timestamp {
+            transaction.execute(
+                "INSERT OR REPLACE INTO name_blocks(position, timestamp) VALUES(?1, ?2)",
+                params![position, signed(timestamp)?],
+            )?;
+            transaction.execute(
+                "DELETE FROM name_blocks WHERE position < ?1",
+                params![signed(unit.position.saturating_sub(finality_depth))?],
+            )?;
+        }
         accounts.sort_unstable();
         accounts.dedup();
         for account in accounts {
@@ -1383,58 +1430,6 @@ impl Store {
             )?;
         }
         Ok((finalized, finalized_boundary))
-    }
-
-    fn rebuild_names(connection: &Connection, nodes: &[String]) -> Result<(), IndexError> {
-        let nodes: std::collections::BTreeSet<_> = nodes.iter().collect();
-        for node in nodes {
-            connection.execute("DELETE FROM names WHERE node = ?1", params![node])?;
-            let mut statement = connection.prepare(
-                "SELECT data FROM name_events WHERE node = ?1 ORDER BY height, log_index",
-            )?;
-            let records = statement.query_map(params![node], |row| row.get::<_, String>(0))?;
-            let mut state = serde_json::Map::new();
-            let mut found = false;
-            for record in records {
-                let data: Value = serde_json::from_str(&record?)
-                    .map_err(|error| IndexError::Store(format!("name event JSON: {error}")))?;
-                let changes = data
-                    .get("changes")
-                    .and_then(Value::as_object)
-                    .ok_or_else(|| {
-                        IndexError::Store("name event has no changes object".to_owned())
-                    })?;
-                state.extend(changes.clone());
-                found = true;
-            }
-            if found {
-                let text = |key: &str| state.get(key).and_then(Value::as_str);
-                let registered_at = state
-                    .get("registered_at")
-                    .and_then(Value::as_u64)
-                    .map(signed)
-                    .transpose()?;
-                connection.execute(
-                    "INSERT INTO names(node, label, name, owner, registrant, resolver,
-                        resolved_address, contenthash, registered_at, expires_at, token_id)
-                     VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-                    params![
-                        node,
-                        text("label"),
-                        text("name"),
-                        text("owner"),
-                        text("registrant"),
-                        text("resolver"),
-                        text("resolved_address"),
-                        text("contenthash"),
-                        registered_at,
-                        text("expires_at"),
-                        text("token_id")
-                    ],
-                )?;
-            }
-        }
-        Ok(())
     }
 
     /// Recomputes one asset's observed projection from its surviving
@@ -1639,16 +1634,13 @@ impl Store {
             }
             -1
         };
-        let nodes = {
-            let mut statement = transaction.prepare(
-                "SELECT DISTINCT node FROM name_events WHERE chain = ?1 AND position > ?2",
+        if chain == crate::paxeer::CHAIN {
+            transaction.execute(
+                "DELETE FROM name_blocks WHERE position > ?1",
+                params![above],
             )?;
-            let nodes = statement
-                .query_map(params![chain, above], |row| row.get::<_, String>(0))?
-                .collect::<Result<Vec<_>, _>>()?;
-            nodes
-        };
-        transaction.execute(
+        }
+        let removed_names = transaction.execute(
             "DELETE FROM name_events WHERE chain = ?1 AND position > ?2",
             params![chain, above],
         )?;
@@ -1685,7 +1677,9 @@ impl Store {
              GROUP BY tx.chain",
             [],
         )?;
-        Self::rebuild_names(&transaction, &nodes)?;
+        if removed_names != 0 {
+            crate::names::replay(&transaction)?;
+        }
         Self::rewind_projections(&transaction, chain, above)?;
         transaction.commit()?;
         Ok(())
@@ -2326,8 +2320,7 @@ impl Store {
         order: NameOrder,
     ) -> Result<Vec<NameRecord>, IndexError> {
         let mut candidates = connection.prepare(&format!(
-            "SELECT n.node FROM names n WHERE n.label IS NOT NULL AND n.name IS NOT NULL
-                AND n.owner IS NOT NULL AND ({filter}) LIMIT {fetch}",
+            "SELECT n.node FROM visible_names n WHERE ({filter}) LIMIT {fetch}",
             fetch = MAXIMUM_NAME_RESULTS + 1,
         ))?;
         let nodes = candidates
@@ -2337,26 +2330,13 @@ impl Store {
             return Err(IndexError::NameResultLimit);
         }
         let mut statement = connection.prepare(&format!(
-            "SELECT n.node, n.name, n.owner, n.registrant,
-                COALESCE(n.resolver, (
-                    SELECT json_extract(e.decoded_json, '$.address')
-                    FROM name_events ne JOIN events e ON e.chain = ne.chain
-                        AND e.tx_id = ne.tx_hash
-                        AND json_extract(e.decoded_json, '$.log_index') = CAST(ne.log_index AS TEXT)
-                    WHERE ne.node = n.node AND e.contract = 'names_resolver'
-                    ORDER BY ne.height DESC, ne.log_index DESC LIMIT 1)),
-                n.resolved_address,
+            "SELECT n.node,n.name,n.owner,CASE WHEN active THEN n.registrant END,
+                coalesce(n.resolver,n.provider),
+                CASE WHEN n.resolver IS NULL OR n.provider IS NULL OR n.resolver=n.provider THEN n.resolved_address END,
                 strftime('%Y-%m-%dT%H:%M:%SZ', n.registered_at, 'unixepoch'),
                 strftime('%Y-%m-%dT%H:%M:%SZ', n.expires_at, 'unixepoch'),
-                n.token_id, (
-                    SELECT json_extract(e.decoded_json, '$.address')
-                    FROM name_events ne JOIN events e ON e.chain = ne.chain
-                        AND e.tx_id = ne.tx_hash
-                        AND json_extract(e.decoded_json, '$.log_index') = CAST(ne.log_index AS TEXT)
-                    WHERE ne.node = n.node AND e.contract = 'names_registrar'
-                    ORDER BY ne.height DESC, ne.log_index DESC LIMIT 1),
-                COALESCE(CAST(n.expires_at AS INTEGER) > unixepoch(), 0)
-             FROM names n WHERE n.node IN (SELECT value FROM json_each(?1))
+                CASE WHEN active THEN n.token_id END,n.registrar,active
+             FROM visible_names n WHERE n.node IN (SELECT value FROM json_each(?1))
              ORDER BY n.registered_at {direction}, n.node {direction}",
             direction = order.sql(),
         ))?;
@@ -2393,7 +2373,7 @@ impl Store {
         Self::query_names(
             &*self.lock()?,
             if only_active {
-                "lower(n.owner) = lower(?1) AND CAST(n.expires_at AS INTEGER) > unixepoch()"
+                "lower(n.owner) = lower(?1) AND n.active"
             } else {
                 "lower(n.owner) = lower(?1)"
             },
@@ -2417,13 +2397,58 @@ impl Store {
         Self::query_names(
             &*self.lock()?,
             if only_active {
-                "lower(n.resolved_address) = lower(?1) AND CAST(n.expires_at AS INTEGER) > unixepoch()"
+                "lower(n.resolved_address) = lower(?1) AND (n.resolver IS NULL OR n.provider IS NULL OR n.resolver=n.provider) AND n.active"
             } else {
-                "lower(n.resolved_address) = lower(?1)"
+                "lower(n.resolved_address) = lower(?1) AND (n.resolver IS NULL OR n.provider IS NULL OR n.resolver=n.provider)"
             },
             params![address],
             order,
         )
+    }
+
+    /// Reads a page of registered names and indicates whether another page exists.
+    ///
+    /// # Errors
+    /// Returns an error if the query or record decoding fails.
+    pub fn names_page(
+        &self,
+        active: bool,
+        order: NameOrder,
+        offset: u32,
+        limit: usize,
+    ) -> Result<(Vec<NameRecord>, bool), IndexError> {
+        let connection = self.lock()?;
+        let filter = if active { "AND active" } else { "" };
+        let mut statement = connection.prepare(&format!(
+            "SELECT node FROM visible_names WHERE 1
+             {filter} ORDER BY registered_at {direction}, node {direction} LIMIT ?1 OFFSET ?2",
+            direction = order.sql()
+        ))?;
+        let mut nodes = statement
+            .query_map(params![limit + 1, offset], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        let more = nodes.len() > limit;
+        nodes.truncate(limit);
+        let records = Self::query_names(
+            &connection,
+            "n.node IN (SELECT value FROM json_each(?1))",
+            params![json!(nodes).to_string()],
+            order,
+        )?;
+        Ok((records, more))
+    }
+
+    /// Last atomic names projection, including empty blocks.
+    ///
+    /// # Errors
+    /// Returns an error if the database cannot answer.
+    pub fn names_height(&self) -> Result<Option<u64>, IndexError> {
+        let connection = self.lock()?;
+        let height: Option<i64> =
+            connection.query_row("SELECT MAX(position) FROM name_blocks", [], |row| {
+                row.get(0)
+            })?;
+        height.map(unsigned).transpose()
     }
 
     /// Reads a name case-insensitively, adding the `.pax` suffix when absent.
@@ -2443,14 +2468,23 @@ impl Store {
         } else {
             format!("{name}.pax")
         };
-        Ok(Self::query_names(
+        let Some(node) = crate::names::forward_node(&name) else {
+            return Ok(None);
+        };
+        let mut record = Self::query_names(
             &*self.lock()?,
-            "lower(n.name) = ?1",
-            params![name],
+            NAME_LOOKUP,
+            params![node, name],
             NameOrder::Desc,
         )?
         .into_iter()
-        .next())
+        .next();
+        if let Some(r) = &mut record {
+            if r.node == node {
+                r.name = name;
+            }
+        }
+        Ok(record)
     }
 
     /// Reads the complete event history of a name node in height and log order.
@@ -2463,7 +2497,8 @@ impl Store {
         let connection = self.lock()?;
         let mut statement = connection.prepare(&format!(
             "SELECT tx_hash, strftime('%Y-%m-%dT%H:%M:%SZ', timestamp, 'unixepoch'),
-                from_address, action FROM name_events WHERE node = ?1
+                from_address, action FROM name_events WHERE node = ?1 AND (height,log_index) >=
+                (SELECT first_height,first_log FROM visible_names WHERE node=?1)
              ORDER BY height {direction}, log_index {direction} LIMIT {fetch}",
             direction = order.sql(),
             fetch = MAXIMUM_NAME_RESULTS + 1,
@@ -2483,54 +2518,73 @@ impl Store {
         Ok(events)
     }
 
-    /// Resolves an address through its forward-confirmed active reverse name,
-    /// or its unique active forward name when no reverse name is stored.
+    /// Resolves an address through its active, forward-confirmed reverse record.
     ///
     /// # Errors
-    /// Returns `IndexError::Decode` for an invalid address, `IndexError::NameResultLimit`
-    /// for an oversized candidate set, or `IndexError::Store` for database, column
-    /// decoding or mutex failures.
-    #[allow(
-        clippy::case_sensitive_file_extension_comparisons,
-        reason = "The suffix is a name-service domain, not a file extension; the reverse name is already ASCII lowercase."
-    )]
+    /// Returns an error for an invalid address or a failed store read.
     pub fn name_for_address(&self, address: &str) -> Result<Option<NameRecord>, IndexError> {
-        let reverse_node = crate::names::reverse_node(address)
-            .map(|node| crate::codec::hex0x(&node))
-            .ok_or_else(|| IndexError::Decode("invalid names address".to_owned()))?;
         let connection = self.lock()?;
-        let reverse: Option<String> = connection
-            .query_row(
-                "SELECT name FROM names WHERE node = ?1",
-                params![reverse_node],
-                |row| row.get(0),
-            )
-            .optional()?
-            .flatten();
-        if let Some(reverse) = reverse {
-            let reverse = reverse.to_ascii_lowercase();
-            let reverse = if reverse.ends_with(".pax") {
-                reverse
-            } else {
-                format!("{reverse}.pax")
-            };
-            return Ok(Self::query_names(
-                &connection,
-                "lower(n.name) = ?1 AND lower(n.resolved_address) = lower(?2)
-                    AND CAST(n.expires_at AS INTEGER) > unixepoch()",
-                params![reverse, address],
-                NameOrder::Desc,
-            )?
-            .into_iter()
-            .next());
+        let matches = Self::primary_nodes(&connection, [address])?;
+        let Some((node, name, _)) = matches.first() else {
+            return Ok(None);
+        };
+        let mut record =
+            Self::query_names(&connection, "n.node = ?1", params![node], NameOrder::Desc)?
+                .into_iter()
+                .next();
+        if let Some(domain) = &mut record {
+            domain.name.clone_from(name);
         }
-        let mut names = Self::query_names(
-            &connection,
-            "lower(n.resolved_address) = lower(?1) AND CAST(n.expires_at AS INTEGER) > unixepoch()",
-            params![address],
-            NameOrder::Desc,
+        Ok(record)
+    }
+
+    // Share the binding check with the single-address endpoint. The JSON object
+    // keeps the parameter count fixed even for a page with nested transfers.
+    fn primary_nodes<'a>(
+        connection: &Connection,
+        addresses: impl IntoIterator<Item = &'a str>,
+    ) -> Result<Vec<(String, String, String)>, IndexError> {
+        let mut requests = serde_json::Map::new();
+        for address in addresses {
+            let reverse = crate::names::reverse_node(address)
+                .ok_or_else(|| IndexError::Decode("invalid names address".to_owned()))?;
+            requests.insert(
+                crate::codec::hex0x(&reverse),
+                json!(address.to_ascii_lowercase()),
+            );
+        }
+        let mut statement = connection.prepare(
+            "SELECT n.node, lower(r.record_name), request.value
+             FROM json_each(?1) request
+             CROSS JOIN names r ON r.node = request.key
+             CROSS JOIN visible_names n ON n.node = r.forward_target
+             WHERE n.label IS NOT NULL AND n.name IS NOT NULL AND n.owner IS NOT NULL
+               AND lower(n.resolved_address) = request.value
+               AND (n.resolver IS NULL OR n.provider IS NULL OR n.resolver=n.provider)
+               AND (r.resolver IS NULL OR r.provider IS NULL OR r.resolver=r.provider)",
         )?;
-        Ok(if names.len() == 1 { names.pop() } else { None })
+        let rows = statement.query_map(params![Value::Object(requests).to_string()], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Returns confirmed names keyed by checksummed address, with one query.
+    ///
+    /// # Errors
+    /// Returns an error for invalid addresses or a failed store read.
+    pub fn primary_names_for_addresses(
+        &self,
+        addresses: &std::collections::HashSet<String>,
+    ) -> Result<std::collections::BTreeMap<String, String>, IndexError> {
+        let rows = Self::primary_nodes(&*self.lock()?, addresses.iter().map(String::as_str))?;
+        rows.into_iter()
+            .map(|(_, name, address)| {
+                let key = crate::codec::checksum_address(&address)
+                    .ok_or_else(|| IndexError::Decode("invalid names address".to_owned()))?;
+                Ok((key, name))
+            })
+            .collect()
     }
 
     /// Every event row of `chain`, oldest first, for inspection and tests.
@@ -2883,6 +2937,23 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn name_lookup_uses_indexed_candidates() -> Result<(), IndexError> {
+        let store = Store::open_in_memory()?;
+        let db = store.lock()?;
+        let mut statement = db.prepare(&format!(
+            "EXPLAIN QUERY PLAN SELECT n.node FROM visible_names n WHERE ({NAME_LOOKUP}) LIMIT 501"
+        ))?;
+        let plan = statement
+            .query_map(params!["node", "sample.pax"], |r| r.get::<_, String>(3))?
+            .collect::<Result<Vec<_>, _>>()?;
+        assert!(
+            !plan.iter().any(|step| step.starts_with("SCAN names")),
+            "{plan:?}"
+        );
+        Ok(())
+    }
 
     fn unit(position: u64, hash: &str, parent: &str, rows: usize) -> Unit {
         Unit {

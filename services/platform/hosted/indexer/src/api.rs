@@ -23,7 +23,9 @@ pub const DEFAULT_LIMIT: usize = 50;
 /// Largest page size a client may ask for.
 pub const MAXIMUM_LIMIT: usize = 500;
 
-const MAXIMUM_REQUEST_BYTES: usize = 16 * 1024;
+// A transaction page may include many more addresses from nested transfers.
+const MAXIMUM_BATCH_ADDRESSES: usize = 10_000;
+const MAXIMUM_REQUEST_BYTES: usize = 512 * 1024;
 const MAXIMUM_CONNECTIONS: usize = 256;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -179,6 +181,8 @@ struct NameQuery {
     owned_by: Option<bool>,
     resolved_to: Option<bool>,
     protocol_ok: bool,
+    page_size: Option<usize>,
+    offset: u32,
     order: NameOrder,
 }
 
@@ -204,6 +208,21 @@ fn parse_name_query(query: Option<&str>, allowed: &[&str]) -> Result<NameQuery, 
         }
         match key.as_str() {
             "address" => parsed.address = Some(name_address(&value)?),
+            "name" if value.is_empty() => {}
+            "page_size" => {
+                parsed.page_size = Some(
+                    value
+                        .parse()
+                        .ok()
+                        .filter(|size| (1..=MAXIMUM_NAME_RESULTS).contains(size))
+                        .ok_or_else(|| refusal(400, "invalid_page_size", None))?,
+                );
+            }
+            "page_token" => {
+                parsed.offset = value
+                    .parse()
+                    .map_err(|_| refusal(400, "invalid_page_token", None))?;
+            }
             "name" => parsed.name = Some(name_identifier(&value)?),
             "owned_by" | "resolved_to" | "only_active" => {
                 let flag = match value.as_str() {
@@ -359,13 +378,33 @@ fn names_route(
         return Ok(json!({"items": items, "next_page_params": null}));
     }
     if path == "/api/v1/domains:lookup" {
-        let query = parse_name_query(query, &["name", "only_active", "protocols"])?;
-        let name = query
-            .name
-            .ok_or_else(|| refusal(400, "missing_name", None))?;
+        let query = parse_name_query(
+            query,
+            &[
+                "name",
+                "only_active",
+                "protocols",
+                "sort",
+                "order",
+                "page_size",
+                "page_token",
+            ],
+        )?;
         if !query.protocol_ok {
             return Ok(json!({"items": [], "next_page_params": null}));
         }
+        let Some(name) = query.name else {
+            let size = query.page_size.unwrap_or(DEFAULT_LIMIT);
+            let (records, more) = store
+                .names_page(query.only_active, query.order, query.offset, size)
+                .map_err(store_error)?;
+            let next = more.then(|| json!({"page_token": (u64::from(query.offset) + size as u64).to_string(), "page_size": size}));
+            let items = records
+                .iter()
+                .map(|record| domain_document(record, false))
+                .collect::<Vec<_>>();
+            return Ok(json!({"items": items, "next_page_params": next}));
+        };
         let record = store
             .name(&name)
             .map_err(store_error)?
@@ -406,7 +445,7 @@ fn names_route(
         return Ok(domain_document(&record, true));
     }
     if let Some(segment) = path.strip_prefix("/api/v1/addresses/") {
-        let query = parse_name_query(query, &["protocols"])?;
+        let query = parse_name_query(query, &["protocols", "protocol_id"])?;
         let address = name_address(&identifier(segment)?)?;
         if !query.protocol_ok {
             return Ok(json!({"domain": null, "resolved_domains_count": 0}));
@@ -428,6 +467,66 @@ fn names_route(
         return Ok(json!({"items": [protocol]}));
     }
     Err(refusal(404, "not_found", None))
+}
+
+#[derive(serde::Deserialize)]
+struct NameBatch {
+    addresses: Vec<String>,
+    protocols: Option<String>,
+}
+
+fn names_batch_route(store: &Store, body: &[u8]) -> Result<serde_json::Value, Response> {
+    let batch: NameBatch =
+        serde_json::from_slice(body).map_err(|_| refusal(400, "invalid_batch", None))?;
+    if batch.addresses.len() > MAXIMUM_BATCH_ADDRESSES {
+        return Err(refusal(422, "names_batch_limit_exceeded", None));
+    }
+    let addresses = batch
+        .addresses
+        .iter()
+        .map(|value| name_address(value))
+        .collect::<Result<HashSet<_>, _>>()?;
+    if batch
+        .protocols
+        .is_some_and(|list| !list.split(',').any(|id| id == "pax"))
+    {
+        return Ok(json!({"names": {}}));
+    }
+    let names = store
+        .primary_names_for_addresses(&addresses)
+        .map_err(|error| failure(&error))?;
+    Ok(json!({"names": names}))
+}
+
+fn names_request(
+    store: &Store,
+    method: &str,
+    path: &str,
+    query: Option<&str>,
+    body: &[u8],
+) -> Result<serde_json::Value, Response> {
+    let path = match path.split_once('/') {
+        Some(("125", rest)) => rest,
+        Some((id, _)) if id.bytes().all(|b| b.is_ascii_digit()) => {
+            return Err(refusal(404, "unknown_chain", None))
+        }
+        _ => path,
+    };
+    let path = path.replace("%3A", ":").replace("%3a", ":");
+    if matches!(
+        path.as_str(),
+        "addresses:batch-resolve" | "addresses:batch-resolve-names"
+    ) {
+        if method != "POST" {
+            return Err(refusal(405, "method_not_allowed", None));
+        }
+        parse_name_query(query, &[])?;
+        return names_batch_route(store, body);
+    }
+    if method != "GET" {
+        return Err(refusal(405, "method_not_allowed", None));
+    }
+    names_route(store, &format!("/api/v1/{path}"), query)
 }
 
 /// Answers one request `method` `target` (path plus optional query).
@@ -566,22 +665,59 @@ pub fn readiness_document(
     })
 }
 
+fn names_readiness(store: &Store, readiness: &Readiness) -> Result<Response, IndexError> {
+    let document = readiness_document(store, readiness)?;
+    let source = document
+        .sources
+        .iter()
+        .find(|source| source.source == crate::paxeer::CHAIN);
+    let head = source.and_then(|s| s.source_head);
+    let indexed = source.and_then(|s| s.indexed_cursor);
+    let names = store.names_height()?;
+    let ready = source.is_some_and(|s| s.state == "ready")
+        && head.is_some()
+        && head == indexed
+        && indexed == names;
+    Ok(json(
+        if ready { 200 } else { 503 },
+        &json!({
+            "status": if ready {"ready"} else {"unavailable"},
+            "source_head": head, "indexed_cursor": indexed, "names_cursor": names
+        }),
+    ))
+}
+
 /// Answers one request, judging `/readyz` on `readiness`.
+#[must_use]
+pub fn route_with(store: &Store, readiness: &Readiness, method: &str, target: &str) -> Response {
+    route_with_body(store, readiness, method, target, &[])
+}
+
+/// Answers a request including the body used by the batch name resolver.
 #[must_use]
 #[allow(
     clippy::too_many_lines,
     reason = "Keep the existing ordered public route dispatch and refusal precedence together."
 )]
-pub fn route_with(store: &Store, readiness: &Readiness, method: &str, target: &str) -> Response {
-    if method != "GET" {
-        return refusal(405, "method_not_allowed", None);
-    }
+pub fn route_with_body(
+    store: &Store,
+    readiness: &Readiness,
+    method: &str,
+    target: &str,
+    body: &[u8],
+) -> Response {
     let (path, query) = target
         .split_once('?')
         .map_or((target, None), |(path, query)| (path, Some(query)));
-    if path.starts_with("/api/v1/") {
-        return names_route(store, path, query)
+    if path == "/readyz/names" && method == "GET" {
+        return names_readiness(store, readiness).unwrap_or_else(|err| failure(&err));
+    }
+    if let Some(path) = path.strip_prefix("/api/v1/") {
+        return names_request(store, method, path, query, body)
             .map_or_else(|response| response, |body| json(200, &body));
+    }
+    if method != "GET" {
+        return refusal(405, "method_not_allowed", None);
     }
     if path == "/v1/chains" {
         if query.is_some_and(|query| !query.is_empty()) {
@@ -757,7 +893,7 @@ fn answer<S: std::io::Read + std::io::Write>(
                 (Some(method), Some(target), Some("HTTP/1.1"), None)
                     if target.starts_with('/') && request.headers.contains_key("host") =>
                 {
-                    route_with(store, readiness, method, target)
+                    route_with_body(store, readiness, method, target, &request.body)
                 }
                 _ => refusal(400, "invalid_request", None),
             }

@@ -94,9 +94,40 @@
           "indexed": false
         }
       ]
+    },
+    {
+      "type": "event",
+      "name": "RecordsApprovalForAll",
+      "anonymous": false,
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "indexed": true
+        },
+        {
+          "name": "operator",
+          "type": "address",
+          "indexed": true
+        },
+        {
+          "name": "approved",
+          "type": "bool",
+          "indexed": false
+        }
+      ]
     }
   ],
   "names_registrar": [
+    {
+      "type": "event",
+      "name": "NameRenewed",
+      "anonymous": false,
+      "inputs": [
+        { "name": "id", "type": "uint256", "indexed": true },
+        { "name": "expires", "type": "uint256", "indexed": false }
+      ]
+    },
     {
       "type": "event",
       "name": "Transfer",

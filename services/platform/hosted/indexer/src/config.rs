@@ -275,8 +275,10 @@ impl Config {
     where
         F: Fn(&str) -> Option<String>,
     {
+        let names_only = lookup("LAYERX_INDEXER_NAMES_ONLY").as_deref() == Some("1");
         let database = lookup("LAYERX_INDEXER_DB")
             .map(PathBuf::from)
+            .or_else(|| names_only.then(|| PathBuf::from("/data/state/indexer.sqlite")))
             .ok_or_else(|| IndexError::Config("LAYERX_INDEXER_DB is required".to_owned()))?;
         let listen = lookup("LAYERX_INDEXER_LISTEN")
             .unwrap_or_else(|| DEFAULT_LISTEN.to_owned())
@@ -323,6 +325,19 @@ impl Config {
             }
         };
         let comet = endpoint("LAYERX_INDEXER_COMET_URL", "LAYERX_INDEXER_COMET_CA_DER")?;
+        let names = crate::names::NamesConfig::from_lookup(lookup)?;
+        if names_only {
+            if names.is_none() {
+                return Err(IndexError::Config(
+                    "Set LAYERX_INDEXER_NAMES_ADDRESS or all five names role addresses".to_owned(),
+                ));
+            }
+            if lookup("LAYERX_INDEXER_START_BLOCK").is_none() {
+                return Err(IndexError::Config(
+                    "LAYERX_INDEXER_START_BLOCK is required for names-only indexing".to_owned(),
+                ));
+            }
+        }
         let paxeer = endpoint("LAYERX_INDEXER_EVM_URL", "LAYERX_INDEXER_EVM_CA_DER")?
             .map(|evm| -> Result<PaxeerSource, IndexError> {
                 Ok(PaxeerSource {
@@ -349,7 +364,7 @@ impl Config {
                     .to_owned(),
             ));
         }
-        if paxeer.is_none() {
+        if paxeer.is_none() && (names_only || names.is_none()) {
             return Err(IndexError::Config("set LAYERX_INDEXER_EVM_URL".to_owned()));
         }
         Ok(Self {
@@ -611,6 +626,35 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn names_only_requires_address_node_and_start_block() {
+        let values = BTreeMap::from([
+            ("LAYERX_INDEXER_NAMES_ONLY", "1"),
+            (
+                "LAYERX_INDEXER_NAMES_ADDRESS",
+                "0x0000000000000000000000000000000000001abc",
+            ),
+            ("LAYERX_INDEXER_EVM_URL", "http://127.0.0.1:8545"),
+            ("LAYERX_INDEXER_START_BLOCK", "800"),
+        ]);
+        for missing in [
+            "LAYERX_INDEXER_NAMES_ADDRESS",
+            "LAYERX_INDEXER_EVM_URL",
+            "LAYERX_INDEXER_START_BLOCK",
+        ] {
+            let mut partial = values.clone();
+            partial.remove(missing);
+            let error =
+                Config::from_lookup(&|name| partial.get(name).map(|value| (*value).to_owned()))
+                    .unwrap_err();
+            assert!(matches!(error, IndexError::Config(message) if message.contains(missing)));
+        }
+        let config = Config::from_lookup(&|name| values.get(name).map(|value| (*value).to_owned()))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(config.paxeer.map(|source| source.start_block), Some(800));
+    }
+
     #[test]
     fn backfill_batch_configuration_defaults_bounds_and_refusals() {
         let mut values: BTreeMap<&str, &str> = [

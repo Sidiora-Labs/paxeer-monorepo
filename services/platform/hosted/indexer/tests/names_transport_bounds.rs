@@ -111,13 +111,17 @@ impl Producer {
     }
 
     fn reverse(&self, sender: [u8; 20], name: &str) -> Checked<NameEventRow> {
+        self.reverse_via(sender, sender, name)
+    }
+
+    fn reverse_via(&self, target: [u8; 20], sender: [u8; 20], name: &str) -> Checked<NameEventRow> {
         let mut data = word(32).to_vec();
         data.extend(string_tail(name));
         self.decode(
             self.config.resolver,
             &[
                 keccak(b"NameChanged(bytes32,string)"),
-                names::reverse_node(&hex0x(&sender)).ok_or("reverse node missing")?,
+                names::reverse_node(&hex0x(&target)).ok_or("reverse node missing")?,
             ],
             &data,
             sender,
@@ -145,6 +149,7 @@ fn commit(store: &Store, height: u64, mut name_events: Vec<NameEventRow>) -> Che
             boundary: height,
             transfers: Vec::new(),
             events: Vec::new(),
+            names_timestamp: None,
             name_events,
             holders: Vec::new(),
             assets: Vec::new(),
@@ -678,5 +683,43 @@ fn malformed_frames_are_refused_before_peer_close() -> Checked<()> {
             "truncated or surplus response accepted"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn contract_primary_uses_the_forward_target_even_after_a_relayed_reverse_write() -> Checked<()> {
+    let producer = Producer::new()?;
+    let store = Store::open_in_memory()?;
+    let contract = producer.config.controller;
+    let address = hex0x(&contract);
+    let reverse = producer.reverse_via(contract, OTHER, "unit.pax")?;
+    assert_eq!(reverse.from_address, hex0x(&OTHER));
+    assert_eq!(
+        reverse.action,
+        producer.reverse(contract, "unit.pax")?.action
+    );
+    commit(
+        &store,
+        1,
+        vec![reverse, producer.reverse(OWNER, "unit.pax")?],
+    )?;
+    commit(
+        &store,
+        2,
+        vec![producer.register("unit", contract, FUTURE)?],
+    )?;
+    assert!(store.name_for_address(&address)?.is_none());
+    let addresses = [address.clone(), hex0x(&OWNER)].into_iter().collect();
+    for (height, target, expected) in [(3, contract, true), (4, OTHER, false), (5, contract, true)]
+    {
+        commit(&store, height, vec![producer.target("unit", target)?])?;
+        assert_eq!(store.name_for_address(&address)?.is_some(), expected);
+        assert!(store.name_for_address(&hex0x(&OWNER))?.is_none());
+        let names = store.primary_names_for_addresses(&addresses)?;
+        assert_eq!(names.len(), usize::from(expected));
+    }
+    commit(&store, 6, vec![producer.register("unit", contract, 1)?])?;
+    assert!(store.name_for_address(&address)?.is_none());
+    assert!(store.primary_names_for_addresses(&addresses)?.is_empty());
     Ok(())
 }

@@ -201,8 +201,8 @@ fn names_api_answers_match_the_committed_vector() -> Checked<()> {
     let fallback = api::route(&store, "GET", &format!("/api/v1/addresses/{resolved}"));
     assert_eq!(fallback.status, 200);
     let fallback: Value = serde_json::from_str(&fallback.body)?;
-    assert_eq!(fallback["domain"]["id"], chain["node"]);
-    assert_eq!(fallback["resolved_domains_count"], 1);
+    assert!(fallback["domain"].is_null());
+    assert_eq!(fallback["resolved_domains_count"], 0);
     drop(store);
 
     let store = Store::open(&database.0)?;
@@ -214,14 +214,29 @@ fn names_api_answers_match_the_committed_vector() -> Checked<()> {
             position: 3
         }
     );
-    drop(store);
     let endpoint = api_endpoint(Store::open(&database.0)?)?;
     let vector: Value = serde_json::from_str(include_str!(
         "../../../../../tests/vectors/names/indexer_api_v1.json"
     ))?;
     let entries = vector.as_object().ok_or("route vector must be an object")?;
-    assert_eq!(entries.len(), 6);
+    assert_eq!(entries.len(), 11);
     for (target, expected) in entries {
+        if target.contains("batch-resolve") {
+            let mut payload = json!({"addresses":[resolved, chain["bob"]]});
+            if !target.contains("/125/") {
+                payload["protocols"] = json!("pax");
+            }
+            let response = api::route_with_body(
+                &store,
+                &api::Readiness::default(),
+                "POST",
+                target,
+                &serde_json::to_vec(&payload)?,
+            );
+            assert_eq!(response.status, 200);
+            assert_eq!(&serde_json::from_str::<Value>(&response.body)?, expected);
+            continue;
+        }
         let (status, body) = answer(&endpoint, target)?;
         assert_eq!(status, 200, "{target}: {body}");
         assert_eq!(&body, expected, "{target}");
@@ -359,7 +374,7 @@ fn assert_protocol_filter_refusals(
         format!("/api/v1/addresses/{resolved}?protocols=pax&unknown=true"),
         "/api/v1/protocols?unknown=true".to_owned(),
         "/api/v1/domains:lookup?name=alice.pax&protocol_id=pax".to_owned(),
-        format!("/api/v1/addresses/{resolved}?protocol_id=pax"),
+        format!("/api/v1/addresses/{resolved}?protocol_id=pax&unknown=true"),
     ] {
         let (status, body) = answer(endpoint, &target)?;
         assert_eq!(status, 400, "{target}: {body}");
@@ -517,7 +532,7 @@ fn names_api_refuses_unknown_parameters_and_names() -> Checked<()> {
     }
     for (target, code) in [
         ("/api/v1/addresses:lookup", "missing_address"),
-        ("/api/v1/domains:lookup", "missing_name"),
+        ("/api/v1/domains:lookup?page_size=0", "invalid_page_size"),
         ("/api/v1/addresses:lookup?address=0x1234", "invalid_address"),
         ("/api/v1/addresses/0x1234", "invalid_address"),
         (
@@ -532,11 +547,67 @@ fn names_api_refuses_unknown_parameters_and_names() -> Checked<()> {
             "/api/v1/domains:lookup?name=alice&only_active=yes",
             "invalid_query",
         ),
-        ("/api/v1/domains:lookup?name=", "invalid_name"),
+        ("/api/v1/domains:lookup?page_token=x", "invalid_page_token"),
     ] {
         let (status, body) = answer(&endpoint, target)?;
         assert_eq!(status, 400, "{target}: {body}");
         assert_eq!(body["error"]["code"], code, "{target}");
     }
+    Ok(())
+}
+
+#[test]
+fn both_clients_can_list_names_but_cannot_select_other_chains() -> Checked<()> {
+    let store = Store::open_in_memory()?;
+    node(Arc::new(AtomicU64::new(3)))?.step(&store)?;
+    let expected = api::route(&store, "GET", "/api/v1/domains:lookup?name=alice.pax");
+    for path in [
+        "/api/v1/domains:lookup",
+        "/api/v1/domains%3alookup?name=&protocols=pax&only_active=true",
+        "/api/v1/125/domains%3Alookup?sort=registration_date&order=ASC",
+    ] {
+        let result = api::route(&store, "GET", path);
+        assert_eq!(result.status, 200);
+        assert_eq!(result.body, expected.body);
+    }
+    let response = api::route(&store, "GET", "/api/v1/126/domains:lookup?name=alice.pax");
+    assert_eq!(response.status, 404);
+    let post = |path, body: Value| {
+        api::route_with_body(
+            &store,
+            &api::Readiness::default(),
+            "POST",
+            path,
+            body.to_string().as_bytes(),
+        )
+    };
+    let path = "/api/v1/addresses%3Abatch-resolve";
+    let address = fixture()["alice"].clone();
+    assert_eq!(
+        post(
+            "/api/v1/1/addresses:batch-resolve-names",
+            json!({"addresses":[]})
+        )
+        .status,
+        404
+    );
+    assert_eq!(post(path, json!({"addresses":["invalid"]})).status, 400);
+    assert_eq!(
+        post(path, json!({"addresses":vec![&address;10_001]})).status,
+        422
+    );
+    assert_eq!(
+        post(path, json!({"addresses":[address], "protocols":"other"})).body,
+        r#"{"names":{}}"#
+    );
+    let body = post(
+        path,
+        json!({"addresses":vec![&address;10_000], "protocols":"other,pax"}),
+    );
+    assert_eq!(body.status, 200);
+    assert_eq!(
+        serde_json::from_str::<Value>(&body.body)?["names"][address.as_str().ok_or("address")?],
+        "alice.pax"
+    );
     Ok(())
 }
