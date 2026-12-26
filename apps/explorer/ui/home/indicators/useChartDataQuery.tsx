@@ -19,14 +19,6 @@ export type UseFetchChartDataResult = {
 
 export default function useChartDataQuery(indicatorId: ChainIndicatorId, calendarWindowDays?: number): UseFetchChartDataResult {
   const hasStatsService = useStatsService();
-  const statsDailyTxsQuery = useApiQuery('stats:pages_main', {
-    queryOptions: {
-      refetchOnMount: false,
-      enabled: hasStatsService && indicatorId === 'daily_txs',
-      select: (data) => data.daily_new_transactions?.chart.map((item) => ({ date: new Date(item.date), value: item.value })) || [],
-    },
-  });
-
   const statsDailyOperationalTxsQuery = useApiQuery('stats:pages_main', {
     queryOptions: {
       refetchOnMount: false,
@@ -45,7 +37,7 @@ export default function useChartDataQuery(indicatorId: ChainIndicatorId, calenda
   const apiDailyTxsQuery = useApiQuery('general:stats_charts_txs', {
     queryOptions: {
       refetchOnMount: false,
-      enabled: !hasStatsService && indicatorId === 'daily_txs',
+      enabled: indicatorId === 'daily_txs',
       select: (data) => data.chart_data.map((item) => ({ date: new Date(item.date), value: item.transactions_count })),
     },
   });
@@ -100,7 +92,7 @@ export default function useChartDataQuery(indicatorId: ChainIndicatorId, calenda
 
   switch (indicatorId) {
     case 'daily_txs': {
-      const query = hasStatsService ? statsDailyTxsQuery : apiDailyTxsQuery;
+      const query = apiDailyTxsQuery;
       return {
         data: getChartData(indicatorId, query.data || [], calendarWindowDays),
         isError: query.isError,

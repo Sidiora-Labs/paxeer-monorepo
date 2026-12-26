@@ -13,7 +13,7 @@ const ContractVerification = () => {
 
   const content = (() => {
     if (configQuery.isError) {
-      return <DataFetchAlert/>;
+      return <DataFetchAlert description="The contract verification service is unavailable. Please try again later."/>;
     }
 
     if (configQuery.isPending) {

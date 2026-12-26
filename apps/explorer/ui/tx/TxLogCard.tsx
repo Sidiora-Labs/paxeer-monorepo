@@ -34,6 +34,7 @@ export default function TxLogCard({ log, isLoading, isScilla }: Props) {
             <LogIndex ml="auto" minW={ 8 } height={ 8 } isLoading={ isLoading }>{ index }</LogIndex>
           </Flex>
         </DetailRow>
+        { !decoded && !isLoading && <DetailRow label="Event">Decoded event unavailable.</DetailRow> }
         { decoded && (
           <DetailRow label="Decoded input data" help="Event parameters decoded using the contract interface">
             <LogDecodedInputData data={ decoded } isLoading={ isLoading }/>
