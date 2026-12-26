@@ -19,6 +19,12 @@ class Ticker(BaseModel):
 
     mark_price: float
 
+    price_24h: Optional[float] = None
+    """The ticker's price_24h is the mark price 24 hours ago."""
+
+    mark_price_24h: Optional[float] = None
+    """The mark price 24 hours ago pairs with mark_price on tickers."""
+
     index_price: float
 
     open_interest: float

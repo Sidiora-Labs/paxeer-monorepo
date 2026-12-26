@@ -7,16 +7,56 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/feeds"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 )
 
+// sharedList holds one immutable response per list route. Only the single
+// flight callback accesses at and rows, including on cache hits.
+type sharedList[T any] struct {
+	flight singleflight.Group
+	at     time.Time
+	rows   []T
+}
+
+func (s *sharedList[T]) read(ctx context.Context, load func(context.Context) ([]T, error)) ([]T, error) {
+	result := s.flight.DoChan("", func() (any, error) {
+		start := time.Now()
+		if start.Sub(s.at) < time.Second {
+			return s.rows, nil
+		}
+		// Bound the database work independently of any one visitor.
+		readCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		rows, err := load(readCtx)
+		if err == nil {
+			s.at, s.rows = start, rows
+		}
+		return rows, err
+	})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-result:
+		if r.Err != nil {
+			return nil, r.Err
+		}
+		return r.Val.([]T), nil
+	}
+}
+
 type Venue struct {
-	db *sql.DB
+	Prices freshness.Source
+	db     *sql.DB
+	all    sharedList[venueTickerEntry]
 }
 
 func NewVenue(db *sql.DB) (*Venue, error) {
@@ -189,11 +229,13 @@ type venueTicker struct {
 	IndexPrice            *float64 `json:"index_price"`
 	MarkPrice             *float64 `json:"mark_price"`
 	Price24h              *float64 `json:"price_24h"`
+	MarkPrice24h          *float64 `json:"mark_price_24h"`
 	UpdatedAt             *int64   `json:"updated_at"`
 	LastFundingRateHourly *string  `json:"last_funding_rate_hourly"`
 	LastFundingRate       *float64 `json:"last_funding_rate"`
 	OpenInterest          *float64 `json:"open_interest"`
 	Volume24h             float64  `json:"volume_24h"`
+	freshness.Fields
 }
 
 type venueTickerEntry struct {
@@ -201,6 +243,7 @@ type venueTickerEntry struct {
 	PaxeerSymbol          string   `json:"paxeerSymbol"`
 	MarkPrice             *float64 `json:"mark_price"`
 	Price24h              *float64 `json:"price_24h"`
+	MarkPrice24h          *float64 `json:"mark_price_24h"`
 	UpdatedAt             *int64   `json:"updated_at"`
 	IndexPrice            *float64 `json:"index_price"`
 	OpenInterest          *float64 `json:"open_interest"`
@@ -212,6 +255,8 @@ type venueTickerEntry struct {
 	Low24h                *float64 `json:"24h_low"`
 	Amount24h             float64  `json:"24h_amount"`
 	Volume24h             float64  `json:"24h_volume"`
+	marketID              string
+	freshness.Fields
 }
 
 // venueTickersSQL reads, per market, the latest mark and index price, the
@@ -219,7 +264,7 @@ type venueTickerEntry struct {
 // the last funding rate, the latest
 // open interest, the 24 hour prices and volume of market_stats_rolling and the
 // contracts filled in the last 24 hours.
-const venueTickersSQL = `SELECT m.symbol, m.market_id::text, mp.block_time,
+var venueTickersSQL = `SELECT m.symbol, m.market_id::text, mp.block_time,
     (mp.mark_price / $1::numeric)::text, (ip.index_price / $1::numeric)::text,
     ((oi.long_oi + oi.short_oi) / $1::numeric)::text,
     fs.hourly,
@@ -306,7 +351,10 @@ func (v *Venue) readTickers(ctx context.Context, symbol string) (result0 []venue
 		if amount == nil || volume == nil {
 			return nil, errors.New("rest: missing ticker volume")
 		}
-		entry.Price24h = prices[market].MarkPrice
+		entry.marketID = market
+		window := prices[market]
+		entry.Price24h = window.MarkPrice
+		entry.MarkPrice24h = window.Mark24h()
 		if at.Valid {
 			ms := at.Time.UnixMilli()
 			entry.UpdatedAt = &ms
@@ -330,18 +378,26 @@ func (v *Venue) ticker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry := data[0]
-	body := venueTicker{Symbol: entry.PaxeerSymbol, IndexPrice: entry.IndexPrice, MarkPrice: entry.MarkPrice,
+	body := venueTicker{Fields: v.Prices.Read()[entry.marketID], Symbol: entry.PaxeerSymbol, IndexPrice: entry.IndexPrice, MarkPrice: entry.MarkPrice,
 		LastFundingRateHourly: entry.LastFundingRateHourly, LastFundingRate: entry.LastFundingRate,
 		OpenInterest: entry.OpenInterest, Volume24h: entry.Volume24h,
-		Price24h: entry.Price24h, UpdatedAt: entry.UpdatedAt}
+		Price24h: entry.Price24h, MarkPrice24h: entry.MarkPrice24h, UpdatedAt: entry.UpdatedAt}
 	writeJSON(w, http.StatusOK, venueResponse{Success: true, Data: body})
 }
 
 func (v *Venue) tickers(w http.ResponseWriter, r *http.Request) {
-	data, err := v.readTickers(r.Context(), "")
+	data, err := v.all.read(r.Context(), func(ctx context.Context) ([]venueTickerEntry, error) {
+		return v.readTickers(ctx, "")
+	})
 	if err != nil {
 		venueUnavailable(w)
 		return
+	}
+	// Attach the current sample after the shared database cache.
+	data = slices.Clone(data)
+	prices := v.Prices.Read()
+	for i := range data {
+		data[i].Fields = prices[data[i].marketID]
 	}
 	writeJSON(w, http.StatusOK, venueResponse{Success: true, Data: data})
 }

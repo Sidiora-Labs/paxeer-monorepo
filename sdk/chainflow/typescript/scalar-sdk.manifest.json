@@ -2449,9 +2449,36 @@
             "required": false,
             "deprecated": false,
             "type": {
-              "kind": "primitive",
-              "type": "number",
-              "format": "double"
+              "kind": "union",
+              "variants": [
+                {
+                  "kind": "primitive",
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "kind": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "mark_price_24h",
+            "publicName": "mark_price_24h",
+            "required": false,
+            "deprecated": false,
+            "type": {
+              "kind": "union",
+              "variants": [
+                {
+                  "kind": "primitive",
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "kind": "null"
+                }
+              ]
             }
           },
           {
@@ -2619,6 +2646,44 @@
               "kind": "primitive",
               "type": "number",
               "format": "double"
+            }
+          },
+          {
+            "name": "price_24h",
+            "publicName": "price_24h",
+            "required": false,
+            "deprecated": false,
+            "type": {
+              "kind": "union",
+              "variants": [
+                {
+                  "kind": "primitive",
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "kind": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "mark_price_24h",
+            "publicName": "mark_price_24h",
+            "required": false,
+            "deprecated": false,
+            "type": {
+              "kind": "union",
+              "variants": [
+                {
+                  "kind": "primitive",
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "kind": "null"
+                }
+              ]
             }
           },
           {

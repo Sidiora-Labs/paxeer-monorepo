@@ -6,6 +6,11 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	graphql "github.com/graph-gophers/graphql-go"
+
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 )
 
 func TestMarketMarginTiers(t *testing.T) {
@@ -154,15 +159,50 @@ INSERT INTO perps.markets (market_id, name, symbol, oracle_symbol, sz_decimals, 
 		check(t, schema, `{ market(marketId: 999) { marketId } }`, `{"market":null}`)
 	})
 	t.Run("subscription_market", func(t *testing.T) {
-		position := &marketSubscriptionPosition{subPosition: subPosition{MarketID: 7, db: db}}
-		market, err := position.Market(context.Background())
+		if _, err := db.Exec(`INSERT INTO perps.positions_current
+			(position_id, account, market_id, is_long, size_usd, collateral_usd, collateral_amount,
+			 collateral_token, entry_price, leverage, realized_pnl, status, opened_block)
+			VALUES (1, $1, 7, true, 1000, 100, 100, $2, 2000, 10, 0, 'open', 42)`,
+			subTrader.Bytes(), subToken.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		schema, err := NewSchemaWithPrices(db, func() map[string]freshness.Fields {
+			ts, age, stale := uint64(1700000000123), uint64(20000), true
+			return map[string]freshness.Fields{"7": {PriceTime: &ts, PriceStale: &stale, PriceMaxAgeMs: &age}}
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if market == nil || market.OracleSymbol != "ORACLE_CONFIG" || market.SzDecimals == nil || *market.SzDecimals != 5 ||
-			market.TickSize == nil || *market.TickSize != "9007199254740993" || market.CreatedAt == nil ||
-			market.CreatedAt.UTC().Format(time.RFC3339Nano) != "2025-01-02T01:04:05.123456Z" {
-			t.Fatalf("subscription market config = %+v", market)
+		feed, err := NewFeed(subChain, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(withFeed(context.Background(), feed), 5*time.Second)
+		defer cancel()
+		stream, err := schema.Subscribe(ctx, `subscription ($user: String!) {
+			positionChanged(userAddress: $user) {
+				market { oracleSymbol szDecimals tickSize createdAt price_time price_stale price_max_age_ms }
+			}
+		}`, "", map[string]any{"user": subTrader.Hex()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		feed.Deliver(feed.prefix+"user."+subLower(subTrader)+".position", delivery.Envelope{})
+		select {
+		case message := <-stream:
+			response, ok := message.(*graphql.Response)
+			if !ok {
+				t.Fatalf("unexpected subscription response %T", message)
+			}
+			if len(response.Errors) != 0 {
+				t.Fatal(response.Errors)
+			}
+			wantJSON(t, response.Data, `{"positionChanged":[{"market":{
+				"oracleSymbol":"ORACLE_CONFIG","szDecimals":5,"tickSize":"9007199254740993",
+				"createdAt":"2025-01-02T01:04:05.123456Z",
+				"price_time":1700000000123,"price_stale":true,"price_max_age_ms":20000}}]}`)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
 		}
 	})
 }

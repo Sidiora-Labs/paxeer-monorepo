@@ -126,21 +126,24 @@ func (p *Position) Market(ctx context.Context) (*Market, error) {
 }
 
 type Market struct {
-	MarketID     int32
-	Name         string
-	Symbol       string
-	OracleSymbol string
-	SzDecimals   *int32
-	PxDecimals   *int32
-	TickSize     *BigInt
-	LotSize      *BigInt
-	TierClass    *int32
-	OiCapUsd     *BigInt
-	MaxLeverage  BigDecimal
-	Enabled      bool
-	CreatedAt    *DateTime
-	states       *marketStateLoader
-	tiers        *marginTiers
+	PriceTime     *float64
+	PriceStale    *bool
+	PriceMaxAgeMs *float64
+	MarketID      int32
+	Name          string
+	Symbol        string
+	OracleSymbol  string
+	SzDecimals    *int32
+	PxDecimals    *int32
+	TickSize      *BigInt
+	LotSize       *BigInt
+	TierClass     *int32
+	OiCapUsd      *BigInt
+	MaxLeverage   BigDecimal
+	Enabled       bool
+	CreatedAt     *DateTime
+	states        *marketStateLoader
+	tiers         *marginTiers
 }
 
 type MarginTier struct {
@@ -161,10 +164,13 @@ func (r *Resolver) Subscription() *marketSubscriptions {
 	return &marketSubscriptions{Resolver: r}
 }
 
-type marketSubscriptionPosition struct{ subPosition }
+type marketSubscriptionPosition struct {
+	subPosition
+	resolver *Resolver
+}
 
 func (p *marketSubscriptionPosition) Market(ctx context.Context) (*Market, error) {
-	return (&Resolver{DB: p.db}).Market(ctx, struct{ MarketID int32 }{p.MarketID})
+	return p.resolver.Market(ctx, struct{ MarketID int32 }{p.MarketID})
 }
 
 func (r *marketSubscriptions) PositionChanged(ctx context.Context, args struct{ UserAddress string }) (<-chan []*marketSubscriptionPosition, error) {
@@ -185,7 +191,7 @@ func (r *marketSubscriptions) PositionChanged(ctx context.Context, args struct{ 
 				}
 				list := make([]*marketSubscriptionPosition, len(snapshot))
 				for i, position := range snapshot {
-					list[i] = &marketSubscriptionPosition{subPosition: *position}
+					list[i] = &marketSubscriptionPosition{subPosition: *position, resolver: r.Resolver}
 				}
 				select {
 				case <-ctx.Done():
@@ -996,6 +1002,15 @@ func marketDest(m *Market) []any {
 		&m.TickSize, &m.LotSize, &m.TierClass, &m.OiCapUsd, &m.MaxLeverage, &m.Enabled, &m.CreatedAt}
 }
 
+// GraphQL Int cannot represent Unix milliseconds.
+func milliseconds(ms *uint64) *float64 {
+	if ms == nil {
+		return nil
+	}
+	n := float64(*ms)
+	return &n
+}
+
 // withStates attaches one market state loader to every market of list.
 func (r *Resolver) withStates(list []*Market) []*Market {
 	ids := make([]int32, len(list))
@@ -1004,7 +1019,10 @@ func (r *Resolver) withStates(list []*Market) []*Market {
 	}
 	l := &marketStateLoader{r: r, ids: ids}
 	tiers := &marginTiers{r: r, ids: ids}
+	prices := r.Prices.Read()
 	for _, m := range list {
+		fields := prices[strconv.Itoa(int(m.MarketID))]
+		m.PriceTime, m.PriceStale, m.PriceMaxAgeMs = milliseconds(fields.PriceTime), fields.PriceStale, milliseconds(fields.PriceMaxAgeMs)
 		m.states = l
 		m.tiers = tiers
 	}
@@ -1135,7 +1153,7 @@ type marketStateLoader struct {
 var marketStateSQL = `SELECT m.id, mp.index_price::text, floor(extract(epoch FROM mp.block_time))::bigint, mp.block, mp.block_time,
     fr.row_id, fr.new_rate_per_second::text, fr.funding_rate24h::text, fr.block, ` + "'0x' || encode(fr.tx_hash, 'hex')" + `, fr.block_time
 FROM unnest($1::bigint[]) AS m(id)
-LEFT JOIN LATERAL (` + newestIndexObservationSQL("m.id::numeric", "", "") + `) mp ON true
+LEFT JOIN LATERAL (` + newestIndexObservationSQL("m.id::numeric", "", "", "") + `) mp ON true
 LEFT JOIN LATERAL (SELECT row_id, new_rate_per_second, funding_rate24h, block, tx_hash, block_time FROM perps.funding_rates
     WHERE market_id = m.id::numeric ORDER BY ` + newest + ` LIMIT 1) fr ON true`
 
@@ -1216,19 +1234,13 @@ func newestMarkObservationSQL(market, blockBound string) string {
         ORDER BY market_id DESC, ` + newest + ` LIMIT 1`
 }
 
-// newestIndexObservationSQL compares one candidate from each source. Market
-// ranges and leading market sort keys keep both seeks on their market indexes.
-func newestIndexObservationSQL(market, markBlock, indexBlock string) string {
-	bound := ""
-	if indexBlock != "" {
-		bound = " AND block <= " + indexBlock
-	}
+// newestIndexObservationSQL compares one candidate from each source.
+func newestIndexObservationSQL(market, markBlock, indexBlock, cutoff string) string {
 	return `SELECT index_price, block, block_time FROM (
     (SELECT index_price, block, block_time, tx_index, log_index, sub FROM (` + newestMarkObservationSQL(market, markBlock) + `) mark)
     UNION ALL
-    (SELECT index_price, block, block_time, tx_index, log_index, sub FROM perps.index_prices
-        WHERE market_id >= ` + market + ` AND market_id <= ` + market + ` AND kind = 'aggregate' AND index_price IS NOT NULL` + bound + `
-        ORDER BY market_id ASC, ` + newest + ` LIMIT 1)
+    SELECT index_price, block, block_time, tx_index, log_index, sub
+    FROM (` + records.LatestAggregateSQL(market, indexBlock, cutoff) + `) a
 ) candidates ORDER BY ` + newest + ` LIMIT 1`
 }
 
@@ -1252,7 +1264,7 @@ SELECT market_id FROM mark_markets UNION SELECT market_id FROM index_markets`
 func latestIndexSQL(markets string) string {
 	return `SELECT m.market_id, mp.index_price::text, floor(extract(epoch FROM mp.block_time))::bigint,
     mp.block, mp.block_time FROM (` + markets + `) m
-CROSS JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "") + `) mp `
+CROSS JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "", "") + `) mp `
 }
 
 func latestPriceDest(l *LatestPrice) []any {
@@ -1273,7 +1285,7 @@ func (r *Resolver) PriceHistory(ctx context.Context, args struct {
     index_price::text, floor(timestamp_ms / 1000)::bigint, block, `+hexSQL("block_hash")+`, block_time
 FROM perps.index_prices
 WHERE kind = 'aggregate' AND market_id = $1::numeric AND index_price IS NOT NULL AND timestamp_ms IS NOT NULL
-ORDER BY `+newest+` LIMIT $2 OFFSET $3`,
+ORDER BY date_trunc('minute', block_time AT TIME ZONE 'UTC') DESC, `+newest+` LIMIT $2 OFFSET $3`,
 		[]any{int64(args.MarketID), limit, offset},
 		func(p *PriceUpdate) []any {
 			return []any{&p.UpdatedAt, &p.Timestamp, &p.ID, &p.MarketID, &p.Price, &p.OnchainTimestamp, &p.BlockNumber,
@@ -1896,7 +1908,7 @@ FROM perps.markets m
 LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
 LEFT JOIN LATERAL (` + newestMarkObservationSQL("m.market_id", "") + `) mp ON true
 LEFT JOIN LATERAL (` + records.CurrentInterestSQL + `) oi ON true
-LEFT JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "") + `) ip ON true
+LEFT JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "", "") + `) ip ON true
 LEFT JOIN LATERAL (SELECT (array_agg(price ORDER BY block, tx_index, log_index, sub))[1] AS open,
     (array_agg(price ORDER BY ` + newest + `))[1] AS close, max(price) AS high, min(price) AS low, sum(size_usd) AS amount,
     sum(size_usd / NULLIF(price, 0)) AS volume
@@ -1948,12 +1960,12 @@ func orderlyPriceChangesSQL() string {
         (SELECT block FROM perps.index_prices WHERE block_time <= $1::timestamptz - interval '` + w + `'
             ORDER BY block_time DESC, block DESC LIMIT 1) AS ` + indexBlock
 		columns[i] = `(SELECT (l.index_price - x.index_price) / NULLIF(x.index_price, 0) FROM (` +
-			newestIndexObservationSQL("m.market_id", "b."+markBlock, "b."+indexBlock) + `) x)`
+			newestIndexObservationSQL("m.market_id", "b."+markBlock, "b."+indexBlock, "$1::timestamptz - interval '"+w+"'") + `) x)`
 	}
 	return `WITH bounds AS MATERIALIZED (SELECT ` + strings.Join(bounds, ", ") + `)
 SELECT ` + orderlySymbolSQL + `, l.index_price / 1e18, ` + strings.Join(columns, ", ") + `
 FROM perps.markets m CROSS JOIN bounds b
-JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "") + `) l ON true
+JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "", "") + `) l ON true
 ORDER BY m.market_id`
 }
 

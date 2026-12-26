@@ -1,13 +1,16 @@
 package rest
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -249,7 +252,7 @@ func TestVenueREST(t *testing.T) {
 			if err := json.Unmarshal(venueData(t, mux, path), &entry); err != nil {
 				t.Fatal(err)
 			}
-			wantKeys(t, entry, "symbol", "index_price", "mark_price", "price_24h", "updated_at", "last_funding_rate_hourly", "last_funding_rate", "open_interest", "volume_24h")
+			wantKeys(t, entry, "symbol", "index_price", "mark_price", "price_24h", "mark_price_24h", "updated_at", "last_funding_rate_hourly", "last_funding_rate", "open_interest", "volume_24h", "price_time", "price_stale", "price_max_age_ms")
 			if field[string](t, entry, "symbol") != "BTC" {
 				t.Fatalf("symbol: %s", entry["symbol"])
 			}
@@ -282,8 +285,8 @@ func TestVenueREST(t *testing.T) {
 		}
 		seen := map[string]bool{}
 		for i, entry := range entries {
-			wantKeys(t, entry, "symbol", "paxeerSymbol", "mark_price", "price_24h", "updated_at", "index_price", "open_interest", "last_funding_rate_hourly",
-				"last_funding_rate", "24h_open", "24h_close", "24h_high", "24h_low", "24h_amount", "24h_volume")
+			wantKeys(t, entry, "symbol", "paxeerSymbol", "mark_price", "price_24h", "mark_price_24h", "updated_at", "index_price", "open_interest", "last_funding_rate_hourly",
+				"last_funding_rate", "24h_open", "24h_close", "24h_high", "24h_low", "24h_amount", "24h_volume", "price_time", "price_stale", "price_max_age_ms")
 			symbol := field[string](t, entry, "paxeerSymbol")
 			id, ok := marketIDs[symbol]
 			if !ok || id != int64(i) || seen[symbol] {
@@ -393,4 +396,57 @@ func ProofRESTObserveVenue(t *testing.T, client *http.Client, base string, mark 
 		}
 		ProofRESTGet(t, client, base, prefix+"/ticker/unknown", http.StatusNotFound)
 	}
+}
+
+func TestSharedList(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var list sharedList[int]
+		var calls int
+		release := make(chan struct{})
+		failure := errors.New("read failed")
+		load := func(ctx context.Context) ([]int, error) {
+			calls++
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			if calls == 2 {
+				return nil, failure
+			}
+			return []int{calls}, nil
+		}
+		first, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() {
+			if _, err := list.read(first, load); !errors.Is(err, context.Canceled) {
+				t.Errorf("first caller: %v", err)
+			}
+		}()
+		synctest.Wait()
+		check := func(want int) {
+			t.Helper()
+			got, err := list.read(t.Context(), load)
+			if err != nil || len(got) != 1 || got[0] != want {
+				t.Errorf("want read %d, got %v, %v", want, got, err)
+			}
+		}
+		go check(1)
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		time.Sleep(750 * time.Millisecond)
+		close(release)
+		synctest.Wait()
+		check(1)
+		time.Sleep(250 * time.Millisecond)
+		if _, err := list.read(t.Context(), load); !errors.Is(err, failure) {
+			t.Fatalf("expired read: %v", err)
+		}
+		check(3)
+		check(3)
+		if calls != 3 {
+			t.Fatalf("read %d times, want 3", calls)
+		}
+	})
 }

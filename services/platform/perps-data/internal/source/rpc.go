@@ -620,7 +620,7 @@ func (s *RPC) request(ctx context.Context, timeout time.Duration, need uint64, m
 			}
 			if err != nil {
 				lastErr = err
-				s.markFailure(idx, "eth_blockNumber", err)
+				s.markFailure(ctx, idx, "eth_blockNumber", err)
 				continue
 			}
 			if !holds {
@@ -647,7 +647,7 @@ func (s *RPC) request(ctx context.Context, timeout time.Duration, need uint64, m
 			pruned++
 			continue
 		}
-		s.markFailure(idx, method, err)
+		s.markFailure(ctx, idx, method, err)
 	}
 	if pruned == len(order) {
 		return nil, 0, lastErr
@@ -907,12 +907,23 @@ func (s *RPC) markSuccess(idx int, latencyMs int64) {
 	sl.lastSeenAt = s.now().UnixMilli()
 }
 
-func (s *RPC) markFailure(idx int, method string, err error) {
+type quietFailures struct{}
+
+// WithQuietFailures lets a poller log availability transitions itself.
+// Endpoint ranking and failover still account for every failed attempt.
+func WithQuietFailures(ctx context.Context) context.Context {
+	return context.WithValue(ctx, quietFailures{}, true)
+}
+
+func (s *RPC) markFailure(ctx context.Context, idx int, method string, err error) {
 	s.mu.Lock()
 	sl := s.slots[idx]
 	sl.consecutiveFailures++
 	failures := sl.consecutiveFailures
 	s.mu.Unlock()
+	if ctx.Value(quietFailures{}) == true {
+		return
+	}
 	s.logger.Warn("source: node request failed", slog.Int("endpoint", idx), slog.String("method", method), slog.Int("failures", failures), slog.String("failure_class", endpointFailureClass(err)), slog.Any("err", endpointFailure(method, idx, err)))
 }
 

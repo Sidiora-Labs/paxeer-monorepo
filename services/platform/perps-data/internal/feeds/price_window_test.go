@@ -18,7 +18,7 @@ func TestPriceWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, topic := range []string{TopicMarketsAll, "BTC@market", "SOL@market"} {
+	for _, topic := range []string{TopicMarketsAll, "BTC@market", "ETH@market", "SOL@market"} {
 		p.Subscribed(topic)
 		if err := p.Load(context.Background(), topic); err != nil {
 			t.Fatal(err)
@@ -33,12 +33,12 @@ func TestPriceWindow(t *testing.T) {
 	seen := map[string]bool{}
 	for _, frame := range frames {
 		switch frame.Topic {
-		case TopicMarketsAll, "BTC@market", "SOL@market":
+		case TopicMarketsAll, "BTC@market", "ETH@market", "SOL@market":
 			checkPriceWindowTopic(t, frame.Topic, frame.Data)
 			seen[frame.Topic] = true
 		}
 	}
-	if len(seen) != 3 {
+	if len(seen) != 4 {
 		t.Fatalf("market frames: %v", seen)
 	}
 }
@@ -63,16 +63,16 @@ func checkPriceWindowTopic(t *testing.T, topic string, raw []byte) {
 	for _, rec := range recs {
 		switch rec.Symbol {
 		case "BTC":
-			if rec.Price24h == nil || *rec.Price24h != 83 || rec.Change24h != nil {
+			if rec.Price24h == nil || *rec.Price24h != 83 || rec.MarkPrice24h == nil || *rec.MarkPrice24h != 83 || rec.Change24h != nil {
 				t.Fatalf("%s: %+v", topic, rec)
 			}
 		case "ETH":
-			if rec.Price24h == nil || *rec.Price24h != 85 {
+			if rec.Price24h == nil || *rec.Price24h != 85 || rec.MarkPrice24h == nil || *rec.MarkPrice24h != 90 {
 				t.Fatalf("%s: %+v", topic, rec)
 			}
 		default:
-			if rec.Price24h != nil {
-				t.Fatalf("%s %s price_24h = %g", topic, rec.Symbol, *rec.Price24h)
+			if rec.Price24h != nil || rec.MarkPrice24h != nil {
+				t.Fatalf("%s %s has unexpected history: %+v", topic, rec.Symbol, rec)
 			}
 		}
 	}

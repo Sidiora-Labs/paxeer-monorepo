@@ -4,16 +4,23 @@ import (
 	"database/sql"
 
 	graphql "github.com/graph-gophers/graphql-go"
+
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 )
 
 type Resolver struct {
-	DB *sql.DB
+	Prices freshness.Source
+	DB     *sql.DB
 }
 
 type Query = Resolver
 
 func NewSchema(db *sql.DB) (*graphql.Schema, error) {
-	return graphql.ParseSchema(SDL, &Query{DB: db},
+	return NewSchemaWithPrices(db, nil)
+}
+
+func NewSchemaWithPrices(db *sql.DB, prices freshness.Source) (*graphql.Schema, error) {
+	return graphql.ParseSchema(SDL, &Query{DB: db, Prices: prices},
 		graphql.UseFieldResolvers(), graphql.UseStringDescriptions(), graphql.MaxDepth(10), graphql.MaxParallelism(20))
 }
 
@@ -41,6 +48,12 @@ type Market {
   latestPrice: LatestPrice
   poolState: PoolState
   fundingRate: FundingRate
+  "The price feed timestamp in Unix milliseconds is null when unknown."
+  price_time: Float
+  "True means the chain reports the price as stale, false means fresh, and null means unknown."
+  price_stale: Boolean
+  "The maximum price age set by the chain in milliseconds is null when unknown."
+  price_max_age_ms: Float
 }
 
 type MarginTier {
@@ -446,9 +459,13 @@ type OrderlyTicker {
   last_funding_rate: Float
   next_funding_time: Float
   open_interest: Float
+  "The first fill price in the last 24 hours."
   h24_open: Float
+  "The last fill price in the last 24 hours."
   h24_close: Float
+  "The highest fill price in the last 24 hours."
   h24_high: Float
+  "The lowest fill price in the last 24 hours."
   h24_low: Float
   h24_amount: Float
   h24_volume: Float
@@ -466,11 +483,13 @@ type OrderlyVolumeStats {
 type OrderlyPriceChange {
   symbol: String!
   paxeerSymbol: String!
+  "The latest index price."
   last_price: Float
   change_5m: Float
   change_30m: Float
   change_1h: Float
   change_4h: Float
+  "The fractional change from the index price 24 hours ago to the latest index price."
   change_24h: Float
   change_3d: Float
   change_7d: Float

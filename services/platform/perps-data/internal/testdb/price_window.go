@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"net/url"
 	"os"
 	"testing"
@@ -90,5 +91,61 @@ func Exec(t *testing.T, db *sql.DB, query string, args ...any) {
 	t.Helper()
 	if _, err := db.Exec(query, args...); err != nil {
 		t.Fatalf("price facts: %v", err)
+	}
+}
+
+// SeedQuietMarkets leaves market 0 behind thousands of skips, market 1
+// without aggregates, market 2 with a final null price and market 3 active.
+func SeedQuietMarkets(t *testing.T, db *sql.DB, cutoff time.Time) {
+	t.Helper()
+	Exec(t, db, `INSERT INTO perps.index_prices
+ (block, block_hash, tx_index, log_index, sub, tx_hash, receipt_kind, block_time,
+  emitter, kind, account, market_id, index_price, sources, required)
+ SELECT n, decode(repeat('00',32),'hex'), -1, m, 0, decode(lpad(to_hex(n),64,'0'),'hex'),
+  'block_event', $1::timestamptz + (n-9000)*interval '1 second', decode(repeat('00',20),'hex'),
+  CASE WHEN m=1 OR (m=0 AND n>1) THEN 'skipped' ELSE 'aggregate' END,
+  decode(repeat('00',20),'hex'), m,
+  CASE WHEN (m=0 AND n=1) OR (m=2 AND n<12000) OR m=3 THEN n*1e18 END, 3, 3
+ FROM generate_series(1,12000) n CROSS JOIN generate_series(0,3) m`, cutoff)
+	Exec(t, db, "ANALYZE perps.index_prices; ANALYZE perps.markets")
+}
+
+// CheckAggregatePlan counts discarded rows across all executions of each
+// index_prices scan. A per-loop average alone can hide one quiet market.
+func CheckAggregatePlan(t *testing.T, db *sql.DB, query string, args ...any) {
+	t.Helper()
+	var raw []byte
+	if err := db.QueryRow("EXPLAIN (ANALYZE, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	type node struct {
+		Table   string  `json:"Relation Name"`
+		Index   string  `json:"Index Name"`
+		Removed float64 `json:"Rows Removed by Filter"`
+		Loops   float64 `json:"Actual Loops"`
+		Plans   []node
+	}
+	var plans []struct{ Plan node }
+	if err := json.Unmarshal(raw, &plans); err != nil {
+		t.Fatal(err)
+	}
+	var removed float64
+	var minute bool
+	var visit func(node)
+	visit = func(n node) {
+		if n.Table == "index_prices" {
+			removed += n.Removed * n.Loops
+			if n.Index == "index_prices_minute_aggregate_idx" && n.Loops > 0 {
+				minute = true
+			}
+		}
+		for _, child := range n.Plans {
+			visit(child)
+		}
+	}
+	visit(plans[0].Plan)
+	t.Logf("index_prices rows removed %.0f, aggregate minute index %t", removed, minute)
+	if removed > 32 || !minute {
+		t.Errorf("want <=32 discarded rows and aggregate minute seek, got %.0f and %t", removed, minute)
 	}
 }

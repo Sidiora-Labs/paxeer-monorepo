@@ -68,6 +68,10 @@ class MarketRecord(BaseModel):
     """Unix epoch milliseconds."""
 
     price_24h: Optional[float] = None
+    """The index price 24 hours ago pairs with price on market rows and stream frames."""
+
+    mark_price_24h: Optional[float] = None
+    """The mark price 24 hours ago pairs with perp_mark_price on market rows and stream frames."""
 
     high_24h: Optional[float] = None
 

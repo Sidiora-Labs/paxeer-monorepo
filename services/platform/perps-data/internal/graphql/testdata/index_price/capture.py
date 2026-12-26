@@ -93,8 +93,8 @@ for name in ("newest", "orderlySymbolSQL", "indexPriceRowsSQL", "indexPriceMarke
     env[name] = constant(perps, name, env)
 
 
-def function_return(name):
-    body = re.search(r"(?m)^func " + name + r"\(.*?\n}(?=\n)", perps, re.S)[0]
+def function_return(name, code=perps):
+    body = re.search(r"(?m)^func " + name + r"\(.*?\n}(?=\n)", code, re.S)[0]
     return re.search(r"return (.*?)(?=\n})", body, re.S)[1]
 
 
@@ -103,17 +103,27 @@ def newest_mark_observation(market, block_bound):
     return expression(function_return("newestMarkObservationSQL"), {**env, "market": market, "bound": bound})
 
 
-def newest_index_observation(market, mark_block, index_block):
-    bound = " AND block <= " + index_block if index_block else ""
-    return expression(function_return("newestIndexObservationSQL"), {**env, "market": market, "markBlock": mark_block, "bound": bound})
+def latest_aggregate(market, block_bound, cutoff):
+    minute = "date_trunc('minute', block_time AT TIME ZONE 'UTC')"
+    predicate = "market_id = " + market + " AND kind = 'aggregate' AND index_price IS NOT NULL"
+    limit = ""
+    if block_bound:
+        predicate += " AND block <= " + block_bound
+        limit = " AND " + minute + " <= date_trunc('minute', (" + cutoff + ") AT TIME ZONE 'UTC')"
+    return expression(function_return("LatestAggregateSQL", records), {"minute": minute, "filter": predicate, "limit": limit})
 
 
+def newest_index_observation(market, mark_block, index_block, cutoff):
+    return expression(function_return("newestIndexObservationSQL"), {**env, "market": market, "markBlock": mark_block,
+                                                                    "indexBlock": index_block, "cutoff": cutoff})
+
+
+env["records"] = SimpleNamespace(CurrentInterestSQL=constant(records, "CurrentInterestSQL", {}), LatestAggregateSQL=latest_aggregate)
 env["newestMarkObservationSQL"] = newest_mark_observation
 env["newestIndexObservationSQL"] = newest_index_observation
 env["latestIndexSQL"] = lambda markets: expression(function_return("latestIndexSQL"), {**env, "markets": markets})
 env["marketStateSQL"] = constant(perps, "marketStateSQL", env)
 env["latestSQL"] = lambda table, columns: "(SELECT " + columns + " FROM perps." + table + " x WHERE x.market_id = m.market_id ORDER BY x.block DESC, x.tx_index DESC, x.log_index DESC, x.sub DESC LIMIT 1)"
-env["records"] = SimpleNamespace(CurrentInterestSQL=constant(records, "CurrentInterestSQL", {}))
 env["orderlyTickersSQL"] = constant(perps, "orderlyTickersSQL", env)
 
 
@@ -144,7 +154,7 @@ for name in ("latestMarkSQL", "marketStateSQL"):
 baseline_window = re.search(r"columns\[i\] = (.*?)(?=\n\t})", baseline_perps, re.S)[1]
 baseline_env["joined"] = ", ".join(expression(baseline_window, {**baseline_env, "w": w}) for w in
     ["5 minutes", "30 minutes", "1 hour", "4 hours", "24 hours", "3 days", "7 days", "30 days"])
-record_env = {"LastFundingRateHourlySQL": "trim_scale(funding_rate * 0.000000000000000001)::text"}
+record_env = {"LatestAggregateSQL": latest_aggregate, "LastFundingRateHourlySQL": "trim_scale(funding_rate * 0.000000000000000001)::text"}
 for name in ("LiquidationFill", "LatestMarketMarkSQL", "LatestMarketIndexSQL", "latestMarkSQL", "fillWindowSQL", "CurrentInterestSQL", "marketStateSQL"):
     record_env[name] = constant(records, name, record_env)
 

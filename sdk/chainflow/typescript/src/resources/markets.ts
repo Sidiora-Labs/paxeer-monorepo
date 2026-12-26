@@ -253,9 +253,15 @@ export interface MarketRecord {
    */
   price_updated_at?: UnixMilliseconds;
   /**
+   * The index price 24 hours ago pairs with price on market rows and stream frames.
    * @format double
    */
-  price_24h?: number;
+  price_24h?: number | null;
+  /**
+   * The mark price 24 hours ago pairs with perp_mark_price on market rows and stream frames.
+   * @format double
+   */
+  mark_price_24h?: number | null;
   /**
    * @format double
    */
@@ -306,6 +312,16 @@ export interface Ticker {
    * @format double
    */
   mark_price: number;
+  /**
+   * The ticker's price_24h is the mark price 24 hours ago.
+   * @format double
+   */
+  price_24h?: number | null;
+  /**
+   * The mark price 24 hours ago pairs with mark_price on tickers.
+   * @format double
+   */
+  mark_price_24h?: number | null;
   /**
    * @format double
    */

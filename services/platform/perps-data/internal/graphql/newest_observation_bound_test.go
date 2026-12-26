@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testdb"
 	"github.com/lib/pq"
 )
 
@@ -477,3 +478,11 @@ FROM perps.index_prices WHERE kind = 'aggregate' AND index_price IS NOT NULL) p 
 LEFT JOIN LATERAL (SELECT r.row_id, r.new_rate_per_second, r.funding_rate24h, r.block, r.tx_hash, r.block_time FROM perps.funding_rates r
     WHERE r.market_id = m.market_id ORDER BY r.block DESC, r.tx_index DESC, r.log_index DESC, r.sub DESC LIMIT 1) fr ON true
 WHERE m.market_id = $1`
+
+func TestQuietMarketPlans(t *testing.T) {
+	db := testdb.Open(t)
+	now := time.Now()
+	testdb.SeedQuietMarkets(t, db, now.Add(-24*time.Hour))
+	testdb.CheckAggregatePlan(t, db, latestPricesSQL)
+	testdb.CheckAggregatePlan(t, db, orderlyPriceChangesSQL(), now)
+}

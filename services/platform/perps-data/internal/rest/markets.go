@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/feeds"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 )
 
@@ -25,9 +27,11 @@ type (
 // Markets serves the markets table, the platform totals and the markets
 // health route from schema perps.
 type Markets struct {
-	db    *sql.DB
-	now   func() time.Time
-	start time.Time
+	Prices freshness.Source
+	db     *sql.DB
+	now    func() time.Time
+	start  time.Time
+	all    sharedList[MarketRecord]
 }
 
 // NewMarkets returns the markets routes reading db; now is the clock, time.Now
@@ -76,10 +80,15 @@ type marketsHealthBody struct {
 
 func (m *Markets) serveAll(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	records, err := m.Records(r.Context())
+	records, err := m.all.read(r.Context(), m.Records)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
+	}
+	records = slices.Clone(records)
+	prices := m.Prices.Read()
+	for i := range records {
+		records[i].Fields = prices[records[i].MarketID]
 	}
 	writeJSON(w, http.StatusOK, marketsBody{TS: m.now().UnixMilli(), Markets: records})
 }
@@ -96,6 +105,7 @@ func (m *Markets) serveOne(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Unknown symbol: "+symbol)
 		return
 	}
+	record.Fields = m.Prices.Read()[record.MarketID]
 	writeJSON(w, http.StatusOK, marketBody{TS: m.now().UnixMilli(), Market: record})
 }
 
@@ -134,7 +144,7 @@ const oiContractsSQL = feeds.OIContractsSQL
 const lastFundingRateHourlySQL = records.LastFundingRateHourlySQL
 const funding8hSQL = records.Funding8hSQL
 
-const marketRecordsSQL = `SELECT m.market_id::text, m.symbol, m.name,
+var marketRecordsSQL = `SELECT m.market_id::text, m.symbol, m.name,
 	(s.last_price - s.open_24h) / NULLIF(s.open_24h, 0),
 	COALESCE(s.volume_24h, 0) / $1::numeric, COALESCE(s.volume_7d, 0) / $1::numeric, COALESCE(s.volume_30d, 0) / $1::numeric,
 	COALESCE(s.trades_count, 0),
@@ -235,7 +245,9 @@ func (m *Markets) records(ctx context.Context, symbol *string) (result0 []Market
 		if hourly.Valid && eight.Valid {
 			rec.LastFundingRateHourly, rec.PerpFundingRate, rec.Funding8h = &hourly.String, &hourly.String, &eight.String
 		}
-		rec.Price24h = prices[rec.MarketID].Price
+		window := prices[rec.MarketID]
+		rec.Price24h = window.Price
+		rec.MarkPrice24h = window.Mark24h()
 		rec.Price = rec.PerpIndexPrice
 		rec.OpenInterest = long + short
 		rec.PerpOIUSD = rec.OpenInterest

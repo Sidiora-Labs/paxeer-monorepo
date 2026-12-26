@@ -18,6 +18,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
 )
 
@@ -377,7 +378,7 @@ type subLatestPrice struct {
 
 var latestPricesSQL = `SELECT m.market_id::int4, mp.index_price::text, floor(extract(epoch FROM mp.block_time))::int4, mp.block::int4, mp.block_time
 FROM perps.markets m
-CROSS JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "") + `) mp
+CROSS JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "", "") + `) mp
 ORDER BY m.market_id`
 
 func scanLatestPrice(s scanner) (*subLatestPrice, error) {
@@ -466,7 +467,7 @@ var subMarketSQL = `SELECT m.market_id::int4, m.name, m.symbol, m.max_leverage::
     mp.index_price::text, floor(extract(epoch FROM mp.block_time))::int4, mp.block::int4, mp.block_time,
     fr.row_id::int4, fr.new_rate_per_second::text, fr.funding_rate24h::text, fr.block::int4, '0x' || encode(fr.tx_hash, 'hex'), fr.block_time
 FROM perps.markets m
-LEFT JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "") + `) mp ON true
+LEFT JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "", "") + `) mp ON true
 LEFT JOIN LATERAL (SELECT r.row_id, r.new_rate_per_second, r.funding_rate24h, r.block, r.tx_hash, r.block_time FROM perps.funding_rates r
     WHERE r.market_id = m.market_id ORDER BY r.block DESC, r.tx_index DESC, r.log_index DESC, r.sub DESC LIMIT 1) fr ON true
 WHERE m.market_id = $1`
@@ -535,11 +536,10 @@ func (r *Resolver) PriceUpdated(ctx context.Context, args struct{ MarketID *int3
 	}
 	if args.MarketID == nil {
 		return streamInserts(ctx, f, db, []string{f.prefix + "*.index"}, inserts[*subPriceUpdate]{
-			table: "index_prices",
-			news:  priceColumns + ` WHERE i.row_id > $1 AND i.kind = 'aggregate' AND i.index_price IS NOT NULL ORDER BY i.row_id LIMIT ` + strconv.Itoa(insertBatch),
-			latest: priceColumns + ` JOIN perps.markets m ON i.row_id = (SELECT l.row_id FROM perps.index_prices l WHERE l.market_id = m.market_id AND l.kind = 'aggregate' AND l.index_price IS NOT NULL
-    ORDER BY l.block DESC, l.tx_index DESC, l.log_index DESC, l.sub DESC LIMIT 1) ORDER BY m.market_id`,
-			scan: scanPrice,
+			table:  "index_prices",
+			news:   priceColumns + ` WHERE i.row_id > $1 AND i.kind = 'aggregate' AND i.index_price IS NOT NULL ORDER BY i.row_id LIMIT ` + strconv.Itoa(insertBatch),
+			latest: priceColumns + ` JOIN perps.markets m ON i.row_id = (SELECT row_id FROM (` + records.LatestAggregateSQL("m.market_id", "", "") + `) a) ORDER BY m.market_id`,
+			scan:   scanPrice,
 		})
 	}
 	market, err := marketArg(*args.MarketID)
@@ -549,7 +549,7 @@ func (r *Resolver) PriceUpdated(ctx context.Context, args struct{ MarketID *int3
 	return streamInserts(ctx, f, db, []string{f.prefix + market + ".index"}, inserts[*subPriceUpdate]{
 		table:  "index_prices",
 		news:   priceColumns + ` WHERE i.row_id > $1 AND i.kind = 'aggregate' AND i.index_price IS NOT NULL AND i.market_id = $2 ORDER BY i.row_id LIMIT ` + strconv.Itoa(insertBatch),
-		latest: priceColumns + ` WHERE i.kind = 'aggregate' AND i.index_price IS NOT NULL AND i.market_id = $1 ORDER BY i.block DESC, i.tx_index DESC, i.log_index DESC, i.sub DESC LIMIT 1`,
+		latest: priceColumns + ` WHERE i.row_id = (SELECT row_id FROM (` + records.LatestAggregateSQL("$1", "", "") + `) a)`,
 		args:   []any{market},
 		scan:   scanPrice,
 	})

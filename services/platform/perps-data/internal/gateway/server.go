@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ethereum/go-ethereum"
 	"github.com/gorilla/websocket"
 	gqlgo "github.com/graph-gophers/graphql-go"
 	gqlerrors "github.com/graph-gophers/graphql-go/errors"
@@ -33,12 +34,15 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/auth"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/feeds"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/graphql"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/httpx"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/ratelimit"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/rest"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/source"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/ws"
@@ -100,7 +104,7 @@ type Options struct {
 	AuthSecret     string
 	TrustedProxies []netip.Prefix
 	AllowedOrigins []string
-	// Node reads the node for the spot holdings and positions routes.
+	// Node also serves the background price feed.
 	Node    rest.SpotNode
 	Metrics *telemetry.Metrics
 	Logger  *slog.Logger
@@ -108,6 +112,7 @@ type Options struct {
 
 // Server is one gateway process.
 type Server struct {
+	runPrices      func(context.Context)
 	db             *sql.DB
 	nats           *nats.Conn
 	chain          uint64
@@ -237,7 +242,9 @@ func NewServer(ctx context.Context, opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	schema, err := graphql.NewSchema(opts.DB)
+	reader := new(freshness.Reader)
+	markets.Prices, venue.Prices, providers.Prices = reader.Snapshot, reader.Snapshot, reader.Snapshot
+	schema, err := graphql.NewSchemaWithPrices(opts.DB, reader.Snapshot)
 	if err != nil {
 		return nil, fmt.Errorf("graphql schema: %w", err)
 	}
@@ -248,6 +255,11 @@ func NewServer(ctx context.Context, opts Options) (*Server, error) {
 	transport := &graphql.TransportWS{Schema: schema, Feed: feed, AllowedOrigins: append([]string(nil), opts.AllowedOrigins...)}
 
 	s := &Server{
+		runPrices: func(ctx context.Context) {
+			reader.Run(source.WithQuietFailures(ctx), providers.MarketIDs, func(ctx context.Context, input []byte) ([]byte, error) {
+				return opts.Node.CallContract(ctx, ethereum.CallMsg{To: &decode.PricefeedAddress, Data: input}, nil)
+			}, logger)
+		},
 		db: opts.DB, nats: opts.NATS, chain: opts.Chain, js: js, providers: providers, hub: hub, feed: feed,
 		schema: schema, transport: transport, spotUser: &ws.SpotUser{AllowedOrigins: append([]string(nil), opts.AllowedOrigins...)}, spotUsers: spotUsers, logger: logger, data: data, closer: closer,
 		metrics: opts.Metrics, sockets: sockets, subscriptions: subscriptions, gqlTime: gqlTime,
@@ -315,6 +327,9 @@ func (s *Server) Handler() http.Handler { return http.HandlerFunc(s.serve) }
 // until ctx ends or the hub stops.
 func (s *Server) Run(ctx context.Context) error {
 	defer s.ready.Store(false)
+	priceCtx, stopPrices := context.WithCancel(ctx)
+	defer stopPrices()
+	go s.runPrices(priceCtx)
 	stopFeed := s.hub.Listen(s.feed.Deliver)
 	defer stopFeed()
 	stopFeedLoss := s.hub.ListenLoss(s.feed.Lose)

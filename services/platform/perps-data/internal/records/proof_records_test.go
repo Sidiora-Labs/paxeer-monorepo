@@ -286,6 +286,8 @@ func TestProofRecordsProducerTransportConsumer(t *testing.T) {
 			proofRecordsExec(t, db, `UPDATE perps.fills SET block_time = $1`, observedAt)
 			proofRecordsExec(t, db, `UPDATE perps.spot_swaps SET block_time = $1`, observedAt)
 			proofRecordsExec(t, db, `DELETE FROM perps.cursors WHERE name = 'head'`)
+			// Let the shared market list expire after the direct writes.
+			time.Sleep(1100 * time.Millisecond)
 		}
 		index, volume, oi, spotPrice := 100.0, 200.0, 400.0, 5.0
 		if round == 2 {
