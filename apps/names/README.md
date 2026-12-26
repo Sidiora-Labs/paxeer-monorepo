@@ -28,10 +28,11 @@ pending proof. If all visitors leave, the read continues up to the kit's
 to join it. Each proof map holds at most 64 pending reads. At capacity,
 new names get a retryable 503 while existing reads can still be joined.
 
-A completed verified resolution can be reused for up to five seconds from
-its proven time. A visitor who joins a pending read can see the state from
-earlier in that read, even if more than five seconds have passed. The
-14-second limit bounds each page's wait, not the age of the state it sees.
+A verified result normally lasts five seconds from its proven time.
+If the read takes longer than five seconds, the server keeps the result
+for 15 seconds from arrival so Try again and page assets can reuse it.
+With a 60-second read, the state can then be about 75 seconds old.
+Each reuse checks the name's end time and leaves the deadline unchanged.
 Refusals and errors are never cached. The server checks
 content hashes on every request and checks the end time again before
 sending files. HTTP responses use `Cache-Control: no-store`.

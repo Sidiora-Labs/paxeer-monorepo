@@ -104,9 +104,68 @@ test('a retry after the page deadline joins one continuing read', async () => {
   assert.equal(calls, 1);
   pending.resolve(site);
   assert.equal(await retry, site);
-  // Already too old to keep once the in-flight read has settled.
+  assert.equal(await read('site', load), site);
+  assert.equal(calls, 1);
+  // Reusing the answer does not extend its deadline.
+  now += 15_000;
   assert.equal(await read('site', async () => { calls++; return site; }), site);
   assert.equal(calls, 2);
+});
+
+test('a retry at 24 seconds reuses a 20-second read after the visitor left at 14', async () => {
+  let now = 100_000;
+  const read = shareProofs(() => now);
+  const pending = Promise.withResolvers<DetailedResolution>();
+  const settled = Promise.withResolvers<void>();
+  let calls = 0;
+  const load = (signal: AbortSignal) => {
+    calls++;
+    signal.addEventListener('abort', () => settled.resolve(), { once: true });
+    return pending.promise;
+  };
+  const page = new AbortController();
+  const first = read('site', load, page.signal);
+  now = 114_000;
+  page.abort();
+  await assert.rejects(first, { name: 'AbortError' });
+  now = 120_000;
+  pending.resolve(site);
+  await settled.promise;
+  now = 124_000;
+  assert.equal(await read('site', load), site);
+  assert.equal(calls, 1);
+  now = 134_999;
+  assert.equal(await read('site', load), site);
+  assert.equal(calls, 1);
+  now = 135_000;
+  await read('site', load);
+  assert.equal(calls, 2);
+});
+
+test('a slow proof stops being reusable at the name end even inside its 15 seconds', async () => {
+  let now = 100_000;
+  const read = shareProofs(() => now);
+  const proof = read('site', async () => site);
+  now = 130_000;
+  await proof;
+  now = 139_999;
+  assert.equal(await read('site', async () => assert.fail('duplicate read')), site);
+  now = 140_000;
+  const ended = await read('site', async () => ({
+    ...site, status: 'unresolved', reason: 'ended',
+  }));
+  assert.equal(ended.status, 'unresolved');
+});
+
+test('a read lasting exactly five seconds gets no extension', async () => {
+  let now = 100_000;
+  const read = shareProofs(() => now);
+  const proof = read('site', async () => site);
+  now += 5000;
+  await proof;
+  let calls = 0;
+  await read('site', async () => { calls++; return site; });
+  assert.equal(calls, 1);
 });
 
 test('a full pending map admits retries and releases space after failure', async () => {
