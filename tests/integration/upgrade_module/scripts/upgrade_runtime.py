@@ -130,6 +130,25 @@ def process_record(pid):
             "home": environment.get(b"PAX_HOME", b"").decode()}
 
 
+def await_process_record(child, versions, timeout, interval):
+    # After exec, /proc can briefly expose an empty environ or cmdline.
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            record = process_record(child.pid)
+        except (FileNotFoundError, ProcessLookupError) as error:
+            raise CheckFailed("child exited before its process record became ready") from error
+        if child.poll() is not None:
+            raise CheckFailed(f"child exited {child.returncode} before its process record became ready")
+        if record["versions"]:
+            if record["versions"] != versions:
+                raise CheckFailed("child upgrade versions differ")
+            if any(record["argv"]):
+                return record
+        time.sleep(min(interval, max(0, deadline - time.monotonic())))
+    raise CheckFailed("child process record deadline exceeded: empty arguments or upgrade environment")
+
+
 def same_process(record):
     try:
         return process_record(record["pid"]) == record
@@ -254,9 +273,7 @@ class ManagedNode:
                     env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
                 )
             try:
-                record = process_record(self.child.pid)
-                if record["versions"] != versions:
-                    raise CheckFailed("child upgrade versions differ")
+                record = await_process_record(self.child, versions, self.timeout, self.interval)
                 self.state.data.update(process=record, versions=versions, version=version,
                                        log=str(log), log_offset=0, started_ns=started_ns)
                 self.state.save()

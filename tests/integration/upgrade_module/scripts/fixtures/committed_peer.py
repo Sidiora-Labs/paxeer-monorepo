@@ -31,8 +31,8 @@ def initialize(store):
             db.execute("INSERT INTO blocks VALUES (1, ?)", (hashlib.sha256(b"pax-genesis").hexdigest().upper(),))
 
 
-def commit_block(store):
-    with closing(connect(store)) as db, db:
+def commit_block(db):
+    with db:
         height, previous = db.execute("SELECT height, hash FROM blocks ORDER BY height DESC LIMIT 1").fetchone()
         block_hash = hashlib.sha256(f"{height + 1}:{previous}".encode()).hexdigest().upper()
         db.execute("INSERT INTO blocks VALUES (?, ?)", (height + 1, block_hash))
@@ -88,9 +88,10 @@ def serve(store, address, identity, stalled):
     signal.signal(signal.SIGINT, stop)
 
     def produce():
-        while not stopped.wait(0.01):
-            if not stalled:
-                commit_block(store)
+        with closing(connect(store)) as db:
+            while not stopped.wait(0.01):
+                if not stalled:
+                    commit_block(db)
 
     producer = threading.Thread(target=produce)
     producer.start()
