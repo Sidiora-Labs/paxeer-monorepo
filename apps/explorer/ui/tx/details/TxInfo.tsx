@@ -135,6 +135,7 @@ const TxInfo = ({ data, tacOperations, isLoading, socketStatus, transfers, balan
       </chakra.span>
     </Tooltip>
   ) : null;
+  const failureResult = data.result === 'awaiting_internal_transactions' ? 'Waiting for internal transaction details.' : data.result;
   const executionFailedBadge = toAddress?.is_contract && Boolean(data.status) && data.result !== 'success' ? (
     <Tooltip content="Error occurred during contract execution">
       <chakra.span display="inline-flex" ml={ 2 } mr={ 1 }>
@@ -342,8 +343,7 @@ const TxInfo = ({ data, tacOperations, isLoading, socketStatus, transfers, balan
             </Flex>
             { (data.revert_reason || data.status === 'error') && (
               <Box color="text.error" w="full" overflowWrap="anywhere" mt={ 1 }>
-                { data.revert_reason ? <TxRevertReason { ...data.revert_reason }/> :
-                  data.result === 'awaiting_internal_transactions' ? 'Waiting for internal transaction details.' : data.result }
+                { data.revert_reason ? <TxRevertReason { ...data.revert_reason }/> : failureResult }
               </Box>
             ) }
           </DetailRow>
@@ -954,6 +954,12 @@ const TxInfo = ({ data, tacOperations, isLoading, socketStatus, transfers, balan
             <RawInputData hex={ data.raw_input } defaultDataType={ data.zilliqa?.is_scilla ? 'UTF-8' : 'Hex' }/>
           </DetailedInfo.ItemValue>
 
+          { !isLoading && !data.decoded_input && data.to?.is_contract && data.raw_input?.length >= 10 && (
+            <>
+              <DetailedInfo.ItemLabel>Decoded input data</DetailedInfo.ItemLabel>
+              <DetailedInfo.ItemValue>Decoded call unavailable.</DetailedInfo.ItemValue>
+            </>
+          ) }
           { data.decoded_input && (
             <>
               <DetailedInfo.ItemLabel

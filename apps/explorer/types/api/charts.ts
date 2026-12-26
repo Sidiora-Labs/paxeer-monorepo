@@ -1,6 +1,8 @@
 export interface ChartTransactionItem {
   date: string;
   transactions_count: number | null;
+  evm_transactions_count?: number | null;
+  price_submissions_count?: number | null;
 }
 
 export interface ChartMarketItem {

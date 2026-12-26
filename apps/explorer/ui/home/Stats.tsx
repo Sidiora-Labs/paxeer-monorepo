@@ -10,14 +10,13 @@ import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { formatCount, formatMoney, formatPrice } from 'lib/formatMarket';
 import gasPriceGwei from 'lib/gasPriceGwei';
-import { HOMEPAGE_STATS, HOMEPAGE_STATS_MICROSERVICE } from 'stubs/stats';
+import { HOMEPAGE_STATS } from 'stubs/stats';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
 import IconSvg from 'ui/shared/IconSvg';
 import NativeTokenIcon from 'ui/shared/NativeTokenIcon';
-import useStatsService from 'ui/stats/useStatsService';
 
 import StatsDegraded from './fallbacks/StatsDegraded';
 import { homeCard, homeLabel, homePill } from './homeStyles';
@@ -91,6 +90,8 @@ interface Figures {
   total?: string;
   addresses?: string;
   transactions?: string;
+  evmTransactions?: string;
+  priceSubmissions?: string;
   blockTime?: number;
   gasPrice?: string;
   loading: boolean;
@@ -104,7 +105,9 @@ interface Figures {
 }
 
 const Summary = (props: Figures) => {
-  const { total, addresses, transactions, blockTime, gasPrice, loading, fallback, price, change, cap, secondaryPrice, secondaryCap, tps } = props;
+  const { total, addresses, transactions, evmTransactions, priceSubmissions, blockTime, gasPrice, loading, fallback,
+    price, change, cap, secondaryPrice, secondaryCap, tps } = props;
+  const split = Boolean(evmTransactions || priceSubmissions);
   const { data: height } = useLatestHeight();
   const blockTotal = height != null && total && BigNumber(total.replaceAll(',', '')).lt(height) ? formatCount(height) : total;
   const pills = [
@@ -115,7 +118,12 @@ const Summary = (props: Figures) => {
   const showPrice = !config.UI.nativeCoinPrice.isHidden;
   return (
     <>
-      <Grid { ...homeCard } data-label="home-summary" p="16px" templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' }}>
+      <Grid { ...homeCard } data-label="home-summary" p="16px"
+        css={ split ? {
+          '& > div:nth-child(-n+2)': { display: 'grid', gridTemplateRows: { lg: 'subgrid' }, gridRow: { lg: 'span 2' } },
+          '& > div:last-child': { gridRow: { lg: 'span 2' } },
+          '& > div:nth-child(-n+2) > div:first-of-type': { py: 2 },
+        } : undefined } templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' }}>
         <Box pr={{ lg: 4 }}>
           <Metric label={ `${ symbol } price` } icon={ <NativeTokenIcon boxSize="28px" isLoading={ loading }/> } loading={ loading }>
             { showPrice && price ? price : '—' }
@@ -136,7 +144,13 @@ const Summary = (props: Figures) => {
                 { transactions ?? '—' }
               </Link>
             </chakra.span>
-            { tps && <Tooltip content="Average transactions per second over 24 hours"><chakra.span color="text.muted"> ({ tps } TPS)</chakra.span></Tooltip> }
+            { tps && (
+              <Tooltip content="Average transactions per second since midnight UTC">
+                <chakra.span color="text.muted"> ({ tps } TPS)</chakra.span>
+              </Tooltip>
+            ) }
+            { evmTransactions && <chakra.span display="block" color="text.muted" fontSize="sm">EVM transactions { evmTransactions }</chakra.span> }
+            { priceSubmissions && <chakra.span display="block" color="text.muted" fontSize="sm">Price submissions { priceSubmissions }</chakra.span> }
           </Metric>
           <Metric label="Latest block" icon={ <IconSvg name="clock" boxSize="28px"/> } loading={ loading }>
             <LatestHeight/>
@@ -168,37 +182,35 @@ const Summary = (props: Figures) => {
 };
 
 const Stats = () => {
-  const hasStatsService = useStatsService();
-  const statsQuery = useApiQuery('stats:pages_main', {
-    queryOptions: { refetchOnMount: false, placeholderData: hasStatsService ? HOMEPAGE_STATS_MICROSERVICE : undefined, enabled: hasStatsService },
-  });
   const apiQuery = useApiQuery('general:stats', {
     queryOptions: { refetchOnMount: false, placeholderData: HOMEPAGE_STATS },
   });
   const api = apiQuery.data;
-  const stats = hasStatsService && !statsQuery.isError ? statsQuery.data : undefined;
-  const loading = apiQuery.isPlaceholderData || apiQuery.isPending || (hasStatsService && (statsQuery.isPlaceholderData || statsQuery.isPending));
-  const rawBlockTime = stats?.average_block_time?.value;
   const blockTime = api?.average_block_time != null ? api.average_block_time / 1000 : undefined;
   const gasPrice = gasPriceGwei(api?.gas_prices?.average);
+  const loading = apiQuery.isPlaceholderData || apiQuery.isPending;
   const daily = api?.transactions_today;
+  const now = new Date();
+  const elapsed = (now.getTime() - now.setUTCHours(0, 0, 0, 0)) / 1000;
 
   return (
     <Box as="section" aria-label="Network statistics" data-label="home-stats" position="relative" mt="-48px" zIndex={ 1 }>
-      { apiQuery.isError && !stats ? <StatsDegraded>{ figures => <Summary { ...figures } fallback/> }</StatsDegraded> : (
+      { apiQuery.isError ? <StatsDegraded>{ figures => <Summary { ...figures } fallback/> }</StatsDegraded> : (
         <Summary
           loading={ loading }
-          total={ formatCount(stats?.total_blocks?.value ?? api?.total_blocks) }
-          addresses={ formatCount(stats?.total_addresses?.value ?? api?.total_addresses) }
-          transactions={ formatCount(stats?.total_transactions?.value ?? api?.total_transactions) }
-          blockTime={ rawBlockTime ? Number(rawBlockTime) : blockTime }
+          total={ formatCount(api?.total_blocks) }
+          addresses={ formatCount(api?.total_addresses) }
+          transactions={ formatCount(api?.total_transactions) }
+          evmTransactions={ formatCount(api?.total_evm_transactions) }
+          priceSubmissions={ formatCount(api?.total_price_submissions) }
+          blockTime={ blockTime }
           gasPrice={ gasPrice != null && Number.isFinite(gasPrice) ? `${ new BigNumber(gasPrice).toFormat() } Gwei` : undefined }
           price={ formatPrice(api?.coin_price) }
           change={ api?.coin_price_change_percentage }
           cap={ formatMoney(api?.market_cap) }
           secondaryPrice={ formatPrice(api?.secondary_coin_price) }
           secondaryCap={ formatMoney(api?.secondary_coin_market_cap) }
-          tps={ daily && Number.isFinite(Number(daily)) ? (Number(daily) / 86400).toFixed(1) : undefined }
+          tps={ daily != null && elapsed > 0 && Number.isFinite(Number(daily)) ? (Number(daily) / elapsed).toFixed(1) : undefined }
         />
       ) }
     </Box>

@@ -17,6 +17,7 @@ interface FormFieldsBase {
   address: string;
   method: Array<SmartContractVerificationMethod>;
   license_type: Array<SmartContractLicenseType>;
+  file_path?: string;
 }
 
 export interface FormFieldsFlattenSourceCode extends FormFieldsBase {
@@ -55,6 +56,7 @@ export interface FormFieldsSourcify extends FormFieldsBase {
 }
 
 export interface FormFieldsMultiPartFile extends FormFieldsBase {
+  name: string;
   compiler: Array<string>;
   evm_version: Array<string>;
   is_optimization_enabled: boolean;
@@ -72,6 +74,7 @@ export interface FormFieldsVyperContract extends FormFieldsBase {
 }
 
 export interface FormFieldsVyperMultiPartFile extends FormFieldsBase {
+  name: string;
   compiler: Array<string>;
   evm_version: Array<string>;
   sources: Array<File>;
@@ -79,6 +82,7 @@ export interface FormFieldsVyperMultiPartFile extends FormFieldsBase {
 }
 
 export interface FormFieldsVyperStandardInput extends FormFieldsBase {
+  name: string;
   compiler: Array<string>;
   sources: Array<File>;
 }

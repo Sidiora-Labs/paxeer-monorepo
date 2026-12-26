@@ -20,7 +20,11 @@ const ContractVerificationFieldCode = ({ isVyper }: Props) => {
         asComponent="Textarea"
       />
       { isVyper ? null : (
-        <span>If your code utilizes a library or inherits dependencies, we recommend using other verification methods instead.</span>
+        <span>
+          For libraries and inherited dependencies, use a multi-part or standard JSON upload.
+          A partial match means the bytecode matches but compiler metadata differs.
+          Use the original contract name and source file path to match the compiler metadata.
+        </span>
       ) }
     </ContractVerificationFormRow>
   );

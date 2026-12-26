@@ -5,7 +5,9 @@ import type { SmartContractVerificationConfig } from 'types/client/contract';
 import ContractVerificationMethod from '../ContractVerificationMethod';
 import ContractVerificationFieldCompiler from '../fields/ContractVerificationFieldCompiler';
 import ContractVerificationFieldEvmVersion from '../fields/ContractVerificationFieldEvmVersion';
+import ContractVerificationFieldFilePath from '../fields/ContractVerificationFieldFilePath';
 import ContractVerificationFieldLibraries from '../fields/ContractVerificationFieldLibraries';
+import ContractVerificationFieldName from '../fields/ContractVerificationFieldName';
 import ContractVerificationFieldOptimization from '../fields/ContractVerificationFieldOptimization';
 import ContractVerificationFieldSources from '../fields/ContractVerificationFieldSources';
 import VerificationHeading from '../VerificationHeading';
@@ -20,6 +22,8 @@ const ContractVerificationMultiPartFile = ({ config }: { config: SmartContractVe
       <ContractVerificationFieldEvmVersion config={ config }/>
       <ContractVerificationFieldOptimization/>
       <VerificationHeading>Sources</VerificationHeading>
+      <ContractVerificationFieldName hint="Enter the name of the deployed contract in the source files."/>
+      <ContractVerificationFieldFilePath/>
       <ContractVerificationFieldSources
         fileTypes={ FILE_TYPES }
         multiple

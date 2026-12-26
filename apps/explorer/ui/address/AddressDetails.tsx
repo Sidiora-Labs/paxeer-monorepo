@@ -65,10 +65,11 @@ interface Props {
   addressQuery: AddressQuery;
   countersQuery: AddressCountersQuery;
   nameTags?: Array<Tag>;
+  verifiedTwin?: string;
   isLoading?: boolean;
 }
 
-const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Props) => {
+const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, verifiedTwin }: Props) => {
   const router = useRouter();
 
   const addressHash = getQueryParamString(router.query.hash);
@@ -189,6 +190,7 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
     </DetailsCard>
   );
 
+  const verificationStatus = addressQuery.data?.is_verified ? 'Verified' : 'Unverified';
   const fallbackTitle = data.is_contract ? 'Contract info' : 'Other info';
   const accountCard = (
     <DetailsCard title={ hasUnifiedAccount ? 'Paxeer X account' : fallbackTitle }>
@@ -211,7 +213,14 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
         </SummaryItem>
       ) }
       { !hasUnifiedAccount && data.is_contract && !isLoading && (
-        <SummaryItem label="Source code">{ addressQuery.data?.is_verified ? 'Verified' : 'Unverified' }</SummaryItem>
+        <SummaryItem label="Source code">
+          { verifiedTwin ? (
+            <Flex wrap="wrap" gap={ 1 }>
+              Verified: same code as
+              <AddressEntity address={{ hash: verifiedTwin, is_contract: true, is_verified: true }} truncation="constant" noIcon/>
+            </Flex>
+          ) : verificationStatus }
+        </SummaryItem>
       ) }
       { addressQuery.data?.proxy_type && !isLoading && <SummaryItem label="Proxy type">{ addressQuery.data.proxy_type }</SummaryItem> }
       { data.block_number_balance_updated_at != null && (

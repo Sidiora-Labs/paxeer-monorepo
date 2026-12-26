@@ -1,13 +1,17 @@
 export type HomeStats = {
   total_blocks: string;
   total_addresses: string;
-  total_transactions: string;
+  total_transactions: string | null;
+  total_evm_transactions?: string | null;
+  total_price_submissions?: string | null;
   average_block_time: number;
   coin_image?: string | null;
   coin_price: string | null;
   coin_price_change_percentage: number | null; // e.g -6.22
   total_gas_used: string;
   transactions_today: string | null;
+  evm_transactions_today?: string | null;
+  price_submissions_today?: string | null;
   gas_used_today: string;
   gas_prices: GasPrices | null;
   gas_price_updated_at: string | null;
