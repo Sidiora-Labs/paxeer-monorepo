@@ -1,58 +1,66 @@
 import type { DetailedResolution } from '@sidioralabs/paxeer-names';
 
 type Load = (signal: AbortSignal) => Promise<DetailedResolution>;
-type Flight = {
-  controller: AbortController;
-  readers: number;
-  proof: Promise<DetailedResolution>;
+type CachedProof = {
+  proof: DetailedResolution & { status: 'resolved' };
+  reuseUntil: number;
 };
+const maxPending = 64;
+const normalWindow = 5000;
+const slowWindow = 15_000;
+export class ProofCapacityError extends Error {}
 
 export function shareProofs(clock = Date.now) {
-  const recent = new Map<string, DetailedResolution & { status: 'resolved' }>();
-  const pending = new Map<string, Flight>();
+  const recent = new Map<string, CachedProof>();
+  const pending = new Map<string, Promise<DetailedResolution>>();
 
-  // Bound both the lifetime and number of successful proofs. A slow proof
-  // has already used some or all of its reuse window when it arrives.
-  function fresh(proof: DetailedResolution) {
-    const now = clock();
-    const age = now - Number(proof.provenTime) * 1000;
-    return age >= 0 && age < 5000 && now < Number(proof.endTime) * 1000;
+  function fresh({ proof, reuseUntil }: CachedProof, now: number) {
+    return Number(proof.provenTime) * 1000 <= now &&
+      now < reuseUntil && now < Number(proof.endTime) * 1000;
   }
 
   return async function read(key: string, load: Load, signal?: AbortSignal) {
     signal?.throwIfAborted();
     const cached = recent.get(key);
-    if (cached && fresh(cached)) return cached;
+    if (cached && fresh(cached, clock())) return cached.proof;
     recent.delete(key);
 
-    let flight = pending.get(key);
-    if (!flight) {
+    let proof = pending.get(key);
+    if (!proof) {
+      // Reserve room only for new names. A retry can always join its read.
+      if (pending.size >= maxPending) throw new ProofCapacityError('Too many pending proofs');
       const controller = new AbortController();
-      const proof = load(controller.signal).then((result) => {
-        if (!controller.signal.aborted && result.status === 'resolved' &&
-            result.resolution.verified && fresh(result)) {
-          if (recent.size >= 512) recent.delete(recent.keys().next().value!);
-          recent.set(key, result);
+      const started = clock();
+      proof = load(controller.signal).then((result) => {
+        if (result.status === 'resolved' && result.resolution.verified === true) {
+          const arrived = clock();
+          const reuseUntil = arrived - started > normalWindow
+            ? arrived + slowWindow
+            : Number(result.provenTime) * 1000 + normalWindow;
+          const entry = { proof: result, reuseUntil };
+          if (fresh(entry, arrived)) {
+            if (recent.size >= 512) recent.delete(recent.keys().next().value!);
+            recent.set(key, entry);
+          }
         }
         return result;
+      }).finally(() => {
+        pending.delete(key);
+        controller.abort();
       });
-      flight = { controller, proof, readers: 0 };
-      pending.set(key, flight);
+      pending.set(key, proof);
     }
-    flight.readers++;
+    // The kit owns the deadline. Losing a reader only ends that reader's wait.
+    if (!signal) return proof;
     let cancel: () => void;
     const aborted = new Promise<never>((_, reject) => {
-      cancel = () => reject(signal?.reason);
-      signal?.addEventListener('abort', cancel, { once: true });
+      cancel = () => reject(signal.reason);
+      signal.addEventListener('abort', cancel, { once: true });
     });
     try {
-      return await Promise.race([flight.proof, aborted]);
+      return await Promise.race([proof, aborted]);
     } finally {
-      signal?.removeEventListener('abort', cancel!);
-      if (--flight.readers === 0) {
-        pending.delete(key);
-        flight.controller.abort();
-      }
+      signal.removeEventListener('abort', cancel!);
     }
   };
 }

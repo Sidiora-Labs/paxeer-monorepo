@@ -172,7 +172,7 @@ test('each false word and each damaged proof is refused independently', async ()
   async function expectRefusal(edit) {
     const options = setup(words, 100n, edit);
     const refusal = expect(sdk.resolveContent(leaf, options)).rejects.toThrow(sdk.ProofError);
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(4000);
     await refusal;
     expect(options.requests).toHaveLength(5);
   }
@@ -226,7 +226,7 @@ test('one torn batch then a valid batch resolves in two proof requests', async (
   expect(options.headers.appHashAt).toHaveBeenCalledTimes(1);
 });
 
-test('always torn batches fail after five proof requests spaced 150 ms apart', async () => {
+test('always torn batches fail after five proof requests spaced 1000 ms apart', async () => {
   vi.useFakeTimers();
   const times = [];
   const options = setup(wordsFor(base), 130n, (result, slots) => {
@@ -234,10 +234,10 @@ test('always torn batches fail after five proof requests spaced 150 ms apart', a
     tear(result, slots);
   });
   const error = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(600);
+  await vi.advanceTimersByTimeAsync(4000);
   expect(await error).toBeInstanceOf(sdk.ProofError);
   expect((await error).message).toBe('ics23:simple: Membership verification failed');
-  expect(times.map((time) => time - times[0])).toEqual([0, 150, 300, 450, 600]);
+  expect(times.map((time) => time - times[0])).toEqual([0, 1000, 2000, 3000, 4000]);
   expect(options.headers.appHashAt).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
 });
@@ -299,7 +299,7 @@ function limitedRpc(reply, change) {
   vi.stubGlobal('fetch', async (url, init) => {
     const { method, params } = JSON.parse(init.body);
     if (method !== 'eth_getProof') return send(url, init);
-    expect(params[2]).toBe(calls.length < 2 ? 'latest' : '0x8');
+    expect(params[2]).toBe(calls.length < 3 ? 'latest' : '0x8');
     calls.push({ time: Date.now(), slots: params[1] });
     const message = reply(calls.length);
     if (message) return Response.json({ error: { code: -32000, message } });
@@ -332,22 +332,22 @@ function batchRpc(reply, change) {
 test('code 26 then a valid batch resolves after two proof requests', async () => {
   const { options, times } = batchRpc((n) => n === 1 && { code: -32000, message: moved });
   const site = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(150);
+  await vi.advanceTimersByTimeAsync(1000);
   expect(await site).toMatchObject({ digest, verified: true });
-  expect(times.map((t) => t - times[0])).toEqual([0, 150]);
+  expect(times.map((t) => t - times[0])).toEqual([0, 1000]);
 });
 
 test('code 26 then a valid slot retries only that slot at the original anchor', async () => {
-  const { options, calls } = limitedRpc((n) => [rate, busy, moved][n - 1]);
+  const { options, calls } = limitedRpc((n) => [rate, busy, rate, moved][n - 1]);
   const site = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(9900);
+  await vi.advanceTimersByTimeAsync(11900);
   expect(await site).toMatchObject({ digest, height: 8n, verified: true });
   const slots = calls[0].slots;
-  expect(calls.slice(2).map((c) => c.slots)).toEqual([
+  expect(calls.slice(3).map((c) => c.slots)).toEqual([
     [slots[0]],
     ...slots.map((slot) => [slot]),
   ]);
-  expect(calls[3].time - calls[2].time).toBe(1100);
+  expect(calls[4].time - calls[3].time).toBe(1100);
   expect(options.headers.appHashAt).toHaveBeenCalledTimes(1);
   expect(options.headers.timeAt).toHaveBeenCalledTimes(1);
 });
@@ -355,8 +355,8 @@ test('code 26 then a valid slot retries only that slot at the original anchor', 
 test('persistent code 26 throws the fifth answer after five proof requests', async () => {
   const { options, times } = batchRpc((n) => ({ code: -32000, message: moved, data: n }));
   const error = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(600);
-  expect(times.map((t) => t - times[0])).toEqual([0, 150, 300, 450, 600]);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(times.map((t) => t - times[0])).toEqual([0, 1000, 2000, 3000, 4000]);
   expect(await error).toMatchObject({
     retriesExhausted: true,
     cause: { code: -32000, message: moved, data: 5 },
@@ -365,13 +365,13 @@ test('persistent code 26 throws the fifth answer after five proof requests', asy
 });
 
 test('persistent code 26 stops after five tries at the same fixed slot', async () => {
-  const { options, calls } = limitedRpc((n) => n <= 2 ? rate : moved);
+  const { options, calls } = limitedRpc((n) => n <= 3 ? rate : moved);
   const error = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(5500);
+  await vi.advanceTimersByTimeAsync(7500);
   expect(await error).toMatchObject({ retriesExhausted: true, cause: { message: moved } });
-  expect(calls.slice(2).map((c) => c.slots)).toEqual(Array(5).fill([top.digest]));
-  expect(calls.slice(2).map((c) => c.time - calls[0].time)).toEqual([
-    1100, 2200, 3300, 4400, 5500,
+  expect(calls.slice(3).map((c) => c.slots)).toEqual(Array(5).fill([top.digest]));
+  expect(calls.slice(3).map((c) => c.time - calls[0].time)).toEqual([
+    3100, 4200, 5300, 6400, 7500,
   ]);
   expect(options.headers.appHashAt).toHaveBeenCalledTimes(1);
   expect(options.headers.timeAt).toHaveBeenCalledTimes(1);
@@ -396,13 +396,19 @@ test('a code 26 response at 59900 ms cannot restart the proof deadline', async (
   vi.stubGlobal('fetch', async (url, init) => {
     if (JSON.parse(init.body).method !== 'eth_getProof') return send(url, init);
     proofs++;
-    await new Promise((resolve) => setTimeout(resolve, 59900));
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 59900);
+      init.signal.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(init.signal.reason);
+      }, { once: true });
+    });
     return Response.json({ error: { code: -32000, message: moved } });
   });
   const error = sdk.resolveContent(base, options).catch((e) => e);
   await vi.advanceTimersByTimeAsync(60000);
   expect((await error).message).toBe('Proof timed out');
-  expect(proofs).toBe(1);
+  expect(proofs).toBe(2);
   expect(vi.getTimerCount()).toBe(0);
 });
 
@@ -412,7 +418,7 @@ test('code 26 and torn batches share five tries and preserve the last failure', 
     tear
   );
   const error = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(600);
+  await vi.advanceTimersByTimeAsync(4000);
   expect(times).toHaveLength(5);
   expect(await error).toMatchObject({
     message: 'ics23:simple: Membership verification failed',
@@ -427,18 +433,18 @@ test.each([
 ])('RPC error %i with message %s is final after one request', async (code, message) => {
   const { options, times } = batchRpc(() => ({ code, message }));
   const error = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(600);
+  await vi.advanceTimersByTimeAsync(4000);
   expect((await error).message).toContain(message);
   expect(times).toHaveLength(1);
 });
 
 test('one torn single-slot proof retries only that slot at the same height', async () => {
   const { options, calls } = limitedRpc(
-    (n) => n <= 2 && rate,
+    (n) => n <= 3 && rate,
     vi.fn().mockImplementationOnce(tear)
   );
   const result = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(10000);
+  await vi.advanceTimersByTimeAsync(12000);
   expect(await result).toMatchObject({ digest, height: 8n, verified: true });
   const slots = calls[0].slots;
   expect(options.requests).toEqual([[slots[0]], ...slots.map((slot) => [slot])]);
@@ -450,7 +456,7 @@ test('one torn single-slot proof retries only that slot at the same height', asy
 test('rate limits cost no proof tries and each slot gets five checks', async () => {
   const attempts = new Map();
   const { options, calls } = limitedRpc(
-    (n) => (n <= 2 || n === 4) && rate,
+    (n) => (n <= 3 || n === 5) && rate,
     (result, slots) => {
       const slot = slots[0];
       const attempt = (attempts.get(slot) ?? 0) + 1;
@@ -462,25 +468,25 @@ test('rate limits cost no proof tries and each slot gets five checks', async () 
   await vi.advanceTimersByTimeAsync(30000);
   expect(await site).toMatchObject({ digest, verified: true });
   expect([...attempts.values()]).toEqual([5, 5, 1, 1, 1, 1, 1, 1]);
-  expect(calls).toHaveLength(19);
+  expect(calls).toHaveLength(20);
   expect(options.headers.appHashAt).toHaveBeenCalledTimes(1);
 });
 
 test('a busy node retries only the refused word under the original header', async () => {
-  const { options, calls } = limitedRpc((n) => [rate, busy, null, busy, rate][n - 1]);
+  const { options, calls } = limitedRpc((n) => [rate, busy, rate, null, busy, rate][n - 1]);
   const result = sdk.resolveContent(base, options);
-  await vi.advanceTimersByTimeAsync(16000);
+  await vi.advanceTimersByTimeAsync(18000);
   expect((await result).digest).toBe(digest);
   const slots = calls[0].slots;
   expect(options.requests).toEqual(slots.map((slot) => [slot]));
-  expect(calls.slice(2).map((c) => c.slots)).toEqual([
+  expect(calls.slice(3).map((c) => c.slots)).toEqual([
     [slots[0]],
     [slots[1]],
     [slots[1]],
     ...slots.slice(1).map((slot) => [slot]),
   ]);
   expect(calls.slice(1).map((c, i) => c.time - calls[i].time)).toEqual([
-    0, 1100, 1100, 2200, 4000, 1100, 1100, 1100, 1100, 1100, 1100,
+    1000, 1000, 1100, 1100, 2200, 4000, 1100, 1100, 1100, 1100, 1100, 1100,
   ]);
   expect(options.headers.appHashAt).toHaveBeenCalledTimes(1);
   expect(options.headers.timeAt).toHaveBeenCalledTimes(1);
@@ -493,21 +499,21 @@ test('persistent limits stop after one minute with a typed error', async () => {
   await vi.advanceTimersByTimeAsync(60000);
   expect(await result).toBeInstanceOf(sdk.ProofRateLimitError);
   expect((await result).code).toBe('proof_rate_limited');
-  expect(calls.at(-1).time - calls[0].time).toBe(59300);
+  expect(calls.at(-1).time - calls[0].time).toBe(57300);
   expect(vi.getTimerCount()).toBe(0);
 });
 
 test('other RPC errors midway are final', async () => {
-  const { options, calls } = limitedRpc((n) => [busy, rate, null, 'state pruned'][n - 1]);
+  const { options, calls } = limitedRpc((n) => [busy, rate, busy, null, 'state pruned'][n - 1]);
   const result = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(2200);
+  await vi.advanceTimersByTimeAsync(4200);
   expect((await result).message).toContain('state pruned');
-  expect(calls).toHaveLength(4);
+  expect(calls).toHaveLength(5);
   expect(vi.getTimerCount()).toBe(0);
 });
 
 test('a singleton proof for a different slot is refused', async () => {
-  const { options, calls } = limitedRpc((n) => n <= 2 && rate);
+  const { options, calls } = limitedRpc((n) => n <= 3 && rate);
   const send = globalThis.fetch;
   vi.stubGlobal('fetch', async (url, init) => {
     const body = JSON.parse(init.body);
@@ -518,12 +524,12 @@ test('a singleton proof for a different slot is refused', async () => {
     return send(url, init);
   });
   const result = sdk.resolveContent(base, options).catch((e) => e);
-  await vi.advanceTimersByTimeAsync(2200);
-  expect(calls).toHaveLength(4);
+  await vi.advanceTimersByTimeAsync(4200);
+  expect(calls).toHaveLength(5);
   await vi.advanceTimersByTimeAsync(4400);
   expect(await result).toBeInstanceOf(sdk.ProofError);
-  expect(calls).toHaveLength(8);
-  expect(calls.slice(3).map((c) => c.slots)).toEqual(Array(5).fill([top.digest]));
+  expect(calls).toHaveLength(9);
+  expect(calls.slice(4).map((c) => c.slots)).toEqual(Array(5).fill([top.digest]));
   expect(vi.getTimerCount()).toBe(0);
 });
 
@@ -531,17 +537,19 @@ test('cancelling a retry leaves no pending requests or timers', async () => {
   const { options, calls } = limitedRpc(() => rate);
   const controller = new AbortController();
   const result = sdk.resolveContent(base, { ...options, signal: controller.signal });
-  await vi.advanceTimersByTimeAsync(1400);
+  await vi.advanceTimersByTimeAsync(3400);
   controller.abort();
   await expect(result).rejects.toMatchObject({ name: 'AbortError' });
   await vi.advanceTimersByTimeAsync(60000);
-  expect(calls).toHaveLength(3);
+  expect(calls).toHaveLength(4);
   expect(vi.getTimerCount()).toBe(0);
 });
 
 test('a second latest batch can succeed before the fallback', async () => {
   const { options, calls } = limitedRpc((n) => n === 1 && busy);
-  expect((await sdk.resolveContent(base, options)).digest).toBe(digest);
+  const result = sdk.resolveContent(base, options);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect((await result).digest).toBe(digest);
   expect(calls.map((c) => c.slots.length)).toEqual([8, 8]);
 });
 
@@ -552,11 +560,17 @@ function movingTip(match, { torn = false, after = 130n, step = 1n } = {}) {
   const root = proofTree(wordsFor(base)).appHash;
   const hash = (height) => height === match ? root : new Uint8Array(32);
   const send = globalThis.fetch;
+  let slow = false;
   let tip = 100n;
   const tips = [];
   vi.stubGlobal('fetch', async (url, init) => {
     expect(JSON.parse(init.body).method).toBe('eth_getProof');
     if (!torn || options.requests.length) {
+      // Isolate the original proof's header window while the other request stalls.
+      if (slow) return new Promise((_, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      });
+      slow = true;
       await new Promise((resolve) => setTimeout(resolve, 6000));
       tip = after;
     }
@@ -577,7 +591,7 @@ test.each([
   ['a torn proof then a slow second proof', true],
 ])('%s resolves 20 blocks above the first tip after 30 commits', async (_, torn) => {
   const { options, result, tips } = movingTip(121n, { torn });
-  await vi.advanceTimersByTimeAsync(6150);
+  await vi.advanceTimersByTimeAsync(torn ? 7000 : 6000);
   expect(await result).toMatchObject({ digest, height: 120n, verified: true });
   expect(tips).toEqual([100n, 130n]);
   expect(options.requests).toHaveLength(torn ? 2 : 1);
@@ -683,4 +697,193 @@ test('slots verified by different roots cannot be combined', async () => {
   });
   await expect(sdk.resolveContent(base, options)).rejects.toThrow(sdk.ProofError);
   expect(options.headers.timeAt).not.toHaveBeenCalled();
+});
+
+function racingRpc(...replies) {
+  vi.useFakeTimers();
+  const options = setup(wordsFor(base));
+  const send = globalThis.fetch;
+  const starts = [];
+  const cancelled = [];
+  let open = 0;
+  let peak = 0;
+  vi.stubGlobal('fetch', async (url, init) => {
+    const { method, params } = JSON.parse(init.body);
+    if (method !== 'eth_getProof') return send(url, init);
+    expect(params[1]).toHaveLength(8);
+    expect(params[2]).toBe('latest');
+    const index = starts.push(Date.now()) - 1;
+    peak = Math.max(peak, ++open);
+    try {
+      const reply = replies[index] ?? replies.at(-1);
+      const delay = typeof reply === 'number' ? reply : reply.delay;
+      if (delay) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(resolve, delay);
+          init.signal.addEventListener('abort', () => {
+            cancelled.push(index);
+            clearTimeout(timer);
+            reject(init.signal.reason);
+          }, { once: true });
+        });
+      }
+      if (reply.status) return new Response(null, { status: reply.status });
+      if (reply.error) throw reply.error;
+      const outcome = reply.outcome ?? reply;
+      if (outcome === busy || outcome === rate)
+        return Response.json({ error: { code: -32000, message: outcome } });
+      const response = await send(url, init);
+      if (outcome !== tear) return response;
+      const { result } = await response.json();
+      tear(result, params[1]);
+      return Response.json({ result });
+    } finally {
+      open--;
+    }
+  });
+  const controller = new AbortController();
+  const answer = sdk.resolveContent(base, { ...options, signal: controller.signal }).catch(e => e);
+  return {
+    answer, controller, cancelled, options,
+    times: () => starts.map(t => t - starts[0]),
+    counts: () => ({ open, peak }),
+  };
+}
+
+test('latest race cancels a slow first proof when the second verifies', async () => {
+  const node = racingRpc(14000, 'good');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(node.times()).toEqual([0, 1000]);
+  expect(await node.answer).toMatchObject({ digest, verified: true });
+  expect(node.cancelled).toEqual([0]);
+  expect(node.counts()).toEqual({ open: 0, peak: 2 });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each([
+  ['HTTP 502', { status: 502 }],
+  ['HTTP 429', { status: 429 }],
+  ['a cut connection', { error: new TypeError('connection closed') }],
+])('latest race keeps the first proof when the second gets %s', async (_, failure) => {
+  const node = racingRpc(5000, failure);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await node.answer).toMatchObject({ digest, verified: true });
+  expect(node.times()).toEqual([0, 1000]);
+  expect(node.options.headers.timeAt).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('latest race keeps the second proof when the first request fails', async () => {
+  const node = racingRpc({ delay: 1500, status: 502 }, 4000);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await node.answer).toMatchObject({ digest, verified: true });
+  expect(node.times()).toEqual([0, 1000]);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('latest race reports the last error when both requests fail', async () => {
+  const error = new TypeError('connection closed');
+  const node = racingRpc({ delay: 5000, error }, { status: 429 });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await node.answer).toBe(error);
+  expect(node.times()).toEqual([0, 1000]);
+  expect(node.options.headers.timeAt).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('latest race retries the whole proof after two refusals', async () => {
+  const node = racingRpc(rate, busy, 'good');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(node.times()).toEqual([0, 1000, 2000]);
+  expect(await node.answer).toMatchObject({ digest, verified: true });
+});
+
+test('latest race discards a wrong proof and checks a fresh one independently', async () => {
+  const node = racingRpc(tear, 'good');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(node.times()).toEqual([0, 1000]);
+  expect(await node.answer).toMatchObject({ digest, verified: true });
+  expect(node.options.headers.appHashAt).toHaveBeenCalledTimes(1);
+  expect(node.options.headers.timeAt).toHaveBeenCalledTimes(1);
+});
+
+test('latest race rejects two wrong proofs and all remaining wrong tries', async () => {
+  const node = racingRpc(tear, tear);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(node.times()).toEqual([0, 1000, 2000, 3000, 4000]);
+  expect(await node.answer).toMatchObject({ retriesExhausted: true });
+  expect(await node.answer).toBeInstanceOf(sdk.ProofError);
+  expect(node.options.headers.timeAt).not.toHaveBeenCalled();
+});
+
+test('latest race never falls back to slots after a bad proof and refusals', async () => {
+  const node = racingRpc(tear, busy, rate, busy);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(node.times()).toEqual([0, 1000, 2000, 3000]);
+  expect(await node.answer).toBeInstanceOf(sdk.ProofError);
+  expect(node.options.headers.timeAt).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('latest race lets the first proof win while the second awaits its header', async () => {
+  const node = racingRpc(1100, 'good');
+  let stopped = false;
+  node.options.headers.appHashAt.mockImplementationOnce((_, signal) =>
+    new Promise((_, reject) => {
+      signal.addEventListener('abort', () => {
+        stopped = true;
+        reject(signal.reason);
+      }, { once: true });
+    })
+  );
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(await node.answer).toMatchObject({ digest, verified: true });
+  expect(node.options.headers.appHashAt).toHaveBeenCalledTimes(2);
+  expect(node.options.headers.timeAt).toHaveBeenCalledTimes(1);
+  expect(stopped).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('latest race cancels both open requests when the reader leaves', async () => {
+  const node = racingRpc(14000);
+  await vi.advanceTimersByTimeAsync(4500);
+  node.controller.abort();
+  expect(await node.answer).toBe(node.controller.signal.reason);
+  expect(node.cancelled).toEqual([0, 1]);
+  expect(node.counts()).toEqual({ open: 0, peak: 2 });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('latest race keeps at most two requests open and spaces replacement starts', async () => {
+  const node = racingRpc(14000, busy, rate, 'good');
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(node.times()).toEqual([0, 1000, 2000, 3000]);
+  expect(await node.answer).toMatchObject({ digest, verified: true });
+  expect(node.counts()).toEqual({ open: 0, peak: 2 });
+  expect(node.cancelled).toEqual([0]);
+});
+
+for (const [label, outcome] of [['torn proof', tear], ['rate limit', rate]]) {
+  test.each([
+    ['502', { status: 502 }],
+    ['429', { status: 429 }],
+    ['cut', { error: new TypeError('connection closed') }],
+  ])(`a %s on the extra request preserves the retry after a ${label}`, async (_, failure) => {
+    const node = racingRpc({ delay: 5000, outcome }, failure, 'good');
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(node.times()).toEqual([0, 1000]);
+    await vi.advanceTimersByTimeAsync(151);
+    expect(await node.answer).toMatchObject({ digest, verified: true });
+    expect(node.times()).toEqual([0, 1000, outcome === tear ? 5150 : 5000]);
+    expect(node.counts()).toEqual({ open: 0, peak: 2 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+}
+
+test('a transport error after the other connection was lost ends the read', async () => {
+  const node = racingRpc({ delay: 5000, status: 502 }, { error: new TypeError('cut') }, 'good');
+  await vi.advanceTimersByTimeAsync(6000);
+  expect((await node.answer).message).toBe('RPC HTTP status 502');
+  expect(node.times()).toEqual([0, 1000]);
+  expect(vi.getTimerCount()).toBe(0);
 });

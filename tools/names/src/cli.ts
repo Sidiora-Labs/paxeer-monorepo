@@ -4,7 +4,7 @@ import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { namehash, normalize, NAMES_RESOLVER } from '@sidioralabs/paxeer-names';
 import { getAddress, isAddress, type Hex } from 'viem';
-import { CommandError, inspect, reasons } from './network.ts';
+import { CommandError, inspect, reasons, selectHeaders } from './network.ts';
 import { publish } from './publish.ts';
 import { register } from './register.ts';
 import { verify } from './verify.ts';
@@ -30,10 +30,17 @@ async function readKey(path: string): Promise<Hex> {
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
+  const usage = `Usage: paxnames <inspect|verify|publish|register> --name NAME --rpc URL
+For inspect, verify and publish, supply exactly one header source:
+  --header-rpc URL     Independent EVM RPC (NAMES_HEADER_RPC_URL)
+  --consensus-rpc URL  Trusted consensus RPC (NAMES_CONSENSUS_RPC_URL)
+  --allow-same-origin  Only for a node you operate and trust for both roles`;
+  if (command === '--help' || command === '-h' || args.includes('--help')) {
+    console.log(usage);
+    return;
+  }
   if (!command || !['inspect', 'verify', 'publish', 'register'].includes(command))
-    throw new CommandError(
-      'Usage: paxnames <inspect|verify|publish|register> --name NAME --rpc URL'
-    );
+    throw new CommandError(usage);
   const { values } = parseArgs({
     args,
     strict: true,
@@ -47,6 +54,8 @@ async function main(): Promise<void> {
       region: { type: 'string' },
       rpc: { type: 'string' },
       'consensus-rpc': { type: 'string' },
+      'header-rpc': { type: 'string' },
+      'allow-same-origin': { type: 'boolean' },
       resolver: { type: 'string' },
       'key-file': { type: 'string' },
       owner: { type: 'string' },
@@ -55,7 +64,7 @@ async function main(): Promise<void> {
   });
   function required(key: keyof typeof values): string {
     const value = values[key];
-    if (!value) throw new CommandError(`Missing --${key}`);
+    if (typeof value !== 'string' || !value) throw new CommandError(`Missing --${key}`);
     return value;
   }
   const input = required('name');
@@ -72,12 +81,11 @@ async function main(): Promise<void> {
     name,
     rpcUrl: required('rpc'),
     resolver: NAMES_RESOLVER,
-    consensusRpcUrl: values['consensus-rpc'] || process.env.NAMES_CONSENSUS_RPC_URL,
+    consensusRpcUrl: values['consensus-rpc'],
+    headerRpcUrl: values['header-rpc'],
+    allowSameOrigin: values['allow-same-origin'],
   };
-  if (command !== 'register' && !shared.consensusRpcUrl)
-    throw new CommandError(
-      'Supply --consensus-rpc or NAMES_CONSENSUS_RPC_URL for header verification'
-    );
+  if (command !== 'register') selectHeaders(shared);
   if (command === 'inspect') {
     const result = await inspect(shared);
     const reason = result.status === 'unresolved' ? result.reason : null;

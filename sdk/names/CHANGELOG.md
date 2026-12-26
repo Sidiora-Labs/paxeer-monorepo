@@ -1,3 +1,12 @@
+# 0.2.3
+
+Read Paxeer headers from an independent EVM RPC with `evmHeaders`.
+Require separate RPC origins unless explicitly using a trusted node.
+Wait for lagging EVM headers within the read deadline. Preserve proof and
+rate-limit retries when a concurrent request loses its connection.
+
+Retry slow or refused whole proofs at the latest state and cancel outstanding work when a fully verified answer arrives.
+
 # 0.2.2
 
 Allow for commits made while a proof is in flight. Keep the original

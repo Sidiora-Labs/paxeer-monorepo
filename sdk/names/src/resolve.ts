@@ -22,6 +22,7 @@ import {
 
 export type HeaderSource = {
   readonly chainId?: string;
+  readonly rpc?: { readonly origin: string; readonly kind: 'evm' | 'consensus' };
   appHashAt(height: bigint, signal?: AbortSignal): Promise<Uint8Array>;
   timeAt?(height: bigint, signal?: AbortSignal): Promise<bigint>;
   latestCommit?(signal?: AbortSignal): Promise<{ height: bigint; appHash: Uint8Array }>;
@@ -125,6 +126,8 @@ export type ResolutionOptions = {
   rpcUrl: string;
   resolver?: string;
   headers: HeaderSource;
+  /** Only for an RPC you operate and trust for both roles. */
+  allowSameOrigin?: boolean;
   signal?: AbortSignal;
 };
 
@@ -161,6 +164,7 @@ async function blockNumberAt(rpcUrl: string, signal: AbortSignal) {
     await fetch(rpcUrl, {
       signal,
       method: 'POST',
+      redirect: 'error',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -191,6 +195,7 @@ async function readBatch(
     await fetch(rpcUrl, {
       signal,
       method: 'POST',
+      redirect: 'error',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -246,12 +251,15 @@ async function committedHeight(
   headers: HeaderSource,
   first: bigint,
   root: Uint8Array,
-  signal: AbortSignal
+  signal: AbortSignal,
+  initialHash?: Uint8Array
 ) {
   const missing = new ProofError('header', 'No matching committed app hash');
   const deadline = new AbortController();
   const request = AbortSignal.any([signal, deadline.signal]);
-  const timer = setTimeout(() => deadline.abort(missing), 15_000);
+  const evm = headers.rpc?.kind === 'evm';
+  // EVM followers can take the remainder of the shared read deadline to catch up.
+  const timer = evm ? undefined : setTimeout(() => deadline.abort(missing), 15_000);
   try {
     // Header h + 1 commits the application state produced by block h.
     function matches(hash: Uint8Array) {
@@ -268,8 +276,48 @@ async function committedHeight(
     // Freeze both bounds. Time spent getting the proof can only raise the ceiling.
     request.throwIfAborted();
     let tip = await headers.latestCommit(request);
-    const last = (tip.height > first ? tip.height : first) + 12n;
+    // A proof 12 blocks ahead of an EVM follower needs one more block to commit it.
+    const last = (tip.height > first ? tip.height : first) + (evm ? 13n : 12n);
     let low = first > 13n ? first - 12n : 2n;
+    if (evm) {
+      // Check new commits in ascending groups. Poll before looking backwards,
+      // even if the tip advanced while the proof was in flight.
+      if (initialHash && first >= low && matches(initialHash)) return first - 1n;
+      let next = first + 1n;
+      let previous = first - 1n;
+      let polls = 0;
+      const scan = async (start: bigint, end: bigint, step: bigint) => {
+        let h = start;
+        while ((end - h) * step >= 0n) {
+          const heights: bigint[] = [];
+          while (heights.length < 4 && (end - h) * step >= 0n) {
+            heights.push(h);
+            h += step;
+          }
+          const hashes = await Promise.all(heights.map((n) => headers.appHashAt(n, request)));
+          const index = hashes.findIndex(matches);
+          if (index >= 0) return heights[index]! - 1n;
+        }
+      };
+      for (;;) {
+        const high = tip.height < last ? tip.height : last;
+        if (high >= next) {
+          if (high === tip.height && matches(tip.appHash)) return high - 1n;
+          const found = await scan(next, high === tip.height ? high - 1n : high, 1n);
+          if (found !== undefined) return found;
+          next = high + 1n;
+        }
+        if (previous >= low && (polls >= 2 || next > last)) {
+          const found = await scan(previous, low, -1n);
+          if (found !== undefined) return found;
+          previous = low - 1n;
+        }
+        if (next > last) throw missing;
+        await delay(150, request);
+        tip = await headers.latestCommit(request);
+        polls++;
+      }
+    }
     for (;;) {
       const high = tip.height < last ? tip.height : last;
       for (let h = high; h >= low; h--) {
@@ -301,48 +349,83 @@ async function readWords(
   headers: HeaderSource,
   signal: AbortSignal
 ) {
-  const initial = await headers.latestCommit?.(signal);
-  const first = initial?.height ?? (await blockNumberAt(rpcUrl, signal));
-  signal.throwIfAborted();
   const deadline = new AbortController();
   const request = AbortSignal.any([signal, deadline.signal]);
-  let limited = false;
+  let refusals = 0;
   const timer = setTimeout(() => {
-    deadline.abort(limited ? new ProofRateLimitError() : new Error('Proof timed out'));
+    deadline.abort(refusals ? new ProofRateLimitError() : new Error('Proof timed out'));
   }, 60_000);
+  request.addEventListener('abort', () => clearTimeout(timer), { once: true });
   try {
-    let batchFailures = 0;
-    for (;;) {
+    const initial = await headers.latestCommit?.(request);
+    const first = initial?.height ?? (await blockNumberAt(rpcUrl, request));
+    let waiting = 0;
+    async function latest(id: number) {
       let batch;
+      waiting++;
       try {
         batch = await readBatch(rpcUrl, slots, request);
       } catch (error) {
-        if (error instanceof HistoricalProofLimit) {
-          if (limited) break;
-          limited = true;
-          continue;
-        }
-        checkProofRetry(error, ++batchFailures);
-        await delay(150, request);
-        continue;
+        return { id, error };
+      } finally {
+        waiting--;
       }
 
       // Header failures are final, even when the header source throws ProofError.
-      const height = await committedHeight(headers, first, batch.appHash, request);
-      if (batch.reported !== undefined && batch.reported !== height) {
-        checkProofRetry(new ProofError('proofOps', 'Wrong proof height'), ++batchFailures);
-        await delay(150, request);
+      const height = await committedHeight(headers, first, batch.appHash, request, initial?.appHash);
+      if (batch.reported !== undefined && batch.reported !== height)
+        return { id, error: new ProofError('proofOps', 'Wrong proof height') };
+      const provenTime = await headers.timeAt!(height, request);
+      return { id, result: { height, words: batch.words, provenTime } };
+    }
+
+    // A slow latest query can become historical as a block arrives. Give
+    // another whole proof a chance, reserving a try for each open request.
+    const active = new Map<number, ReturnType<typeof latest>>();
+    let failures = 0;
+    let invalid: ProofError | undefined;
+    let id = 0;
+    let nextStart = 0;
+    let waitForOther = false;
+    while (active.size || refusals < 3) {
+      request.throwIfAborted();
+      const canStart =
+        !waitForOther && refusals < 3 && active.size < 2 && failures + active.size < 5 &&
+        (active.size === 0 || waiting > 0);
+      const wait = Math.ceil(nextStart - performance.now());
+      if (canStart && wait <= 0) {
+        id++;
+        active.set(id, latest(id));
+        nextStart = performance.now() + 1000;
         continue;
       }
-      return {
-        height,
-        words: batch.words,
-        provenTime: await headers.timeAt!(height, request),
-      };
+      const finished = canStart
+        ? await Promise.race([...active.values(), delay(wait, request)])
+        : await Promise.race(active.values());
+      if (!finished) continue;
+      active.delete(finished.id);
+      waitForOther = false;
+      if (finished.result) return finished.result;
+      if (finished.error instanceof HistoricalProofLimit) {
+        refusals++;
+      } else if (finished.error instanceof ProofError) {
+        invalid = finished.error;
+        checkProofRetry(invalid, ++failures);
+        nextStart = Math.max(nextStart, performance.now() + 150);
+      } else {
+        // Do not replace a transport failure. Process the remaining request
+        // normally, including its own proof retries or rate-limit backoff.
+        if (!active.size) throw finished.error;
+        waitForOther = true;
+      }
     }
+    // Only repeated limits justify switching to single slots.
+    if (invalid) throw invalid;
 
     // The default historical limiter grants one permit per second, even in a batch.
     const tip = await headers.latestCommit?.(request);
+    if (tip && tip.height < first - 12n)
+      throw new ProofError('header', 'Historical anchor below the original header window');
     const height = tip ? tip.height - 1n : first;
     if (height <= 0n) throw new RangeError('No committed state yet');
     const appHash = tip?.appHash ?? (await headers.appHashAt(height + 1n, request));
@@ -370,7 +453,7 @@ async function readWords(
     }
     return { height, words, provenTime };
   } finally {
-    clearTimeout(timer);
+    deadline.abort();
   }
 }
 
@@ -400,7 +483,7 @@ export async function resolveContentDetailed(
 
 async function resolveAtHeight(
   name: string,
-  { rpcUrl, chainId, resolver = NAMES_RESOLVER, headers }: ResolutionOptions,
+  { rpcUrl, chainId, resolver = NAMES_RESOLVER, headers, allowSameOrigin }: ResolutionOptions,
   signal: AbortSignal
 ): Promise<DetailedResolution> {
   if (resolver.toLowerCase() !== NAMES_RESOLVER)
@@ -410,6 +493,8 @@ async function resolveAtHeight(
       'Add HeaderSource.timeAt(height) returning Unix seconds as bigint'
     );
   checkChainId(chainId, headers.chainId);
+  if (headers.rpc && new URL(rpcUrl).origin === headers.rpc.origin && allowSameOrigin !== true)
+    throw new TypeError('Proof and header RPCs have the same origin. Use independent RPCs.');
   const labels = normalize(name).split('.');
   if (labels.length < 2 || labels.length > 10 || labels.at(-1) !== 'pax')
     throw new TypeError('Expected a .pax name with at most eight subnames');
@@ -513,6 +598,7 @@ export function tendermintHeaders(
   }
   return {
     chainId,
+    rpc: { origin: new URL(url).origin, kind: 'consensus' },
     async latestCommit(signal) {
       const header = await read(undefined, signal);
       return { height: heightOf(header.height), appHash: hash(header) };

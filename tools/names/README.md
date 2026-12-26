@@ -6,33 +6,75 @@ targets are refused.
 
 ## Quickstart
 
-Use an EVM RPC on localhost port 8545 and a trusted consensus RPC on port
-26657, or set `NAMES_RPC_URL` and `NAMES_CONSENSUS_RPC_URL` for the example.
-Install from npm or use both local tarballs together, then run:
+For a first try use `https://api-mainnet-beta.paxeer.network` for proofs
+and `https://api5.mainnet-beta.paxeer.network` for headers. Sidiora runs
+both. For independent verification use your own node or another operator
+for one of them. See [public RPCs](https://docs.paxeer.app/reference/public-rpc).
+Enter the two URLs at the prompts. The first must support Paxeer proofs.
 
 ```sh
-npm install @sidioralabs/paxeer-names-cli@0.2.2
+read -r -p 'Proof RPC URL: ' NAMES_RPC_URL
+read -r -p 'Header RPC URL: ' NAMES_HEADER_RPC_URL
+export NAMES_RPC_URL NAMES_HEADER_RPC_URL
+npm install @sidioralabs/paxeer-names-cli@0.2.3
+npx --no-install paxnames inspect --name example.pax --rpc "$NAMES_RPC_URL" --header-rpc "$NAMES_HEADER_RPC_URL"
+```
+
+Replace `example.pax` with your name. The packaged example also accepts
+these environment variables.
+
+```sh
 sh node_modules/@sidioralabs/paxeer-names-cli/examples/quickstart.sh example.pax
 ```
 
-Equivalent command for the default local ports:
+Inspect, verify and publish require exactly one of `--header-rpc`
+(`NAMES_HEADER_RPC_URL`) and `--consensus-rpc` (`NAMES_CONSENSUS_RPC_URL`).
+Unset the other variable before switching modes. The default consensus
+ID is `hyperpax_125-1`. Set `NAMES_CHAIN_ID` from trusted network settings
+to override it. Registration only needs the proof RPC.
+
+## Choose a header source
+
+* **A second EVM RPC** (`evmHeaders`) supplies the tip, state root and block
+  time. Paxeer's EVM block at height h carries the consensus application
+  hash and Unix time for that header. The kit checks the EVM chain ID
+  (125 by default). EVM RPC does not attest the consensus chain ID or
+  validator signatures. You trust the header operator for current headers
+  and assume the two operators do not lie together. Two addresses run by
+  one operator still mean one operator.
+* **Your own consensus node** (`tendermintHeaders`) serves `/commit`.
+  The kit checks the consensus chain ID and trusts the node's headers.
+* **A pinned validator set** (`verifiedTendermintHeaders` in the library)
+  checks the header hash and signatures representing more than two thirds
+  of the pinned voting power. Supply a current set independently. A valid
+  old commit can be replayed.
+
+The proof covers native storage at height h. Header h + 1 commits that
+state and header h gives the time used for expiry. Compare `provenTime`
+with a trusted clock before using a site. Different origins are required
+even on loopback. Different paths on the same origin do not count.
+
+Use `--allow-same-origin` only for your own trusted node. The CLI supports
+the two RPC modes. For pinned validators use the library. With your own
+local consensus RPC and neither header variable set, run
 
 ```sh
 npx --no-install paxnames inspect --name example.pax --rpc http://127.0.0.1:8545 --consensus-rpc http://127.0.0.1:26657
 ```
 
-Inspect, verify and publish need `--consensus-rpc` or
-`NAMES_CONSENSUS_RPC_URL`. The expected consensus chain is `hyperpax_125-1` by default.
-Set `NAMES_CHAIN_ID` from trusted network settings to override it.
-Use a current, trusted consensus endpoint serving
-`/commit`. Inspect prints the proven height, Unix block time, owner, expiry,
+Inspect prints the proven height, Unix block time, owner, expiry,
 end including grace, liveness, resolver and site, or a reason for no site.
 Check `provenTime` against a trusted clock. A stalled chain can show old data.
 
-On default nodes, a proof takes several seconds. Progress goes to stderr.
+Progress goes to stderr. If a proof takes more than a second, the kit
+requests a second whole proof and uses the first fully verified result.
+If one request loses its connection or gets an HTTP error, the kit waits
+for the other open request to finish verification. That request retains
+its normal proof and rate-limit retries. A transport error with no other
+request open ends the read.
 Inspect, verify and publish check up to five fresh proofs when a node
 returns inconsistent data or a storage proof query fails with code 26.
-The kit checks the consensus tip before and after the proof so a slow
+The kit checks the header tip before and after the proof so a slow
 response can still match a committed header. If all five tries fail,
 try again or use another node.
 If the node limits proofs for a minute, try again or use another RPC.
@@ -42,7 +84,7 @@ the same account on that endpoint.
 
 **Limit of 0.1.0.** A proof of the last digest can outlive a name. A
 subname can retain its stale digest indefinitely after a sale or a new
-registration. Version 0.2.2 checks expiry plus grace, all parent links and
+registration. Version 0.2.3 checks expiry plus grace, all parent links and
 versions, and a native or unset resolver at one height before using a site.
 Only 0.1.0 supports the October contracts.
 

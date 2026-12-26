@@ -425,8 +425,29 @@ export async function startRpc(t: TestContext, vector?: StorageProofVector) {
   });
   t.after(() => close(rpc));
   const rpcUrl = await listen(rpc);
+  const headers = createServer((request, response) => {
+    if (request.method === 'GET') {
+      rpc.emit('request', request, response);
+      return;
+    }
+    void body(request).then((data) => {
+      const { method, params, id } = JSON.parse(data.toString());
+      const tip = '0x' + (height + 1).toString(16);
+      const result = method === 'eth_chainId' ? '0x7d'
+        : method === 'eth_blockNumber' ? tip
+        : method === 'eth_getBlockByNumber' ? {
+          number: params[0],
+          timestamp: '0x' + state.time.toString(16),
+          stateRoot: '0x' + tree().appHash.toString('hex'),
+        } : null;
+      response.end(JSON.stringify({ jsonrpc: '2.0', id, result }));
+    });
+  });
+  t.after(() => close(headers));
+  const headerUrl = await listen(headers);
   return {
     rpcUrl,
+    headerUrl,
     state,
     tree,
     transactions,
