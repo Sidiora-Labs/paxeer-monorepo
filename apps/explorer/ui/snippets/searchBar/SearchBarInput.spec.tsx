@@ -46,7 +46,7 @@ describe('search bar input', () => {
     [ hero, header ].forEach((container) => {
       const input = container.querySelector('input') as HTMLInputElement;
 
-      expect(input.placeholder).toBe(container === hero ? 'Search by Address / Txn Hash / Block / Token' : 'Search or ask…');
+      expect(input.placeholder).toBe('Search by Address / Txn Hash / Block / Token');
       expect(window.getComputedStyle(input.form!).borderWidth).toBe('1px');
       expect(input.name).toBe('q');
       expect(input.type).toBe('search');
@@ -65,7 +65,7 @@ it('places the search mark before header text and in the hero submit button', fu
     expect(input.className).toBe(mounted.querySelector('input')?.className);
 
     expect(input.value).toBe('PAX');
-    expect(input.placeholder).toBe(isHeroBanner ? 'Search by Address / Txn Hash / Block / Token' : 'Search or ask…');
+    expect(input.placeholder).toBe('Search by Address / Txn Hash / Block / Token');
     expect(styles).toContain('min-width:0');
     expect(input.previousElementSibling?.tagName.toLowerCase()).toBe(isHeroBanner ? undefined : 'svg');
     expect(Boolean(input.form?.querySelector('button[type="submit"] svg'))).toBe(isHeroBanner);

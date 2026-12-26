@@ -8,11 +8,11 @@ import HeaderAlert from 'ui/snippets/header/HeaderAlert';
 
 import * as Layout from './components';
 
-const LayoutDefault = ({ children }: Props) => {
+const LayoutDefault = ({ children, renderSearchBar }: Props & { renderSearchBar?: () => React.ReactNode }) => {
   return (
     <Layout.Root content={ children }>
       <Layout.Container>
-        <Layout.NavBar/>
+        <Layout.NavBar renderSearchBar={ renderSearchBar }/>
         <Layout.MainArea>
           <Layout.MainColumn>
             <HeaderAlert/>

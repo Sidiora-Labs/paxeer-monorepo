@@ -9,8 +9,6 @@ import { fromBech32Address, isBech32Address } from 'lib/address/bech32';
 import { matchesRegistrySearch, mergeRegistrySearchResults } from 'lib/address/registry';
 import useIncipioPools from 'lib/address/useIncipioPools';
 import useApiQuery from 'lib/api/useApiQuery';
-import useDebounce from 'lib/hooks/useDebounce';
-import useUpdateValueEffect from 'lib/hooks/useUpdateValueEffect';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { containsSearchIdentifier } from 'lib/search/containsSearchIdentifier';
 import type { ExternalSearchItem } from 'lib/search/externalSearch';
@@ -22,13 +20,9 @@ import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 
 export default function useSearchQuery(withRedirectCheck?: boolean) {
   const router = useRouter();
-  const q = React.useRef(getQueryParamString(router.query.q));
-  const initialValue = q.current;
-
-  const [ searchTerm, setSearchTerm ] = React.useState(initialValue);
+  const debouncedSearchTerm = getQueryParamString(router.query.q);
+  const initialTerm = React.useRef(debouncedSearchTerm);
   const poolSnapshot = useIncipioPools();
-
-  const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const pathname = router.pathname;
 
   const query = useQueryWithPages({
@@ -42,8 +36,8 @@ export default function useSearchQuery(withRedirectCheck?: boolean) {
 
   const redirectCheckQuery = useApiQuery('general:search_check_redirect', {
     // on search result page we check redirect only once on mount
-    queryParams: { q: q.current },
-    queryOptions: { enabled: Boolean(q.current) && withRedirectCheck },
+    queryParams: { q: initialTerm.current },
+    queryOptions: { enabled: Boolean(initialTerm.current) && withRedirectCheck },
   });
 
   const zetaChainCCTXQuery = useApiQuery('zetachain:transactions', {
@@ -55,10 +49,6 @@ export default function useSearchQuery(withRedirectCheck?: boolean) {
     },
     queryOptions: { enabled: config.features.zetachain.isEnabled && debouncedSearchTerm.trim().length > 0 },
   });
-
-  useUpdateValueEffect(() => {
-    query.onFilterChange({ q: debouncedSearchTerm });
-  }, debouncedSearchTerm);
 
   const registryQuery = React.useMemo(() => {
     if (
@@ -74,15 +64,13 @@ export default function useSearchQuery(withRedirectCheck?: boolean) {
   }, [ debouncedSearchTerm, poolSnapshot, query ]);
 
   return React.useMemo(() => ({
-    searchTerm,
     debouncedSearchTerm,
-    handleSearchTermChange: setSearchTerm,
     query: registryQuery,
     redirectCheckQuery,
     pathname,
     zetaChainCCTXQuery,
     externalSearchItem: getExternalSearchItem(debouncedSearchTerm),
-  }), [ debouncedSearchTerm, pathname, redirectCheckQuery, registryQuery, searchTerm, zetaChainCCTXQuery ]);
+  }), [ debouncedSearchTerm, pathname, redirectCheckQuery, registryQuery, zetaChainCCTXQuery ]);
 }
 
 type AssistantSearch = {

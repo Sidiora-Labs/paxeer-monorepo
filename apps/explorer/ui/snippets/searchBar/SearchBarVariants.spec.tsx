@@ -30,7 +30,7 @@ import SearchBarMobile from './SearchBarMobile';
 
 const MARKETPLACE_CONFIG_PATH = getExternalAssetFilePath('NEXT_PUBLIC_MARKETPLACE_CONFIG_URL');
 const HERO_PLACEHOLDER = 'Search by Address / Txn Hash / Block / Token';
-const COMPACT_PLACEHOLDER = 'Search or ask…';
+const COMPACT_PLACEHOLDER = HERO_PLACEHOLDER;
 const LABELS = [ 'TRANSACTIONS', 'ADDRESSES', 'BLOCKS', 'TOKENS', 'APPS' ];
 const RESULTS = [ searchFixture.token2, searchFixture.block1, searchFixture.address1, searchFixture.tx1, searchFixture.token1 ];
 
@@ -53,7 +53,7 @@ test('hero and compact render prompt variants', function heroAndCompactRenderPro
   const { container } = render(<><SearchBarInput isHeroBanner/><SearchBarInput/></>);
   const inputs = Array.from(container.querySelectorAll('input'));
   expect(inputs.map(input => input.placeholder)).toEqual([ HERO_PLACEHOLDER, COMPACT_PLACEHOLDER ]);
-  expect(inputs.map(input => input.getAttribute('aria-label'))).toEqual([ 'Search', 'Search' ]);
+  expect(inputs.map(input => input.getAttribute('aria-label'))).toEqual([ 'Search', COMPACT_PLACEHOLDER ]);
   expect(inputs.map(input => window.getComputedStyle(input.form!).height)).toEqual([ '52px', '38px' ]);
   expect(inputs.map(input => window.getComputedStyle(input.form!).borderRadius)).toEqual([ '8px', '8px' ]);
   expect(inputs.map(input => window.getComputedStyle(input.form!).borderWidth)).toEqual([ '1px', '1px' ]);
@@ -69,7 +69,7 @@ test('explicit compact and hero render in both modes', async function explicitCo
     await vi.waitFor(() => expect(document.documentElement.classList.contains(mode)).toBe(true));
     const inputs = Array.from(container.querySelectorAll('input'));
     expect(inputs.map(input => input.placeholder)).toEqual([ HERO_PLACEHOLDER, COMPACT_PLACEHOLDER ]);
-    expect(inputs.map(input => input.getAttribute('aria-label'))).toEqual([ 'Search', 'Search or ask' ]);
+    expect(inputs.map(input => input.getAttribute('aria-label'))).toEqual([ 'Search', COMPACT_PLACEHOLDER ]);
     expect(inputs.map(input => window.getComputedStyle(input.form!).height)).toEqual([ '52px', '38px' ]);
     expect(inputs.map(input => window.getComputedStyle(input.form!).borderRadius)).toEqual([ '8px', '8px' ]);
     expect(inputs.map(input => window.getComputedStyle(input.form!).borderWidth)).toEqual([ '1px', '1px' ]);
@@ -199,7 +199,7 @@ test('search colours resolve in both modes', function searchColoursResolveInBoth
 
 test('mobile hero uses an accessible search trigger', async function mobileHeroUsesAnAccessibleSearchTrigger(): Promise<void> {
   const { container } = render(<SearchBarMobile isHeroBanner/>);
-  const trigger = screen.getByRole('button', { name: 'Search' });
+  const trigger = screen.getByRole('button', { name: COMPACT_PLACEHOLDER });
   expect(container.querySelector('form')).toBeNull();
   trigger.focus();
   expect(document.activeElement).toBe(trigger);
@@ -213,7 +213,7 @@ test('mobile hero uses an accessible search trigger', async function mobileHeroU
 
 test('mobile hero keeps the search and ask prompt on one line', function mobileHeroKeepsTheSearchAndAskPromptOnOneLine(): void {
   render(<SearchBarMobile isHeroBanner/>);
-  const trigger = screen.getByRole('button', { name: 'Search' });
+  const trigger = screen.getByRole('button', { name: COMPACT_PLACEHOLDER });
   const style = window.getComputedStyle(trigger);
 
   expect(trigger.textContent).toBe(COMPACT_PLACEHOLDER);

@@ -108,7 +108,7 @@ test('horizontalHeaderGroupsAndSearch', () => {
   const navigation = within(header).getByLabelText('Main navigation');
   expect(Array.from(navigation.querySelectorAll('[data-label="nav-group"]')).map((group) => group.textContent?.trim()))
     .toEqual([ 'Blockchain', 'Tokens', 'Resources', 'Developers' ]);
-  expect(within(header).getByLabelText('Search or ask').tagName).toBe('INPUT');
+  expect(within(header).getByLabelText('Search by Address / Txn Hash / Block / Token').tagName).toBe('INPUT');
   expect(header.querySelector('kbd')?.textContent).toBe('/');
   const networkName = config.chain.name;
   if (!networkName) {
@@ -129,7 +129,7 @@ test('verticalSettingUsesTheSameHeader', () => {
   expect(container.querySelector('[data-label="utility-bar"]')).toBeTruthy();
   expect(container.querySelector('[data-label="content-search"]')).toBeNull();
   const header = container.querySelector('[data-label="desktop-header"]') as HTMLElement;
-  expect(within(header).getByLabelText('Search or ask')).toBeTruthy();
+  expect(within(header).getByLabelText('Search by Address / Txn Hash / Block / Token')).toBeTruthy();
   expect(within(container).getByRole('main').textContent).toBe('Explorer page');
   expect(SideBar()).toBeNull();
 });
@@ -177,7 +177,7 @@ test('searchShortcutFocusesTheRealInput', async() => {
   const header = container.querySelector('[data-label="desktop-header"]') as HTMLElement;
   // jsdom does not apply the media query that shows the header at the wrapper's desktop viewport.
   header.style.display = 'block';
-  const input = within(header).getByLabelText('Search or ask');
+  const input = within(header).getByLabelText('Search by Address / Txn Hash / Block / Token');
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   await waitFor(() => expect(document.activeElement).toBe(input));
   input.blur();

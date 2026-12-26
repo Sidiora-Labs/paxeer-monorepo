@@ -5,6 +5,7 @@ import config from 'configs/app';
 import Hero from 'ui/home/Hero';
 import { INVERT_FILTER } from 'ui/snippets/networkLogo/consts';
 import { SearchDraft } from 'ui/snippets/searchBar/SearchDraft';
+import { SEARCH_LABEL, SEARCH_PLACEHOLDER, SEARCH_PROMPT } from 'ui/snippets/searchBar/searchPrompt';
 
 import { Bar, InitialHomeSkeleton, Rows } from './InitialHomeSkeleton';
 import { frameColumn } from './utils';
@@ -74,9 +75,9 @@ function Search({ home }: { home: boolean }) {
           All Filters <Chevron/>
         </Flex>
       ) : <Box ml={ 3 }><Magnifier/></Box> }
-      <chakra.input ref={ capture } name="q" type="search" aria-label="Search" flex={ 1 } minW={ 0 } h="full" px={ 3 }
+      <chakra.input ref={ capture } name="q" type="search" aria-label={ home ? 'Search' : SEARCH_LABEL } flex={ 1 } minW={ 0 } h="full" px={ 3 }
         fontSize={{ base: '16px', lg: '14px' }} bg="transparent" enterKeyHint="search"
-        placeholder={ home ? 'Search by Address / Txn Hash / Block / Token' : 'Search or ask…' }
+        placeholder={ home ? SEARCH_PLACEHOLDER : SEARCH_PROMPT }
         _placeholder={{ color: home ? 'theme.text.secondary._light' : 'text.muted' }}/>
       { home && (
         <chakra.button type="submit" aria-label="Submit search" boxSize="36px" mr="7px" display="grid"

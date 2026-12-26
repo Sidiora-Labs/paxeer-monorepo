@@ -5,8 +5,11 @@ import { apps as appsMock } from 'mocks/apps/apps';
 import * as searchMock from 'mocks/search/index';
 import { ENVS_MAP } from 'playwright/fixtures/mockEnvs';
 import { test, expect } from 'playwright/lib';
+import LayoutSearchResults from 'ui/shared/layout/LayoutSearchResults';
 
-import SearchResults from './SearchResults';
+import SearchResultsContent from './SearchResults';
+
+const SearchResults = () => <LayoutSearchResults><SearchResultsContent/></LayoutSearchResults>;
 
 // Might not be the best solution but simply scrolling to the top doesn't work
 async function resetScroll(page: Page) {

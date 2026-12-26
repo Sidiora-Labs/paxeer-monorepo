@@ -13,12 +13,12 @@ const props = {
 
 test('input on regular page +@mobile +@dark-mode', async({ render, page }) => {
   await render(<SearchBarInput { ...props } compact/>);
-  const input = page.getByPlaceholder(/search or ask/i);
+  const input = page.locator('input[name=q]');
   await expect(input).toHaveScreenshot();
 });
 
 test('input on home page +@mobile +@dark-mode', async({ render, page }) => {
   await render(<SearchBarInput { ...props } isHeroBanner/>);
-  const input = page.getByPlaceholder(/search or ask/i);
+  const input = page.locator('input[name=q]');
   await expect(input).toHaveScreenshot();
 });

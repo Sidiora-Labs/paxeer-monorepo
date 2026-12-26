@@ -49,8 +49,8 @@ for (const width of [ 320, 390, 430 ]) {
       for (const value of await home.locator('[data-stat] [data-value]').all()) {
         await expectOneLine(value);
       }
-      const search = home.locator('[data-label="hero-search"] button[aria-label="Search"]:visible');
-      await expect(search).toHaveText('Search or ask…');
+      const search = home.locator('[data-label="hero-search"] button[aria-label^="Search"]:visible');
+      await expect(search).toHaveText('Search by Address / Txn Hash / Block / Token');
       await expectOneLine(search.locator('span').last());
       await expect(search).toHaveCSS('white-space', 'nowrap');
       await page.screenshot({ path: test.info().outputPath('home.png'), fullPage: true });

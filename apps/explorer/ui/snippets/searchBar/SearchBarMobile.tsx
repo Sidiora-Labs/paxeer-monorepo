@@ -23,6 +23,7 @@ import SearchBarInput from 'ui/snippets/searchBar/SearchBarInput';
 
 import SearchBarRecentKeywords from './SearchBarRecentKeywords';
 import SearchBarSuggest from './SearchBarSuggest/SearchBarSuggest';
+import { SEARCH_LABEL, SEARCH_PROMPT } from './searchPrompt';
 import useQuickSearchQuery from './useQuickSearchQuery';
 import { useSearchAssistant } from './useSearchQuery';
 import useSearchShortcut from './useSearchShortcut';
@@ -128,7 +129,7 @@ const SearchBarMobile = ({ isHeroBanner, onGoToSearchResults }: Props) => {
 
   const trigger = (
     <Button
-      aria-label="Search"
+      aria-label={ SEARCH_LABEL }
       variant="header"
       textStyle={ isHeroBanner ? 'body' : 'md' }
       flexShrink={ 0 }
@@ -146,7 +147,7 @@ const SearchBarMobile = ({ isHeroBanner, onGoToSearchResults }: Props) => {
       h={ isHeroBanner ? 'calc(var(--chakra-spacing-12) + var(--chakra-spacing-1))' : 10 }
     >
       <IconSvg aria-hidden={ true } name="search" boxSize={ isHeroBanner ? 5 : 6 } ml={ isHeroBanner ? 2 : 0 } flexShrink={ 0 }/>
-      { isHeroBanner && <Box as="span" textStyle="body" color="text.muted">Search or ask…</Box> }
+      { isHeroBanner && <Box as="span" truncate textStyle="body" color="text.muted">{ SEARCH_PROMPT }</Box> }
     </Button>
   );
 

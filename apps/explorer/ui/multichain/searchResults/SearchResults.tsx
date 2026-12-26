@@ -7,13 +7,7 @@ import { Skeleton } from 'toolkit/chakra/skeleton';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import ChainSelect from 'ui/multichain/components/ChainSelect';
-import SearchResultsInput from 'ui/searchResults/SearchResultsInput';
-import AppErrorBoundary from 'ui/shared/AppError/AppErrorBoundary';
-import * as Layout from 'ui/shared/layout/components';
 import PageTitle from 'ui/shared/Page/PageTitle';
-import HeaderAlert from 'ui/snippets/header/HeaderAlert';
-import HeaderDesktop from 'ui/snippets/header/HeaderDesktop';
-import HeaderMobile from 'ui/snippets/header/HeaderMobile';
 
 import SearchResultTabContent from './SearchResultTabContent';
 import useSearchQuery from './useSearchQuery';
@@ -38,26 +32,12 @@ const SearchResults = () => {
     persistedParams: [ 'q', 'tab' ],
   });
   const chainId = chainSelect.value?.[0];
-  const { searchTerm, debouncedSearchTerm, handleSearchTermChange, handleSubmit, queries, checkRedirectQuery } = useSearchQuery({
+  const { debouncedSearchTerm, queries, checkRedirectQuery } = useSearchQuery({
     chainId: chainId === 'all' ? undefined : chainId,
   });
   const showContent = useSearchRedirect({ checkRedirectQuery, hasSearchTerm: debouncedSearchTerm.trim().length > 0 });
 
   const isLoading = Object.values(queries).some((query) => query.isPending);
-
-  const handleNavigateToResults = React.useCallback((searchTerm: string) => {
-    handleSearchTermChange(searchTerm);
-  }, [ handleSearchTermChange ]);
-
-  const renderSearchBar = React.useCallback(() => {
-    return (
-      <SearchResultsInput
-        searchTerm={ searchTerm }
-        handleSubmit={ handleSubmit }
-        handleSearchTermChange={ handleSearchTermChange }
-      />
-    );
-  }, [ handleSearchTermChange, handleSubmit, searchTerm ]);
 
   const totalResults = (() => {
     if (isLoading) {
@@ -122,7 +102,7 @@ const SearchResults = () => {
     ...detailedTabs,
   ];
 
-  const pageContent = !showContent ?
+  return !showContent ?
     <ContentLoader/> :
     (
       <>
@@ -141,25 +121,6 @@ const SearchResults = () => {
         />
       </>
     );
-
-  return (
-    <>
-      <HeaderMobile onGoToSearchResults={ handleNavigateToResults }/>
-      <Layout.MainArea>
-        <Layout.SideBar/>
-        <Layout.MainColumn>
-          <HeaderAlert/>
-          <HeaderDesktop renderSearchBar={ renderSearchBar }/>
-          <AppErrorBoundary>
-            <Layout.Content>
-              { pageContent }
-            </Layout.Content>
-          </AppErrorBoundary>
-        </Layout.MainColumn>
-      </Layout.MainArea>
-      <Layout.Footer/>
-    </>
-  );
 };
 
 export default React.memo(SearchResults);

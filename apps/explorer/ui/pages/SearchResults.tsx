@@ -1,6 +1,5 @@
 import { Stack } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
-import type { FormEvent } from 'react';
 import React from 'react';
 
 import { SEARCH_RESULT_TYPES } from 'types/api/search';
@@ -14,20 +13,14 @@ import { paxNames, withoutUnverifiedNames } from 'lib/search/paxNames';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import * as regexp from 'toolkit/utils/regexp';
 import useMarketplaceApps from 'ui/marketplace/useMarketplaceApps';
-import SearchResultsInput from 'ui/searchResults/SearchResultsInput';
 import SearchResultsTable from 'ui/searchResults/SearchResultsTable';
-import AppErrorBoundary from 'ui/shared/AppError/AppErrorBoundary';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import DomainName from 'ui/shared/entities/ens/DomainName';
 import IconSvg from 'ui/shared/IconSvg';
-import * as Layout from 'ui/shared/layout/components';
 import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
 import ExternalSearchItem from 'ui/shared/search/ExternalSearchItem';
 import type { SearchResultAppItem } from 'ui/shared/search/utils';
 import useInitialLoadingReady from 'ui/shared/useInitialLoadingReady';
-import HeaderAlert from 'ui/snippets/header/HeaderAlert';
-import HeaderDesktop from 'ui/snippets/header/HeaderDesktop';
-import HeaderMobile from 'ui/snippets/header/HeaderMobile';
 import SearchBarSuggestBlockCountdown from 'ui/snippets/searchBar/SearchBarSuggest/SearchBarSuggestBlockCountdown';
 import useNameSearch from 'ui/snippets/searchBar/useNameSearch';
 import useSearchQuery from 'ui/snippets/searchBar/useSearchQuery';
@@ -40,9 +33,7 @@ const SearchResultsPageContent = () => {
   const {
     query,
     redirectCheckQuery,
-    searchTerm,
     debouncedSearchTerm,
-    handleSearchTermChange,
     zetaChainCCTXQuery,
     externalSearchItem,
   } = useSearchQuery(withRedirectCheck);
@@ -51,10 +42,6 @@ const SearchResultsPageContent = () => {
 
   const names = useNameSearch(debouncedSearchTerm, pagination.page === 1);
   const marketplaceApps = useMarketplaceApps(debouncedSearchTerm);
-
-  const handleNavigateToResults = React.useCallback((searchTerm: string) => {
-    handleSearchTermChange(searchTerm);
-  }, [ handleSearchTermChange ]);
 
   React.useEffect(() => {
     if (showContent) {
@@ -110,10 +97,6 @@ const SearchResultsPageContent = () => {
       removeQueryParam(router, 'redirect');
     }
   }, [ redirectCheckQuery, router, debouncedSearchTerm, showContent ]);
-
-  const handleSubmit = React.useCallback((event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-  }, [ ]);
 
   const hasQuery = Boolean(debouncedSearchTerm.trim());
   const isLoading = hasQuery && (marketplaceApps.isPlaceholderData || isPlaceholderData);
@@ -208,17 +191,7 @@ const SearchResultsPageContent = () => {
     );
   })();
 
-  const renderSearchBar = React.useCallback(() => {
-    return (
-      <SearchResultsInput
-        searchTerm={ searchTerm }
-        handleSubmit={ handleSubmit }
-        handleSearchTermChange={ handleSearchTermChange }
-      />
-    );
-  }, [ handleSearchTermChange, handleSubmit, searchTerm ]);
-
-  const pageContent = !showContent || !isInitialContentReady ? <ContentLoader/> : (
+  return !showContent || !isInitialContentReady ? <ContentLoader/> : (
     <Stack gap={ 4 } minW={ 0 }>
       <TitleRow
         kind="Search results"
@@ -228,25 +201,6 @@ const SearchResultsPageContent = () => {
       { isError ? <DataFetchAlert/> : content }
       <Footnote>Search results are grouped by the kind of entry that matches your query.</Footnote>
     </Stack>
-  );
-
-  return (
-    <>
-      <HeaderMobile onGoToSearchResults={ handleNavigateToResults }/>
-      <Layout.MainArea>
-        <Layout.SideBar/>
-        <Layout.MainColumn>
-          <HeaderAlert/>
-          <HeaderDesktop renderSearchBar={ renderSearchBar }/>
-          <AppErrorBoundary>
-            <Layout.Content flexGrow={ 0 }>
-              { pageContent }
-            </Layout.Content>
-          </AppErrorBoundary>
-        </Layout.MainColumn>
-      </Layout.MainArea>
-      { showContent && isInitialContentReady && <Layout.Footer/> }
-    </>
   );
 };
 

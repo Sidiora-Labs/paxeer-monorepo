@@ -30,7 +30,7 @@ describe('desktop header', () => {
 
     expect(container.querySelector('[data-label="content-search"]')).toBeNull();
     expect(container.querySelector('header')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Search or ask…')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search by Address / Txn Hash / Block / Token')).toBeTruthy();
   });
 
   it('keeps a page supplied search box inside the shell header', function keepsPageSearch() {

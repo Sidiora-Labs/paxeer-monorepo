@@ -11,6 +11,7 @@ import IconSvg from 'ui/shared/IconSvg';
 
 import type { Filter } from './SearchFilter';
 import SearchFilter from './SearchFilter';
+import { SEARCH_LABEL, SEARCH_PLACEHOLDER, SEARCH_PROMPT } from './searchPrompt';
 import useSearchShortcut from './useSearchShortcut';
 
 interface Props extends Omit<HTMLChakraProps<'form'>, 'onChange'> {
@@ -105,8 +106,8 @@ const SearchBarInput = (
         px={ 3 }
         borderWidth={ 0 }
         borderRadius={ 0 }
-        aria-label={ compact ? 'Search or ask' : 'Search' }
-        placeholder={ isHero ? 'Search by Address / Txn Hash / Block / Token' : 'Search or ask…' }
+        aria-label={ isHero ? 'Search' : SEARCH_LABEL }
+        placeholder={ isHero ? SEARCH_PLACEHOLDER : SEARCH_PROMPT }
         value={ value }
         onChange={ handleChange }
         onFocus={ onFocus }

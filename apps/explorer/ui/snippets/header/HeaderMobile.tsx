@@ -9,11 +9,12 @@ import UserProfileDesktop from 'ui/snippets/user/UserProfileDesktop';
 import Burger from './Burger';
 
 type Props = {
+  renderSearchBar?: () => React.ReactNode;
   hideSearchButton?: boolean;
   onGoToSearchResults?: (searchTerm: string) => void;
 };
 
-const HeaderMobile = ({ hideSearchButton, onGoToSearchResults }: Props) => (
+const HeaderMobile = ({ hideSearchButton, onGoToSearchResults, renderSearchBar }: Props) => (
   <Box
     as="header"
     data-label="mobile-header"
@@ -34,7 +35,7 @@ const HeaderMobile = ({ hideSearchButton, onGoToSearchResults }: Props) => (
     </Box>
     { !hideSearchButton && (
       <Box bg="canvas" pt={ 3 }>
-        <Box { ...frameColumn }><SearchBar onGoToSearchResults={ onGoToSearchResults }/></Box>
+        <Box { ...frameColumn }>{ renderSearchBar ? renderSearchBar() : <SearchBar onGoToSearchResults={ onGoToSearchResults }/> }</Box>
       </Box>
     ) }
   </Box>

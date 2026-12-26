@@ -186,28 +186,33 @@ test('searchResultsRoutesKeepOneHeaderAndLiveSearch', async() => {
           const banners = within(mounted.container).getAllByRole('banner', { hidden: true })
             .filter(header => responsiveDisplay(header) !== 'none');
           expect(banners).toHaveLength(1);
-          const desktopHeaders = mounted.container.querySelectorAll<HTMLElement>('[data-label="desktop-header"]');
-          const mobileHeaders = mounted.container.querySelectorAll<HTMLElement>('[data-label="mobile-header"]');
-          expect(desktopHeaders).toHaveLength(1);
-          expect(mobileHeaders).toHaveLength(1);
-          let desktop = desktopHeaders[0];
-          let mobile = mobileHeaders[0];
-          expect(banners[0]).toBe(width >= 1024 ? desktop : mobile);
-          expect(responsiveDisplay(desktop)).toBe(width >= 1024 ? 'block' : 'none');
-          expect(responsiveDisplay(mobile)).toBe(width >= 1024 ? 'none' : 'block');
-          expect(within(desktop).getByLabelText('Main navigation')).toBeTruthy();
-          expect(within(desktop).getByLabelText('Link to main page')).toBeTruthy();
-          expect(desktop.querySelector('[data-label="header-brand"] a')?.getAttribute('href')).toBe('/');
-          expect(within(desktop).getByLabelText('User settings')).toBeTruthy();
-          expect(within(desktop).getByText('Sign In').closest('button')).toBeTruthy();
+          const header = banners[0];
+          expect(mounted.container.querySelectorAll('header')).toHaveLength(1);
+          const main = mounted.container.querySelector('main')!;
+          expect(header.nextElementSibling === main.parentElement?.parentElement).toBe(true);
+          expect(main.parentElement?.querySelector('header')).toBeNull();
+          expect(header.dataset.label).toBe(width >= 1024 ? 'desktop-header' : 'mobile-header');
+          expect(within(header).getByLabelText('Link to main page')).toBeTruthy();
+          if (width >= 1024) {
+            expect(within(header).getByLabelText('Main navigation')).toBeTruthy();
+            expect(header.querySelector('[data-label="header-brand"] a')?.getAttribute('href')).toBe('/');
+            expect(within(header).getByLabelText('User settings')).toBeTruthy();
+            expect(within(header).getByText('Sign In').closest('button')).toBeTruthy();
+          }
           const term = `headerregression${ multichain ? 'multi' : 'single' }${ width }`;
-          const input = within(width >= 1024 ? desktop : mobile).getByLabelText('Search', { selector: 'input' });
+          const input = header.querySelector<HTMLInputElement>('input[name=q]')!;
+          expect(input.value).toBe(initialQuery.q);
           fireEvent.change(input, { target: { value: term } });
           fireEvent.submit(input.closest('form')!);
           await waitFor(() => expect(router.query.q).toBe(term), { timeout: 15_000 });
-          desktop = mounted.container.querySelector<HTMLElement>('[data-label="desktop-header"]')!;
           expect(new URLSearchParams(window.location.search).get('q')).toBe(term);
-          expect((within(desktop).getByLabelText('Search', { selector: 'input' }) as HTMLInputElement).value).toBe(term);
+          expect(input.value).toBe(term);
+          router.back();
+          await waitFor(() => expect(router.query.q).toBe(initialQuery.q));
+          await waitFor(() => expect(input.value).toBe(initialQuery.q));
+          window.history.forward();
+          await waitFor(() => expect(router.query.q).toBe(term));
+          await waitFor(() => expect(input.value).toBe(term));
           await waitFor(() => {
             const searches = client.getQueryCache().findAll().filter(query =>
               (multichain ? String(query.queryKey[0]).startsWith('multichainAggregator:search_') : query.queryKey[0] === 'general:search') &&
@@ -239,19 +244,18 @@ test('searchResultsRoutesKeepOneHeaderAndLiveSearch', async() => {
           } else {
             await screen.findByText(term, { exact: true }, { timeout: 15_000 });
           }
-          mobile = mounted.container.querySelector<HTMLElement>('[data-label="mobile-header"]')!;
           if (width < 1024) {
-            fireEvent.click(within(mobile).getByRole('button', { name: 'Menu button' }));
-            const navigation = await screen.findByRole('navigation', { name: 'Mobile navigation' }, { timeout: 15_000 });
+            fireEvent.click(within(header).getByRole('button', { name: 'Menu button' }));
+            const navigation = within(header).getByLabelText('Mobile navigation', { selector: 'nav' });
             const explore = within(navigation).getByText('Blockchain', { selector: 'summary' });
             const explorePanel = explore.parentElement as HTMLDetailsElement;
             expect(explorePanel.open).toBe(false);
             fireEvent.click(explore);
             expect(explorePanel.open).toBe(true);
-            expect(within(navigation).getByRole('link', { name: /Browse the latest blocks/ }).getAttribute('href')).toBe('/blocks');
+            expect(within(navigation).getByText(/Browse the latest blocks/).closest('a')?.getAttribute('href')).toBe('/blocks');
           }
-          expect(mounted.container.querySelectorAll('[data-label="desktop-header"]')).toHaveLength(1);
-          expect(mounted.container.querySelectorAll('[data-label="mobile-header"]')).toHaveLength(1);
+          expect(mounted.container.querySelectorAll('header')).toHaveLength(1);
+          expect(mounted.container.querySelector('header input')?.getAttribute('value')).toBe(term);
         } finally {
           mounted.unmount();
           cleanup();
@@ -278,4 +282,4 @@ test('searchResultsRoutesKeepOneHeaderAndLiveSearch', async() => {
     });
     fetchMock.resetMocks();
   }
-}, 120_000);
+}, 240_000);
