@@ -370,8 +370,36 @@ const DEPRECATED_ROUTES = [
   },
 ];
 
+const SHORT_EXPLORER_ROUTES = [
+  '/tx/:hash',
+  '/address/:hash',
+  '/block/:height_or_hash',
+  '/token/:hash',
+  '/token/:hash/instance/:id',
+  '/txs',
+  '/blocks',
+  '/tokens',
+  '/accounts',
+  '/verified-contracts',
+  '/search-results',
+  '/stats',
+  '/pools',
+  '/pools/:hash',
+  '/feed',
+  '/feed/market/:id',
+  '/feed/update/:hash',
+];
+
 async function redirects() {
   return [
+    ...SHORT_EXPLORER_ROUTES.map((source) => ({
+      source,
+      destination: `/explorer${ source }`,
+      basePath: false,
+      permanent: false,
+    })),
+    // Keep slash normalization after the short links so each takes a single redirect.
+    { source: '/:path+/', destination: '/:path+', basePath: false, permanent: true },
     ...OLD_UI_URLS.map((item) => ({ ...item, permanent: false })),
     ...ETHERSCAN_URLS.map((item) => ({ ...item, permanent: true })),
     ...DEPRECATED_ROUTES,

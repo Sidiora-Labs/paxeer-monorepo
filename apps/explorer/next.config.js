@@ -17,6 +17,8 @@ const moduleExports = {
   ],
   reactStrictMode: true,
   basePath: '/explorer',
+  // The redirects table normalizes trailing slashes after handling unprefixed links.
+  skipTrailingSlashRedirect: true,
   webpack(config) {
     config.module.rules.push(
       {
