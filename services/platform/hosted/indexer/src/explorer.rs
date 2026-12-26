@@ -528,6 +528,7 @@ mod tests {
                 decoded,
             }],
             events: Vec::new(),
+            names_timestamp: None,
             name_events: Vec::new(),
             holders: Vec::new(),
             assets: Vec::new(),

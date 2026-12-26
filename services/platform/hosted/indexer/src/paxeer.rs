@@ -226,6 +226,16 @@ pub fn decode_block(block: &Value, inputs: &BlockInputs<'_>) -> Result<Unit, Ind
         parent,
         link: hash.clone(),
         boundary: height,
+        names_timestamp: if inputs
+            .registry
+            .abis()
+            .iter()
+            .any(|abi| abi.contract == "names_registry")
+        {
+            Some(quantity_u64(field_str(block, "timestamp")?)?)
+        } else {
+            None
+        },
         ..Unit::default()
     };
     let transactions = field(block, "transactions")?
@@ -553,6 +563,7 @@ fn decode_log(
                 .ok_or_else(|| IndexError::Decode("names block has no timestamp".to_owned()))?,
         )?;
         if let Some(mut row) = crate::names::decode(&decoded, sender, timestamp) {
+            row.data["emitter"] = json!(emitter_text);
             row.height = height;
             tx_hash.clone_into(&mut row.tx_hash);
             row.log_index = log_index;

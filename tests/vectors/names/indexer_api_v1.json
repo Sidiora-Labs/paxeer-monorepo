@@ -122,5 +122,61 @@
   "/api/v1/addresses/0x2222222222222222222222222222222222222222": {
     "domain": null,
     "resolved_domains_count": 0
+  },
+  "/api/v1/125/domains%3Alookup?name=alice.pax&only_active=true&sort=registration_date&order=DESC": {
+    "items": [
+      {
+        "id": "0x29acd1c6c0aa8768b0be59851ffbe9b94bfae34512d641d252d4b0c6602cf62f",
+        "name": "alice.pax",
+        "resolved_address": {"hash": "0x1111111111111111111111111111111111111111"},
+        "owner": {"hash": "0x2222222222222222222222222222222222222222"},
+        "wrapped_owner": null,
+        "registration_date": "2027-01-15T08:00:01Z",
+        "expiry_date": "2036-07-18T13:20:00Z",
+        "protocol": {"id": "pax", "short_name": "PNS", "title": "Paxeer Name System", "tld_list": ["pax"]}
+      }
+    ],
+    "next_page_params": null
+  },
+  "/api/v1/125/addresses:lookup?address=0x1111111111111111111111111111111111111111&owned_by=false&resolved_to=true&only_active=true&order=ASC": {
+    "items": [
+      {
+        "id": "0x29acd1c6c0aa8768b0be59851ffbe9b94bfae34512d641d252d4b0c6602cf62f",
+        "name": "alice.pax",
+        "resolved_address": {"hash": "0x1111111111111111111111111111111111111111"},
+        "owner": {"hash": "0x2222222222222222222222222222222222222222"},
+        "wrapped_owner": null,
+        "registration_date": "2027-01-15T08:00:01Z",
+        "expiry_date": "2036-07-18T13:20:00Z",
+        "protocol": {"id": "pax", "short_name": "PNS", "title": "Paxeer Name System", "tld_list": ["pax"]}
+      }
+    ],
+    "next_page_params": null
+  },
+  "/api/v1/addresses/0x1111111111111111111111111111111111111111?protocol_id=pax": {
+    "domain": {
+      "id": "0x29acd1c6c0aa8768b0be59851ffbe9b94bfae34512d641d252d4b0c6602cf62f",
+      "name": "alice.pax",
+      "resolved_address": {"hash": "0x1111111111111111111111111111111111111111"},
+      "owner": {"hash": "0x2222222222222222222222222222222222222222"},
+      "wrapped_owner": null,
+      "registration_date": "2027-01-15T08:00:01Z",
+      "expiry_date": "2036-07-18T13:20:00Z",
+      "protocol": {"id": "pax", "short_name": "PNS", "title": "Paxeer Name System", "tld_list": ["pax"]},
+      "tokens": [
+        {"id": "70564938991660933374592024341600875602376452319261984317470407481576058979585", "contract_hash": "0x0202020202020202020202020202020202020202", "type": "NATIVE_DOMAIN_TOKEN"}
+      ],
+      "registrant": {"hash": "0x2222222222222222222222222222222222222222"},
+      "resolver_address": {"hash": "0x0404040404040404040404040404040404040404"},
+      "other_addresses": {},
+      "stored_offchain": false
+    },
+    "resolved_domains_count": 1
+  },
+  "/api/v1/125/addresses%3Abatch-resolve-names": {
+    "names": {"0x1111111111111111111111111111111111111111": "alice.pax"}
+  },
+  "/api/v1/addresses:batch-resolve": {
+    "names": {"0x1111111111111111111111111111111111111111": "alice.pax"}
   }
 }

@@ -349,7 +349,7 @@ impl Config {
                     .to_owned(),
             ));
         }
-        if paxeer.is_none() {
+        if paxeer.is_none() && crate::names::NamesConfig::from_lookup(lookup)?.is_none() {
             return Err(IndexError::Config("set LAYERX_INDEXER_EVM_URL".to_owned()));
         }
         Ok(Self {

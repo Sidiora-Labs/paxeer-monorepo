@@ -12,6 +12,11 @@ serve) ;;
 *) echo "usage: indexer-init backfill | serve" >&2; exit 2 ;;
 esac
 
+# Names-only deployments have no chain source or TLS backfill volume.
+if [ "${LAYERX_INDEXER_NAMES_ONLY:-0}" = 1 ] && [ "$1" = serve ]; then
+	exec /usr/local/bin/layerx-indexer
+fi
+
 mkdir -p /run/indexer-health
 
 indexer_pid=

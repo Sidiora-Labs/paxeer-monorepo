@@ -145,6 +145,7 @@ fn commit(store: &Store, height: u64, mut name_events: Vec<NameEventRow>) -> Che
             boundary: height,
             transfers: Vec::new(),
             events: Vec::new(),
+            names_timestamp: None,
             name_events,
             holders: Vec::new(),
             assets: Vec::new(),
