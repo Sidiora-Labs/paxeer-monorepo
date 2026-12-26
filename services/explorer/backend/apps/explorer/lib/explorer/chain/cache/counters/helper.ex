@@ -204,7 +204,7 @@ defmodule Explorer.Chain.Cache.Counters.Helper do
   """
   @spec estimated_addresses_count() :: non_neg_integer()
   def estimated_addresses_count do
-    count = estimated_count_from("addresses")
+    count = estimated_count_from("addresses", api?: true)
 
     if is_nil(count), do: 0, else: count
   end
@@ -222,7 +222,7 @@ defmodule Explorer.Chain.Cache.Counters.Helper do
   """
   @spec estimated_transactions_count() :: non_neg_integer()
   def estimated_transactions_count do
-    count = estimated_count_from("transactions")
+    count = estimated_count_from("transactions", api?: true)
 
     if is_nil(count), do: 0, else: count
   end
@@ -243,7 +243,7 @@ defmodule Explorer.Chain.Cache.Counters.Helper do
   """
   @spec estimated_blocks_count() :: non_neg_integer()
   def estimated_blocks_count do
-    count = estimated_count_from("blocks")
+    count = estimated_count_from("blocks", api?: true)
 
     if is_nil(count), do: 0, else: trunc(count * 0.90)
   end
@@ -260,7 +260,7 @@ defmodule Explorer.Chain.Cache.Counters.Helper do
   """
   @spec estimated_pending_block_operations_count() :: non_neg_integer()
   def estimated_pending_block_operations_count do
-    count = estimated_count_from("pending_block_operations")
+    count = estimated_count_from("pending_block_operations", api?: true)
 
     if is_nil(count), do: 0, else: max(count, 0)
   end
@@ -277,7 +277,7 @@ defmodule Explorer.Chain.Cache.Counters.Helper do
   """
   @spec estimated_pending_transaction_operations_count() :: non_neg_integer()
   def estimated_pending_transaction_operations_count do
-    count = estimated_count_from("pending_transaction_operations")
+    count = estimated_count_from("pending_transaction_operations", api?: true)
 
     if is_nil(count), do: 0, else: max(count, 0)
   end

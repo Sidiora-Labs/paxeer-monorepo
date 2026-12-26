@@ -163,7 +163,7 @@ defmodule Explorer.Chain do
         |> Transaction.transactions_with_token_transfers_direction(address_hash)
         |> Transaction.preload_token_transfers(address_hash)
         |> Transaction.handle_paging_options(paging_options)
-        |> Repo.all()
+        |> select_repo(options).all()
     end
   end
 
@@ -276,7 +276,7 @@ defmodule Explorer.Chain do
         |> Transaction.transactions_with_token_transfers(token_hash)
         |> Transaction.preload_token_transfers(address_hash)
         |> Transaction.handle_paging_options(paging_options)
-        |> Repo.all()
+        |> select_repo(options).all()
     end
   end
 
@@ -545,7 +545,7 @@ defmodule Explorer.Chain do
   """
   @spec finished_indexing_internal_transactions?([api?]) :: boolean()
   def finished_indexing_internal_transactions?(options \\ []) do
-    if indexer_running?() and internal_transactions_fetcher_running?() do
+    if indexer_running?(options) and internal_transactions_fetcher_running?(options) do
       json_rpc_named_arguments = Application.fetch_env!(:indexer, :json_rpc_named_arguments)
       variant = Keyword.fetch!(json_rpc_named_arguments, :variant)
 
@@ -624,8 +624,8 @@ defmodule Explorer.Chain do
   """
   @spec finished_indexing?([api?]) :: boolean()
   def finished_indexing?(options \\ []) do
-    if indexer_running?() do
-      indexed_ratio = indexed_ratio_blocks()
+    if indexer_running?(options) do
+      indexed_ratio = indexed_ratio_blocks(options)
 
       case finished_indexing_from_ratio?(indexed_ratio) do
         false -> false
@@ -1077,10 +1077,10 @@ defmodule Explorer.Chain do
       Decimal.new(1)
 
   """
-  @spec indexed_ratio_blocks() :: Decimal.t()
-  def indexed_ratio_blocks do
-    if indexer_running?() do
-      %{min: min_saved_block_number, max: max_saved_block_number} = BlockNumber.get_all()
+  @spec indexed_ratio_blocks([api?]) :: Decimal.t()
+  def indexed_ratio_blocks(options \\ []) do
+    if indexer_running?(options) do
+      %{min: min_saved_block_number, max: max_saved_block_number} = BlockNumber.bounds(options)
 
       min_blockchain_block_number =
         RangesHelper.get_min_block_number_from_range_string(Application.get_env(:indexer, :block_ranges))
@@ -1108,10 +1108,10 @@ defmodule Explorer.Chain do
     end
   end
 
-  @spec indexed_ratio_internal_transactions() :: Decimal.t()
-  def indexed_ratio_internal_transactions do
-    if indexer_running?() and internal_transactions_fetcher_running?() do
-      %{max: max_saved_block_number} = BlockNumber.get_all()
+  @spec indexed_ratio_internal_transactions([api?]) :: Decimal.t()
+  def indexed_ratio_internal_transactions(options \\ []) do
+    if indexer_running?(options) and internal_transactions_fetcher_running?(options) do
+      %{max: max_saved_block_number} = BlockNumber.bounds(options)
 
       pending_ops_count =
         case PendingOperationsHelper.pending_operations_type() do
@@ -1203,7 +1203,7 @@ defmodule Explorer.Chain do
       nil ->
         elements = fetch_blocks(block_type, paging_options, necessity_by_association, options)
 
-        Blocks.update(elements)
+        Blocks.update(elements, options)
 
         elements
 
@@ -1217,7 +1217,7 @@ defmodule Explorer.Chain do
       nil ->
         elements = fetch_blocks(block_type, paging_options, necessity_by_association, options)
 
-        Uncles.update(elements)
+        Uncles.update(elements, options)
 
         elements
 
@@ -1325,23 +1325,23 @@ defmodule Explorer.Chain do
     select_repo(options).one!(query)
   end
 
-  @spec indexer_running?() :: boolean()
-  defp indexer_running? do
+  @spec indexer_running?([api?]) :: boolean()
+  defp indexer_running?(options) do
     Application.get_env(:indexer, Indexer.Supervisor)[:enabled] or
-      match?({:ok, _, _}, HealthHelper.last_db_block_status())
+      match?({:ok, _, _}, HealthHelper.last_db_block_status(options))
   end
 
-  @spec internal_transactions_fetcher_running?() :: boolean()
-  defp internal_transactions_fetcher_running? do
+  @spec internal_transactions_fetcher_running?([api?]) :: boolean()
+  defp internal_transactions_fetcher_running?(options) do
     not Application.get_env(:indexer, Indexer.Fetcher.InternalTransaction.Supervisor)[:disabled?] or
-      match?({:ok, _, _}, last_db_internal_transaction_block_status())
+      match?({:ok, _, _}, last_db_internal_transaction_block_status(options))
   end
 
-  @spec last_db_internal_transaction_block_status() ::
+  @spec last_db_internal_transaction_block_status([api?]) ::
           {:ok, Block.block_number(), DateTime.t()}
           | {:stale, Block.block_number(), DateTime.t()}
           | {:error, :no_blocks}
-  defp last_db_internal_transaction_block_status do
+  defp last_db_internal_transaction_block_status(options) do
     it_query =
       from(internal_transaction in InternalTransaction,
         select: internal_transaction.block_number,
@@ -1351,7 +1351,7 @@ defmodule Explorer.Chain do
 
     last_it_block_number =
       it_query
-      |> Repo.one()
+      |> select_repo(options).one()
 
     if is_nil(last_it_block_number) do
       {:error, :no_blocks}
@@ -1363,7 +1363,7 @@ defmodule Explorer.Chain do
         )
 
       block_query
-      |> Repo.one()
+      |> select_repo(options).one()
       |> HealthHelper.block_status()
     end
   end

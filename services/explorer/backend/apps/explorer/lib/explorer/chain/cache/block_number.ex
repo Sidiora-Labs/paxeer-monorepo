@@ -19,6 +19,18 @@ defmodule Explorer.Chain.Cache.BlockNumber do
 
   def handle_update(:max, old_value, new_value), do: {:ok, max(new_value, old_value)}
 
+  @doc "Use the same cache on the API, fetching cold entries from the page pool."
+  def bounds(options) do
+    if options[:api?] do
+      Map.new([:min, :max], fn key ->
+        value = ConCache.get(cache_name(), key) || fetch_from_db(key, options)
+        {key, value}
+      end)
+    else
+      get_all()
+    end
+  end
+
   # Handles cache misses by fetching block numbers from the database.
   #
   # When the cache is enabled, updates it with the fetched value. Otherwise,
@@ -32,7 +44,7 @@ defmodule Explorer.Chain.Cache.BlockNumber do
   # - `{:return, non_neg_integer()}` when caching is disabled
   @spec handle_fallback(key :: :min | :max) :: {:update, non_neg_integer()} | {:return, non_neg_integer()}
   defp handle_fallback(key) do
-    result = fetch_from_db(key)
+    result = fetch_from_db(key, [])
 
     if Application.get_env(:explorer, __MODULE__)[:enabled] do
       {:update, result}
@@ -48,11 +60,11 @@ defmodule Explorer.Chain.Cache.BlockNumber do
   #
   # ## Returns
   # - A non-negative integer representing the requested block number, or 0 if none found
-  @spec fetch_from_db(:min | :max) :: non_neg_integer()
-  defp fetch_from_db(key) do
+  @spec fetch_from_db(:min | :max, keyword()) :: non_neg_integer()
+  defp fetch_from_db(key, options) do
     case key do
-      :min -> Block.fetch_min_block_number()
-      :max -> Block.fetch_max_block_number()
+      :min -> Block.fetch_min_block_number(options)
+      :max -> Block.fetch_max_block_number(options)
     end
   end
 end

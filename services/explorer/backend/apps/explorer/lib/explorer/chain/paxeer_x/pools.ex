@@ -33,7 +33,7 @@ defmodule Explorer.Chain.PaxeerX.Pools do
             _ -> query
           end
 
-        query |> limit(^size(paging)) |> Repo.all() |> Enum.map(&detail/1)
+        query |> limit(^size(paging)) |> Repo.replica().all() |> Enum.map(&detail/1)
     end
   end
 
@@ -44,7 +44,7 @@ defmodule Explorer.Chain.PaxeerX.Pools do
         on: b.hash == p.block_hash and b.consensus,
         where: p.id == ^id and p.manager == ^manager
       )
-      |> Repo.one()
+      |> Repo.replica().one()
       |> case do
         nil -> nil
         pool -> detail(pool)
@@ -65,7 +65,7 @@ defmodule Explorer.Chain.PaxeerX.Pools do
       events_query(id, manager)
       |> where([e], e.event_name in ^names)
       |> page_events(paging)
-      |> Repo.all()
+      |> Repo.replica().all()
     else
       _ -> []
     end
@@ -78,7 +78,7 @@ defmodule Explorer.Chain.PaxeerX.Pools do
       where: r.market_id == ^market_id
     )
     |> page_events(paging)
-    |> Repo.all()
+    |> Repo.replica().all()
   end
 
   defp events_query(id, manager) do
@@ -115,7 +115,7 @@ defmodule Explorer.Chain.PaxeerX.Pools do
     state =
       events_query(pool.id, pool.manager)
       |> order_by([e], asc: e.block_number, asc: e.log_index, asc: e.transaction_hash)
-      |> Repo.all()
+      |> Repo.replica().all()
       |> Enum.reduce(pool.parameters, fn event, state ->
         state =
           Map.merge(

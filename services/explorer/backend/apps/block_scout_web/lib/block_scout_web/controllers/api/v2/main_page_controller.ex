@@ -1,5 +1,6 @@
 defmodule BlockScoutWeb.API.V2.MainPageController do
   use BlockScoutWeb, :controller
+  use BlockScoutWeb.API.V2.PaxeerX.PriceRead
 
   use Utils.CompileTimeEnvHelper,
     chain_identity: [:explorer, :chain_identity]
@@ -189,14 +190,23 @@ defmodule BlockScoutWeb.API.V2.MainPageController do
   """
   @spec indexing_status(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def indexing_status(conn, _params) do
-    indexed_ratio_blocks = Chain.indexed_ratio_blocks()
+    try do
+      json(conn, Repo.replica().checkout(&indexing_progress/0, timeout: 650))
+    rescue
+      _ in [DBConnection.ConnectionError, Postgrex.Error] -> json(conn, %{})
+    end
+  end
+
+  defp indexing_progress do
+    indexed_ratio_blocks = Chain.indexed_ratio_blocks(api?: true)
     finished_indexing_blocks = Chain.finished_indexing_from_ratio?(indexed_ratio_blocks)
 
-    json(conn, %{
+    %{
       finished_indexing_blocks: finished_indexing_blocks,
-      finished_indexing: Chain.finished_indexing?(api?: true),
+      finished_indexing: finished_indexing_blocks and Chain.finished_indexing_internal_transactions?(api?: true),
       indexed_blocks_ratio: indexed_ratio_blocks,
-      indexed_internal_transactions_ratio: if(finished_indexing_blocks, do: Chain.indexed_ratio_internal_transactions())
-    })
+      indexed_internal_transactions_ratio:
+        if(finished_indexing_blocks, do: Chain.indexed_ratio_internal_transactions(api?: true))
+    }
   end
 end

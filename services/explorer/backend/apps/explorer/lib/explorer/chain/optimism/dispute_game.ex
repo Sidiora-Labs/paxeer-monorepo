@@ -8,7 +8,7 @@ defmodule Explorer.Chain.Optimism.DisputeGame do
 
   alias Explorer.Chain.Cache.ChainId
   alias Explorer.Chain.{Data, Hash}
-  alias Explorer.{PagingOptions, Repo}
+  alias Explorer.PagingOptions
 
   @required_attrs ~w(index game_type address_hash created_at)a
   @optional_attrs ~w(extra_data resolved_at status)a
@@ -54,7 +54,7 @@ defmodule Explorer.Chain.Optimism.DisputeGame do
     Returns the last index written to op_dispute_games table. If there is no one, returns -1.
   """
   @spec get_last_known_index() :: integer()
-  def get_last_known_index do
+  def get_last_known_index(options \\ []) do
     query =
       from(game in __MODULE__,
         select: game.index,
@@ -63,7 +63,7 @@ defmodule Explorer.Chain.Optimism.DisputeGame do
       )
 
     query
-    |> Repo.one()
+    |> select_repo(options).one()
     |> Kernel.||(-1)
   end
 

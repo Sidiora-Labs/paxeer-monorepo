@@ -1,5 +1,6 @@
 defmodule BlockScoutWeb.API.V2.BlockController do
   use BlockScoutWeb, :controller
+  use BlockScoutWeb.API.V2.PaxeerX.PriceRead
 
   use Utils.CompileTimeEnvHelper,
     chain_type: [:explorer, :chain_type],

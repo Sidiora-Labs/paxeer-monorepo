@@ -1,5 +1,6 @@
 defmodule BlockScoutWeb.API.V2.StatsController do
   use BlockScoutWeb, :controller
+  use BlockScoutWeb.API.V2.PaxeerX.PriceRead
   use OpenApiSpex.ControllerSpecs
 
   use Utils.CompileTimeEnvHelper,
@@ -99,7 +100,7 @@ defmodule BlockScoutWeb.API.V2.StatsController do
     json(
       conn,
       %{
-        "total_blocks" => Chain.block_height() |> to_string(),
+        "total_blocks" => Chain.block_height(@api_true) |> to_string(),
         "total_addresses" => AddressesCount.fetch() |> to_string(),
         "total_transactions" => to_string(total_evm + total_submissions),
         "total_evm_transactions" => to_string(total_evm),
@@ -153,7 +154,7 @@ defmodule BlockScoutWeb.API.V2.StatsController do
 
   defp network_utilization_percentage do
     {gas_used, gas_limit} =
-      Enum.reduce(Chain.list_blocks(), {Decimal.new(0), Decimal.new(0)}, fn block, {gas_used, gas_limit} ->
+      Enum.reduce(Chain.list_blocks(@api_true), {Decimal.new(0), Decimal.new(0)}, fn block, {gas_used, gas_limit} ->
         {Decimal.add(gas_used, block.gas_used), Decimal.add(gas_limit, block.gas_limit)}
       end)
 

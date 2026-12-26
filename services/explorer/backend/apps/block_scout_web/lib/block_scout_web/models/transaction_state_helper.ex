@@ -8,7 +8,7 @@ defmodule BlockScoutWeb.Models.TransactionStateHelper do
   import Explorer.Chain.SmartContract, only: [burn_address_hash_string: 0]
   import Explorer.Chain.SmartContract.Proxy.Models.Implementation, only: [proxy_implementations_association: 0]
 
-  alias Explorer.{Chain, PagingOptions, Repo}
+  alias Explorer.{Chain, PagingOptions}
 
   alias Explorer.Chain.{
     Address.CoinBalance,
@@ -77,12 +77,12 @@ defmodule BlockScoutWeb.Models.TransactionStateHelper do
         api?: Keyword.get(options, :api?, false)
       )
       |> Enum.filter(&(&1.index <= transaction.index))
-      |> Repo.preload([:token_transfers, :internal_transactions])
+      |> Chain.select_repo(options).preload([:token_transfers, :internal_transactions])
 
     transaction =
       block_transactions
       |> Enum.find(&(&1.hash == transaction.hash))
-      |> Repo.preload(
+      |> Chain.select_repo(options).preload(
         token_transfers: [
           token: reputation_association(),
           from_address: [:scam_badge, :names, :smart_contract, proxy_implementations_association()],

@@ -4,6 +4,8 @@ import Config
 |> Path.join()
 |> Code.eval_file()
 
+config :explorer, :price_read_limit, ConfigHelper.parse_integer_env_var("PAXEER_X_PRICE_READ_LIMIT", 6)
+
 config :logger,
   backends: ConfigHelper.logger_backends()
 
