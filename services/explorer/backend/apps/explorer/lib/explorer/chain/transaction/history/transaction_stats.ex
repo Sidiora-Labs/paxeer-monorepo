@@ -17,13 +17,15 @@ defmodule Explorer.Chain.Transaction.History.TransactionStats do
   @typedoc """
   The recorded values of the chain performance stats for a single day.
    * `:date` - The date in UTC.
-   * `:number_of_transactions` - Number of transactions processed by the vm for a given date.
+   * `:number_of_transactions` - Stored daily total, including submissions when counted.
+   * `:price_submissions_count` - Native submissions in the total, or nil for an unknown split.
    * `:gas_used` - Gas used in transactions per single day
    * `:total_fee` - Total fee paid to validators from success transactions per single day
   """
   typed_schema "transaction_stats" do
     field(:date, :date)
     field(:number_of_transactions, :integer)
+    field(:price_submissions_count, :integer)
     field(:gas_used, :decimal)
     field(:total_fee, :decimal)
   end

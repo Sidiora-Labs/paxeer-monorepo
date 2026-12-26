@@ -100,16 +100,14 @@ defmodule Explorer.Chain.Cache.Counters.NewContractsCount do
   defp count_new_contracts do
     query =
       from(transaction in Transaction,
-        select: transaction,
+        join: address in assoc(transaction, :created_contract_address),
         where:
           transaction.status == ^:ok and
-            fragment(
-              "NOW() - ? at time zone 'UTC' <= interval '24 hours'",
-              transaction.created_contract_code_indexed_at
-            )
+            fragment("octet_length(?) > 1", address.contract_code) and
+            transaction.created_contract_code_indexed_at >= fragment("(NOW() AT TIME ZONE 'UTC') - interval '24 hours'"),
+        select: count(address.hash, :distinct)
       )
 
-    query
-    |> Repo.aggregate(:count, timeout: :infinity)
+    Repo.one(query, timeout: :infinity)
   end
 end
