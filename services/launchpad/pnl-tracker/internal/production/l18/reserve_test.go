@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -300,6 +301,10 @@ func TestReserveProofAndRemainder(t *testing.T) {
 	node.transfer(daily.Proof, actorA, actorC, 1000000)
 	_, err := run(OperatorBatch{Funding: []Funding{daily}, Reserves: []Reserve{base}})
 	check(err)
+	const originalDigest = "ee74b273e4bf0be4033aa3a2166bfa19c61b7363ca282e961ceb2fb33e795e8f"
+	if got := query(t, l, "SELECT digest FROM l18_inbox WHERE identity=$1", "fund:"+base.Proof); got != originalDigest {
+		t.Fatalf("Treasury reserve digest changed: %s", got)
+	}
 	if query(t, l, "SELECT proof FROM l18_funding WHERE day=$1", daily.Day) != daily.Proof {
 		t.Fatal("dated proof displaced")
 	}
@@ -366,5 +371,195 @@ func TestReserveProofAndRemainder(t *testing.T) {
 	check(err)
 	if liability.Status != "unfunded" {
 		t.Fatal(liability)
+	}
+}
+
+// Pin the approved address independently of the implementation.
+const testOperationsWallet = "0x12598f221f1e645322c7665537d4ab130281f51d"
+
+func reserveFeed(t *testing.T, s *SettlementService, batch OperatorBatch, day *time.Time) *OperatorFeed {
+	t.Helper()
+	raw, err := json.Marshal(batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed, err := s.DocumentFeed(raw, actorA, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed.now = func() time.Time { return *day }
+	return feed
+}
+
+func TestReserveSenderRestrictions(t *testing.T) {
+	ctx := context.Background()
+	fixture, node, s, _ := operatorFixture(t)
+	day := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
+	daily := funding()
+	base := Reserve{Proof: daily.Proof, Asset: USDL, FundedRaw: daily.FundedRaw, FirstDay: daily.Day, Allocations: []Allocation{{daily.Program, daily.Version, daily.FundedRaw}}}
+	empty := func(t *testing.T) {
+		t.Helper()
+		if got := query(t, fixture.ledger, "SELECT ((SELECT count(*) FROM l18_inbox) + (SELECT count(*) FROM l18_funding))::text"); got != "0" {
+			t.Fatalf("rejected document left %s rows", got)
+		}
+	}
+	for _, tc := range []struct {
+		name, from, to, second, firstDay string
+		raw                              int
+		want                             error
+	}{
+		{"third wallet", actorB, actorC, "", daily.Day, 1000000, ErrUnavailable},
+		{"wrong receiver", testOperationsWallet, actorB, "", daily.Day, 1000000, ErrUnavailable},
+		{"wrong amount", testOperationsWallet, actorC, "", daily.Day, 999999, ErrConflict},
+		{"late", testOperationsWallet, actorC, "", "2026-10-09", 1000000, ErrConflict},
+		{"two operations", testOperationsWallet, actorC, testOperationsWallet, daily.Day, 1000000, ErrConflict},
+		{"two Treasury", actorA, actorC, actorA, daily.Day, 1000000, ErrConflict},
+		{"both senders", actorA, actorC, testOperationsWallet, daily.Day, 1000000, ErrConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := base
+			r.FirstDay = tc.firstDay
+			node.transfer(r.Proof, tc.from, tc.to, tc.raw)
+			if tc.second != "" {
+				receipt := node.receipts[r.Proof].(map[string]any)
+				node.transfer(r.Proof, tc.second, tc.to, tc.raw)
+				second := node.receipts[r.Proof].(map[string]any)["logs"].([]any)[0].(map[string]any)
+				second["logIndex"] = "0x1"
+				receipt["logs"] = append(receipt["logs"].([]any), second)
+				node.receipts[r.Proof] = receipt
+			}
+			feed := reserveFeed(t, s, OperatorBatch{Reserves: []Reserve{r}}, &day)
+			if err := feed.RunOnce(ctx); !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+			empty(t)
+		})
+	}
+	t.Run("dated funding", func(t *testing.T) {
+		node.transfer(daily.Proof, testOperationsWallet, actorC, 1000000)
+		feed := reserveFeed(t, s, OperatorBatch{Funding: []Funding{daily}}, &day)
+		if err := feed.RunOnce(ctx); !errors.Is(err, ErrUnavailable) {
+			t.Fatal("dated funding from operations", err)
+		}
+		empty(t)
+	})
+	t.Run("unknown payer", func(t *testing.T) {
+		raw, err := json.Marshal(OperatorBatch{Reserves: []Reserve{base}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw = bytes.Replace(raw, []byte(`"proof":`), []byte(`"payer":"`+actorB+`","proof":`), 1)
+		if _, err = s.DocumentFeed(raw, actorA, ""); !errors.Is(err, ErrInvalid) {
+			t.Fatal("payer field", err)
+		}
+		empty(t)
+	})
+}
+
+func TestReserveOperationsTopUp(t *testing.T) {
+	ctx := context.Background()
+	fixture, node, s, _ := operatorFixture(t)
+	counter := &depositCounter{RPC: node}
+	s.authority.creator.rpc = counter
+	day := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
+	daily := funding()
+	old := Reserve{Proof: daily.Proof, Asset: USDL, FundedRaw: daily.FundedRaw, FirstDay: daily.Day, Allocations: []Allocation{{daily.Program, daily.Version, daily.FundedRaw}}}
+	node.transfer(old.Proof, actorA, actorC, 1000000)
+	batch := OperatorBatch{Reserves: []Reserve{old}}
+	if err := reserveFeed(t, s, batch, &day).RunOnce(ctx); err != nil || counter.reads.Load() != 1 {
+		t.Fatal("Treasury deposit", err, counter.reads.Load())
+	}
+	// The first application already checked tomorrow. Advance to open a fresh day.
+	day = day.AddDate(0, 0, 1)
+	top := old
+	top.Proof = fmt.Sprintf("0x%064x", 2)
+	top.FirstDay = day.Format(time.DateOnly)
+	top.LastDay = top.FirstDay
+	node.transfer(top.Proof, testOperationsWallet, actorC, 1000000)
+	batch.Reserves = append(batch.Reserves, top)
+	if err := reserveFeed(t, s, batch, &day).RunOnce(ctx); err != nil || counter.reads.Load() != 2 {
+		t.Fatal("operations top-up", err, counter.reads.Load())
+	}
+	l := fixture.ledger
+	snapshot := "SELECT jsonb_agg(to_jsonb(f) ORDER BY day)::text FROM l18_funding f"
+	before := query(t, l, snapshot)
+	if got := query(t, l, "SELECT count(*)::text FROM l18_funding WHERE funded=1000000 AND treasury=$1", daily.Treasury); got != "2" || !strings.Contains(before, top.Proof) {
+		t.Fatal("missing draw or changed Treasury", before)
+	}
+	restarted, err := NewRuntimeLedger(l.pool, l.schema, l.service, s.authority, l.epochGuard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err = NewSettlementService(restarted, s.authority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = reserveFeed(t, s, batch, &day).RunOnce(ctx); err != nil || counter.reads.Load() != 2 || query(t, restarted, snapshot) != before {
+		t.Fatal("restart changed draws or reread receipt", err, counter.reads.Load())
+	}
+	batch.Reserves[1].LastDay = "2026-10-12"
+	if err = reserveFeed(t, s, batch, &day).RunOnce(ctx); !errors.Is(err, ErrConflict) || counter.reads.Load() != 2 {
+		t.Fatal("changed last day", err, counter.reads.Load())
+	}
+}
+
+func TestReserveOperationsNineDays(t *testing.T) {
+	ctx := context.Background()
+	fixture, node, s, _ := operatorFixture(t)
+	daily := funding()
+	cash, err := s.authority.Program(daily.Program, daily.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cash.ID, cash.DailyCapRaw, cash.CashbackBPS, cash.CashbackStartHeight = "cashback", "100000000", 100, "1"
+	ref := cash
+	ref.ID, ref.CashbackBPS = "referral", 0
+	for _, p := range []Program{cash, ref} {
+		s.authority.programs[fingerprint([]string{p.ID, p.Version})] = p
+	}
+	day := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	r := Reserve{Proof: daily.Proof, Asset: USDL, FundedRaw: "1800000000", FirstDay: "2026-12-26", LastDay: "2027-01-03",
+		Allocations: []Allocation{{cash.ID, cash.Version, "100000000"}, {ref.ID, ref.Version, "100000000"}}}
+	node.transfer(r.Proof, testOperationsWallet, actorC, 1800000000)
+	feed := reserveFeed(t, s, OperatorBatch{Reserves: []Reserve{r}}, &day)
+	for n := 1; n <= 9; n++ {
+		if err = feed.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err = feed.ReserveCheck(false)(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := query(t, fixture.ledger, "SELECT string_agg(program || '=' || funded::text, ',' ORDER BY program) FROM l18_funding WHERE day=$1 AND treasury=$2", day.Format(time.DateOnly), cash.Treasury); got != "cashback=100000000,referral=100000000" {
+			t.Fatalf("day %d draws: %s", n, got)
+		}
+		err = feed.ReserveCheck(true)(ctx)
+		if n < 9 && err != nil || n == 9 && (err == nil || !strings.Contains(err.Error(), "2027-01-04")) {
+			t.Fatalf("day %d tomorrow check: %v", n, err)
+		}
+		day = day.AddDate(0, 0, 1)
+	}
+	if got := query(t, fixture.ledger, "SELECT sum(funded)::text FROM l18_funding"); got != r.FundedRaw {
+		t.Fatal("total draws", got)
+	}
+	if err = feed.RunOnce(ctx); err != nil || feed.ReserveCheck(false)(ctx) == nil || query(t, fixture.ledger, "SELECT count(*)::text FROM l18_funding") != "18" {
+		t.Fatal("day ten must remain unfunded", err)
+	}
+}
+
+func TestReserveTreasuryEqualOperationsWallet(t *testing.T) {
+	ctx := context.Background()
+	_, node, s, _ := operatorFixture(t)
+	daily := funding()
+	program, err := s.authority.Program(daily.Program, daily.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	program.Treasury = testOperationsWallet
+	s.authority.programs[fingerprint([]string{program.ID, program.Version})] = program
+	reserve := Reserve{Proof: daily.Proof, Asset: USDL, FundedRaw: daily.FundedRaw, FirstDay: daily.Day, Allocations: []Allocation{{daily.Program, daily.Version, daily.FundedRaw}}}
+	node.transfer(reserve.Proof, testOperationsWallet, program.Custody, 1000000)
+	day := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
+	if err = reserveFeed(t, s, OperatorBatch{Reserves: []Reserve{reserve}}, &day).RunOnce(ctx); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -12,8 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Reserve holds a single transfer. Programme configuration supplies the
-// treasury, custody, adapter and caps, so the document cannot override them.
+// Reserve holds one transfer from the programme Treasury or the fixed
+// operations wallet. The document cannot select a sender or override the
+// programme's custody, adapter or caps.
 type Reserve struct {
 	Proof       string       `json:"proof"`
 	Asset       string       `json:"asset"`
@@ -230,7 +231,8 @@ func (f *OperatorFeed) bindReserves(ctx context.Context, tx pgx.Tx, reserves []R
 		if !duplicate {
 			// Bound external work while holding the proof claim.
 			bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
-			err = f.service.authority.verifyDeposit(bounded, programs[0], r.Proof, r.FundedRaw, "", r.FirstDay)
+			senders := []string{programs[0].Treasury, operationsWallet}
+			err = f.service.authority.verifyDeposit(bounded, programs[0], r.Proof, r.FundedRaw, "", r.FirstDay, senders)
 			cancel()
 			if err != nil {
 				return nil, err
