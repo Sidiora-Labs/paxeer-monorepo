@@ -17,6 +17,8 @@ on:
       - sdk/launchpad/**
       - deploy/launchpad/**
       - services/platform/perps-data/**
+      - services/platform/hosted/indexer/**
+      - docker/platform-indexer/**
       - tools/deploy/**
       - .github/workflows/offchain-images.yml
   workflow_dispatch:

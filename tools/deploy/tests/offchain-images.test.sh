@@ -26,6 +26,11 @@ sha=0123456789ab
 run() { env -u REVIEWED_BUILD_IMAGE -u REVIEWED_RUNTIME_IMAGE -u PERPS_BUILD_IMAGE -u PERPS_RUNTIME_IMAGE BUILD_SHA=$sha "$@"; }
 args_of() { jq -r --arg n "$2" '.[] | select(.name == $n) | .build_args' <<<"$1"; }
 
+if out=$(run bash "$script" --check 2>&1); then fail "--check must require the indexer Dockerfile"; fi
+grep -q '^platform-indexer:' <<<"$out" || fail "--check must name platform-indexer: $out"
+mkdir -p "$work/docker/platform-indexer"
+cp "$repo/docker/platform-indexer/Dockerfile" "$work/docker/platform-indexer/"
+
 # imageTableCoversTheRegistryOfTheTradingData: every shared-Dockerfile service except replay has exactly one matching image.
 imageTableCoversTheRegistryOfTheTradingData() {
 	local matrix problems
@@ -99,6 +104,9 @@ lp_names=$(jq -r '.[] | select(.name | startswith("launchpad-")) | .name' <<<"$m
 
 # the repository variable names reach the launchpad and perps rows
 m=$(run env REVIEWED_BUILD_IMAGE=rb@sha256:1 REVIEWED_RUNTIME_IMAGE=rr@sha256:2 PERPS_BUILD_IMAGE=pb@sha256:3 bash "$script" --matrix)
+jq -e '[.[] | select(.name == "platform-indexer")] == [{
+	name: "platform-indexer", context: ".", dockerfile: "docker/platform-indexer/Dockerfile", target: "", build_args: ""
+}]' <<<"$m" >/dev/null || fail "platform-indexer must build the final stage without arguments"
 [ "$(args_of "$m" launchpad-media-metadata)" = $'SERVICE=metadata\nBIN=metadatad\nBUILD_IMAGE=rb@sha256:1\nRUNTIME_IMAGE=rr@sha256:2' ] || fail "metadata args: $(args_of "$m" launchpad-media-metadata)"
 [ "$(args_of "$m" perps-gateway)" = $'SERVICE=perps-gateway\nBUILD_IMAGE=pb@sha256:3' ] || fail "perps args: $(args_of "$m" perps-gateway)"
 
@@ -165,7 +173,9 @@ grep -q '^::error title=launchpad-web::.*NEXT_PUBLIC_DATA_API_URL' "$work/plan.e
 planned=$(sed -n 's/^images=//p' "$work/plan.out")
 [ "$planned" = "$(jq -c 'map(select(.name != "launchpad-web"))' <<<"$full")" ] || fail "--plan images differ from --matrix: $planned"
 mv "$work/deploy" "$work/deploy.away" && mv "$work/services" "$work/services.away"
+mv "$work/docker" "$work/docker.away"
 if out=$(run bash "$script" --plan 2>/dev/null); then fail "--plan must exit 1 when no row passes: $out"; fi
+mv "$work/docker.away" "$work/docker"
 mv "$work/deploy.away" "$work/deploy" && mv "$work/services.away" "$work/services"
 printf '%s\n' "$pristine" > "$manifest"
 
