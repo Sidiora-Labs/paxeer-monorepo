@@ -66,10 +66,11 @@ interface Props {
   countersQuery: AddressCountersQuery;
   nameTags?: Array<Tag>;
   verifiedTwin?: string;
+  hideProxy?: boolean;
   isLoading?: boolean;
 }
 
-const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, verifiedTwin }: Props) => {
+const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, verifiedTwin, hideProxy }: Props) => {
   const router = useRouter();
 
   const addressHash = getQueryParamString(router.query.hash);
@@ -139,7 +140,12 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, veri
             <AddressNetWorth addressData={ addressQuery.data } addressHash={ addressHash } isLoading={ isLoading }/>
           </SummaryItem>
         ) }
-        { data.has_tokens && addressQuery.data && <SummaryItem label="Token holdings"><TokenSelect/></SummaryItem> }
+        { data.has_tokens && addressQuery.data && (
+          <SummaryItem label="Token holdings">
+            { /* Reserve the mobile selector's 44px touch target and 4px top margin while balances load. */ }
+            <Box display="flow-root" minH={{ base: '48px', lg: 'auto' }}><TokenSelect/></Box>
+          </SummaryItem>
+        ) }
       </Box>
     </SummaryCard>
   );
@@ -212,7 +218,7 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, veri
           { addressType === 'contract' ? 'Smart contract' : 'Externally owned account' }
         </SummaryItem>
       ) }
-      { !hasUnifiedAccount && data.is_contract && !isLoading && (
+      { data.is_contract && !isLoading && !hideProxy && (
         <SummaryItem label="Source code">
           { verifiedTwin ? (
             <Flex wrap="wrap" gap={ 1 }>
@@ -222,7 +228,7 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, veri
           ) : verificationStatus }
         </SummaryItem>
       ) }
-      { addressQuery.data?.proxy_type && !isLoading && <SummaryItem label="Proxy type">{ addressQuery.data.proxy_type }</SummaryItem> }
+      { !hideProxy && addressQuery.data?.proxy_type && !isLoading && <SummaryItem label="Proxy type">{ addressQuery.data.proxy_type }</SummaryItem> }
       { data.block_number_balance_updated_at != null && (
         <SummaryItem label="Last balance update">
           <BlockEntity number={ data.block_number_balance_updated_at } isLoading={ isLoading }/>
@@ -268,7 +274,7 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, veri
             <AddressEntity address={{ hash: data.hash }} noIcon noLink/>
           </ScanKeyValue>
         ) }
-        { !isLoading && data.is_contract && data.implementations && data.implementations.length > 0 && (
+        { !hideProxy && !isLoading && data.is_contract && data.implementations && data.implementations.length > 0 && (
           <AddressImplementations
             data={ data.implementations }
             isLoading={ isLoading }

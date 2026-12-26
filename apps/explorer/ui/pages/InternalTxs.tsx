@@ -26,6 +26,7 @@ const InternalTxs = () => {
       <TextAd/>
       <TransactionSection>
         <TableCard
+          historical={ !isPlaceholderData && !isError && !debouncedSearchTerm && !pagination.hasNextPage && pagination.page === 1 }
           summary={ isPlaceholderData || isError ? 'Internal transactions' : summary }
           actions={ (
             <PageFilterInput

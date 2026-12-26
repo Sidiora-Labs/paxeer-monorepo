@@ -102,7 +102,8 @@ describe('TokenDetails', () => {
     const { container } = render(<TokenDetails tokenQuery={ query(tokenInfoERC20b) }/>);
 
     expect(cardRows(container, 'Other Info')[0]).toBe('Token contract (with 6 decimals)');
-    expect(container.querySelector('[data-token-contract] [data-entity-kind="address"]')).not.toBeNull();
+    expect(container.querySelector('[data-token-contract] [data-entity-kind="address"]')?.textContent)
+      .toContain(`${ HASH.slice(0, 12) }...${ HASH.slice(-4) }`);
   });
 
   it('keeps all market tiles with dashes when their API fields are absent', () => {

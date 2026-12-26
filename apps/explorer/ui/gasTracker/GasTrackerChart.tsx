@@ -8,6 +8,7 @@ import { STATS_CHARTS_SECTION_GAS } from 'stubs/stats';
 import { Link } from 'toolkit/chakra/link';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import ChartWidgetContainer from 'ui/stats/ChartWidgetContainer';
+import { isPaxscanStats } from 'ui/stats/useStatsService';
 
 const GAS_PRICE_CHART_ID = 'averageGasPrice';
 
@@ -15,6 +16,7 @@ const GasTrackerChart = () => {
   const [ isChartLoadingError, setChartLoadingError ] = React.useState(false);
   const { data, isPlaceholderData, isError } = useApiQuery('stats:lines', {
     queryOptions: {
+      ...(isPaxscanStats && { throwOnError: false }),
       placeholderData: {
         sections: [ STATS_CHARTS_SECTION_GAS ],
       },

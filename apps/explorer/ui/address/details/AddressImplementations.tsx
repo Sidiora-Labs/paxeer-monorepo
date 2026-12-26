@@ -46,6 +46,7 @@ const AddressImplementations = ({ data, isLoading, proxyType }: Props) => {
               is_contract: true,
             }}
             isLoading={ isLoading }
+            truncation="constant_long"
             noIcon
           />
         )) }

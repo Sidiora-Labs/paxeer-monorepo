@@ -17,9 +17,10 @@ import ChartWidgetContainer from './ChartWidgetContainer';
 import { getStatsSectionAnchorId } from './constants';
 import { findExplorerChart } from './explorerCharts';
 import ExplorerChartWidget from './ExplorerChartWidget';
-import useStatsService from './useStatsService';
+import useStatsService, { isPaxscanStats } from './useStatsService';
 
 type Props = {
+  onLineError?: (id: string) => void;
   initialFilterQuery: string;
   isError: boolean;
   isPlaceholderData: boolean;
@@ -29,7 +30,9 @@ type Props = {
   selectedSectionId: string;
 };
 
-const ChartsWidgetsList = ({ isError, isPlaceholderData, charts, interval, initialFilterQuery, sections, selectedSectionId }: Props) => {
+const ChartsWidgetsList = ({
+  onLineError, isError, isPlaceholderData, charts, interval, initialFilterQuery, sections, selectedSectionId,
+}: Props) => {
   const hasStatsService = useStatsService();
   const [ isSomeChartLoadingError, setIsSomeChartLoadingError ] = useState(false);
   const hasCharts = sections?.some((section) => section.charts.length > 0);
@@ -130,7 +133,7 @@ const ChartsWidgetsList = ({ isError, isPlaceholderData, charts, interval, initi
                       </Card.Root>
                     );
                   }
-                  const explorerChart = findExplorerChart(chart.id, hasStatsService);
+                  const explorerChart = findExplorerChart(chart.id, hasStatsService, isPaxscanStats);
                   const href = { pathname: '/stats/[id]', query: { id: chart.id, ...(chain?.id ? { chain_id: chain.id } : {}) } } as const;
                   return explorerChart ? <ExplorerChartWidget href={ href } key={ chart.id } chart={ explorerChart } interval={ interval }/> : (
                     <ChartWidgetContainer
@@ -140,7 +143,7 @@ const ChartsWidgetsList = ({ isError, isPlaceholderData, charts, interval, initi
                       description={ chart.description }
                       interval={ interval }
                       isPlaceholderData={ isPlaceholderData }
-                      onLoadingError={ handleChartLoadingError }
+                      onLoadingError={ onLineError || handleChartLoadingError }
                       href={ href }
                     />
                   );
