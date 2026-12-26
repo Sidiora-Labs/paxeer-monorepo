@@ -1,6 +1,6 @@
 {
   "name": "@sidioralabs/paxeer-names-cli",
-  "version": "0.1.0",
+  "version": "0.2.2",
   "description": "Publish and verify content-addressed Paxeer sites",
   "license": "Apache-2.0",
   "packageManager": "pnpm@10.15.1",
@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.922.0",
-    "@sidioralabs/paxeer-names": "0.1.0",
+    "@sidioralabs/paxeer-names": "0.2.2",
     "viem": "^2.38.5"
   },
   "devDependencies": {

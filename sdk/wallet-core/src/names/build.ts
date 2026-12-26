@@ -1,4 +1,6 @@
 import { ethers } from 'ethers';
+import { DEFAULT_NAMES_RESOLVER } from './config.js';
+import { nativeNamesAbi, requireNameWrite } from './native.js';
 import {
   controllerAbi,
   erc721Abi,
@@ -84,7 +86,14 @@ export type NameSingleBuild = DeepReadonly<
           facts: { price: PriceResult };
         }
       | {
+          operation: 'approval' | 'recordsApproval';
+          inputs: { operator: string; approved: boolean };
+          notice: string;
+          facts: Record<string, never>;
+        }
+      | {
           operation: 'transfer';
+          notice: string;
           inputs: { domain: PNSDetailedDomain; newOwner: string; tokenId: bigint };
           facts: { owner: string };
         }
@@ -153,6 +162,16 @@ async function assertChain(ports: NamesPorts, provider: ethers.Provider): Promis
     throw new NameBuildStaleError('chain');
 }
 
+async function nameNonce(provider: ethers.Provider, account: string) {
+  try {
+    return await provider.getTransactionCount(account, 'pending');
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes('pending served by sequencer'))
+      throw error;
+    return provider.getTransactionCount(account, 'latest');
+  }
+}
+
 function controller(provider: ethers.Provider, address: string) {
   return new ethers.Contract(address, commitmentAbi, provider);
 }
@@ -198,12 +217,16 @@ export async function buildRenewName(
 ): Promise<NameSingleBuild> {
   const contracts = readPnsContracts(ports);
   await assertChain(ports, provider);
+  await requireNameWrite(ports, provider, {
+    duration: BigInt(durationSeconds),
+    renewal: label,
+  });
   const price = await priceOf(
     controller(provider, contracts.controller),
     label,
     BigInt(durationSeconds)
   );
-  const nonce = await provider.getTransactionCount(account, 'pending');
+  const nonce = await nameNonce(provider, account);
   return remember({
     operation: 'renew',
     account,
@@ -231,13 +254,20 @@ export async function buildTransferName(
   const token = domain.tokens?.find((entry) => entry.type === 'NATIVE_DOMAIN_TOKEN');
   if (!token) throw new Error('No transferable token found for this domain');
   await assertChain(ports, provider);
+  if (
+    readPnsContracts(ports).controller === DEFAULT_NAMES_RESOLVER &&
+    token.contract_hash.toLowerCase() !== DEFAULT_NAMES_RESOLVER
+  )
+    throw new Error('Unexpected name token contract.');
+  await requireNameWrite(ports, provider);
   const tokenId = BigInt(token.id);
   const nft = new ethers.Contract(token.contract_hash, erc721Abi, provider);
   const owner: string = await nft.getFunction('ownerOf')(tokenId);
   if (owner.toLowerCase() !== account.toLowerCase()) throw new NameBuildStaleError('owner');
-  const nonce = await provider.getTransactionCount(account, 'pending');
+  const nonce = await nameNonce(provider, account);
   return remember({
     operation: 'transfer',
+    notice: 'Transferring this name clears its records and ends its subnames.',
     account,
     chainId: ports.chainId,
     inputs: { domain: structuredClone(domain), newOwner, tokenId },
@@ -264,9 +294,10 @@ export async function buildSetWebsite(
     throw new TypeError('Contenthash digest must be a 32-byte 0x-hex string');
   await assertChain(ports, provider);
   const node = ethers.namehash(`${label}.${PNS_TLD}`);
+  await requireNameWrite(ports, provider, { node });
   const resolver = new ethers.Contract(contracts.publicResolver, resolverAbi, provider);
   const record: string = await resolver.getFunction('contenthash')(node);
-  const nonce = await provider.getTransactionCount(account, 'pending');
+  const nonce = await nameNonce(provider, account);
   const hash = `0x${PAXEER_CONTENTHASH_TAG.toString(16)}${digest.slice(2).toLowerCase()}`;
   return remember({
     operation: 'website',
@@ -292,7 +323,8 @@ export async function buildSetPrimaryName(
 ): Promise<NameSingleBuild> {
   const contracts = readPnsContracts(ports);
   await assertChain(ports, provider);
-  const nonce = await provider.getTransactionCount(account, 'pending');
+  await requireNameWrite(ports, provider, { node: ethers.namehash(fullName) });
+  const nonce = await nameNonce(provider, account);
   return remember({
     operation: 'primary',
     account,
@@ -331,6 +363,9 @@ export async function buildRegisterName(
 ): Promise<NameRegistrationBuild> {
   const contracts = readPnsContracts(ports);
   await assertChain(ports, provider);
+  await requireNameWrite(ports, provider, {
+    duration: BigInt(durationSeconds),
+  });
   const contract = controller(provider, contracts.controller);
   if (!(await contract.getFunction('available')(label)))
     throw new NameBuildStaleError('availability');
@@ -338,7 +373,7 @@ export async function buildRegisterName(
     priceOf(contract, label, BigInt(durationSeconds)),
     contract.getFunction('minCommitmentAge')() as Promise<bigint>,
     contract.getFunction('maxCommitmentAge')() as Promise<bigint>,
-    provider.getTransactionCount(account, 'pending'),
+    nameNonce(provider, account),
   ]);
   const parameters = {
     label,
@@ -490,9 +525,12 @@ export async function completeRegisterName(
   validateRegistration(ports, account, registration);
   const saved = freeze(structuredClone(registration));
   await assertChain(ports, provider);
+  await requireNameWrite(ports, provider, {
+    duration: saved.duration,
+  });
   const state = await registrationState(provider, saved);
   if (state.status !== 'ready') return freeze(state);
-  const nonce = await provider.getTransactionCount(account, 'pending');
+  const nonce = await nameNonce(provider, account);
   const { price, committedAt, minCommitmentAge, maxCommitmentAge } = state;
   return freeze({
     status: 'ready' as const,
@@ -514,6 +552,62 @@ export async function completeRegisterName(
   });
 }
 
+async function buildApproval(
+  method: 'setApprovalForAll' | 'setRecordsApprovalForAll',
+  ports: NamesPorts,
+  provider: ethers.Provider,
+  account: string,
+  operator: string,
+  approved: boolean
+): Promise<NameSingleBuild> {
+  const to = readPnsContracts(ports).controller;
+  if (to !== DEFAULT_NAMES_RESOLVER) throw new Error('Approvals require the native names service.');
+  await assertChain(ports, provider);
+  await requireNameWrite(ports, provider);
+  const records = method === 'setRecordsApprovalForAll';
+  const permission = records ? 'change where your names lead and pay to' : 'move all your names';
+  const data = new ethers.Interface(nativeNamesAbi).encodeFunctionData(method, [
+    operator,
+    approved,
+  ]);
+  const nonce = await nameNonce(provider, account);
+  return remember({
+    operation: records ? 'recordsApproval' : 'approval',
+    account,
+    chainId: ports.chainId,
+    inputs: { operator, approved },
+    notice: approved
+      ? `This operator may ${permission}.`
+      : `Revoke this operator's permission to ${permission}.`,
+    facts: {},
+    transaction: transaction(ports, to, data, 0n, nonce),
+  });
+}
+
+export const buildSetApprovalForAll = buildApproval.bind(null, 'setApprovalForAll');
+export const buildSetRecordsApprovalForAll = buildApproval.bind(null, 'setRecordsApprovalForAll');
+
+function writeOptions(build: NameBuild) {
+  switch (build.operation) {
+    case 'commit':
+    case 'renew':
+      return {
+        duration: BigInt(build.inputs.durationSeconds),
+        renewal: build.operation === 'renew' ? build.inputs.label : undefined,
+      };
+    case 'register':
+      return {
+        duration: build.inputs.duration,
+      };
+    case 'website':
+      return { node: build.inputs.node };
+    case 'primary':
+      return { node: ethers.namehash(build.inputs.fullName) };
+    default:
+      return {};
+  }
+}
+
 export async function signNameBuild(
   ports: NamesPorts,
   signer: ethers.Signer,
@@ -525,8 +619,9 @@ export async function signNameBuild(
   const provider = signer.provider;
   if (!provider) throw new NameBuildStaleError('chain');
   await assertChain(ports, provider);
-  if ((await provider.getTransactionCount(build.account, 'pending')) !== build.transaction.nonce)
+  if ((await nameNonce(provider, build.account)) !== build.transaction.nonce)
     throw new NameBuildStaleError('nonce');
+  await requireNameWrite(ports, provider, writeOptions(build));
   if (build.operation === 'renew' || build.operation === 'commit') {
     const contract = controller(provider, build.transaction.to);
     if (
@@ -564,21 +659,27 @@ export async function signNameBuild(
   return response.hash;
 }
 
-export function nameReviews(
-  build: NameBuild
-): readonly {
+export function nameReviews(build: NameBuild): readonly {
   readonly kind: 'transaction';
+  readonly notice?: string;
   readonly account: string;
   readonly transaction: NameTransaction;
 }[] {
   assertBuilt(build);
   return freeze([
-    { kind: 'transaction' as const, account: build.account, transaction: build.transaction },
+    {
+      kind: 'transaction' as const,
+      account: build.account,
+      transaction: build.transaction,
+      ...('notice' in build ? { notice: build.notice } : {}),
+    },
   ]);
 }
 
 export function createNameBuilder(ports: NamesPorts) {
   return {
+    buildSetApprovalForAll: buildSetApprovalForAll.bind(null, ports),
+    buildSetRecordsApprovalForAll: buildSetRecordsApprovalForAll.bind(null, ports),
     buildRenewName: buildRenewName.bind(null, ports),
     buildTransferName: buildTransferName.bind(null, ports),
     buildSetWebsite: buildSetWebsite.bind(null, ports),

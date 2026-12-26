@@ -16,6 +16,7 @@ RELEASE_URL = "https://github.com/Sidiora-Labs/paxeer-monorepo/releases/download
 REGISTERED_PLAN_NAMES = {
     "CallerPaymentUpgrade": "v7.1.0",
     "MakerProtectionUpgrade": "v7.2.0",
+    "NamesUpgrade": "v7.4.0",
     "MergeUpgrade": "v7.0",
     "AnchorStoreDeleteUpgrade": "v7.0-anchor-store-delete",
 }
@@ -298,9 +299,13 @@ def validate_height(height, label):
 
 
 def node_plan_info(release_doc, plan_path, plan_height, name):
-    if name == REGISTERED_PLAN_NAMES["CallerPaymentUpgrade"]:
+    if name in (
+        REGISTERED_PLAN_NAMES["CallerPaymentUpgrade"],
+        REGISTERED_PLAN_NAMES["MakerProtectionUpgrade"],
+        REGISTERED_PLAN_NAMES["NamesUpgrade"],
+    ):
         if plan_path is not None:
-            raise ValueError("caller payment uses minor plan info without merge keys")
+            raise ValueError(f"{name} uses minor plan info without merge keys")
         return {"upgradeType": "minor"}
     info = None if release_doc is None else read_plan_info(release_doc)
     if plan_path is not None:

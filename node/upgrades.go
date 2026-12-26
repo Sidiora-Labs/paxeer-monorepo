@@ -47,6 +47,7 @@ import (
 	_ "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxledger"
 	_ "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxpay"
 	verifyprecompile "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxverify"
+	namesprecompile "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names"
 	putils "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/utils"
 	storetypes "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/store/types"
 	sdk "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types"
@@ -135,6 +136,7 @@ const AnchorStoreDeleteUpgrade = "v7.0-anchor-store-delete"
 const CallerPaymentUpgrade = launchpadprecompile.CallerPaymentUpgrade
 
 const MakerProtectionUpgrade = "v7.2.0"
+const NamesUpgrade = namesprecompile.NamesUpgrade
 
 // The governance voting periods the v6.10 plan writes. Every other governance
 // parameter, the deposit and the tally parameters among them, is left as the
@@ -238,6 +240,7 @@ func (app *App) RegisterUpgradeHandlers() {
 	app.UpgradeKeeper.SetUpgradeHandler(MakerProtectionUpgrade, func(_ sdk.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
 		return fromVM, nil
 	})
+	app.UpgradeKeeper.SetUpgradeHandler(NamesUpgrade, app.runNamesUpgrade)
 }
 
 func (app *App) runAnchorStoreDeleteUpgrade(ctx sdk.Context, plan upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
@@ -311,7 +314,7 @@ func (app *App) setPrecompileGates(goal2 bool) {
 	if app.customPrecompiles == nil {
 		return
 	}
-	gates := []evmkeeper.CustomPrecompileActivation{activationPrecompileGate(), v6120PrecompileGate(), mergePrecompileGate()}
+	gates := []evmkeeper.CustomPrecompileActivation{activationPrecompileGate(), v6120PrecompileGate(), mergePrecompileGate(), namesGate()}
 	if goal2 {
 		gates = append(gates, goal2PrecompileGate())
 	}

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Default names to 0x1028. Report activation, pause, foreign resolvers and contract errors.
+- Read chain term limits, support free terms and verify forward and reverse addresses.
+- Separate token and records approvals and explain transfer effects in reviews.
+
 ## 0.1.0
 
 - Document the eight API subpaths, add a payment example and omit token-bearing icon URLs and source maps.

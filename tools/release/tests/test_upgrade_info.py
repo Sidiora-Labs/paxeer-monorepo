@@ -32,13 +32,16 @@ def test_plan_name_table_matches_node_declarations():
     node = (ROOT / "node/upgrades.go").read_text()
     common = (ROOT / "precompiles/common/precompiles.go").read_text()
     payment = (ROOT / "precompiles/launchpad/order_payment.go").read_text()
-    symbols = "MergeUpgrade|AnchorStoreDeleteUpgrade|CallerPaymentUpgrade|MakerProtectionUpgrade"
+    names = (ROOT / "precompiles/names/layout.go").read_text()
+    assert "const NamesUpgrade = namesprecompile.NamesUpgrade" in node
+    symbols = "MergeUpgrade|AnchorStoreDeleteUpgrade|CallerPaymentUpgrade|MakerProtectionUpgrade|NamesUpgrade"
     declarations = dict(
-        re.findall(rf'^const ({symbols}) = "([^"]+)"$', node + "\n" + common + "\n" + payment, re.M)
+        re.findall(rf'^\s*(?:const )?({symbols}) = "([^"]+)"$', node + "\n" + common + "\n" + payment + "\n" + names, re.M)
     )
     assert declarations == {
         "CallerPaymentUpgrade": "v7.1.0",
         "MakerProtectionUpgrade": "v7.2.0",
+        "NamesUpgrade": "v7.4.0",
         "MergeUpgrade": "v7.0",
         "AnchorStoreDeleteUpgrade": "v7.0-anchor-store-delete",
     }
@@ -48,9 +51,9 @@ def test_plan_name_table_matches_node_declarations():
         assert f"SetUpgradeHandler({symbol}," in node
 
 
-def test_version_json_carries_caller_payment_plan():
+def test_version_json_carries_names_plan():
     identity = json.loads(TOOL.with_name("version.json").read_text())
-    assert identity == {"version": "v7.2.0", "upgrade": "v7.2.0"}
+    assert identity == {"version": "v7.4.0", "upgrade": "v7.4.0"}
     assert upgrade_info.release_identity() == identity
 
 
@@ -67,11 +70,11 @@ def test_release_separates_minor_plan_from_monorepo_asset(tmp_path):
     sums = tmp_path / "SHA256SUMS"
     sums.write_text(checksums)
     output = tmp_path / "release.json"
-    for arguments in ((), ("--name", "v7.2.0")):
+    for arguments in ((), ("--name", "v7.4.0")):
         result = run_release(TOOL, sums, "--tag", f"paxeer-network/{RELEASE_VERSION}", *arguments)
         assert result.returncode == 0, result.stderr
         document = json.loads(result.stdout)
-        assert document["name"] == "v7.2.0"
+        assert document["name"] == "v7.4.0"
         assert json.loads(document["info"]) == {
             "binaries": {
                 "linux/amd64": (
@@ -84,14 +87,14 @@ def test_release_separates_minor_plan_from_monorepo_asset(tmp_path):
         output.write_text(result.stdout)
         assert upgrade_info.release_document_name(
             output, checksums.split()[0], upgrade_info.release_identity()
-        ) == "v7.2.0"
+        ) == "v7.4.0"
     home = tmp_path / "home"
     command = [sys.executable, str(TOOL), "node", "--home", str(home),
                "--halt-height", "20", "--release-doc", str(output),
                "--sha256", checksums.split()[0]]
     subprocess.run(command, check=True)
     assert json.loads((home / "data/upgrade-info.json").read_text()) == {
-        "name": "v7.2.0", "height": 21, "info": '{"upgradeType":"minor"}',
+        "name": "v7.4.0", "height": 21, "info": '{"upgradeType":"minor"}',
     }
     assert run_release(TOOL, sums, "--name", "v7.0").returncode == 1
     result = subprocess.run(command + ["--plan-info", str(output)], capture_output=True)
@@ -179,7 +182,7 @@ def test_release_refuses_v7_without_writing_output(tmp_path):
     output = tmp_path / "release.json"
     result = run_release(TOOL, sums, "--name", "v7", "--out", str(output))
     assert result.returncode == 1
-    assert "name v7 is not the release upgrade v7.2.0" in result.stderr
+    assert "name v7 is not the release upgrade v7.4.0" in result.stderr
     assert result.stdout == ""
     assert not output.exists()
 
@@ -236,8 +239,9 @@ def test_workflow_greps_declaring_lines():
     match = re.search(r"if ! (grep .*?); then", workflow, re.S)
     assert match is not None
     command = match[1]
-    assert "^[[:space:]]*const " in command
-    assert "(MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade|CallerPaymentUpgrade|MakerProtectionUpgrade)" in command
+    assert "^[[:space:]]*(const )?" in command
+    assert "precompiles/names/layout.go" in command
+    assert "(MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade|CallerPaymentUpgrade|MakerProtectionUpgrade|NamesUpgrade)" in command
     assert "node/upgrades.go precompiles/common/precompiles.go" in command
     assert "node/upgrades_v6120.go" not in command
     for name in upgrade_info.REGISTERED_PLAN_NAMES.values():

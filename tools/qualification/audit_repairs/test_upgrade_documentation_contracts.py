@@ -62,6 +62,7 @@ SHARED_CONSTANTS = {
     "pcommon": "precompiles/common/precompiles.go",
     "precompiles": "precompiles/setup.go",
     "launchpadprecompile": "precompiles/launchpad/order_payment.go",
+    "namesprecompile": "precompiles/names/layout.go",
 }
 
 
@@ -82,11 +83,20 @@ def plan_value(name):
     expression = expressions[0]
     package, separator, shared = expression.partition(".")
     if separator and package in SHARED_CONSTANTS:
-        expressions = re.findall(
-            rf'^const {re.escape(shared)} = ("[^"\n]+")',
-            read(SHARED_CONSTANTS[package]),
-            re.MULTILINE,
-        )
+        source = read(SHARED_CONSTANTS[package])
+        if package == "namesprecompile":
+            blocks = re.findall(r"^const \(\n(.*?)^\)", source, re.MULTILINE | re.DOTALL)
+            expressions = re.findall(
+                rf"^[ \t]+{re.escape(shared)}[ \t]*=[ \t]*(.*)$",
+                "\n".join(blocks),
+                re.MULTILINE,
+            )
+        else:
+            expressions = re.findall(
+                rf'^const {re.escape(shared)} = ("[^"\n]+")',
+                source,
+                re.MULTILINE,
+            )
         assert len(expressions) == 1, f"missing shared plan constant: {shared}"
         expression = expressions[0]
     assert re.fullmatch(r'"[^"\n]+"', expression), expression

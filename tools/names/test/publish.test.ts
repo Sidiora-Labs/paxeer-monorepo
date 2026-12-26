@@ -37,12 +37,14 @@ async function fixture(t: TestContext) {
       credentials: { accessKeyId: 'test-access', secretAccessKey: 'test-secret' },
     },
     rpcUrl,
+    consensusRpcUrl: rpcUrl,
     resolver,
     privateKey,
   };
   const verifyOptions = {
     name: options.name,
     rpcUrl,
+    consensusRpcUrl: rpcUrl,
     resolver,
     publicBaseUrl: options.bucket.publicBaseUrl,
   };
@@ -174,3 +176,56 @@ async function verify_refuses_an_object_whose_hash_differs(t: TestContext) {
 test(publish_uploads_only_missing_objects_and_writes_the_manifest);
 test(publish_sets_the_contenthash_to_the_manifest_digest);
 test(verify_refuses_an_object_whose_hash_differs);
+
+test('publish refuses invalid names before uploads or signing', async (t) => {
+  const f = await fixture(t);
+  const initial = { ...f.state };
+  for (const [change, message] of [
+    [{ inactive: true }, /not active/],
+    [{ paused: true }, /paused/],
+    [{ frozen: true }, /frozen/],
+    [{ foreign: true }, /another resolver/],
+    [{ time: 100 }, /expired/],
+    [{ time: 131 }, /expired/],
+    [{ owner: resolver }, /another account/],
+  ] as const) {
+    Object.assign(f.state, initial, change);
+    await assert.rejects(publish(f.options), message);
+    assert.equal(f.transactions.length, 0);
+    assert.equal(f.requests.length, 0);
+  }
+});
+
+test('verification and publishing both reject proof substitution', async (t) => {
+  const f = await fixture(t);
+  f.setProofValue(`0x${'af'.repeat(32)}`);
+  await assert.rejects(verify(f.verifyOptions), /proof/);
+  await assert.rejects(publish(f.options), /proof/);
+  assert.equal(f.transactions.length, 0);
+  assert.equal(f.requests.length, 0);
+});
+
+test('only owner and records operators can publish, after simulation', async (t) => {
+  const f = await fixture(t);
+  const owner = f.state.owner;
+  f.state.owner = resolver;
+  for (const tokenApproval of [false, true]) {
+    f.state.tokenApproval = tokenApproval;
+    await assert.rejects(publish(f.options), /records approval/);
+    assert.equal(f.requests.length, 0);
+    assert.equal(f.transactions.length, 0);
+  }
+  f.state.recordsApproval = true;
+  f.state.tokenApproval = false;
+  f.state.refuseSimulation = true;
+  await assert.rejects(publish(f.options), /simulation/);
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.transactions.length, 0);
+  f.state.refuseSimulation = false;
+  await publish(f.options);
+  f.state.owner = owner;
+  f.state.recordsApproval = false;
+  await publish(f.options);
+  assert.equal(f.state.simulations, 3);
+  assert.equal(f.transactions.length, 2);
+});

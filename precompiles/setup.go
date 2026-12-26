@@ -21,6 +21,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxcustody"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxexchange"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxverify"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/oracle"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/p256"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps"
@@ -203,6 +204,7 @@ var precompileInfoSources = map[string]precompileInfoSource{
 	"layerxexchange":  {layerxexchange.ExchangeAddress, "layerxexchange/abi.json"},
 	"layerxBridge":    {layerxbridge.BridgeAddress, "layerxbridge/abi.json"},
 	"launchpad":       {launchpad.LaunchpadAddress, "launchpad/abi.json"},
+	"names":           {names.NamesAddress, "names/abi.json"},
 	"feeToken":        {feetoken.FeeTokenAddress, "feetoken/abi.json"},
 	"xweb":            {xweb.XWebAddress, "xweb/abi.json"},
 	"perps":           {perps.PerpsAddress, "perps/abi/abi.json"},
@@ -320,6 +322,7 @@ func GetCustomPrecompilesE(
 		ecommon.HexToAddress(layerxexchange.ExchangeAddress):     layerxexchange.GetVersioned(latestUpgrade, keepers),
 		ecommon.HexToAddress(layerxbridge.BridgeAddress):         layerxbridge.GetVersioned(latestUpgrade, keepers),
 		ecommon.HexToAddress(launchpad.LaunchpadAddress):         launchpad.GetVersioned(latestUpgrade, keepers),
+		ecommon.HexToAddress(names.NamesAddress):                 utils.VersionedPrecompiles{latestUpgrade: names.NewPrecompile(), names.NamesUpgrade: names.NewPrecompile()},
 	}
 	if semver.Compare(latestUpgrade, FeeTokenUpgrade) >= 0 {
 		versioned := feetoken.GetVersioned(latestUpgrade, keepers)
@@ -503,6 +506,7 @@ func InitializePrecompiles(
 	PrecompileNamesToInfo["spot_vault"] = PrecompileInfo{ABI: spotABIs["spot_vault"], Address: ecommon.HexToAddress(spottypes.PECORVaultAddress)}
 	PrecompileNamesToInfo[layerxbridgep.GetName()] = PrecompileInfo{ABI: layerxbridgep.GetABI(), Address: layerxbridgep.Address()}
 	PrecompileNamesToInfo[launchpadp.GetName()] = PrecompileInfo{ABI: launchpadp.GetABI(), Address: launchpadp.Address()}
+	PrecompileNamesToInfo["names"] = PrecompileInfo{ABI: names.NewPrecompile().GetABI(), Address: ecommon.HexToAddress(names.NamesAddress)}
 	PrecompileNamesToInfo[xwebp.GetName()] = PrecompileInfo{ABI: xwebp.GetABI(), Address: xwebp.Address()}
 
 	merge, err := newMergePrecompiles(keepers)

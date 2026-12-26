@@ -46,6 +46,19 @@ export class HeaderError extends Error {
   }
 }
 
+export class ChainIdError extends HeaderError {
+  readonly code = 'wrong_chain';
+
+  constructor() {
+    super('Header chain ID does not match the configured chainId');
+    this.name = 'ChainIdError';
+  }
+}
+
+export function checkChainId(expected: string, actual: unknown) {
+  if (!expected || expected.length > 50 || actual !== expected) throw new ChainIdError();
+}
+
 const INT64_MAX = (1n << 63n) - 1n;
 const UINT64_MAX = (1n << 64n) - 1n;
 
@@ -60,7 +73,8 @@ function integer(value: unknown, max = INT64_MAX): bigint {
     throw new HeaderError('Expected an exact nonnegative integer');
   }
   const result = BigInt(value);
-  if (result < 0n || result > max) throw new HeaderError('Integer outside consensus bounds');
+  if (result < 0n || result > max)
+    throw new HeaderError('Integer outside consensus bounds');
   return result;
 }
 
@@ -99,7 +113,9 @@ function varint(value: bigint): Uint8Array {
 }
 
 function varintField(field: number, value: bigint): Uint8Array {
-  return value === 0n ? new Uint8Array() : concatBytes(varint(BigInt(field << 3)), varint(value));
+  return value === 0n
+    ? new Uint8Array()
+    : concatBytes(varint(BigInt(field << 3)), varint(value));
 }
 
 function fixed64Field(field: number, value: bigint): Uint8Array {
@@ -111,14 +127,19 @@ function fixed64Field(field: number, value: bigint): Uint8Array {
 
 function bytesField(field: number, value: Uint8Array, message = false): Uint8Array {
   if (value.length === 0 && !message) return new Uint8Array();
-  return concatBytes(varint(BigInt((field << 3) | 2)), varint(BigInt(value.length)), value);
-}
-
-function timestamp(value: string): Uint8Array {
-  if (typeof value !== 'string') throw new HeaderError('Expected an RFC3339 timestamp');
-  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/.exec(
+  return concatBytes(
+    varint(BigInt((field << 3) | 2)),
+    varint(BigInt(value.length)),
     value
   );
+}
+
+function parseTimestamp(value: string) {
+  if (typeof value !== 'string') throw new HeaderError('Expected an RFC3339 timestamp');
+  const match =
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/.exec(
+      value
+    );
   if (!match) throw new HeaderError('Expected an RFC3339 nanosecond timestamp');
   const milliseconds = Date.parse(`${match[1]}${match[3]}`);
   if (!Number.isFinite(milliseconds)) throw new HeaderError('Invalid timestamp');
@@ -127,6 +148,15 @@ function timestamp(value: string): Uint8Array {
     throw new HeaderError('Timestamp outside protobuf bounds');
   }
   const nanos = BigInt((match[2] ?? '').padEnd(9, '0'));
+  return { seconds, nanos };
+}
+
+export function headerSeconds(value: string): bigint {
+  return parseTimestamp(value).seconds;
+}
+
+function timestamp(value: string): Uint8Array {
+  const { seconds, nanos } = parseTimestamp(value);
   return concatBytes(varintField(1, seconds), varintField(2, nanos));
 }
 
@@ -181,7 +211,9 @@ export function voteSignBytes({
     varintField(1, 2n),
     fixed64Field(2, integer(commit.height)),
     fixed64Field(3, integer(commit.round, 0x7fffffffn)),
-    signature.block_id_flag === 2 ? bytesField(4, blockIdBytes(block), true) : new Uint8Array(),
+    signature.block_id_flag === 2
+      ? bytesField(4, blockIdBytes(block), true)
+      : new Uint8Array(),
     bytesField(5, timestamp(signature.timestamp), true),
     bytesField(6, utf8ToBytes(chainId))
   );
@@ -197,7 +229,10 @@ export function headerHash(header: TendermintHeader): Uint8Array {
     bytesField(1, utf8ToBytes(header.chain_id)),
     varintField(1, integer(header.height)),
     timestamp(header.time),
-    blockIdBytes({ hash: header.last_block_id.hash, part_set_header: header.last_block_id.parts }),
+    blockIdBytes({
+      hash: header.last_block_id.hash,
+      part_set_header: header.last_block_id.parts,
+    }),
     ...[
       header.last_commit_hash,
       header.data_hash,
@@ -237,10 +272,11 @@ export function verifyCommit({
   validators: readonly Validator[];
 }): { verified: true; signedPower: bigint; totalPower: bigint } {
   try {
-    if (!chainId || chainId.length > 50 || header.chain_id !== chainId) {
-      throw new HeaderError('Header chain ID does not match');
-    }
-    if (integer(header.height) === 0n || integer(header.height) !== integer(commit.height)) {
+    checkChainId(chainId, header.chain_id);
+    if (
+      integer(header.height) === 0n ||
+      integer(header.height) !== integer(commit.height)
+    ) {
       throw new HeaderError('Commit height does not match the header');
     }
     integer(commit.round, 0x7fffffffn);
@@ -329,7 +365,10 @@ function readHeader(value: unknown): TendermintHeader {
   const version = record(header.version);
   const lastBlock = record(header.last_block_id);
   return {
-    version: { block: integer(version.block, UINT64_MAX), app: integer(version.app, UINT64_MAX) },
+    version: {
+      block: integer(version.block, UINT64_MAX),
+      app: integer(version.app, UINT64_MAX),
+    },
     chain_id: text(header.chain_id),
     height: integer(header.height),
     time: text(header.time),
@@ -349,7 +388,8 @@ function readHeader(value: unknown): TendermintHeader {
 function readCommit(value: unknown): TendermintCommit {
   const commit = record(value);
   const block = record(commit.block_id);
-  if (!Array.isArray(commit.signatures)) throw new HeaderError('Missing commit signatures');
+  if (!Array.isArray(commit.signatures))
+    throw new HeaderError('Missing commit signatures');
   return {
     height: integer(commit.height),
     round: integer(commit.round, 0x7fffffffn),
@@ -366,32 +406,55 @@ function readCommit(value: unknown): TendermintCommit {
   };
 }
 
+export async function signedHeaderAt(url: string, height?: bigint, signal?: AbortSignal) {
+  if (height !== undefined && integer(height) === 0n)
+    throw new HeaderError('Header height must be positive');
+  const endpoint = new URL(`${url.replace(/\/$/, '')}/commit`);
+  if (height !== undefined) endpoint.searchParams.set('height', height.toString());
+  const response = await fetch(endpoint, { cache: 'no-store', signal });
+  if (!response.ok) throw new HeaderError(`Consensus RPC HTTP status ${response.status}`);
+  const envelope = record(await response.json());
+  if (envelope.error != null) throw new HeaderError('Consensus RPC returned an error');
+  // The native HTTP endpoint returns the commit directly, JSON-RPC wraps it.
+  const result = 'result' in envelope ? record(envelope.result) : envelope;
+  return record(result.signed_header);
+}
+
 export function verifiedTendermintHeaders(
   url: string,
-  { validators }: { validators: readonly Validator[] }
-): HeaderSource {
+  { chainId, validators }: { chainId: string; validators: readonly Validator[] }
+): Required<HeaderSource> {
   const trustedValidators = validators.map((validator) => ({ ...validator }));
+  async function read(height?: bigint, signal?: AbortSignal) {
+    try {
+      const signedHeader = await signedHeaderAt(url, height, signal);
+      const header = readHeader(signedHeader.header);
+      const commit = readCommit(signedHeader.commit);
+      if (height !== undefined && integer(header.height) !== height)
+        throw new HeaderError('Consensus RPC returned the wrong header height');
+      verifyCommit({
+        chainId,
+        header,
+        commit,
+        validators: trustedValidators,
+      });
+      return header;
+    } catch (error) {
+      if (error instanceof HeaderError) throw error;
+      throw new HeaderError('Could not verify consensus header', error);
+    }
+  }
   return {
-    async appHashAt(height: bigint): Promise<Uint8Array> {
-      try {
-        if (integer(height) === 0n) throw new HeaderError('Header height must be positive');
-        const endpoint = new URL(`${url.replace(/\/$/, '')}/commit`);
-        endpoint.searchParams.set('height', height.toString());
-        const response = await fetch(endpoint);
-        if (!response.ok) throw new HeaderError(`Consensus RPC HTTP status ${response.status}`);
-        const envelope = record(await response.json());
-        if (envelope.error != null) throw new HeaderError('Consensus RPC returned an error');
-        const signedHeader = record(record(envelope.result).signed_header);
-        const header = readHeader(signedHeader.header);
-        const commit = readCommit(signedHeader.commit);
-        if (integer(header.height) !== height)
-          throw new HeaderError('Consensus RPC returned the wrong header height');
-        verifyCommit({ chainId: header.chain_id, header, commit, validators: trustedValidators });
-        return hex(header.app_hash, 32);
-      } catch (error) {
-        if (error instanceof HeaderError) throw error;
-        throw new HeaderError('Could not verify consensus header', error);
-      }
+    chainId,
+    async latestCommit(signal) {
+      const header = await read(undefined, signal);
+      return { height: integer(header.height), appHash: hex(header.app_hash, 32) };
+    },
+    async appHashAt(height, signal) {
+      return hex((await read(height, signal)).app_hash, 32);
+    },
+    async timeAt(height, signal) {
+      return headerSeconds((await read(height, signal)).time);
     },
   };
 }

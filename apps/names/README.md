@@ -2,6 +2,39 @@
 
 This directory holds the Next.js shell for published `.pax` sites on the Paxeer network. It uses `@sidioralabs/paxeer-names` from `sdk/names` to resolve a site's manifest digest with storage-proof verification, checks the manifest and content hashes before serving files from the configured bucket, and provides a status page for checking a name's published content.
 
+## Site liveness
+
+Kit 0.1.0 proved only the last digest. Subnames can retain that digest
+indefinitely after expiry, sale or re-registration. The shell uses 0.2.2
+to check the digest, expiry plus grace, node versions, stored parents and
+the native or unset resolver against one committed state. Trust the configured
+consensus endpoint and keep the server clock accurate. The shell refuses
+proofs over 600 seconds behind its clock with 503 `chain_behind`.
+Ended names return 410 `name_ended`, detached names 410 `parent_changed_hands`,
+missing sites 404 `name_has_no_site`, and inactive networks 503 `names_not_active`.
+The wildcard covers a single label before `.pax`. Subnames get an explanation
+instead of a site. DNS names are case insensitive. The chain accepts names
+beginning with `xn--`, but this server refuses them with 400 `idn_name`
+because browsers can display them as different letters. The shell also
+rejects encoded slashes and paths longer than 4096 characters.
+
+Visitors requesting HTML get an explanation and a link to check another
+name, or a retry link for a temporary failure. HTML requests and the
+verification form have a 14-second deadline. JSON clients retain
+the kit's full proof retry window, including 503 `proof_rate_limited` after
+a minute of refusals. Simultaneous requests for the same name share one
+pending proof per process. A verified resolution can be reused for up to
+five seconds from its proven time. A change can therefore take about five
+seconds to appear. Refusals and errors are never cached. The server checks
+content hashes on every request and checks the end time again before
+sending files. HTTP responses use `Cache-Control: no-store`.
+
+Use a dedicated domain for untrusted sites. Ordinary same-origin scripts
+can run and can set parent-domain cookies. Keep sensitive apps and their
+cookies outside that domain. The shell does not use cookies for trust.
+New service worker installations are refused. This does not evict an
+existing service worker from a browser.
+
 ## Layout
 
 - `src/` — App Router pages and handlers, host routing in `proxy.ts`, and content verification and serving in `lib/serve.ts`.
@@ -15,16 +48,31 @@ This directory holds the Next.js shell for published `.pax` sites on the Paxeer 
 
 ## Build and test
 
-Use Node.js 24 or later and the pnpm version declared in `package.json`. Install the declared dependencies before running the package scripts. From this directory:
+Use Node.js 24 or later and the pnpm version declared in `package.json`.
+From this directory, install the SDK compiler before the shell's prepare step.
 
 ```sh
+pnpm --dir ../../sdk/names install --frozen-lockfile
+pnpm install --frozen-lockfile
 pnpm run prepare
 pnpm run build
+cp -R .next/static .next/standalone/apps/names/.next/
+HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/apps/names/server.js
 ```
 
-`prepare` compiles the local `sdk/names` dependency into the shell's installed package. `build` runs `next build`. Use `pnpm run dev` for the development server and `pnpm run start` to serve the production build.
+`prepare` compiles the local `sdk/names` dependency into the shell's installed package. Use `pnpm run dev` for development. Production uses standalone output. Set the variables below before starting the generated server. Deploy the whole standalone directory including the copied static files.
 
-Shell tests are in `e2e/shell.test.ts` and use `node:test`; `apps/names/package.json` does not declare a test script.
+For the request tests also compile the SDK in its own directory and install
+the publishing tool dependencies. Use a clean environment without a
+`NAMES_CHAIN_ID` override so the test network matches the fixture.
+The skin tests read the explorer theme foundations. Run from this directory.
+
+```sh
+pnpm --dir ../../sdk/names exec tsc -p tsconfig.json
+pnpm --dir ../../tools/names install --frozen-lockfile
+pnpm exec tsc --noEmit --incremental false
+node --test e2e/*.test.ts
+```
 
 ## Configuration
 
@@ -32,9 +80,10 @@ The server reads these environment variables:
 
 | Variable | Purpose |
 | --- | --- |
-| `NAMES_SHELL_DOMAIN` | Base domain used to match site hosts. |
+| `NAMES_SHELL_DOMAIN` | Base domain used to match site hosts and build verified links. Include a non-default port, for example `localhost:3000`. |
 | `NAMES_RPC_URL` | Node JSON-RPC endpoint used for name resolution and storage proofs. |
-| `NAMES_RESOLVER` | Resolver contract used by the names SDK. |
+| `NAMES_CHAIN_ID` | Expected consensus chain ID from trusted settings. Defaults to `hyperpax_125-1`. |
+| `NAMES_RESOLVER` | Optional resolver address. Defaults to the native names precompile at `0x1028`. |
 | `NAMES_CONSENSUS_RPC_URL` | Consensus RPC endpoint used to retrieve headers for proof verification. |
 | `NAMES_BUCKET_BASE_URL` | Base URL for published manifests and content objects. |
 

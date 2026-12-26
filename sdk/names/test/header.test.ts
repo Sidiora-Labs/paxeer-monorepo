@@ -1,14 +1,17 @@
+import { resolveContent } from 'names-v1';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import * as sdk from '../src/index.js';
+import { liveWords, proofTree } from './storage.mjs';
 import {
   HeaderError,
   headerHash,
-  resolveContent,
+  resolveContent as nativeResolve,
   validatorSetHash,
   verifiedTendermintHeaders,
   verifyCommit,
@@ -59,7 +62,7 @@ function vectorCommit(): TendermintCommit {
   });
 }
 
-function signedStorageHeader() {
+function signedStorageHeader(fields: Partial<TendermintHeader> = {}) {
   const keys = Array.from({ length: 4 }, (_, index) => {
     const seed = sha256(utf8ToBytes(`names-storage-validator-${index}`));
     return { seed, publicKey: ed25519.getPublicKey(seed) };
@@ -75,6 +78,7 @@ function signedStorageHeader() {
     app_hash: storageVector.app_hash.replace(/^0x/, '').toUpperCase(),
     validators_hash: validatorsHash,
     next_validators_hash: validatorsHash,
+    ...fields,
   };
   const commit = {
     height: header.height,
@@ -252,11 +256,12 @@ async function resolve_content_uses_only_verified_headers() {
     const address = server.address();
     if (address === null || typeof address === 'string') throw new Error('Missing HTTP address');
     const rpcUrl = `http://127.0.0.1:${address.port}`;
-    const headers = verifiedTendermintHeaders(rpcUrl, { validators: signed.validators });
+    const headers = verifiedTendermintHeaders(rpcUrl, { chainId: vector.chain_id, validators: signed.validators });
     await expect(headers.appHashAt(headerHeight)).resolves.toEqual(
       hexToBytes(signed.header.app_hash)
     );
-    const options = { rpcUrl, resolver: storageVector.address, headers };
+    const options = { rpcUrl, chainId: vector.chain_id, resolver: storageVector.address, headers };
+    await expect(nativeResolve(storageVector.name, options)).rejects.toThrow('0x1028');
     await expect(resolveContent(storageVector.name, options)).resolves.toEqual({
       digest: storageVector.value,
       height: BigInt(storageVector.height),
@@ -308,3 +313,146 @@ test(
   header_commit_verifies_against_the_consensus_vector_and_refuses_a_forged_app_hash
 );
 test(resolve_content_uses_only_verified_headers, resolve_content_uses_only_verified_headers);
+
+test('signed time belongs to h and state to h + 1, both commits must verify', async () => {
+  const digest = `0x${'ab'.repeat(32)}`;
+  const tree = proofTree(liveWords(sdk, 'alice.pax', digest));
+  const time = signedStorageHeader({ height: '8', time: '1970-01-01T00:02:10Z' });
+  const root = signedStorageHeader({
+    height: '9',
+    time: '1970-01-01T00:02:11Z',
+    app_hash: tree.appHash.toString('hex'),
+  });
+  const rpcUrl = 'http://localhost';
+  const headers = verifiedTendermintHeaders(rpcUrl, { chainId: vector.chain_id, validators: root.validators });
+  const options = { rpcUrl, chainId: vector.chain_id, headers };
+  vi.stubGlobal('fetch', async (url: URL | string, init: RequestInit) => {
+    if (init.method === 'POST') {
+      const { params, method } = JSON.parse(String(init.body));
+      if (method === 'eth_blockNumber') return Response.json({ result: '0x8' });
+      expect(params[2]).toBe('latest');
+      return Response.json({ result: tree.proof(params[1]) });
+    }
+    const requested = new URL(url).searchParams.get('height');
+    if (requested !== null) expect(requested).toBe('8');
+    const { header, commit } = requested ? time : root;
+    const block_id = { hash: commit.block_id.hash, parts: commit.block_id.part_set_header };
+    const signed_header = { header, commit: { ...commit, block_id } };
+    return Response.json(requested ? { signed_header } : { result: { signed_header } });
+  });
+  try {
+    await expect(nativeResolve('alice.pax', options)).resolves.toEqual({
+      digest,
+      height: 8n,
+      provenTime: 130n,
+      endTime: 130n,
+      verified: true,
+    });
+    const original = time.header;
+    time.header = { ...original, time: '1970-01-01T00:02:00Z' };
+    await expect(nativeResolve('alice.pax', options)).rejects.toThrow(HeaderError);
+    time.header = { ...original, height: '7' };
+    await expect(nativeResolve('alice.pax', options)).rejects.toThrow(HeaderError);
+    time.header = original;
+    const hash = Buffer.from(tree.appHash);
+    hash[0] ^= 1;
+    root.header = { ...root.header, app_hash: hash.toString('hex') };
+    await expect(nativeResolve('alice.pax', options)).rejects.toThrow(HeaderError);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a valid commit for a different chain is refused even with the pinned keys', async () => {
+  const { header, commit, validators } = signedStorageHeader({ chain_id: 'other-chain' });
+  expect(verifyCommit({ chainId: 'other-chain', header, commit, validators }).verified).toBe(true);
+  const block_id = { hash: commit.block_id.hash, parts: commit.block_id.part_set_header };
+  vi.stubGlobal('fetch', async () => Response.json({
+    signed_header: { header, commit: { ...commit, block_id } },
+  }));
+  try {
+    const chainId = vector.chain_id;
+    for (const headers of [
+      verifiedTendermintHeaders('http://localhost', { chainId, validators }),
+      sdk.tendermintHeaders('http://localhost', { chainId }),
+    ]) {
+      await expect(headers.latestCommit()).rejects.toBeInstanceOf(sdk.ChainIdError);
+      await expect(headers.timeAt(BigInt(header.height))).rejects.toMatchObject({ code: 'wrong_chain' });
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a proof root missing from all signed headers is refused', async () => {
+  const tree = proofTree(liveWords(sdk, 'alice.pax', 1n));
+  const rpcUrl = 'http://localhost';
+  const chainId = vector.chain_id;
+  const tips = ['8', '20', '32'];
+  const { validators } = signedStorageHeader();
+  const headers = verifiedTendermintHeaders(rpcUrl, { chainId, validators });
+  vi.stubGlobal('fetch', async (url: URL | string, init: RequestInit) => {
+    if (init.method === 'POST') {
+      const { params, method } = JSON.parse(String(init.body));
+      return Response.json({ result: method === 'eth_blockNumber' ? '0x8' : tree.proof(params[1]) });
+    }
+    const height = new URL(url).searchParams.get('height') ?? tips.shift()!;
+    const { header, commit } = signedStorageHeader({ height });
+    const block_id = { hash: commit.block_id.hash, parts: commit.block_id.part_set_header };
+    return Response.json({ signed_header: { header, commit: { ...commit, block_id } } });
+  });
+  try {
+    await expect(nativeResolve('alice.pax', { rpcUrl, chainId, headers })).rejects.toThrow(
+      'No matching committed app hash'
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 30000);
+
+test.each([
+  ['thirteen below', 12, false],
+  ['three below', 22, true],
+  ['two above', 27, true],
+] as const)('consensus tip 25 bounds a signed root %s', async (_, target, accepted) => {
+  const tree = proofTree(liveWords(sdk, 'alice.pax', 1n));
+  const rpcUrl = 'http://localhost';
+  const chainId = vector.chain_id;
+  const signed = (height: number) =>
+    signedStorageHeader({
+      height: String(height),
+      time: '1970-01-01T00:02:10Z',
+      app_hash: height === target ? tree.appHash.toString('hex') : vector.header.app_hash,
+    });
+  const { validators, header, commit } = signed(target);
+  expect(verifyCommit({ chainId, header, commit, validators }).verified).toBe(true);
+  const headers = verifiedTendermintHeaders(rpcUrl, { chainId, validators });
+  const tips = target === 12 ? [25, 37, 49] : [25, 25, 27];
+  const requested: number[] = [];
+  vi.stubGlobal('fetch', async (url: URL | string, init: RequestInit) => {
+    if (init.method === 'POST') {
+      const { params, method } = JSON.parse(String(init.body));
+      expect(requested).toEqual([25]);
+      expect(method).toBe('eth_getProof');
+      expect(params[2]).toBe('latest');
+      return Response.json({ result: tree.proof(params[1]) });
+    }
+    const height = Number(new URL(url).searchParams.get('height') ?? tips.shift());
+    requested.push(height);
+    const { header, commit } = signed(height);
+    const block_id = { hash: commit.block_id.hash, parts: commit.block_id.part_set_header };
+    return Response.json({ signed_header: { header, commit: { ...commit, block_id } } });
+  });
+  try {
+    const result = nativeResolve('alice.pax', { rpcUrl, headers, chainId });
+    if (accepted) {
+      await expect(result).resolves.toMatchObject({ height: BigInt(target - 1) });
+      if (target === 27) expect(tips).toHaveLength(0);
+    } else {
+      await expect(result).rejects.toThrow('No matching committed app hash');
+      expect(Math.min(...requested)).toBe(13);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 30000);

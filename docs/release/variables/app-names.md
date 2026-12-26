@@ -10,16 +10,17 @@ These variables are required to serve or verify a published site. None has a sou
 | --- | --- | --- | --- | --- |
 | `NAMES_BUCKET_BASE_URL` | Public content bucket base URL used to fetch manifests and objects. | None | No | [route.ts][route] |
 | `NAMES_CONSENSUS_RPC_URL` | Consensus RPC base URL used to obtain committed headers for storage-proof verification. | None | No | [route.ts][route] |
-| `NAMES_RESOLVER` | Resolver contract address used for name resolution and displayed in verification results. | None | No | [route.ts][route], [page.tsx][page] |
 | `NAMES_RPC_URL` | EVM JSON-RPC URL used for name resolution and storage proofs. | None | No | [route.ts][route] |
 | `NAMES_SHELL_DOMAIN` | Shell domain suffix used to recognize site hosts, validate routing and construct verification requests. | None | No | [route.ts][route], [proxy.ts][proxy], [page.tsx][page] |
 
 ## Optional
 
-The application reads no optional environment variables or configuration-file settings.
+Leave the resolver unset for native names. Other resolver targets are refused.
 
 | Name | What it sets | Source default | Secret | Source file that reads it |
 | --- | --- | --- | --- | --- |
+| `NAMES_CHAIN_ID` | Expected consensus chain ID | `hyperpax_125-1` | No | [route.ts][route] |
+| `NAMES_RESOLVER` | Native resolver address | `0x0000000000000000000000000000000000001028` | No | [route.ts][route], [page.tsx][page] |
 
 [route]: <../../../apps/names/src/app/_pns/[label]/[[...path]]/route.ts>
 [page]: ../../../apps/names/src/app/page.tsx

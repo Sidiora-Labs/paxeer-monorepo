@@ -86,12 +86,12 @@ def fixture(name):
         path.chmod(0o600)
     binary = directory / "new paxd"
     write_binary(binary)
-    staged = home / "cosmovisor/upgrades/v7.2.0/bin/paxd"
+    staged = home / "cosmovisor/upgrades/v7.4.0/bin/paxd"
     staged.parent.mkdir(parents=True)
     shutil.copy2(binary, staged)
     info = directory / "upgrade-info.json"
     checksum = hashlib.sha256(binary.read_bytes()).hexdigest()
-    document = {"name": "v7.2.0", "info": json.dumps({"binaries": {
+    document = {"name": "v7.4.0", "info": json.dumps({"binaries": {
         "linux/amd64": f"https://example.invalid/paxd?checksum=sha256:{checksum}"
     }})}
     info.write_text(json.dumps(document))
@@ -164,9 +164,11 @@ def passing_home_is_unchanged():
 def release_plan_matches_sources():
     assert 'const MergeUpgrade = "v7.0"' in (root / "precompiles/common/precompiles.go").read_text()
     assert 'const MakerProtectionUpgrade = "v7.2.0"' in (root / "node/upgrades.go").read_text()
+    assert 'const NamesUpgrade = namesprecompile.NamesUpgrade' in (root / "node/upgrades.go").read_text()
+    assert 'NamesUpgrade = "v7.4.0"' in (root / "precompiles/names/layout.go").read_text()
     assert "const MergeUpgrade = pcommon.MergeUpgrade" in (root / "node/upgrades.go").read_text()
     assert json.loads((root / "tools/release/version.json").read_text()) == {
-        "upgrade": "v7.2.0", "version": release_version,
+        "upgrade": "v7.4.0", "version": release_version,
     }
 
 
@@ -186,7 +188,7 @@ def digest_must_match_upgrade_information():
     case = fixture("digest")
     document = json.loads(case[3].read_text())
     case[3].write_text(json.dumps({**document, "name": "v7.0"}))
-    invoke(case, 1, {"digest": "upgrade information plan must be v7.2.0"})
+    invoke(case, 1, {"digest": "upgrade information plan must be v7.4.0"})
     info = json.loads(document["info"])
     info["binaries"]["linux/amd64"] = "https://example.invalid/paxd?checksum=sha256:" + "0" * 64
     document["info"] = json.dumps(info)
@@ -205,11 +207,11 @@ def digest_must_match_upgrade_information():
 def staged_binary_must_match_plan_and_candidate():
     case = fixture("layout")
     case[2].rename(case[2].with_name("other"))
-    invoke(case, 1, {"layout": "v7.2.0 cosmovisor binary is missing or not executable"})
+    invoke(case, 1, {"layout": "v7.4.0 cosmovisor binary is missing or not executable"})
     write_binary(case[2], "v6.12.0")
-    invoke(case, 1, {"layout": "v7.2.0 cosmovisor binary differs from new binary"})
+    invoke(case, 1, {"layout": "v7.4.0 cosmovisor binary differs from new binary"})
     case[2].chmod(0o644)
-    invoke(case, 1, {"layout": "v7.2.0 cosmovisor binary is missing or not executable"})
+    invoke(case, 1, {"layout": "v7.4.0 cosmovisor binary is missing or not executable"})
 
 
 def every_runbook_configuration_key_is_required():

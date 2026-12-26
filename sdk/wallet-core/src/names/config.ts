@@ -6,6 +6,8 @@ export interface NamesEnvironment {
   shellDomain?: string;
 }
 
+export const DEFAULT_NAMES_RESOLVER = '0x0000000000000000000000000000000000001028';
+
 export type NamesSetting = 'controller' | 'publicResolver' | 'reverseRegistrar';
 export type NamesContracts = Readonly<Record<NamesSetting, string>>;
 
@@ -22,8 +24,16 @@ export type NamesConfig = NamesSettings &
     | { readonly enabled: false; readonly contracts: null }
   );
 
-export function namesConfig(env: NamesEnvironment): NamesConfig {
+export function namesConfig(env: NamesEnvironment = {}): NamesConfig {
   const keys = ['controller', 'publicResolver', 'reverseRegistrar'] as const;
+  if (keys.every((key) => !env[key]?.trim())) {
+    env = {
+      ...env,
+      controller: DEFAULT_NAMES_RESOLVER,
+      publicResolver: DEFAULT_NAMES_RESOLVER,
+      reverseRegistrar: DEFAULT_NAMES_RESOLVER,
+    };
+  }
   const missing = keys.filter((key) => !env[key]?.trim());
   const invalid = keys.filter((key) => {
     const value = env[key];

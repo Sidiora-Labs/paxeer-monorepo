@@ -9,7 +9,14 @@
  */
 
 import { ethers } from 'ethers';
-import { PnsNotConfiguredError, type NamesConfig } from './config.js';
+import { DEFAULT_NAMES_RESOLVER, PnsNotConfiguredError, type NamesConfig } from './config.js';
+import {
+  getNamesState,
+  getRegistrationLimits,
+  requireNameWrite,
+  resolveNameAddress,
+  resolvePrimaryName,
+} from './native.js';
 
 export interface NamesPorts {
   config(): NamesConfig;
@@ -152,7 +159,7 @@ export function labelToTokenId(label: string): bigint {
 }
 
 function randomSecret(): string {
-  return ethers.keccak256(ethers.toUtf8Bytes(Date.now().toString() + Math.random().toString()));
+  return ethers.hexlify(ethers.randomBytes(32));
 }
 
 // ── BENS API types ──────────────────────────────────────────────────────────
@@ -322,6 +329,7 @@ export interface PriceResult {
 
 export async function checkAvailability(ports: NamesPorts, label: string): Promise<boolean> {
   const controller = getController(ports);
+  if ((await getNamesState(ports)).status !== 'active') return false;
   return controller.getFunction('available')(label);
 }
 
@@ -348,10 +356,12 @@ export async function getWebsite(
   label: string
 ): Promise<{ digest: string } | null> {
   const contracts = readPnsContracts(ports);
-  const resolver = new ethers.Contract(contracts.publicResolver, resolverAbi, getProvider(ports));
-  const hash: string = await resolver.getFunction('contenthash')(
-    ethers.namehash(`${label}.${PNS_TLD}`)
-  );
+  const provider = getProvider(ports);
+  const node = ethers.namehash(`${label}.${PNS_TLD}`);
+  const state = await getNamesState(ports, provider, node);
+  if (state.status === 'inactive' || state.status === 'resolver_elsewhere') return null;
+  const resolver = new ethers.Contract(contracts.publicResolver, resolverAbi, provider);
+  const hash: string = await resolver.getFunction('contenthash')(node);
   if (!/^0x[0-9a-fA-F]{72}$/.test(hash)) return null;
   if (hash.slice(2, 10).toLowerCase() !== PAXEER_CONTENTHASH_TAG.toString(16)) return null;
   return { digest: `0x${hash.slice(10).toLowerCase()}` };
@@ -367,6 +377,9 @@ export async function setWebsite(
   if (!/^0x[0-9a-fA-F]{64}$/.test(digestHex)) {
     throw new TypeError('Contenthash digest must be a 32-byte 0x-hex string');
   }
+  await requireNameWrite(ports, signer.provider ?? getProvider(ports), {
+    node: ethers.namehash(`${label}.${PNS_TLD}`),
+  });
   const resolver = new ethers.Contract(contracts.publicResolver, resolverAbi, signer);
   const hash = `0x${PAXEER_CONTENTHASH_TAG.toString(16)}${digestHex.slice(2).toLowerCase()}`;
   const tx = await resolver.getFunction('setContenthash')(
@@ -422,6 +435,11 @@ export async function commitName(
   const controller = getController(ports, signer);
   const secret = randomSecret();
   const node = ethers.namehash(`${params.label}.${PNS_TLD}`);
+  await requireNameWrite(ports, signer.provider ?? getProvider(ports), {
+    duration: BigInt(params.durationSeconds),
+  });
+  const reverseRecord =
+    (await signer.getAddress()).toLowerCase() === params.owner.toLowerCase() ? 1 : 0;
   const ZERO_BYTES32 = ethers.ZeroHash;
 
   const resolverIface = new ethers.Interface(resolverAbi);
@@ -434,7 +452,7 @@ export async function commitName(
     secret,
     contracts.publicResolver,
     [addrData],
-    1,
+    reverseRecord,
     ZERO_BYTES32,
   ];
 
@@ -445,7 +463,7 @@ export async function commitName(
     secret,
     resolver: contracts.publicResolver,
     data: [addrData],
-    reverseRecord: 1,
+    reverseRecord,
     referrer: ZERO_BYTES32,
     _array: regArray,
   };
@@ -471,9 +489,15 @@ export async function registerName(
   price: PriceResult
 ): Promise<string> {
   const controller = getController(ports, signer);
+  const args = structuredClone(registration._array);
+  if (BigInt(args[6]) !== 0n && (await signer.getAddress()).toLowerCase() !== args[1].toLowerCase())
+    throw new Error('A reverse record requires the signer to be the owner.');
+  await requireNameWrite(ports, signer.provider ?? getProvider(ports), {
+    duration: BigInt(args[2]),
+  });
   const value = (price.total * BigInt(110)) / BigInt(100);
 
-  const tx = await controller.getFunction('register')(registration._array, {
+  const tx = await controller.getFunction('register')(args, {
     value,
     gasLimit: 500000,
   });
@@ -491,6 +515,10 @@ export async function renewName(
   durationSeconds: number
 ): Promise<string> {
   const controller = getController(ports, signer);
+  await requireNameWrite(ports, signer.provider ?? getProvider(ports), {
+    duration: BigInt(durationSeconds),
+    renewal: label,
+  });
   const price = await getRentPrice(ports, label, durationSeconds);
   const value = (price.total * BigInt(110)) / BigInt(100);
 
@@ -512,6 +540,12 @@ export async function transferName(
   const token = domain.tokens?.find((t) => t.type === 'NATIVE_DOMAIN_TOKEN');
   if (!token) throw new Error('No transferable token found for this domain');
 
+  if (
+    readPnsContracts(ports).controller === DEFAULT_NAMES_RESOLVER &&
+    token.contract_hash.toLowerCase() !== DEFAULT_NAMES_RESOLVER
+  )
+    throw new Error('Unexpected name token contract.');
+  await requireNameWrite(ports, signer.provider ?? getProvider(ports));
   const nft = new ethers.Contract(token.contract_hash, erc721Abi, signer);
   const from = await signer.getAddress();
   const tx = await nft.getFunction('transferFrom')(from, to, BigInt(token.id));
@@ -528,6 +562,9 @@ export async function setPrimaryName(
   fullName: string
 ): Promise<string> {
   const contracts = readPnsContracts(ports);
+  await requireNameWrite(ports, signer.provider ?? getProvider(ports), {
+    node: ethers.namehash(fullName),
+  });
   const reverseReg = new ethers.Contract(contracts.reverseRegistrar, reverseRegistrarAbi, signer);
   const tx = await reverseReg.getFunction('setName')(fullName);
   const receipt = await tx.wait();
@@ -538,6 +575,7 @@ export async function setPrimaryName(
 // ── Format helpers ──────────────────────────────────────────────────────────
 
 export function formatPaxPrice(wei: bigint): string {
+  if (wei === 0n) return '0';
   const val = Number(wei) / 1e18;
   if (val < 0.001) return '< 0.001';
   if (val < 1) return val.toFixed(4);
@@ -547,7 +585,7 @@ export function formatPaxPrice(wei: bigint): string {
 
 export function isValidLabel(label: string): boolean {
   if (!label || label.length < 3) return false;
-  if (label.length > 64) return false;
+  if (label.length > 63) return false;
   return /^[a-z0-9-]+$/.test(label);
 }
 
@@ -588,6 +626,10 @@ export function createNamesClient(ports: NamesPorts) {
     fetchDomainEvents: fetchDomainEvents.bind(null, ports),
     fetchAddressName: fetchAddressName.bind(null, ports),
     lookupDomain: lookup,
+    getNamesState: getNamesState.bind(null, ports),
+    getRegistrationLimits: getRegistrationLimits.bind(null, ports),
+    resolveNameAddress: resolveNameAddress.bind(null, ports),
+    resolvePrimaryName: resolvePrimaryName.bind(null, ports),
     checkAvailability: checkAvailability.bind(null, ports),
     getRentPrice: getRentPrice.bind(null, ports),
     getMinCommitmentAge: getMinCommitmentAge.bind(null, ports),

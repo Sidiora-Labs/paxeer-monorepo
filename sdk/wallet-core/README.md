@@ -38,10 +38,41 @@ Append the subpath to `@sidioralabs/paxeer-wallet-core`. Each entry includes Typ
 | `/approval` | `approvalFacts` extracts review data. `takeReviewed` consumes a matching `registerReviewed` entry once. |
 | `/contacts` | `createContacts(store)` uses your store's get and set methods. |
 | `/swap` | Supply `configureSwapPorts` and `setSwapNetwork` before `quoteRoutes` and `buildSwap`. Review before calling `executeSwap`. |
-| `/names` | Check `namesConfig` before `lookup`, `register` or `renew`. |
+| `/names` | Use `getNamesState` before offering writes. |
 | `/connect` | `createConnectClient` handles sessions. `toApprovalRequest` prepares requests for review. |
 | `/browser` | `createBrowserClient` manages sessions. `createFrameDecoder` handles frames. |
 | `/agents` | `agentPlans` builds policy, creation and revocation plans and formats activity. |
+
+## Native names on chain 125
+
+`namesConfig()` defaults the controller, public resolver and reverse registrar to
+`0x0000000000000000000000000000000000001028`. A complete set of three addresses
+overrides the defaults. A partial or invalid override disables the group.
+
+Use `createNamesClient(ports).getNamesState()` to distinguish `inactive` (no
+names on this network yet), `paused` and `active`. Pass a provider and a node
+hash to also detect `resolver_elsewhere`. For resolution use `resolveNameAddress`,
+`resolvePrimaryName` (requires forward confirmation) and `getWebsite`. They accept
+the native or unset resolver. Indexer queries return metadata only. Use the
+names kit 0.2.0 to prove a live site before serving it. Version 0.1.0 can
+return stale digests indefinitely for subnames after a sale or expiry.
+
+`getRegistrationLimits()` returns min and max seconds. A year is 365 days.
+A zero quote is free. Registration and renewal builders check both limits
+again before signing. During a pause, names can still pass the end of grace
+and be taken afterwards. Governance can reserve them during the pause with
+`setReserved` and register them again for their owners afterwards.
+
+Show the notice from `nameReviews` before signing. With `buildSetApprovalForAll`
+the operator may move all your names. With `buildSetRecordsApprovalForAll`
+the operator may change where your names lead and pay to. Transfers clear
+records and end subnames. Both builders take the provider, account, operator
+and a boolean (false revokes) on the bound `createNameBuilder(ports)`.
+On nodes that reserve pending nonce reads for a sequencer, builders check
+the latest confirmed nonce instead. Wait for confirmation before another
+write from that account on such a node.
+Handle `NameStateError.state` for preflight refusals and use
+`decodeNameError(error)` for reverted calls. Unknown errors return null.
 
 ## Errors
 

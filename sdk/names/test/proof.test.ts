@@ -1,3 +1,5 @@
+import { ics23 } from '@confio/ics23';
+import { resolveContent, ProofError as OctoberProofError } from 'names-v1';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -5,7 +7,7 @@ import { hexToBytes } from '@noble/hashes/utils.js';
 import { expect, test } from 'vitest';
 import {
   ProofError,
-  resolveContent,
+  resolveContent as nativeResolve,
   tendermintHeaders,
   verifyStorageProof,
   verifyStorageAbsence,
@@ -83,6 +85,7 @@ async function resolve_content_returns_the_digest_and_the_proven_height() {
             signed_header: {
               header: {
                 height: consensusHeight,
+                chain_id: commitVector.chain_id,
                 app_hash: Buffer.from(appHash).toString('hex').toUpperCase(),
               },
             },
@@ -136,7 +139,8 @@ async function resolve_content_returns_the_digest_and_the_proven_height() {
         return appHash;
       },
     };
-    const options = { rpcUrl, resolver: vector.address, headers };
+    const options = { rpcUrl, chainId: commitVector.chain_id, resolver: vector.address, headers };
+    await expect(nativeResolve(vector.name, options)).rejects.toThrow('0x1028');
     expect(await resolveContent(vector.name, options)).toEqual({
       digest: vector.value,
       height: BigInt(vector.height),
@@ -166,9 +170,9 @@ async function resolve_content_returns_the_digest_and_the_proven_height() {
           },
         },
       })
-    ).rejects.toThrow(ProofError);
+    ).rejects.toThrow(OctoberProofError);
     await expect(
-      resolveContent(vector.name, { ...options, headers: tendermintHeaders(rpcUrl) })
+      resolveContent(vector.name, { ...options, headers: tendermintHeaders(rpcUrl, { chainId: commitVector.chain_id }) })
     ).resolves.toEqual({
       digest: vector.value,
       height: BigInt(vector.height),
@@ -177,10 +181,10 @@ async function resolve_content_returns_the_digest_and_the_proven_height() {
     expect(requests).toContain(`/commit?height=${BigInt(vector.height) + 1n}`);
     consensusHeight = String(vector.height);
     await expect(
-      tendermintHeaders(rpcUrl).appHashAt(BigInt(vector.height) + 1n)
+      tendermintHeaders(rpcUrl, { chainId: commitVector.chain_id }).appHashAt(BigInt(vector.height) + 1n)
     ).rejects.toThrow('wrong header height');
     responseValue = '00'.repeat(32);
-    await expect(resolveContent(vector.name, options)).rejects.toThrow(ProofError);
+    await expect(resolveContent(vector.name, options)).rejects.toThrow(OctoberProofError);
     responseValue = vector.value.slice(2);
     for (const malformed of [
       undefined,
@@ -225,7 +229,7 @@ async function tendermint_headers_decode_the_consensus_hex_app_hash() {
     const address = server.address();
     if (address === null || typeof address === 'string')
       throw new Error('Missing HTTP address');
-    const headers = tendermintHeaders(`http://127.0.0.1:${address.port}`);
+    const headers = tendermintHeaders(`http://127.0.0.1:${address.port}`, { chainId: commitVector.chain_id });
     const expected = Uint8Array.from(
       Buffer.from(commitVector.header.app_hash, 'hex')
     );
@@ -379,6 +383,7 @@ async function resolve_content_returns_null_for_a_proven_absent_contenthash() {
         },
       },
     };
+    await expect(nativeResolve(absence.name, options)).rejects.toThrow('0x1028');
     await expect(resolveContent(absence.name, options)).resolves.toBeNull();
     expect(requests).toEqual([
       { jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] },
@@ -391,11 +396,11 @@ async function resolve_content_returns_null_for_a_proven_absent_contenthash() {
     ]);
     expect(headerHeights).toEqual([BigInt(absence.height) + 1n]);
     responseOps = vector.proof_ops;
-    await expect(resolveContent(absence.name, options)).rejects.toThrow(ProofError);
+    await expect(resolveContent(absence.name, options)).rejects.toThrow(OctoberProofError);
     responseOps = absence.proof_ops;
     appHash = input.appHash.slice();
     appHash[0] ^= 1;
-    await expect(resolveContent(absence.name, options)).rejects.toThrow(ProofError);
+    await expect(resolveContent(absence.name, options)).rejects.toThrow(OctoberProofError);
     await expect(resolveContent(absence.name, options)).rejects.toThrow('ics23:simple');
     appHash = input.appHash;
     for (const malformed of [
@@ -409,10 +414,10 @@ async function resolve_content_returns_null_for_a_proven_absent_contenthash() {
       0,
     ]) {
       responseValue = malformed;
-      await expect(resolveContent(absence.name, options)).rejects.toThrow(ProofError);
+      await expect(resolveContent(absence.name, options)).rejects.toThrow(OctoberProofError);
     }
     responseValue = '00'.repeat(32);
-    await expect(resolveContent(absence.name, options)).rejects.toThrow(ProofError);
+    await expect(resolveContent(absence.name, options)).rejects.toThrow(OctoberProofError);
   } finally {
     const closed = new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve()))
@@ -425,4 +430,38 @@ async function resolve_content_returns_null_for_a_proven_absent_contenthash() {
 test(
   resolve_content_returns_null_for_a_proven_absent_contenthash,
   resolve_content_returns_null_for_a_proven_absent_contenthash
+);
+
+test.each(['exist', 'left', 'right', 'multistore'])(
+  'noncanonical leaf and inner encodings on %s are refused before root comparison',
+  (position) => {
+    const absent = position === 'left' || position === 'right';
+    const source = absent
+      ? JSON.parse(readFileSync(new URL('../../../tests/vectors/names/storage_absence_v1.json', import.meta.url), 'utf8'))
+      : vector;
+    for (const field of ['leaf', 'suffix']) {
+      const proofOps = structuredClone(source.proof_ops);
+      const op = proofOps[position === 'multistore' ? 1 : 0];
+      const proof = ics23.CommitmentProof.decode(hexToBytes(op.data.slice(2)));
+      const item = position === 'left' || position === 'right'
+        ? proof.nonexist![position]!
+        : proof.exist!;
+      if (field === 'leaf') {
+        item.leaf!.prefix = Uint8Array.of(...item.leaf!.prefix!, 1);
+      } else {
+        item.path![0]!.suffix = Uint8Array.of(1);
+      }
+      op.data = ics23.CommitmentProof.encode(proof).finish();
+      const input = {
+        proofOps,
+        appHash: hexToBytes(source.app_hash.slice(2)),
+        store: source.store,
+        key: hexToBytes(source.key.slice(2)),
+      };
+      const verify = () => absent
+        ? verifyStorageAbsence(input)
+        : verifyStorageProof({ ...input, value: hexToBytes(source.value.slice(2)) });
+      expect(verify).toThrow(field === 'leaf' ? /leaf prefix/ : /inner suffix/);
+    }
+  }
 );

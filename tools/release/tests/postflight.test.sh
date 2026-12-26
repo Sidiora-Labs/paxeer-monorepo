@@ -46,7 +46,8 @@ base = {'get': {}, 'rpc': {}}
 applied = '/cosmos/upgrade/v1beta1/applied_plan/'
 base['get'][applied + 'v7.0'] = {'height': '50'}
 base['get'][applied + 'v7.1.0'] = {'height': '75'}
-base['get'][applied + 'v7.2.0'] = {'height': '100'}
+base['get'][applied + 'v7.2.0'] = {'height': '85'}
+base['get'][applied + 'v7.4.0'] = {'height': '100'}
 labels = ['version', 'upgrade history', 'height', 'catching_up', 'chain_id']
 base['get']['/cosmos/base/tendermint/v1beta1/node_info'] = {'application_version': {'version': release_version}}
 base['status'] = [{'result': {'sync_info': {'latest_block_height': str(height), 'catching_up': False}}}
@@ -118,7 +119,8 @@ save('passing', base)
 variant('no_merge', lambda f: f['get'][applied + 'v7.0'].update(height='0'))
 variant('late_merge', lambda f: f['get'][applied + 'v7.0'].update(height='100'))
 variant('late_payment', lambda f: f['get'][applied + 'v7.1.0'].update(height='100'))
-variant('wrong_plan_height', lambda f: f['get'][applied + 'v7.2.0'].update(height='99'))
+variant('late_maker', lambda f: f['get'][applied + 'v7.2.0'].update(height='100'))
+variant('wrong_plan_height', lambda f: f['get'][applied + 'v7.4.0'].update(height='99'))
 variant('unprefixed_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version=release_version_unprefixed))
 variant('wrong_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version='v6.12.0'))
 variant('suffix_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version=release_version + '-rc1'))
@@ -254,7 +256,10 @@ for case in ('passing', 'unprefixed_version'):
     actual = {json.dumps([r['request']['method'], r['request']['params']], sort_keys=True)
               for r in requests if r['verb'] == 'POST' and r['request']['method'] not in ('status', 'abci_query')}
     assert actual == set(fixture['rpc']), (actual, fixture['rpc'])
-    assert len(requests) == 39, len(requests)
+    applied = '/cosmos/upgrade/v1beta1/applied_plan/'
+    plans = [r['path'][len(applied):] for r in requests if r['path'].startswith(applied)]
+    assert plans == ['v7.0', 'v7.1.0', 'v7.2.0', 'v7.4.0'], plans
+    assert len(requests) == 40, len(requests)
 PY
 }
 
@@ -274,8 +279,9 @@ version_checks() {
 height_checks() {
   assert_failure no_merge 'upgrade history: missing or invalid applied height for v7.0' || return 1
   assert_failure late_merge 'upgrade history: v7.0 must have applied before v7.1.0' || return 1
-  assert_failure late_payment 'upgrade history: v7.1.0 must have applied before the upgrade' || return 1
-  assert_failure wrong_plan_height 'upgrade history: v7.2.0 must have applied at 100' || return 1
+  assert_failure late_payment 'upgrade history: v7.1.0 must have applied before v7.2.0' || return 1
+  assert_failure late_maker 'upgrade history: v7.2.0 must have applied before the upgrade' || return 1
+  assert_failure wrong_plan_height 'upgrade history: v7.4.0 must have applied at 100' || return 1
   assert_failure below_height 'height: heights 99, 102 must be above upgrade height 100' || return 1
   assert_failure at_height 'height: heights 100, 102 must be above upgrade height 100' || return 1
   assert_failure stalled_height 'height: height did not rise (101 -> 101)' || return 1
