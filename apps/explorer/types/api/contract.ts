@@ -62,6 +62,7 @@ export interface SmartContract {
   is_verified: boolean | null;
   is_verified_via_eth_bytecode_db: boolean | null;
   is_changed_bytecode: boolean | null;
+  proxy_type?: SmartContractProxyType;
   conflicting_implementations: Array<SmartContractConflictingImplementation> | null;
 
   // sourcify info >>>

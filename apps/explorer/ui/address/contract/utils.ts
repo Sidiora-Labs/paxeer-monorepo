@@ -24,7 +24,7 @@ export const CONTRACT_DETAILS_TAB_IDS = [
 export const CONTRACT_TAB_IDS = (CONTRACT_MAIN_TAB_IDS as unknown as Array<string>).concat(CONTRACT_DETAILS_TAB_IDS as unknown as Array<string>);
 
 export function getVerifiedTwin(data?: SmartContract) {
-  if (!data || data.is_verified || data.is_changed_bytecode) {
+  if (!data || data.is_verified || data.is_changed_bytecode || (data.proxy_type && data.proxy_type !== 'unknown')) {
     return;
   }
   return data.verified_twin_address_hash || undefined;
