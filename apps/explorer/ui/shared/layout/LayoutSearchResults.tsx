@@ -1,4 +1,5 @@
-import { debounce, isEqual, omit } from 'es-toolkit';
+import { debounce, omit } from 'es-toolkit';
+import { formatUrl } from 'next/dist/shared/lib/router/utils/format-url';
 import { useRouter } from 'next/router';
 import React from 'react';
 import { flushSync } from 'react-dom';
@@ -15,8 +16,9 @@ const ResultsSearchBar = () => {
   const query = getQueryParamString(router.query.q);
   const [ term, setTerm ] = React.useState(query);
   const currentRouter = React.useRef(router);
-  const inFlight = React.useRef(new Map<string, typeof router.query>());
-  const submitted = React.useRef<string | undefined>(query);
+  const starting = React.useRef(new Set<string>());
+  const submitted = React.useRef<string | undefined>(undefined);
+  const pending = React.useRef<string | undefined>(undefined);
 
   React.useEffect(() => {
     currentRouter.current = router;
@@ -25,33 +27,46 @@ const ResultsSearchBar = () => {
   const search = React.useCallback((value: string) => {
     submitted.current = value;
     const current = currentRouter.current;
-    if (value === getQueryParamString(current.query.q)) return;
+    if (value === getQueryParamString(current.query.q) || pending.current === value) return;
     const params = omit(current.query, [ 'page', 'next_page_params', 'redirect', 'q' ]);
-    const target = value ? { ...params, q: value } : params;
-    if (isEqual(inFlight.current.get(value), target)) return;
-    inFlight.current.set(value, target);
-    void current.push(
-      { pathname: current.pathname, query: target },
-      undefined,
-      { shallow: true },
-    ).catch(() => false).then(completed => {
-      if (!completed && inFlight.current.get(value) === target) inFlight.current.delete(value);
+    const target = { pathname: current.pathname, query: value ? { ...params, q: value } : params };
+    const address = current.basePath + formatUrl(target);
+    starting.current.add(address);
+    pending.current = value;
+    void current.push(target, undefined, { shallow: true }).catch(() => false).then(completed => {
+      starting.current.delete(address);
+      if (!completed && pending.current === value) pending.current = undefined;
     });
   }, []);
 
   const liveSearch = React.useMemo(() => debounce(search, 300), [ search ]);
-  React.useEffect(() => () => liveSearch.cancel(), [ liveSearch ]);
   React.useEffect(() => {
-    if (isEqual(inFlight.current.get(query), currentRouter.current.query)) {
-      inFlight.current.delete(query);
-      // A late completion can land after the latest search, or during the next debounce.
-      if (submitted.current !== undefined) search(submitted.current);
-      return;
-    }
-    liveSearch.cancel();
-    submitted.current = query;
-    setTerm(query);
-  }, [ query, router.asPath, liveSearch, search ]);
+    const navigate = (url: URL) => {
+      liveSearch.cancel();
+      submitted.current = undefined;
+      pending.current = undefined;
+      setTerm(url.searchParams.getAll('q').join(','));
+    };
+    const onPopState = () => navigate(new URL(window.location.href));
+    const onStart = (address: string, { shallow }: { shallow: boolean }) => {
+      // A shallow push announces its start asynchronously, before it publishes any query changes.
+      if (shallow && starting.current.delete(address)) return;
+      navigate(new URL(address, window.location.href));
+    };
+    router.events.on('routeChangeStart', onStart);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      router.events.off('routeChangeStart', onStart);
+      window.removeEventListener('popstate', onPopState);
+      liveSearch.cancel();
+    };
+  }, [ router.events, liveSearch ]);
+
+  React.useEffect(() => {
+    // A stale publication can only reassert the submitted search, never change the draft.
+    if (pending.current === query) pending.current = undefined;
+    if (submitted.current !== undefined && submitted.current !== query) search(submitted.current);
+  }, [ query, search ]);
 
   const handleChange = React.useCallback((value: string) => {
     submitted.current = undefined;
