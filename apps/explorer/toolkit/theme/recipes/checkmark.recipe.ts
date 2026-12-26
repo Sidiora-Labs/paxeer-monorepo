@@ -1,5 +1,7 @@
 import { defineRecipe } from '@chakra-ui/react';
 
+import { checkedControl } from './checkedControl';
+
 export const recipe = defineRecipe({
   className: 'chakra-checkmark',
   base: {
@@ -7,15 +9,15 @@ export const recipe = defineRecipe({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: '0',
-    color: 'white',
     borderWidth: 'var(--chakra-border-widths-2)',
     borderColor: 'transparent',
     focusVisibleRing: 'outside',
     _icon: {
       boxSize: 'full',
     },
+    _readOnly: { opacity: 'control.muted' },
     _disabled: {
-      opacity: 'control.disabled',
+      opacity: 'control.muted',
     },
   },
   variants: {
@@ -40,28 +42,7 @@ export const recipe = defineRecipe({
         _hover: {
           borderColor: 'checkbox.control.border.hover',
         },
-        _readOnly: {
-          borderColor: 'checkbox.control.border.readOnly',
-          _hover: {
-            borderColor: 'checkbox.control.border.readOnly',
-          },
-          '&:is([data-state=checked], [data-state=indeterminate])': {
-            bg: 'checkbox.control.border.readOnly',
-            color: 'gray.500',
-            _hover: {
-              bg: 'checkbox.control.border.readOnly',
-            },
-          },
-        },
-        '&:is([data-state=checked], [data-state=indeterminate])': {
-          bg: 'selected.option.bg',
-          color: 'white',
-          borderColor: 'selected.option.bg',
-          _hover: {
-            bg: 'hover',
-            borderColor: 'hover',
-          },
-        },
+        '&:is([data-state=checked], [data-state=indeterminate])': checkedControl,
       },
     },
   },

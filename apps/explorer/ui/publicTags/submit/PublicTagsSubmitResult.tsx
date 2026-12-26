@@ -49,7 +49,7 @@ const PublicTagsSubmitResult = ({ data }: Props) => {
           { data.filter(item => item.error !== null).length } of { data.length } requests failed.
         </Alert>
       ) }
-      <Heading level="2" fontSize="15px" fontWeight="semibold">Company info</Heading>
+      <Heading level="2" textStyle={ undefined } fontSize="15px" fontWeight="semibold">Company info</Heading>
       <Grid rowGap={ 3 } columnGap={ 6 } gridTemplateColumns={{ base: 'minmax(0, 1fr)', md: '176px minmax(0, 1fr)' }}
         mt={ 3 }
         overflowWrap="anywhere"
@@ -74,7 +74,9 @@ const PublicTagsSubmitResult = ({ data }: Props) => {
         ) }
       </Grid>
 
-      <Heading level="2" fontSize="15px" fontWeight="semibold" mt={ 4 } mb={ 3 } borderTopWidth="1px" borderColor="hairline" pt={ 4 }>
+      <Heading level="2" textStyle={ undefined } fontSize="15px" fontWeight="semibold"
+        mt={ 4 } mb={ 3 } borderTopWidth="1px" borderColor="hairline" pt={ 4 }
+      >
         Public tags/labels
       </Heading>
       { hasErrors ? <PublicTagsSubmitResultWithErrors data={ groupedData }/> : <PublicTagsSubmitResultSuccess data={ groupedData }/> }

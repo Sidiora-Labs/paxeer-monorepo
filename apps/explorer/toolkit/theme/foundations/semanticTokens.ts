@@ -391,7 +391,7 @@ const semanticTokens: ThemingConfig['semanticTokens'] = {
     'switch': {
       primary: {
         bg: {
-          DEFAULT: { value: { _light: '{colors.gray.300}', _dark: '{colors.whiteAlpha.400}' } },
+          DEFAULT: aliasColor('border.strong'),
         },
       },
     },
@@ -611,21 +611,23 @@ const semanticTokens: ThemingConfig['semanticTokens'] = {
         hover: aliasColor('raised'),
       },
     },
+    control: {
+      // The theme switcher reassigns white to the canvas colour.
+      mark: aliasColor('theme.onAccent._light'),
+    },
     checkbox: {
       control: {
         border: {
-          DEFAULT: { value: { _light: '{colors.gray.100}', _dark: '{colors.gray.700}' } },
-          hover: { value: { _light: '{colors.gray.200}', _dark: '{colors.gray.500}' } },
-          readOnly: { value: { _light: '{colors.gray.200}', _dark: '{colors.gray.800}' } },
+          DEFAULT: aliasColor('border.strong'),
+          hover: aliasColor('accent'),
         },
       },
     },
     radio: {
       control: {
         border: {
-          DEFAULT: { value: { _light: '{colors.gray.100}', _dark: '{colors.gray.700}' } },
-          hover: { value: { _light: '{colors.gray.200}', _dark: '{colors.gray.500}' } },
-          readOnly: { value: { _light: '{colors.gray.200}', _dark: '{colors.gray.800}' } },
+          DEFAULT: aliasColor('border.strong'),
+          hover: aliasColor('accent'),
         },
       },
     },
@@ -654,6 +656,7 @@ const semanticTokens: ThemingConfig['semanticTokens'] = {
   opacity: {
     control: {
       disabled: { value: '0.2' },
+      muted: { value: '0.6' },
     },
   },
 };
