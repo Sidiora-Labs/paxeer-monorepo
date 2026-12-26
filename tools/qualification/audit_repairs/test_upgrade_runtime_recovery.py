@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 import tomllib
+from unittest.mock import Mock
 
 import pytest
 
@@ -29,6 +30,9 @@ SPEC.loader.exec_module(U)
 SOURCE = RUNTIME.read_text()
 TREE = ast.parse(SOURCE)
 PEER = SCRIPTS / "fixtures/committed_peer.py"
+# Max ms in 200 runs (quiet/4 busy): version 2641/2138, steady writer gaps 273/676. Allow at least 5x.
+PEER_TIMEOUT = 15
+SAMPLE_WINDOW = 3.5
 ACTIONS = (
     "launch_cluster", "paxd_downgrade", "paxd_upgrade", "proposal_target_height",
     "proposal_vote", "verify_panic", "verify_running", "verify_upgrade_needed_log",
@@ -50,7 +54,7 @@ def ordered(text, *facts):
 @pytest.mark.parametrize("action", ACTIONS)
 def test_shell_entry_points_parse_and_dispatch_real_runtime(action):
     path = SCRIPTS / f"{action}.sh"
-    parsed = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True, timeout=5)
+    parsed = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True, timeout=PEER_TIMEOUT)
     assert parsed.returncode == 0, parsed.stderr
     assert path.read_text() == (
         '#!/bin/bash\n\nSCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"\n'
@@ -82,11 +86,11 @@ class Peer:
                 stdout=log, stderr=log, env=dict(os.environ, UPGRADE_VERSION_LIST="v1.0.0"),
             )
         self.children.append(self.child)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + PEER_TIMEOUT
         while time.monotonic() < deadline:
             assert self.child.poll() is None, self.initial_log.read_text()
             if self.address.exists() and self.address.read_text():
-                self.rpc = U.RPC(self.address.read_text(), timeout=0.2)
+                self.rpc = U.RPC(self.address.read_text(), timeout=PEER_TIMEOUT)
                 try:
                     checkpoint = self.rpc.status("pax")
                     break
@@ -103,16 +107,16 @@ class Peer:
     def reopen(self):
         self.state.close()
         self.state = U.RestartState(self.path / "restart.json")
-        return U.ManagedNode(self.state, self.rpc, self.command, timeout=0.3,
+        return U.ManagedNode(self.state, self.rpc, self.command, timeout=PEER_TIMEOUT,
                              interval=0.01, attempts=2)
 
     def close(self):
         if self.state.data and "process" in self.state.data:
-            U.stop_process(self.state.data["process"], 3)
+            U.stop_process(self.state.data["process"], PEER_TIMEOUT)
         for child in self.children:
             if child.poll() is None:
                 child.terminate()
-            child.wait(timeout=3)
+            child.wait(timeout=PEER_TIMEOUT)
 
 
 @pytest.fixture
@@ -141,7 +145,7 @@ def test_upgrade_launch_unbounded(peers, tmp_path):
     ])
     try:
         statuses = [lambda peer=peer: peer.rpc.status("pax") for peer in nodes]
-        U.await_launch(child, marker, started, statuses, timeout=1, interval=0.01)
+        U.await_launch(child, marker, started, statuses, timeout=PEER_TIMEOUT, interval=0.01)
         assert marker.stat().st_mtime_ns >= started
         duplicate = [statuses[0]] * 4
         with pytest.raises(U.CheckFailed, match="deadline"):
@@ -154,9 +158,9 @@ def test_upgrade_launch_unbounded(peers, tmp_path):
             U.await_launch(child, marker, started, statuses, timeout=0.05, interval=0.01)
     finally:
         child.terminate()
-        child.wait(timeout=3)
+        child.wait(timeout=PEER_TIMEOUT)
     failed = subprocess.Popen([sys.executable, "-c", "raise SystemExit(23)"])
-    failed.wait(timeout=3)
+    failed.wait(timeout=PEER_TIMEOUT)
     with pytest.raises(U.CheckFailed, match="exited 23"):
         U.await_launch(failed, marker, started, [], timeout=0.1, interval=0.01)
     launch = function("launch")
@@ -178,7 +182,7 @@ def test_restart_recovery_retains_process_version_blocks_and_application_state(p
     assert node.state.data == before
     current = node.restart(versions, peer.logs)
     peer.children.append(node.child)
-    peer.child.wait(timeout=3)
+    peer.child.wait(timeout=PEER_TIMEOUT)
     assert not U.same_process(before["process"])
     assert node.state.data["process"]["pid"] != before["process"]["pid"]
     assert node.state.data["versions"] == versions
@@ -197,18 +201,38 @@ def test_restart_recovery_retains_process_version_blocks_and_application_state(p
     peer.state = recovered
     restart = function("restart")
     ordered(restart, 'stop_process(previous', 'for attempt in range', 'log.open("xb")',
-            'subprocess.Popen(', 'process_record(self.child.pid)', 'self.state.save()',
+            'subprocess.Popen(', 'await_process_record(self.child, versions, self.timeout, self.interval)',
+            'self.state.save()',
             'await_progress(', 'self.state.data["checkpoint"] = current')
+    ordered(function("await_process_record"), 'process_record(child.pid)',
+            'record["versions"] != versions', 'return record')
     assert 'temporary.replace(stable)' in restart and 'stable.rename(' in restart
     assert 'self.child.wait(timeout=self.timeout)' in restart
 
 
-def test_restart_failure_preserves_every_attempt_and_rejects_living_stall(peers):
+def test_restart_failure_preserves_every_attempt_and_rejects_living_stall(peers, monkeypatch):
     peer = peers(stalled=True)
     before = copy.deepcopy(peer.state.data["checkpoint"])
     node = peer.reopen()
-    with pytest.raises(U.CheckFailed, match="attempts exhausted"):
+    # Advance the clock only after two real, unchanged replies from each new child.
+    status = peer.rpc.status
+    clock = Mock(wraps=time)
+    samples = {}
+
+    def observe(*args):
+        current = status(*args)
+        assert current == before
+        samples[node.child] = samples.get(node.child, 0) + 1
+        return current
+
+    clock.monotonic.side_effect = lambda: time.monotonic() + node.timeout * sum(
+        count >= 2 for count in samples.values()
+    )
+    monkeypatch.setattr(U, "time", clock)
+    monkeypatch.setattr(peer.rpc, "status", observe)
+    with pytest.raises(U.CheckFailed, match="attempts exhausted: committed progress deadline exceeded"):
         node.restart("v1.0.0,v2.0.0", peer.logs)
+    assert list(samples.values()) == [2, 2]
     peer.children.append(node.child)
     attempts = list(peer.logs.glob("*-attempt-*.log"))
     assert len(attempts) == 2
@@ -216,6 +240,79 @@ def test_restart_failure_preserves_every_attempt_and_rejects_living_stall(peers)
     assert peer.state.data["checkpoint"] == before
     assert not U.same_process(peer.state.data["process"])
     assert not list(peer.logs.glob("*.link"))
+
+
+def test_restart_waits_for_empty_process_record_then_keeps_attempt(peers, monkeypatch):
+    peer = peers()
+    node = peer.reopen()
+    node.attempts = 1
+    original = U.process_record
+    # Empty cmdline decodes to [""], even once the environment is readable.
+    pending = iter([dict(versions="", argv=[""]), dict(versions=""), dict(argv=[""])])
+
+    def delayed_record(pid):
+        record = original(pid)
+        if node.child and pid == node.child.pid:
+            record.update(next(pending, {}))
+        return record
+
+    monkeypatch.setattr(U, "process_record", delayed_record)
+    node.restart("v1.0.0,v2.0.0", peer.logs)
+    peer.children.append(node.child)
+    assert node.state.data["process"] == original(node.child.pid)
+    assert Path(node.state.data["log"]).read_text().startswith("opened durable peer")
+
+
+def test_restart_empty_environment_deadline_ends_child(peers, monkeypatch):
+    peer = peers()
+    node = peer.reopen()
+    node.attempts = 1
+    original = U.process_record
+    clock = Mock(wraps=time)
+    elapsed = 0
+
+    def sleep(seconds):
+        nonlocal elapsed
+        if node.child is None:
+            return time.sleep(seconds)
+        assert 0 < seconds <= node.interval
+        elapsed += seconds
+        assert elapsed <= node.timeout
+
+    def empty_environment(pid):
+        if node.child and pid == node.child.pid:
+            return {"argv": ["start"], "versions": ""}
+        return original(pid)
+
+    clock.monotonic.side_effect = lambda: elapsed if node.child else time.monotonic()
+    clock.sleep.side_effect = sleep
+    monkeypatch.setattr(U, "time", clock)
+    monkeypatch.setattr(U, "process_record", empty_environment)
+    with pytest.raises(U.CheckFailed, match="process record deadline exceeded"):
+        node.restart("v1.0.0", peer.logs)
+    assert elapsed == node.timeout
+    assert node.child.returncode is not None
+
+
+def test_restart_rejects_other_versions_on_first_readable_environment(peers, monkeypatch):
+    peer = peers()
+    node = peer.reopen()
+    node.attempts = 1
+    original = U.process_record
+    reads = []
+
+    def other_versions(pid):
+        if node.child and pid == node.child.pid:
+            versions = "v9.9.9" if reads else ""
+            reads.append(versions)
+            return {"argv": ["start"], "versions": versions}
+        return original(pid)
+
+    monkeypatch.setattr(U, "process_record", other_versions)
+    with pytest.raises(U.CheckFailed, match="child upgrade versions differ"):
+        node.restart("v1.0.0", peer.logs)
+    assert reads == ["", "v9.9.9"]
+    assert node.child.returncode is not None
 
 
 def test_restart_rejects_lost_committed_state(peers):
@@ -231,7 +328,7 @@ def test_restart_rejects_lost_committed_state(peers):
 def test_upgrade_target_stalled_sample(peers):
     peer = peers()
     start = peer.rpc.status("pax")["height"]
-    target = U.sample_target(peer.rpc, 60, samples=2, window=0.05)
+    target = U.sample_target(peer.rpc, 60, samples=2, window=SAMPLE_WINDOW)
     assert target > start + 60
     stalled = peers(stalled=True)
     with pytest.raises(U.CheckFailed, match="stalled"):
@@ -309,14 +406,14 @@ def test_upgrade_running_process_only(peers):
     record = peer.state.data["process"]
     checkpoint = peer.state.data["checkpoint"]
     current = U.await_progress(peer.rpc, record, "pax", checkpoint["node_id"],
-                               1, checkpoint, interval=0.01)
+                               PEER_TIMEOUT, checkpoint, interval=0.01)
     assert current["height"] > checkpoint["height"]
     for changed in (dict(record, versions="v8.0.0"), dict(record, ticks="0")):
         with pytest.raises(U.CheckFailed, match="identity changed"):
             U.await_progress(peer.rpc, changed, "pax", checkpoint["node_id"], 0.1, interval=0.01)
     for chain, identity in (("other-chain", checkpoint["node_id"]), ("pax", "other-node")):
         with pytest.raises(U.CheckFailed, match="identity mismatch"):
-            U.await_progress(peer.rpc, record, chain, identity, 0.05, interval=0.01)
+            U.await_progress(peer.rpc, record, chain, identity, PEER_TIMEOUT, interval=0.01)
     stalled = peers(stalled=True)
     with pytest.raises(U.CheckFailed, match="deadline"):
         U.await_progress(stalled.rpc, stalled.state.data["process"], "pax", "fixture-node-0",
@@ -344,11 +441,11 @@ def test_upgrade_log_fallback(tmp_path):
     # Real shell -> Python -> exact log consumer, with no paxd available/required.
     log.write_text("stalled on target-1")
     command = ["bash", str(SCRIPTS / "verify_upgrade_needed_log.sh"), "100", "v2.0.0"]
-    failed = subprocess.run(command, cwd=tmp_path, text=True, capture_output=True, timeout=5)
+    failed = subprocess.run(command, cwd=tmp_path, text=True, capture_output=True, timeout=PEER_TIMEOUT)
     assert failed.returncode == 1 and "PASS" not in failed.stdout
     assert "exact UPGRADE NEEDED event missing" in failed.stderr
     log.write_text('UPGRADE "v2.0.0" NEEDED at height: 100: details\n')
-    passed = subprocess.run(command, cwd=tmp_path, text=True, capture_output=True, timeout=5)
+    passed = subprocess.run(command, cwd=tmp_path, text=True, capture_output=True, timeout=PEER_TIMEOUT)
     assert passed.returncode == 0 and passed.stdout == "PASS\n"
 
 
@@ -376,16 +473,17 @@ def test_target_shell_consumes_committed_peer_rpc(peers, tmp_path):
     command = ["bash", str(SCRIPTS / "proposal_target_height.sh"), "60"]
     env = dict(os.environ, PAXD_RPC_URL=peer.address.read_text(),
                PAX_HOME=str(tmp_path / "selected-home"), PAXD_TARGET_SAMPLES="2",
-               PAXD_TARGET_SAMPLE_WINDOW_SECONDS="0.05")
+               PAXD_TARGET_SAMPLE_WINDOW_SECONDS=str(SAMPLE_WINDOW))
     before = peer.rpc.status("pax")["height"]
     result = subprocess.run(command, cwd=tmp_path, env=env, text=True,
-                            capture_output=True, timeout=5)
+                            capture_output=True, timeout=PEER_TIMEOUT + 2 * SAMPLE_WINDOW)
     assert result.returncode == 0, result.stderr
     assert int(result.stdout) > before + 60
     stalled = peers(stalled=True)
     env["PAXD_RPC_URL"] = stalled.address.read_text()
+    env["PAXD_TARGET_SAMPLE_WINDOW_SECONDS"] = "0.05"
     failed = subprocess.run(command, cwd=tmp_path, env=env, text=True,
-                            capture_output=True, timeout=5)
+                            capture_output=True, timeout=PEER_TIMEOUT)
     assert failed.returncode == 1
     assert "stalled" in failed.stderr and not failed.stdout
     native = function("main")
