@@ -1,3 +1,5 @@
+Code.require_file("feed_rounds.exs", __DIR__)
+
 defmodule Explorer.Repair.BackendArchiveApiTest do
   @moduledoc """
   Task 22.33.527 / audit 22.30.154 repair record.
@@ -65,6 +67,7 @@ defmodule Explorer.Repair.BackendArchiveApiTest do
       {"/api/v2/transactions/:transaction_hash_param/signature", PaxeerX.TransactionSignatureController, :signature},
       {"/api/v2/paxeer-x/feed/markets", PaxeerX.FeedController, :markets},
       {"/api/v2/paxeer-x/feed/markets/:market_id/updates", PaxeerX.FeedController, :market_updates},
+      {"/api/v2/paxeer-x/feed/markets/:market_id/rounds", PaxeerX.FeedController, :rounds},
       {"/api/v2/paxeer-x/feed/updates", PaxeerX.FeedController, :updates},
       {"/api/v2/paxeer-x/feed/updates/:hash", PaxeerX.FeedController, :update},
       {"/api/v2/paxeer-x/archive/anchors", PaxeerX.ArchiveController, :anchors},
@@ -201,6 +204,7 @@ defmodule Explorer.Repair.BackendArchiveApiTest do
     assert item["status"] == "ok"
     assert item["price_update"]["observation_count"] == 18
     assert request("/api/v2/paxeer-x/feed/updates/#{item["hash"]}") == item
+    Explorer.Repair.FeedRounds.assert_market_rounds(block)
 
     snapshot = Capabilities.all()
     capabilities = request("/api/v2/paxeer-x/capabilities")

@@ -54,6 +54,7 @@ the current native account, transaction and feed APIs.
 | `/transactions/:transaction_hash_param/signature` | Verified native receipt, receipt key, signature and evidence-backed rung |
 | `/paxeer-x/feed/markets` | [Native price-feed markets](apps/block_scout_web/lib/block_scout_web/controllers/api/v2/paxeer_x/feed_controller.ex) and latest observations |
 | `/paxeer-x/feed/markets/:market_id/updates` | Paginated observations for one market |
+| `/paxeer-x/feed/markets/:market_id/rounds` | Paginated aggregate rounds for one market |
 | `/paxeer-x/feed/updates` | Paginated native submissions, optionally filtered by feeder or market |
 | `/paxeer-x/feed/updates/:hash` | One native submission |
 

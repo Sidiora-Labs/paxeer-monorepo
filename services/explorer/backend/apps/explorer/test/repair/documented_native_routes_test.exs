@@ -1,3 +1,5 @@
+Code.require_file("feed_rounds.exs", __DIR__)
+
 defmodule Explorer.Repair.DocumentedNativeRoutesTest do
   @moduledoc """
   Task 22.33.280 / audit 22.30.132 repair record.
@@ -48,6 +50,7 @@ defmodule Explorer.Repair.DocumentedNativeRoutesTest do
     {"/v2/transactions/:transaction_hash_param/signature", PaxeerX.TransactionSignatureController, :signature},
     {"/v2/paxeer-x/feed/markets", PaxeerX.FeedController, :markets},
     {"/v2/paxeer-x/feed/markets/:market_id/updates", PaxeerX.FeedController, :market_updates},
+    {"/v2/paxeer-x/feed/markets/:market_id/rounds", PaxeerX.FeedController, :rounds},
     {"/v2/paxeer-x/feed/updates", PaxeerX.FeedController, :updates},
     {"/v2/paxeer-x/feed/updates/:hash", PaxeerX.FeedController, :update},
     {"/v2/paxeer-x/archive/anchors", PaxeerX.ArchiveController, :anchors},
@@ -132,6 +135,7 @@ defmodule Explorer.Repair.DocumentedNativeRoutesTest do
     assert item["block_number"] == block.number
     assert item["index_price"] == first["index_price"]
     assert item["sequence"] == first["sequence"]
+    Explorer.Repair.FeedRounds.assert_market_rounds(block)
   end
 
   test "unified account and status routes read the indexed transaction without archives" do

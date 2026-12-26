@@ -5,7 +5,7 @@ info:
   version: 10.2.6
   description: Every HTTP route served by the Paxeer explorer backend (Blockscout fork) as compiled for CHAIN_TYPE=paxeer_x.
     Generated from the Phoenix routers, the OpenApiSpex operation specs of the API v2 controllers and the RPC documentation
-    module by deploy/tools/gen-swagger.py. 226 operations across 195 paths. The legacy server-rendered web app (DISABLE_WEBAPP,
+    module by deploy/tools/gen-swagger.py. 227 operations across 196 paths. The legacy server-rendered web app (DISABLE_WEBAPP,
     default true) is excluded; pass --include-web to add it. The admin panel (ADMIN_PANEL_ENABLED, default false) is excluded;
     pass --include-admin to add it. The backend also serves its own OpenApiSpex document at GET /api/v2/openapi.
   license:
@@ -285,6 +285,106 @@ paths:
       tags:
       - paxeer-x
       x-controller: BlockScoutWeb.V2.PaxeerX.FeedController.markets
+      x-source: OpenApiSpex export
+  /api/v2/paxeer-x/feed/markets/{market_id}/rounds:
+    get:
+      callbacks: {}
+      operationId: BlockScoutWeb.API.V2.PaxeerX.FeedController.rounds
+      parameters:
+      - description: Price-feed market id in the path
+        in: path
+        name: market_id
+        required: true
+        schema:
+          minimum: 0
+          type: integer
+          x-struct: null
+          x-validate: null
+      - description: API key for rate limiting or for sensitive endpoints
+        in: query
+        name: apikey
+        required: false
+        schema:
+          type: string
+          x-struct: null
+          x-validate: null
+      - description: Secret key for getting access to restricted resources
+        in: query
+        name: key
+        required: false
+        schema:
+          type: string
+          x-struct: null
+          x-validate: null
+      - description: Page size, defaults to 50
+        in: query
+        name: limit
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          x-struct: null
+          x-validate: null
+      - description: Last block
+        in: query
+        name: block_number
+        schema:
+          minimum: 0
+          type: integer
+          x-struct: null
+          x-validate: null
+      - description: Last log index
+        in: query
+        name: log_index
+        schema:
+          minimum: 0
+          type: integer
+          x-struct: null
+          x-validate: null
+      - description: Last transaction hash
+        in: query
+        name: transaction_hash
+        schema:
+          $ref: '#/components/schemas/FullHash'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                nullable: false
+                properties:
+                  items:
+                    items:
+                      $ref: '#/components/schemas/PaxeerXPriceRound'
+                    nullable: false
+                    type: array
+                    x-struct: null
+                    x-validate: null
+                  next_page_params:
+                    example:
+                      limit: 50
+                    nullable: true
+                    type: object
+                    x-struct: null
+                    x-validate: null
+                required:
+                - items
+                - next_page_params
+                type: object
+                x-struct: null
+                x-validate: null
+          description: Aggregate rounds
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonErrorResponse'
+          description: Unprocessable Entity
+      summary: List aggregate rounds of a price-feed market
+      tags:
+      - paxeer-x
+      x-controller: BlockScoutWeb.V2.PaxeerX.FeedController.rounds
       x-source: OpenApiSpex export
   /api/v2/paxeer-x/feed/markets/{market_id}/updates:
     get:
@@ -15588,6 +15688,40 @@ components:
       title: NullString
       type: string
       x-struct: Elixir.BlockScoutWeb.Schemas.API.V2.General.NullString
+      x-validate: null
+    PaxeerXPriceRound:
+      additionalProperties: false
+      properties:
+        block_hash:
+          $ref: '#/components/schemas/FullHash'
+        block_number:
+          type: integer
+          x-struct: null
+          x-validate: null
+        log_index:
+          type: integer
+          x-struct: null
+          x-validate: null
+        market_id:
+          $ref: '#/components/schemas/IntegerString'
+        parameters:
+          additionalProperties: true
+          description: PriceAggregated ABI fields, integers as decimal strings
+          type: object
+          x-struct: null
+          x-validate: null
+        transaction_hash:
+          $ref: '#/components/schemas/FullHash'
+      required:
+      - market_id
+      - block_number
+      - block_hash
+      - transaction_hash
+      - log_index
+      - parameters
+      title: PaxeerXPriceRound
+      type: object
+      x-struct: Elixir.BlockScoutWeb.Schemas.API.V2.PaxeerX.PriceRound
       x-validate: null
     PaxeerXPriceObservation:
       additionalProperties: false

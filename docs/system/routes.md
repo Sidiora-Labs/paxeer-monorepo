@@ -312,6 +312,10 @@ unchanged to the backend.
 | GET | `/explorer/backend/api/v2/paxeer-x/feed/updates` | `FeedController.updates` |
 | GET | `/explorer/backend/api/v2/paxeer-x/feed/updates/{hash}` | `FeedController.update` |
 
+The backend also exposes `GET /api/v2/paxeer-x/feed/markets/{market_id}/rounds`
+outside the hosted allowlist. It returns aggregate rounds newest first. Pass the
+returned `next_page_params` unchanged to continue with the same page size.
+
 The overview carries `FeedView` markets and chain head; history carries items and
 `next_page_params`; detail carries the stored type-127 submission, observation
 acceptance flags and exact decimal price strings.

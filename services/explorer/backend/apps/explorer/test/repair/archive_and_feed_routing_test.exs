@@ -1,3 +1,5 @@
+Code.require_file("feed_rounds.exs", __DIR__)
+
 defmodule Explorer.Repair.ArchiveAndFeedRoutingTest do
   @moduledoc """
   Task 22.33.318 / audit 22.30.136 repair record.
@@ -43,6 +45,7 @@ defmodule Explorer.Repair.ArchiveAndFeedRoutingTest do
     {"/v2/paxeer-x/archive/receipts/:id", PaxeerX.ArchiveController, :receipt},
     {"/v2/paxeer-x/feed/markets", PaxeerX.FeedController, :markets},
     {"/v2/paxeer-x/feed/markets/:market_id/updates", PaxeerX.FeedController, :market_updates},
+    {"/v2/paxeer-x/feed/markets/:market_id/rounds", PaxeerX.FeedController, :rounds},
     {"/v2/paxeer-x/feed/updates", PaxeerX.FeedController, :updates},
     {"/v2/paxeer-x/feed/updates/:hash", PaxeerX.FeedController, :update}
   ]
@@ -104,6 +107,7 @@ defmodule Explorer.Repair.ArchiveAndFeedRoutingTest do
     assert item["block_number"] == block.number
     assert item["index_price"] == observation["index_price"]
     assert item["sequence"] == observation["sequence"]
+    Explorer.Repair.FeedRounds.assert_market_rounds(block)
 
     assert request("/api/v2/paxeer-x/archive/anchors") == %{"items" => [], "next_page_params" => nil}
     assert request("/api/v2/paxeer-x/archive/receipts") == %{"items" => [], "next_page_params" => nil}

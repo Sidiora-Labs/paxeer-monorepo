@@ -1,6 +1,7 @@
 """Check page asset preparation and its application selection."""
 
 import re
+import shlex
 import subprocess
 
 from test_mix_builder_redis import SCRIPT, SOURCE, shell_function
@@ -8,6 +9,51 @@ from test_mix_builder_redis import SCRIPT, SOURCE, shell_function
 
 ROOT = SCRIPT.parents[4]
 PREPARE = ROOT / "docker/explorer-elixir-builder/build-web-assets.sh"
+
+
+def test_price_feed_emitter_mount_for_single_and_grouped_tests(tmp_path):
+    root = tmp_path / "tree with spaces"
+    script = root / SCRIPT.relative_to(ROOT)
+    script.parent.mkdir(parents=True)
+    script.write_bytes(SCRIPT.read_bytes())
+    (root / "precompiles").mkdir()
+    backend = root / "services/explorer/backend"
+    backend.mkdir()
+    for name in ("apps", "config", "rel", "mix.exs", "mix.lock", "README.md", ".formatter.exs", ".credo.exs"):
+        (backend / name).touch()
+
+    def check(*args):
+        return subprocess.run(
+            ["sh", "-c", 'docker() { return 0; }; . "$0"', str(script), "--check", *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    emitter = "modules/evm/keeper/pricefeed_logs.go"
+    source = root / emitter
+    missing = check("test")
+    assert missing.returncode == 1
+    assert str(source) in missing.stderr
+    compile_only = check("compile")
+    assert compile_only.returncode == 0, compile_only.stderr
+    assert emitter not in compile_only.stderr
+
+    source.parent.mkdir(parents=True)
+    source.touch()
+    for args, count in [
+        (["test"], 1),
+        (["test", "apps/indexer/test/indexer/transform"], 1),
+        (["--reuse-db", "--retry-failed", "test", "apps/explorer/test", "apps/indexer/test"], 2),
+    ]:
+        result = check(*args)
+        assert result.returncode == 0, result.stderr
+        commands = result.stderr.split(" docker run ")[1:]
+        assert len(commands) == count
+        for command in commands:
+            options = shlex.split(command.split(" sh -c ")[0])
+            volumes = [options[i + 1] for i, option in enumerate(options) if option == "--volume"]
+            assert [v for v in volumes if "/modules" in v] == [f"{source}:/{emitter}:ro"]
 
 
 def selected(*args):

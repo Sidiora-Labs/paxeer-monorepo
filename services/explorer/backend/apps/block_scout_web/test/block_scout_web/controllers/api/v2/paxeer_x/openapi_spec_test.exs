@@ -18,6 +18,7 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.OpenApiSpecTest do
     "/v2/paxeer-x/archive/receipts/{id}",
     "/v2/paxeer-x/feed/markets",
     "/v2/paxeer-x/feed/markets/{market_id}/updates",
+    "/v2/paxeer-x/feed/markets/{market_id}/rounds",
     "/v2/paxeer-x/feed/updates",
     "/v2/paxeer-x/feed/updates/{hash}",
     "/v2/transactions/{transaction_hash_param}/status",
@@ -42,7 +43,7 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.OpenApiSpecTest do
   end
 
   describe "the generated specification" do
-    test "lists the eleven Paxeer X paths with no registration beyond the API router" do
+    test "lists the twelve Paxeer X paths with no registration beyond the API router" do
       spec = BlockScoutWeb.Specs.Public.spec()
 
       for path <- @paxeer_x_paths do

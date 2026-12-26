@@ -1,3 +1,5 @@
+Code.require_file("feed_rounds.exs", __DIR__)
+
 defmodule Explorer.Repair.HistoricalArchiveAndCurrentRoutesTest do
   @moduledoc """
   Task 22.33.490 / audit 22.30.150, finding 022 (doc-drift).
@@ -41,6 +43,7 @@ defmodule Explorer.Repair.HistoricalArchiveAndCurrentRoutesTest do
     {"/v2/transactions/:transaction_hash_param/signature", PaxeerX.TransactionSignatureController, :signature},
     {"/v2/paxeer-x/feed/markets", PaxeerX.FeedController, :markets},
     {"/v2/paxeer-x/feed/markets/:market_id/updates", PaxeerX.FeedController, :market_updates},
+    {"/v2/paxeer-x/feed/markets/:market_id/rounds", PaxeerX.FeedController, :rounds},
     {"/v2/paxeer-x/feed/updates", PaxeerX.FeedController, :updates},
     {"/v2/paxeer-x/feed/updates/:hash", PaxeerX.FeedController, :update}
   ]
@@ -184,6 +187,7 @@ defmodule Explorer.Repair.HistoricalArchiveAndCurrentRoutesTest do
 
     assert market_update["update_hash"] == update.hash
     assert market_update["index_price"] == observation["index_price"]
+    Explorer.Repair.FeedRounds.assert_market_rounds(block)
 
     for path <- ["anchors", "receipts"] do
       assert request("/api/v2/paxeer-x/archive/#{path}") == %{"items" => [], "next_page_params" => nil}

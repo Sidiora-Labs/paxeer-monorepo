@@ -99,6 +99,14 @@ def test_mix_uses_shared_network_and_explicit_account_redis_url():
     assert command.index("  start_sidecar\n") < command.index('  mix_in_container run "$@"')
 
 
+def test_mix_mounts_the_price_feed_emitter_source_read_only_for_tests():
+    mix = shell_function("mix_in_container")
+    assert 'set -- --volume "$repo_root/$emitter:/$emitter:ro" "$@"' in mix
+    assert 'emitter=modules/evm/keeper/pricefeed_logs.go' in shell_function("run_mix_command")
+    mounts = shell_function("ensure_mounts")
+    assert 'if [ -n "$emitter" ]; then' in mounts
+
+
 def test_script_has_valid_bash_syntax():
     result = subprocess.run(
         ["bash", "-n", str(SCRIPT)],

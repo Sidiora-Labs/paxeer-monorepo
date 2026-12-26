@@ -275,6 +275,9 @@ ensure_mounts() {
   for mount in apps config rel mix.exs mix.lock README.md .formatter.exs .credo.exs; do
     [ -e "$backend_dir/$mount" ] || die "mount source $backend_dir/$mount does not exist"
   done
+  if [ -n "$emitter" ]; then
+    [ -f "$repo_root/$emitter" ] || die "mount source $repo_root/$emitter is not a file"
+  fi
   [ -d "$repo_root/precompiles" ] || die "mount source $repo_root/precompiles is not a directory"
 }
 
@@ -418,6 +421,11 @@ mix_in_container() {
   mode=$1
   shift
 
+  set -- "$image" sh -c "$CONTAINER_SCRIPT" mix-in-builder "$@"
+  if [ -n "$emitter" ]; then
+    set -- --volume "$repo_root/$emitter:/$emitter:ro" "$@"
+  fi
+
   set -- run \
     --rm \
     --network "container:$database_container" \
@@ -448,8 +456,7 @@ mix_in_container() {
     --env MIX_IN_BUILDER_RETRY_FAILED="$retry_failed" \
     --env BLOCKSCOUT_STATIC_DIR="$build_path/web-assets/$mix_env/static" \
     --workdir "$CONTAINER_WORKDIR" \
-    "$image" \
-    sh -c "$CONTAINER_SCRIPT" mix-in-builder "$@"
+    "$@"
 
   if [ "$mode" = 'print' ]; then
     print_command docker "$@" >&2
@@ -539,6 +546,11 @@ run_mix_command() {
     web_assets=1
   else
     web_assets=0
+  fi
+
+  emitter=''
+  if [ "${1:-}" = 'test' ]; then
+    emitter=modules/evm/keeper/pricefeed_logs.go
   fi
 
   ensure_runtime
