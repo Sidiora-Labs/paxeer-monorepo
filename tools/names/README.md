@@ -11,7 +11,7 @@ Use an EVM RPC on localhost port 8545 and a trusted consensus RPC on port
 Install from npm or use both local tarballs together, then run:
 
 ```sh
-npm install @sidioralabs/paxeer-names-cli@0.2.2
+npm install @sidioralabs/paxeer-names-cli@0.2.3
 sh node_modules/@sidioralabs/paxeer-names-cli/examples/quickstart.sh example.pax
 ```
 
@@ -29,7 +29,8 @@ Use a current, trusted consensus endpoint serving
 end including grace, liveness, resolver and site, or a reason for no site.
 Check `provenTime` against a trusted clock. A stalled chain can show old data.
 
-On default nodes, a proof takes several seconds. Progress goes to stderr.
+Progress goes to stderr. If a proof takes more than a second, the kit
+requests a second whole proof and uses the first fully verified result.
 Inspect, verify and publish check up to five fresh proofs when a node
 returns inconsistent data or a storage proof query fails with code 26.
 The kit checks the consensus tip before and after the proof so a slow
@@ -42,7 +43,7 @@ the same account on that endpoint.
 
 **Limit of 0.1.0.** A proof of the last digest can outlive a name. A
 subname can retain its stale digest indefinitely after a sale or a new
-registration. Version 0.2.2 checks expiry plus grace, all parent links and
+registration. Version 0.2.3 checks expiry plus grace, all parent links and
 versions, and a native or unset resolver at one height before using a site.
 Only 0.1.0 supports the October contracts.
 

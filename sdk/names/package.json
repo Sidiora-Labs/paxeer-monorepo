@@ -1,6 +1,6 @@
 {
   "name": "@sidioralabs/paxeer-names",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Paxeer names, manifests and content hashes",
   "license": "Apache-2.0",
   "packageManager": "pnpm@10.15.1",

@@ -1,3 +1,7 @@
+# 0.2.3
+
+Retry slow or refused whole proofs at the latest state and cancel outstanding work when a fully verified answer arrives.
+
 # 0.2.2
 
 Allow for commits made while a proof is in flight. Keep the original

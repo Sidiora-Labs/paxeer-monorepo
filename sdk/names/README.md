@@ -10,7 +10,7 @@ After installing from npm or a local tarball, run the packaged example with
 a registered name. An unregistered name prints `never_made`.
 
 ```sh
-npm install @sidioralabs/paxeer-names@0.2.2
+npm install @sidioralabs/paxeer-names@0.2.3
 node node_modules/@sidioralabs/paxeer-names/examples/quickstart.mjs example.pax
 ```
 
@@ -38,7 +38,7 @@ keep that digest until registration clears it. A subname can keep a stale
 digest forever, even after the parent is sold or registered again. Use
 0.1.0 only for the October contracts or a name independently known to be live.
 
-Version 0.2.2 defaults to `0x0000000000000000000000000000000000001028` and
+Version 0.2.3 defaults to `0x0000000000000000000000000000000000001028` and
 refuses other target addresses. It first asks for one `eth_getProof` covering the
 digest, owner, resolver, second-level expiry, grace and every level's version,
 stored parent and parent version. Absent and zero words count alike.
@@ -56,15 +56,19 @@ A missing match is final.
 
 If a proof fails verification, reports the wrong height or encounters a
 storage proof query failure (RPC −32000, code 26), the kit discards the
-batch and requests a fresh one after 150 ms. These failures share a limit
+batch and waits at least 150 ms before trying again. These failures share a limit
 of five tries. The last `ProofError` has `retriesExhausted` set to `true`
 if all five fail.
 
-On default nodes a proven read can take several seconds. Operators
-can raise `sc-historical-proof-rate-limit`, `sc-historical-proof-burst` and
+If a whole proof has yet to arrive after one second, the kit asks for
+another at `latest`. At most two requests run at once per read. Whole
+proof starts are at least one second apart. The first batch to pass
+the full proof and header checks wins and cancels the other request.
+Operators can raise `sc-historical-proof-rate-limit`, `sc-historical-proof-burst` and
 `sc-historical-proof-max-inflight`. A historical proof rate limit or busy
-response triggers one retry at `latest`. A second such response switches
-to sequential requests at a fixed height and app hash. Each slot gets up
+response also triggers a fresh batch. Only after three such refusals,
+with no outstanding batch or invalid proof, does the kit switch to
+sequential requests at a fixed height and app hash. Each slot gets up
 to five tries at that anchor, including code 26 responses, with at least
 1.1 seconds between slot requests. Rate limits trigger backoff without
 using a proof check. All attempts share a 60-second deadline. If the node
@@ -118,7 +122,7 @@ and register it again for its owner afterwards.
 | `normalize`, `labelhash`, `namehash` | Validate and lowercase a name, hash one label or derive the complete node. |
 | `canonicalManifest`, `parseManifest`, `manifestDigest` | Serialize, validate or hash a site manifest. |
 | `encodeContenthash`, `decodeContenthash` | Wrap a digest with the Paxeer tag or recover it. Unknown encodings return null. |
-| `contenthashSlot`, `resolveContent`, `resolveContentDetailed` | Derive a slot or request and verify a live record using the native resolver and a header source. The 0.2.2 resolver refuses October contract addresses. Use the 0.1.0 package for those contracts. |
+| `contenthashSlot`, `resolveContent`, `resolveContentDetailed` | Derive a slot or request and verify a live record using the native resolver and a header source. The 0.2.3 resolver refuses October contract addresses. Use the 0.1.0 package for those contracts. |
 | `verifyStorageProof`, `verifyStorageAbsence` | Check membership or absence against an application hash. |
 | `headerHash`, `validatorSetHash`, `voteSignBytes`, `verifyCommit` | Compute consensus inputs and check commit signatures. |
 | `tendermintHeaders`, `verifiedTendermintHeaders` | Read headers from a trusted endpoint or verify them with a trusted validator set. |

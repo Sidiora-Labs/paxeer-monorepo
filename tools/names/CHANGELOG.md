@@ -1,3 +1,7 @@
+# 0.2.3
+
+Use the 0.2.3 kit to retry slow or refused whole proofs in inspect, verify and publish.
+
 # 0.2.2
 
 Use the 0.2.2 kit for inspect, verify and publish. Slow proofs can match

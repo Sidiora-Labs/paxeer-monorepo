@@ -301,45 +301,73 @@ async function readWords(
   headers: HeaderSource,
   signal: AbortSignal
 ) {
-  const initial = await headers.latestCommit?.(signal);
-  const first = initial?.height ?? (await blockNumberAt(rpcUrl, signal));
-  signal.throwIfAborted();
   const deadline = new AbortController();
   const request = AbortSignal.any([signal, deadline.signal]);
-  let limited = false;
+  let refusals = 0;
   const timer = setTimeout(() => {
-    deadline.abort(limited ? new ProofRateLimitError() : new Error('Proof timed out'));
+    deadline.abort(refusals ? new ProofRateLimitError() : new Error('Proof timed out'));
   }, 60_000);
+  request.addEventListener('abort', () => clearTimeout(timer), { once: true });
   try {
-    let batchFailures = 0;
-    for (;;) {
+    const initial = await headers.latestCommit?.(request);
+    const first = initial?.height ?? (await blockNumberAt(rpcUrl, request));
+    let waiting = 0;
+    async function latest(id: number) {
       let batch;
+      waiting++;
       try {
         batch = await readBatch(rpcUrl, slots, request);
       } catch (error) {
-        if (error instanceof HistoricalProofLimit) {
-          if (limited) break;
-          limited = true;
-          continue;
-        }
-        checkProofRetry(error, ++batchFailures);
-        await delay(150, request);
-        continue;
+        if (error instanceof HistoricalProofLimit || error instanceof ProofError)
+          return { id, error };
+        throw error;
+      } finally {
+        waiting--;
       }
 
       // Header failures are final, even when the header source throws ProofError.
       const height = await committedHeight(headers, first, batch.appHash, request);
-      if (batch.reported !== undefined && batch.reported !== height) {
-        checkProofRetry(new ProofError('proofOps', 'Wrong proof height'), ++batchFailures);
-        await delay(150, request);
+      if (batch.reported !== undefined && batch.reported !== height)
+        return { id, error: new ProofError('proofOps', 'Wrong proof height') };
+      const provenTime = await headers.timeAt!(height, request);
+      return { id, result: { height, words: batch.words, provenTime } };
+    }
+
+    // A slow latest query can become historical as a block arrives. Give
+    // another whole proof a chance, reserving a try for each open request.
+    const active = new Map<number, ReturnType<typeof latest>>();
+    let failures = 0;
+    let invalid: ProofError | undefined;
+    let id = 0;
+    let nextStart = 0;
+    while (active.size || refusals < 3) {
+      request.throwIfAborted();
+      const canStart =
+        refusals < 3 && active.size < 2 && failures + active.size < 5 &&
+        (active.size === 0 || waiting > 0);
+      const wait = Math.ceil(nextStart - performance.now());
+      if (canStart && wait <= 0) {
+        id++;
+        active.set(id, latest(id));
+        nextStart = performance.now() + 1000;
         continue;
       }
-      return {
-        height,
-        words: batch.words,
-        provenTime: await headers.timeAt!(height, request),
-      };
+      const finished = canStart
+        ? await Promise.race([...active.values(), delay(wait, request)])
+        : await Promise.race(active.values());
+      if (!finished) continue;
+      active.delete(finished.id);
+      if (finished.result) return finished.result;
+      if (finished.error instanceof HistoricalProofLimit) {
+        refusals++;
+      } else {
+        invalid = finished.error;
+        checkProofRetry(invalid, ++failures);
+        nextStart = Math.max(nextStart, performance.now() + 150);
+      }
     }
+    // Only repeated limits justify switching to single slots.
+    if (invalid) throw invalid;
 
     // The default historical limiter grants one permit per second, even in a batch.
     const tip = await headers.latestCommit?.(request);
@@ -370,7 +398,7 @@ async function readWords(
     }
     return { height, words, provenTime };
   } finally {
-    clearTimeout(timer);
+    deadline.abort();
   }
 }
 
