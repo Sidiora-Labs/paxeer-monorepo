@@ -28,6 +28,7 @@ type Markets struct {
 	db    *sql.DB
 	now   func() time.Time
 	start time.Time
+	all   sharedList[MarketRecord]
 }
 
 // NewMarkets returns the markets routes reading db; now is the clock, time.Now
@@ -76,7 +77,7 @@ type marketsHealthBody struct {
 
 func (m *Markets) serveAll(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	records, err := m.Records(r.Context())
+	records, err := m.all.read(r.Context(), m.Records)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
@@ -134,7 +135,7 @@ const oiContractsSQL = feeds.OIContractsSQL
 const lastFundingRateHourlySQL = records.LastFundingRateHourlySQL
 const funding8hSQL = records.Funding8hSQL
 
-const marketRecordsSQL = `SELECT m.market_id::text, m.symbol, m.name,
+var marketRecordsSQL = `SELECT m.market_id::text, m.symbol, m.name,
 	(s.last_price - s.open_24h) / NULLIF(s.open_24h, 0),
 	COALESCE(s.volume_24h, 0) / $1::numeric, COALESCE(s.volume_7d, 0) / $1::numeric, COALESCE(s.volume_30d, 0) / $1::numeric,
 	COALESCE(s.trades_count, 0),

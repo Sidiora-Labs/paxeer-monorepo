@@ -204,3 +204,12 @@ func (p priceWindowSocketFeeds) Message(ctx context.Context, subject string, env
 func (p priceWindowSocketFeeds) Run(ctx context.Context, emit func(ws.Frame)) error {
 	return p.Providers.Run(ctx, func(frame feeds.Frame) { emit(ws.Frame(frame)) })
 }
+
+func TestQuietMarketPlans(t *testing.T) {
+	db := testdb.Open(t)
+	cutoff := time.Now().Add(-24 * time.Hour)
+	testdb.SeedQuietMarkets(t, db, cutoff)
+	testdb.CheckAggregatePlan(t, db, venueTickersSQL, usdScale, "")
+	testdb.CheckAggregatePlan(t, db, marketRecordsSQL, usdScale, cutoff, nil)
+	testdb.CheckAggregatePlan(t, db, spotIndexPriceSQL, 0)
+}

@@ -16,7 +16,7 @@ type WindowPrice struct {
 // priceWindowSQL locates each producer's last block by block time, then seeks
 // each market by market and block. Block times follow canonical block order.
 // The two index candidates use the same ordering as latestMarkSQL.
-const priceWindowSQL = `WITH mark_bound AS MATERIALIZED (
+var priceWindowSQL = `WITH mark_bound AS MATERIALIZED (
  SELECT block FROM perps.mark_prices WHERE block_time <= $1
  ORDER BY block_time DESC, block DESC LIMIT 1
 ), index_bound AS MATERIALIZED (
@@ -39,10 +39,8 @@ LEFT JOIN LATERAL (
  SELECT index_price FROM (
   SELECT mp.block, mp.tx_index, mp.log_index, mp.sub, mp.index_price
   UNION ALL
-  (SELECT block, tx_index, log_index, sub, index_price FROM perps.index_prices
-   WHERE market_id >= m.market_id AND market_id <= m.market_id AND block <= (SELECT block FROM index_bound)
-    AND kind = 'aggregate' AND index_price IS NOT NULL
-   ORDER BY market_id, block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
+  SELECT block, tx_index, log_index, sub, index_price
+  FROM (` + LatestAggregateSQL("m.market_id", "(SELECT block FROM index_bound)", "$1::timestamptz") + `) a
  ) candidates WHERE index_price IS NOT NULL
  ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1
 ) i ON true`

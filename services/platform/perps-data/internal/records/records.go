@@ -191,21 +191,44 @@ const LatestMarketMarkSQL = `SELECT block, tx_index, log_index, sub, mark_price,
     SELECT block FROM perps.mark_prices WHERE market_id >= m.market_id AND market_id <= m.market_id ORDER BY market_id DESC, block DESC LIMIT 1)
  ORDER BY tx_index DESC, log_index DESC, sub DESC LIMIT 1`
 
+// LatestAggregateSQL takes trusted SQL expressions. With a window, blockBound
+// is the last block at or before cutoff. Consensus enforces increasing header
+// times, so the latest eligible UTC minute contains the winning block.
+//
+// Seek backwards for the minute, then forwards for the highest source
+// position in it. The partial index orders minutes and blocks in opposite
+// directions. A single backward scan would have to sort the entire minute.
+func LatestAggregateSQL(market, blockBound, cutoff string) string {
+	const minute = "date_trunc('minute', block_time AT TIME ZONE 'UTC')"
+	filter := "market_id = " + market + " AND kind = 'aggregate' AND index_price IS NOT NULL"
+	limit := ""
+	if blockBound != "" {
+		filter += " AND block <= " + blockBound
+		limit = " AND " + minute + " <= date_trunc('minute', (" + cutoff + ") AT TIME ZONE 'UTC')"
+	}
+	return `SELECT block, tx_index, log_index, sub, index_price, block_time, row_id
+ FROM perps.index_prices WHERE ` + filter + `
+ AND ` + minute + ` = (
+    SELECT ` + minute + ` FROM perps.index_prices
+    WHERE ` + filter + limit + `
+    ORDER BY 1 DESC LIMIT 1)
+ ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1`
+}
+
 // LatestMarketIndexSQL compares the already selected mark with one aggregate.
-const LatestMarketIndexSQL = `SELECT index_price, block_time FROM (
+var LatestMarketIndexSQL = `SELECT index_price, block_time FROM (
     SELECT mp.block, mp.tx_index, mp.log_index, mp.sub, mp.index_price, mp.block_time
     WHERE mp.block IS NOT NULL
     UNION ALL
-    (SELECT block, tx_index, log_index, sub, index_price, block_time FROM perps.index_prices
-     WHERE market_id >= m.market_id AND market_id <= m.market_id AND kind = 'aggregate' AND index_price IS NOT NULL
-     ORDER BY market_id, block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
+    SELECT block, tx_index, log_index, sub, index_price, block_time
+    FROM (` + LatestAggregateSQL("m.market_id", "", "") + `) a
  ) u ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1`
 
 // latestMarkSQL reads the latest mark of perps.mark_prices and the latest index
 // of either a MarkPriceUpdated row or a successful pricefeed aggregate: the
 // pricefeed emits an aggregate for every updated aggregate, while perps logs
 // MarkPriceUpdated only when its mark changes (contracts/pricefeed.md, Events).
-const latestMarkSQL = `SELECT mp.mark_price / $2::numeric, i.index_price / $2::numeric,
+var latestMarkSQL = `SELECT mp.mark_price / $2::numeric, i.index_price / $2::numeric,
  round((mp.mark_price - i.index_price) * 10000 / NULLIF(i.index_price, 0), 3), i.block_time
  FROM (SELECT $1::numeric AS market_id) m
  LEFT JOIN LATERAL (` + LatestMarketMarkSQL + `) mp ON true

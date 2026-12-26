@@ -1093,9 +1093,7 @@ func closedLegItem(leg spotClosed, tokens map[common.Address]spotToken) spotClos
 	return item
 }
 
-const spotIndexPriceSQL = `SELECT trunc(index_price)::text FROM perps.index_prices
-WHERE kind = 'aggregate' AND market_id = $1 AND index_price IS NOT NULL
-ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1`
+var spotIndexPriceSQL = `SELECT trunc(index_price)::text FROM (` + records.LatestAggregateSQL("$1", "", "") + `) a`
 
 // mark returns the price of one raw token unit in stablecoin raw units at
 // 10^18 scale from the latest index price of the token's pricefeed market,

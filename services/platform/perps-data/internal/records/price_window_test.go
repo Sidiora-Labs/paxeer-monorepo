@@ -92,7 +92,7 @@ func TestPriceWindowPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	timeSeek, marketSeek := map[string]bool{}, map[string]bool{}
-	// Both inclusive bounds must use the same outer market. Leave one
+	// Both mark bounds must use the same outer market. Leave one
 	// catalog market without observations to expose backward history walks.
 	marketLower := regexp.MustCompile(`market_id\)*\s*(?:::\w+\s*)?>= \(*m\.market_id`)
 	marketUpper := regexp.MustCompile(`market_id\)*\s*(?:::\w+\s*)?<= \(*m\.market_id`)
@@ -108,8 +108,14 @@ func TestPriceWindowPlan(t *testing.T) {
 			if strings.Contains(cond, "block_time <=") {
 				timeSeek[table] = true
 			}
-			if marketLower.MatchString(cond) && marketUpper.MatchString(cond) && strings.Contains(cond, "block <=") {
-				marketSeek[table] = true
+			if strings.Contains(cond, "block <=") {
+				if table == "mark_prices" && marketLower.MatchString(cond) && marketUpper.MatchString(cond) {
+					marketSeek[table] = true
+				}
+				if node["Index Name"] == "index_prices_minute_aggregate_idx" &&
+					strings.Contains(cond, " = (m.market_id)") && strings.Contains(cond, "date_trunc") {
+					marketSeek[table] = true
+				}
 			}
 		}
 		children, _ := node["Plans"].([]any)
@@ -122,5 +128,69 @@ func TestPriceWindowPlan(t *testing.T) {
 		if !timeSeek[table] || !marketSeek[table] {
 			t.Fatalf("%s missing bounded seeks: %s", table, raw)
 		}
+	}
+}
+
+func TestQuietMarketPlans(t *testing.T) {
+	db := testdb.Open(t)
+	cutoff := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	testdb.SeedQuietMarkets(t, db, cutoff)
+	testdb.CheckAggregatePlan(t, db, priceWindowSQL+" ORDER BY m.market_id", cutoff, USDScale)
+	for _, market := range []int{0, 1, 2} {
+		testdb.CheckAggregatePlan(t, db, latestMarkSQL, market, USDScale)
+	}
+}
+
+func TestAggregateOrderMatchesBlockOrder(t *testing.T) {
+	db := testdb.Open(t)
+	db.SetMaxOpenConns(1)
+	anchor := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	// Two consecutive blocks share a timestamp. The final market has only
+	// marks. Vary positions and prices independently of the time and kind.
+	testdb.Exec(t, db, "SELECT setseed(0.42)")
+	testdb.Exec(t, db, `INSERT INTO perps.index_prices
+ (block, block_hash, tx_index, log_index, sub, tx_hash, receipt_kind, block_time,
+  emitter, kind, account, market_id, index_price, sources, required)
+ SELECT n, decode(repeat('00',32),'hex'), j/4, m*2+(j/2)%2, j%2,
+  decode(lpad(to_hex(n*10+j/4),64,'0'),'hex'), 'tx', $1::timestamptz + (n/2-60)*interval '1 second',
+  decode(repeat('00',20),'hex'), CASE WHEN random()<0.4 THEN 'skipped' ELSE 'aggregate' END,
+  decode(repeat('00',20),'hex'), m, CASE WHEN random()>0.2 THEN floor(random()*1000)*1e18 END, 3, 3
+ FROM generate_series(1,360) n, generate_series(0,3) m, generate_series(0,7) j
+ WHERE random()<0.25`, anchor)
+	testdb.Exec(t, db, `INSERT INTO perps.mark_prices
+ (block, block_hash, tx_index, log_index, sub, tx_hash, receipt_kind, block_time,
+  emitter, kind, account, market_id, index_price, mark_price, mid_price)
+ SELECT n, decode(repeat('00',32),'hex'), 2, m, 0, decode(lpad(to_hex(n),64,'0'),'hex'),
+  'tx', $1::timestamptz + (n/2-60)*interval '1 second', decode(repeat('00',20),'hex'),
+  'mark', decode(repeat('00',20),'hex'), m, n*1e18, (n+1)*1e18, n*1e18
+ FROM generate_series(1,360) n, generate_series(1,4) m WHERE random()<0.15`, anchor)
+
+	// Keep the rest of each production statement identical and compare
+	// every returned column, including nulls, against the old block seek.
+	compare := func(query, seek, bound string, args ...any) {
+		t.Helper()
+		old := `SELECT block, tx_index, log_index, sub, index_price, block_time, row_id
+ FROM perps.index_prices WHERE market_id >= m.market_id AND market_id <= m.market_id
+ AND kind = 'aggregate' AND index_price IS NOT NULL` + bound + `
+ ORDER BY market_id, block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1`
+		previous := strings.Replace(query, seek, old, 1)
+		if previous == query {
+			t.Fatal("missing aggregate seek")
+		}
+		var differences int
+		err := db.QueryRow(`WITH actual AS (`+query+`), expected AS (`+previous+`)
+ SELECT count(*) FROM ((TABLE actual EXCEPT ALL TABLE expected)
+ UNION ALL (TABLE expected EXCEPT ALL TABLE actual)) differences`, args...).Scan(&differences)
+		if err != nil || differences != 0 {
+			t.Fatalf("args %v: %d differences, %v", args, differences, err)
+		}
+	}
+	for id := 0; id <= 5; id++ {
+		compare(latestMarkSQL, LatestAggregateSQL("m.market_id", "", ""), "", id, USDScale)
+	}
+	const block = "(SELECT block FROM index_bound)"
+	for _, seconds := range []int{-61, -60, -1, 0, 1, 33, 59, 60, 61, 119, 120} {
+		compare(priceWindowSQL, LatestAggregateSQL("m.market_id", block, "$1::timestamptz"),
+			" AND block <= "+block, anchor.Add(time.Duration(seconds)*time.Second), USDScale)
 	}
 }

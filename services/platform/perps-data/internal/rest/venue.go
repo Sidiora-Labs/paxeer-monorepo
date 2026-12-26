@@ -11,12 +11,49 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/feeds"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 )
 
+// sharedList holds one immutable response per list route. Only the single
+// flight callback accesses at and rows, including on cache hits.
+type sharedList[T any] struct {
+	flight singleflight.Group
+	at     time.Time
+	rows   []T
+}
+
+func (s *sharedList[T]) read(ctx context.Context, load func(context.Context) ([]T, error)) ([]T, error) {
+	result := s.flight.DoChan("", func() (any, error) {
+		start := time.Now()
+		if start.Sub(s.at) < time.Second {
+			return s.rows, nil
+		}
+		// Bound the database work independently of any one visitor.
+		readCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		rows, err := load(readCtx)
+		if err == nil {
+			s.at, s.rows = start, rows
+		}
+		return rows, err
+	})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-result:
+		if r.Err != nil {
+			return nil, r.Err
+		}
+		return r.Val.([]T), nil
+	}
+}
+
 type Venue struct {
-	db *sql.DB
+	db  *sql.DB
+	all sharedList[venueTickerEntry]
 }
 
 func NewVenue(db *sql.DB) (*Venue, error) {
@@ -219,7 +256,7 @@ type venueTickerEntry struct {
 // the last funding rate, the latest
 // open interest, the 24 hour prices and volume of market_stats_rolling and the
 // contracts filled in the last 24 hours.
-const venueTickersSQL = `SELECT m.symbol, m.market_id::text, mp.block_time,
+var venueTickersSQL = `SELECT m.symbol, m.market_id::text, mp.block_time,
     (mp.mark_price / $1::numeric)::text, (ip.index_price / $1::numeric)::text,
     ((oi.long_oi + oi.short_oi) / $1::numeric)::text,
     fs.hourly,
@@ -338,7 +375,9 @@ func (v *Venue) ticker(w http.ResponseWriter, r *http.Request) {
 }
 
 func (v *Venue) tickers(w http.ResponseWriter, r *http.Request) {
-	data, err := v.readTickers(r.Context(), "")
+	data, err := v.all.read(r.Context(), func(ctx context.Context) ([]venueTickerEntry, error) {
+		return v.readTickers(ctx, "")
+	})
 	if err != nil {
 		venueUnavailable(w)
 		return
