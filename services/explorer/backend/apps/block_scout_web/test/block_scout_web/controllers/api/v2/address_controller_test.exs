@@ -345,7 +345,7 @@ defmodule BlockScoutWeb.API.V2.AddressControllerTest do
     end
 
     test "get EIP-1967 proxy contract info", %{conn: conn} do
-      smart_contract = insert(:smart_contract)
+      smart_contract = insert(:smart_contract, address_hash: insert(:proxy_address).hash)
 
       transaction =
         insert(:transaction,

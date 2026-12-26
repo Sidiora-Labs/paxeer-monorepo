@@ -10,7 +10,8 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
       require Logger
 
       @post_timeout :timer.minutes(5)
-      @request_error_msg "Error while sending request to verification microservice"
+      @connect_timeout :timer.seconds(3)
+      @request_error_msg "Verification service unavailable. Please retry later."
 
       def verify_multi_part(
             %{
@@ -78,25 +79,49 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
       def http_post_request(url, body, options \\ []) do
         headers = [{"Content-Type", "application/json"}]
 
-        case HttpClient.post(url, Jason.encode!(body), put_api_key_header(headers), recv_timeout: @post_timeout) do
-          {:ok, %{body: body, status_code: _}} ->
+        case HttpClient.post(url, Jason.encode!(body), put_api_key_header(headers),
+               timeout: @connect_timeout,
+               recv_timeout: @post_timeout
+             ) do
+          {:ok, %{body: body, status_code: status}} when options == [:sibling] ->
+            sibling_response(status, body)
+
+          {:error, _} when options == [:sibling] ->
+            :retry
+
+          {:ok, %{status_code: status}} when status in [429, 502, 503, 504] ->
+            {:error, @request_error_msg}
+
+          {:ok, %{body: body}} ->
             process_verifier_response(body, options)
 
-          {:error, error} ->
-            old_truncate = Application.get_env(:logger, :truncate)
-            Logger.configure(truncate: :infinity)
-
-            Logger.error(fn ->
-              [
-                "Error while sending request to verification microservice url: #{url}, body: #{inspect(body, limit: :infinity, printable_limit: :infinity)}: ",
-                inspect(error, limit: :infinity, printable_limit: :infinity)
-              ]
-            end)
-
-            Logger.configure(truncate: old_truncate)
+          {:error, _} ->
+            Logger.error(@request_error_msg)
             {:error, @request_error_msg}
         end
       end
+
+      defp sibling_response(200, body) do
+        case Jason.decode(body) do
+          {:ok,
+           %{
+             "status" => "SUCCESS",
+             "source" => %{"matchType" => kind} = source,
+             "extraData" => %{"localDeployedBytecodeParts" => parts}
+           }}
+          when kind in ["FULL", "PARTIAL"] ->
+            {:ok, source, parts}
+
+          {:ok, _} ->
+            :mismatch
+
+          {:error, _} ->
+            :retry
+        end
+      end
+
+      defp sibling_response(status, _) when status in [400, 413, 422], do: :mismatch
+      defp sibling_response(_, _), do: :retry
 
       defp put_api_key_header(headers) do
         api_key = Application.get_env(:explorer, Explorer.SmartContract.RustVerifierInterfaceBehaviour)[:api_key]
@@ -116,18 +141,8 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
           {:ok, %{body: body, status_code: _}} ->
             {:error, body}
 
-          {:error, error} ->
-            old_truncate = Application.get_env(:logger, :truncate)
-            Logger.configure(truncate: :infinity)
-
-            Logger.error(fn ->
-              [
-                "Error while sending request to verification microservice url: #{url}: ",
-                inspect(error, limit: :infinity, printable_limit: :infinity)
-              ]
-            end)
-
-            Logger.configure(truncate: old_truncate)
+          {:error, _} ->
+            Logger.error(@request_error_msg)
             {:error, @request_error_msg}
         end
       end
@@ -142,15 +157,15 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
 
       def process_verifier_response(body, options) when is_binary(body) do
         case Jason.decode(body) do
-          {:ok, decoded} ->
+          {:ok, decoded} when is_map(decoded) ->
             process_verifier_response(decoded, options)
 
           _ ->
-            {:error, body}
+            invalid_response()
         end
       end
 
-      def process_verifier_response(%{"status" => "SUCCESS", "source" => source}, _) do
+      def process_verifier_response(%{"status" => "SUCCESS", "source" => %{"contractName" => _} = source}, _) do
         {:ok, source}
       end
 
@@ -169,7 +184,7 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
         {:error, error}
       end
 
-      def process_verifier_response(%{"status" => "FAILURE", "message" => error}, _) do
+      def process_verifier_response(%{"status" => "FAILURE", "message" => error}, _) when is_binary(error) do
         {:error, error}
       end
 
@@ -179,8 +194,11 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
       def process_verifier_response(%{"solcCompilers" => solc_compilers, "zkCompilers" => zk_compilers}, _),
         do: {:ok, {solc_compilers, zk_compilers}}
 
-      def process_verifier_response(other, res) do
-        {:error, other}
+      def process_verifier_response(%{"message" => message}, _) when is_binary(message), do: {:error, message}
+      def process_verifier_response(_, _), do: invalid_response()
+
+      defp invalid_response do
+        {:error, "Verification service returned an invalid response. Please retry later."}
       end
 
       # Uses url encoded ("%3A") version of ':', as ':' symbol breaks `Bypass` library during tests.

@@ -46,6 +46,7 @@ defmodule BlockScoutWeb.Notifier do
     Transaction
   }
 
+  alias Explorer.Chain.Cache.Accounts
   alias Explorer.Chain.Cache.Counters.{AddressesCount, AverageBlockTime, Helper}
   alias Explorer.Chain.Supply.RSK
   alias Explorer.Chain.Transaction.History.TransactionStats
@@ -364,6 +365,8 @@ defmodule BlockScoutWeb.Notifier do
   end
 
   def handle_event({:chain_event, :fetched_bytecode, :on_demand, [address_hash, fetched_bytecode]}) do
+    Accounts.invalidate(address_hash)
+
     # TODO: delete duplicated event when old UI becomes deprecated
     Endpoint.broadcast("addresses_old:#{to_string(address_hash)}", "fetched_bytecode", %{
       fetched_bytecode: fetched_bytecode
@@ -397,6 +400,8 @@ defmodule BlockScoutWeb.Notifier do
   end
 
   def handle_event({:chain_event, :changed_bytecode, :on_demand, [address_hash]}) do
+    Accounts.invalidate(address_hash)
+
     # TODO: delete duplicated event when old UI becomes deprecated
     Endpoint.broadcast("addresses_old:#{to_string(address_hash)}", "changed_bytecode", %{})
     Endpoint.broadcast("addresses:#{to_string(address_hash)}", "changed_bytecode", %{})

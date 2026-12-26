@@ -351,6 +351,8 @@ defmodule Explorer.Chain.Transaction do
     Hash,
     InternalTransaction,
     MethodIdentifier,
+    SignatureDecoder,
+    SignatureStandards,
     SmartContract.Proxy,
     Token,
     TokenTransfer,
@@ -881,134 +883,31 @@ defmodule Explorer.Chain.Transaction do
         do: {:error, :not_a_contract_call}
   end
 
-  # if to_address's smart_contract is nil reduce to the case when to_address is not loaded
   def decoded_input_data(
-        %__MODULE__{
-          to_address: %{smart_contract: nil},
-          input: input,
-          hash: hash
-        },
+        %__MODULE__{to_address: address, input: %{bytes: data}, hash: hash} = transaction,
         skip_sig_provider?,
         options,
         methods_map,
         smart_contract_full_abi_map
-      ) do
-    decoded_input_data(
-      %__MODULE__{
-        to_address: %NotLoaded{},
-        input: input,
-        hash: hash
-      },
-      skip_sig_provider?,
-      options,
-      methods_map,
-      smart_contract_full_abi_map
-    )
-  end
+      )
+      when is_struct(address, NotLoaded) or is_map_key(address, :smart_contract) do
+    full_abi =
+      case address do
+        %{smart_contract: %{} = contract} when not is_struct(contract, NotLoaded) ->
+          check_full_abi_cache(contract, smart_contract_full_abi_map, options)
 
-  # if to_address's smart_contract is not loaded reduce to the case when to_address is not loaded
-  def decoded_input_data(
-        %__MODULE__{
-          to_address: %{smart_contract: %NotLoaded{}},
-          input: input,
-          hash: hash
-        },
-        skip_sig_provider?,
-        options,
-        methods_map,
-        smart_contract_full_abi_map
-      ) do
-    decoded_input_data(
-      %__MODULE__{
-        to_address: %NotLoaded{},
-        input: input,
-        hash: hash
-      },
-      skip_sig_provider?,
-      options,
-      methods_map,
-      smart_contract_full_abi_map
-    )
-  end
-
-  # if to_address is not loaded try decoding by method candidates in the DB
-  def decoded_input_data(
-        %__MODULE__{
-          to_address: %NotLoaded{},
-          input: %{bytes: <<method_id::binary-size(4), _::binary>> = data} = input,
-          hash: hash
-        },
-        skip_sig_provider?,
-        options,
-        methods_map,
-        _smart_contract_full_abi_map
-      ) do
-    {:ok, method_id} = MethodIdentifier.cast(method_id)
-    methods = check_methods_cache(method_id, methods_map, options)
-
-    candidates =
-      methods
-      |> Enum.flat_map(fn candidate ->
-        case do_decoded_input_data(
-               data,
-               [candidate.abi],
-               hash
-             ) do
-          {:ok, _, _, _} = decoded -> [decoded]
-          _ -> []
-        end
-      end)
-
-    {:error, :contract_not_verified,
-     if(candidates == [], do: decode_function_call_via_sig_provider(input, hash, skip_sig_provider?), else: candidates)}
-  end
-
-  # if to_address is not loaded and input is not a method call return error
-  def decoded_input_data(
-        %__MODULE__{to_address: %NotLoaded{}},
-        _,
-        _,
-        _,
-        _
-      ) do
-    {:error, :contract_not_verified, []}
-  end
-
-  def decoded_input_data(
-        %__MODULE__{
-          input: %{bytes: data} = input,
-          to_address: %{smart_contract: smart_contract},
-          hash: hash
-        },
-        skip_sig_provider?,
-        options,
-        methods_map,
-        smart_contract_full_abi_map
-      ) do
-    full_abi = check_full_abi_cache(smart_contract, smart_contract_full_abi_map, options)
+        _ ->
+          Map.get(smart_contract_full_abi_map, destination(transaction), [])
+      end
 
     case do_decoded_input_data(data, full_abi, hash) do
-      # In some cases transactions use methods of some unpredictable contracts, so we can try to look up for method in a whole DB
-      {:error, error} when error in [:could_not_decode, :no_matching_function] ->
-        case decoded_input_data(
-               %__MODULE__{
-                 to_address: %NotLoaded{},
-                 input: input,
-                 hash: hash
-               },
-               skip_sig_provider?,
-               options,
-               methods_map,
-               smart_contract_full_abi_map
-             ) do
-          {:error, :contract_not_verified, []} ->
-            decode_function_call_via_sig_provider_wrapper(input, hash, skip_sig_provider?)
+      {:error, error} when error in [:could_not_decode, :no_matching_function, :invalid_data] ->
+        candidates = fallback_candidates(transaction, skip_sig_provider?, options, methods_map)
 
-          {:error, :contract_not_verified, candidates} ->
-            {:error, :contract_verified, candidates}
-
-          _ ->
-            {:error, :could_not_decode}
+        cond do
+          full_abi in [nil, []] -> {:error, :contract_not_verified, candidates}
+          candidates == [] -> {:error, :could_not_decode}
+          true -> {:error, :contract_verified, candidates}
         end
 
       output ->
@@ -1025,37 +924,101 @@ defmodule Explorer.Chain.Transaction do
       ),
       do: {:error, :no_to_address}
 
-  defp decode_function_call_via_sig_provider_wrapper(input, hash, skip_sig_provider?) do
-    case decode_function_call_via_sig_provider(input, hash, skip_sig_provider?) do
-      [] ->
-        {:error, :could_not_decode}
-
-      result ->
-        {:error, :contract_verified, result}
-    end
-  end
+  defp do_decoded_input_data(_, abi, _) when abi in [nil, []], do: {:error, :no_matching_function}
 
   defp do_decoded_input_data(data, full_abi, hash) do
-    with {:ok, {selector, values}} <- find_and_decode(full_abi, data, hash),
-         {:ok, mapping} <- selector_mapping(selector, values, hash),
-         identifier <- Base.encode16(selector.method_id, case: :lower),
-         text <- function_call(selector.function, mapping) do
-      {:ok, identifier, text, mapping}
+    with {:ok, {selector, values}} <- find_and_decode(full_abi, data, hash) do
+      decoded_call(selector, values, hash)
     end
   end
 
-  defp decode_function_call_via_sig_provider(%{bytes: data} = input, hash, skip_sig_provider?) do
-    with true <- SigProviderInterface.enabled?(),
-         false <- skip_sig_provider?,
-         {:ok, result} <- SigProviderInterface.decode_function_call(input),
-         true <- is_list(result),
-         false <- Enum.empty?(result),
-         abi <- [result |> List.first() |> Map.put("outputs", []) |> Map.put("type", "function")],
-         {:ok, _, _, _} = candidate <- do_decoded_input_data(data, abi, hash) do
-      [candidate]
-    else
-      _ ->
+  defp decoded_call(selector, values, hash) do
+    with {:ok, mapping} <- selector_mapping(selector, values, hash) do
+      {:ok, Base.encode16(selector.method_id, case: :lower), function_call(selector.function, mapping), mapping}
+    end
+  end
+
+  defp fallback_candidates(
+         %{input: %{bytes: <<id::binary-size(4), _::binary>> = data}} = tx,
+         skip?,
+         options,
+         methods
+       ) do
+    match =
+      case SignatureStandards.function(id) do
+        nil ->
+          {:ok, identifier} = MethodIdentifier.cast(id)
+          candidates = Enum.map(check_methods_cache(identifier, methods, options), & &1.abi)
+
+          SignatureDecoder.unique(candidates, "function", &SignatureDecoder.call(&1, data)) ||
+            decode_function_call_via_sig_provider(tx.input, skip?)
+
+        selector ->
+          # Reserve standard selectors even for malformed payloads. An unrelated
+          # colliding signature must never take over a failed standard decode.
+          selector =
+            if SignatureStandards.needs_token_type?(id) do
+              SignatureStandards.for_token(selector, token_type(tx, options))
+            else
+              selector
+            end
+
+          SignatureDecoder.call(selector, data)
+      end
+
+    case match do
+      nil ->
         []
+
+      result ->
+        {selector, values} = alter_inputs_names(result)
+        [decoded_call(selector, values, tx.hash)]
+    end
+  end
+
+  defp fallback_candidates(_, _, _, _), do: []
+
+  defp decode_function_call_via_sig_provider(_, true), do: nil
+
+  defp decode_function_call_via_sig_provider(input, false) do
+    with true <- SigProviderInterface.enabled?(),
+         {:ok, result} <- SigProviderInterface.decode_function_call(input) do
+      result
+      |> Enum.reject(fn
+        %{"name" => name} -> SignatureStandards.bait_name?(name)
+        _ -> false
+      end)
+      |> SignatureDecoder.unique("function", &SignatureDecoder.call(&1, input.bytes))
+    else
+      _ -> nil
+    end
+  end
+
+  defp destination(%{to_address: %{hash: hash}}) when not is_nil(hash), do: hash
+  defp destination(tx), do: tx.to_address_hash
+
+  defp token_type(%{to_address: %{token: %{type: type}}}, _), do: type
+
+  defp token_type(tx, options) do
+    hash = destination(tx)
+
+    case Keyword.fetch(options, :token_types) do
+      {:ok, types} -> Map.get(types, hash)
+      :error -> hash && Token.get_token_type(hash)
+    end
+  end
+
+  defp token_types(transactions) do
+    hashes =
+      for %{input: %{bytes: <<id::binary-size(4), _::binary>>}} = tx <- transactions,
+          SignatureStandards.needs_token_type?(id),
+          not match?(%{token: %{type: _}}, tx.to_address),
+          hash = destination(tx),
+          do: hash
+
+    case Enum.uniq(hashes) do
+      [] -> %{}
+      hashes -> Map.new(Token.get_token_types(hashes))
     end
   end
 
@@ -2290,6 +2253,8 @@ defmodule Explorer.Chain.Transaction do
   @spec decode_transactions([__MODULE__.t()], boolean(), Keyword.t()) :: [nil | {:ok, String.t(), String.t(), map()}]
   def decode_transactions(transactions, skip_sig_provider?, opts) do
     smart_contract_full_abi_map = combine_smart_contract_full_abi_map(transactions)
+    opts = Keyword.put(opts, :token_types, token_types(transactions))
+    skip_sig_provider? = skip_sig_provider? or not match?([_], transactions)
 
     # first we assemble an empty methods map, so that decoded_input_data will skip ContractMethod.t() lookup and decoding
     empty_methods_map =
@@ -2309,7 +2274,7 @@ defmodule Explorer.Chain.Transaction do
       transactions
       |> Enum.map(fn transaction ->
         transaction
-        |> decoded_input_data(skip_sig_provider?, opts, empty_methods_map, smart_contract_full_abi_map)
+        |> decoded_input_data(true, opts, empty_methods_map, smart_contract_full_abi_map)
         |> format_decoded_input()
       end)
       |> Enum.zip(transactions)
@@ -2318,8 +2283,11 @@ defmodule Explorer.Chain.Transaction do
     methods_map =
       decoded_transactions
       |> Enum.flat_map(fn
-        {nil, %{input: %{bytes: <<method_id::binary-size(4), _::binary>>}}} -> [method_id]
-        _ -> []
+        {nil, %{input: %{bytes: <<method_id::binary-size(4), _::binary>>}}} ->
+          if SignatureStandards.function(method_id), do: [], else: [method_id]
+
+        _ ->
+          []
       end)
       |> Enum.uniq()
       |> ContractMethod.find_contract_methods(opts)
@@ -2350,7 +2318,6 @@ defmodule Explorer.Chain.Transaction do
          smart_contract_full_abi_map
        ) do
     transaction
-    |> Map.put(:to_address, %NotLoaded{})
     |> decoded_input_data(skip_sig_provider?, opts, methods_map, smart_contract_full_abi_map)
     |> format_decoded_input()
   end

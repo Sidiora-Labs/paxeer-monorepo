@@ -1068,6 +1068,7 @@ defmodule Explorer.Chain.Address do
         if decoding_from_list? do
           address_result
         else
+          CheckBytecodeMatchingOnDemand.trigger_check(options[:ip], address_result, nil)
           SmartContract.compose_address_for_unverified_smart_contract(address_result, options)
         end
 

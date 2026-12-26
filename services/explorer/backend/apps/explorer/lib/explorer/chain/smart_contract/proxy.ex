@@ -74,12 +74,19 @@ defmodule Explorer.Chain.SmartContract.Proxy do
   @spec fetch_implementation_address_hash(Hash.Address.t() | nil, options()) :: Implementation.t() | :empty | :error
   def fetch_implementation_address_hash(proxy_address_hash, options)
       when not is_nil(proxy_address_hash) do
+    # Order concurrent observations by fetch start, not by response arrival.
+    observed_at = DateTime.utc_now()
     proxy_address = Address.get(proxy_address_hash, options)
 
     case try_to_get_implementation_from_known_proxy_patterns(proxy_address) do
-      :empty -> :empty
-      :error -> :error
-      proxy_implementations -> save_implementation_data(proxy_implementations, options)
+      :empty ->
+        :empty
+
+      :error ->
+        :error
+
+      proxy_implementations ->
+        save_implementation_data(Map.put(proxy_implementations, :observed_at, observed_at), options)
     end
   end
 

@@ -88,7 +88,18 @@ defmodule Explorer.Chain.Log do
 
   alias ABI.{Event, FunctionSelector}
   alias Explorer.{Chain, Repo}
-  alias Explorer.Chain.{Block, ContractMethod, Hash, Log, TokenTransfer, Transaction}
+
+  alias Explorer.Chain.{
+    Block,
+    ContractMethod,
+    Hash,
+    Log,
+    SignatureDecoder,
+    SignatureStandards,
+    TokenTransfer,
+    Transaction
+  }
+
   alias Explorer.SmartContract.SigProviderInterface
 
   @required_attrs ~w(address_hash data block_hash index)a
@@ -181,108 +192,71 @@ defmodule Explorer.Chain.Log do
         full_abi,
         events_acc \\ %{}
       ) do
-    with {:no_abi, false} <- {:no_abi, is_nil(full_abi)},
-         {:ok, selector, mapping} <- find_and_decode(full_abi, log, transaction.hash),
-         identifier <- Base.encode16(selector.method_id, case: :lower),
-         text <- function_call(selector.function, mapping) do
-      {{:ok, identifier, text, mapping}, events_acc}
+    with true <- full_abi not in [nil, []],
+         {:ok, selector, mapping} <- find_and_decode(full_abi, log, transaction.hash) do
+      identifier = Base.encode16(selector.method_id, case: :lower)
+      {{:ok, identifier, function_call(selector.function, mapping), mapping}, events_acc}
     else
-      {:error, _} = error ->
-        handle_method_decode_error(
-          error,
+      _ ->
+        decode_fallback(
           log,
-          transaction,
+          transaction.hash,
+          db_options,
           skip_sig_provider?,
           decoding_from_list?,
-          db_options,
-          events_acc
-        )
-
-      {:no_abi, true} ->
-        handle_method_decode_error(
-          {:error, :could_not_decode},
-          log,
-          transaction,
-          skip_sig_provider?,
-          decoding_from_list?,
-          db_options,
           events_acc
         )
     end
   end
 
-  defp handle_method_decode_error(
-         error,
-         log,
-         transaction,
-         skip_sig_provider?,
-         decoding_from_list?,
-         db_options,
-         events_acc
-       ) do
-    case error do
-      {:error, _reason} ->
-        with {{:error, :contract_not_verified, candidates}, events_acc} <-
-               find_method_candidates(log, transaction, db_options, events_acc),
-             {true, events_acc} <- {is_list(candidates), events_acc},
-             {false, events_acc} <- {Enum.empty?(candidates), events_acc} do
-          {{:error, :contract_not_verified, candidates}, events_acc}
-        else
-          {_, events_acc} ->
-            result =
-              if decoding_from_list? do
-                mark_events_to_decode_later_via_sig_provider_in_batch(log, transaction.hash)
-              else
-                decode_event_via_sig_provider(log, transaction.hash, skip_sig_provider?)
-              end
+  defp decode_fallback(%{first_topic: nil}, _, _, _, _, acc),
+    do: {{:error, :could_not_decode}, acc}
 
-            {result, events_acc}
-        end
+  defp decode_fallback(log, hash, options, skip?, batch?, acc) do
+    <<id::binary-size(4), _::binary>> = topic = log.first_topic.bytes
+    count = Enum.count([log.second_topic, log.third_topic, log.fourth_topic], &(!is_nil(&1)))
+
+    case SignatureStandards.event(topic, count) do
+      nil ->
+        methods =
+          Map.get_lazy(acc, id, fn ->
+            id
+            |> ContractMethod.find_contract_method_query(3)
+            |> Chain.select_repo(options).all()
+          end)
+
+        result =
+          case decode_candidates(Enum.map(methods, & &1.abi), log) do
+            {:error, :could_not_decode} when batch? and not skip? ->
+              {:error, :try_with_sig_provider, {log, hash}}
+
+            {:error, :could_not_decode} ->
+              decode_event_via_sig_provider(log, hash, skip?)
+
+            decoded ->
+              decoded
+          end
+
+        {result, Map.put(acc, id, methods)}
+
+      selector ->
+        {inferred_event(SignatureDecoder.event(selector, log)), acc}
     end
   end
 
-  defp find_method_candidates(log, transaction, options, events_acc) do
-    if is_nil(log.first_topic) do
-      {{:error, :could_not_decode}, events_acc}
-    else
-      <<method_id::binary-size(4), _rest::binary>> = log.first_topic.bytes
-
-      if Map.has_key?(events_acc, method_id) do
-        {find_and_decode_in_candidates(events_acc[method_id], log, transaction), events_acc}
-      else
-        {result, event_candidates} = find_method_candidates_from_db(method_id, log, transaction, options)
-        {result, Map.put(events_acc, method_id, event_candidates)}
-      end
-    end
+  defp decode_candidates(candidates, log) do
+    candidates
+    |> SignatureDecoder.unique("event", &SignatureDecoder.event(&1, log))
+    |> inferred_event()
   end
 
-  defp find_method_candidates_from_db(method_id, log, transaction, options) do
-    event_candidates =
-      method_id
-      |> ContractMethod.find_contract_method_query(3)
-      |> Chain.select_repo(options).all()
+  defp inferred_event(nil), do: {:error, :could_not_decode}
 
-    {find_and_decode_in_candidates(event_candidates, log, transaction), event_candidates}
-  end
-
-  defp find_and_decode_in_candidates(event_candidates, log, transaction) do
-    result =
-      event_candidates
-      |> Enum.flat_map(fn contract_method ->
-        case find_and_decode([contract_method.abi], log, transaction.hash) do
-          {:ok, selector, mapping} ->
-            identifier = Base.encode16(selector.method_id, case: :lower)
-            text = function_call(selector.function, mapping)
-
-            [{:ok, identifier, text, mapping}]
-
-          _ ->
-            []
-        end
-      end)
-      |> Enum.take(1)
-
-    {:error, :contract_not_verified, result}
+  defp inferred_event({selector, mapping}) do
+    id = Base.encode16(binary_part(selector.method_id, 0, 4), case: :lower)
+    mapping = alter_mapping_names(mapping)
+    text = function_call(selector.function, mapping)
+    {:error, :contract_not_verified, [{:ok, id, text, mapping}]}
   end
 
   @spec find_and_decode([map()], __MODULE__.t(), Hash.t()) ::
@@ -352,155 +326,51 @@ defmodule Explorer.Chain.Log do
 
   defp alter_mapping_names(mapping), do: mapping
 
-  defp mark_events_to_decode_later_via_sig_provider_in_batch(
-         log,
-         transaction_hash
-       ) do
-    {:error, :try_with_sig_provider, {log, transaction_hash}}
-  end
-
-  @doc """
-  Decodes an event log using the Sig-provider microservice.
-
-  ## Parameters
-
-    - `log`: The log containing the event data and topics.
-    - `transaction_hash`: The hash of the transaction containing the log.
-    - `skip_sig_provider?`: A boolean indicating whether to skip using the signature provider.
-
-  ## Returns
-
-    - `{:error, :contract_not_verified, [{:ok, identifier, text, mapping}]}` if the event is successfully decoded but the contract is not verified.
-    - `{:error, :could_not_decode}` if the event could not be decoded.
-
-  ## Conditions
-
-    - The signature provider must be enabled.
-    - The `skip_sig_provider?` flag must be `false`.
-    - The result from the signature provider must be a non-empty list.
-  """
-  @spec decode_event_via_sig_provider(
-          __MODULE__.t(),
-          Hash.t(),
-          boolean()
-        ) ::
+  @doc "Decodes a single unresolved event, accepting only a unique exact match."
+  @spec decode_event_via_sig_provider(t(), Hash.t(), boolean()) ::
           {:error, :could_not_decode} | {:error, :contract_not_verified, list()}
-  def decode_event_via_sig_provider(
-        log,
-        transaction_hash,
-        skip_sig_provider?
-      ) do
-    with true <- SigProviderInterface.enabled?(),
-         false <- skip_sig_provider?,
+  def decode_event_via_sig_provider(log, _transaction_hash, skip?) do
+    with false <- skip?,
+         true <- SigProviderInterface.enabled?(),
          false <- is_nil(log.first_topic),
-         {:ok, result} <-
-           SigProviderInterface.decode_event(
-             [
-               log.first_topic,
-               log.second_topic,
-               log.third_topic,
-               log.fourth_topic
-             ],
-             log.data
-           ),
-         true <- is_list(result),
-         false <- Enum.empty?(result),
-         abi <- [result |> List.first() |> Map.put("type", "event")],
-         {:ok, selector, mapping} <- find_and_decode(abi, log, transaction_hash),
-         identifier <- Base.encode16(selector.method_id, case: :lower),
-         text <- function_call(selector.function, mapping) do
-      {:error, :contract_not_verified, [{:ok, identifier, text, mapping}]}
+         {:ok, result} <- SigProviderInterface.decode_event(topics(log), log.data) do
+      decode_candidates(result, log)
     else
-      _ ->
-        {:error, :could_not_decode}
+      _ -> {:error, :could_not_decode}
     end
   end
 
-  @doc """
-  Decodes a batch of events using the Sig-provider microservice.
+  @doc "Decodes unresolved events in one request. A missing response must not shift later log indices."
+  @spec decode_events_batch_via_sig_provider([{integer(), map()}], boolean()) :: list()
+  def decode_events_batch_via_sig_provider([], _), do: []
 
-  This function attempts to decode a batch of events by leveraging the signature provider interface.
-  It first checks if the signature provider is enabled and if it should not be skipped.
-  If these conditions are met, it prepares the input for the signature provider batch request and decodes the events.
-  The decoded results are then processed and mapped to their corresponding logs and transaction hashes.
+  def decode_events_batch_via_sig_provider(input, skip?) do
+    with false <- skip?,
+         true <- SigProviderInterface.enabled?(),
+         requests =
+           Enum.map(input, fn {_, %{log: log}} ->
+             %{topics: Enum.join(topics(log), ","), data: to_string(log.data)}
+           end),
+         {:ok, result} when length(result) == length(input) <-
+           SigProviderInterface.decode_events_in_batch(requests) do
+      Enum.zip_with(input, result, fn
+        {index, %{log: log}}, %{"abi" => abi} when is_list(abi) ->
+          {index, decode_candidates(abi, log)}
 
-  ## Parameters
-
-    - `input`: The input data to be decoded, expected to be a list of maps containing `:log` and `:transaction_hash`.
-    - `skip_sig_provider?`: A boolean flag indicating whether to skip the signature provider.
-
-  ## Returns
-
-    - On success: A list of tuples containing the decoded event information.
-    - On failure: `{:error, :could_not_decode}` if the decoding process fails at any step.
-  """
-  @spec decode_events_batch_via_sig_provider(
-          [
-            %{
-              :log => __MODULE__.t(),
-              :transaction_hash => Hash.t()
-            }
-          ],
-          boolean()
-        ) ::
-          {:error, :contract_not_verified, list()} | list()
-  def decode_events_batch_via_sig_provider([], _skip_sig_provider?), do: []
-
-  def decode_events_batch_via_sig_provider(input, skip_sig_provider?) do
-    with true <- SigProviderInterface.enabled?(),
-         false <- skip_sig_provider?,
-         {:ok, result} <-
-           SigProviderInterface.decode_events_in_batch(prepare_input_for_sig_provider_batch_request(input)),
-         true <- is_list(result),
-         false <- Enum.empty?(result) do
-      input
-      |> Enum.zip(result)
-      |> Enum.map(fn {{index,
-                       %{
-                         :log => log,
-                         :transaction_hash => transaction_hash
-                       }}, %{"abi" => abi}} ->
-        abi_first_item = abi |> List.first()
-
-        if is_map(abi_first_item) do
-          abi = [abi_first_item |> Map.put("type", "event")]
-
-          {:ok, selector, mapping} = find_and_decode(abi, log, transaction_hash)
-
-          identifier = Base.encode16(selector.method_id, case: :lower)
-          text = function_call(selector.function, mapping)
-
-          {index, {:error, :contract_not_verified, [{:ok, identifier, text, mapping}]}}
-        else
+        {index, _}, _ ->
           {index, {:error, :could_not_decode}}
-        end
       end)
     else
-      _ ->
-        input
-        |> Enum.map(fn {index, _} -> {index, {:error, :could_not_decode}} end)
+      _ -> Enum.map(input, fn {index, _} -> {index, {:error, :could_not_decode}} end)
     end
   end
 
-  defp prepare_input_for_sig_provider_batch_request(input) do
-    input
-    |> Enum.map(fn {_index, %{:log => log, :transaction_hash => _transaction_hash}} ->
-      topics = [
-        log.first_topic,
-        log.second_topic,
-        log.third_topic,
-        log.fourth_topic
-      ]
-
-      formatted_topics =
-        topics |> Enum.reject(&is_nil/1) |> Enum.join(",")
-
-      %{
-        :topics => formatted_topics,
-        :data => to_string(log.data)
-      }
-    end)
-  end
+  defp topics(log),
+    do:
+      Enum.reject(
+        [log.first_topic, log.second_topic, log.third_topic, log.fourth_topic],
+        &is_nil/1
+      )
 
   def fetch_log_by_transaction_hash_and_first_topic(transaction_hash, first_topic, options \\ []) do
     __MODULE__

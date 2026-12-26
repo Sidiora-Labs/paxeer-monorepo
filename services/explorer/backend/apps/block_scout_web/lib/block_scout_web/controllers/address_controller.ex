@@ -12,7 +12,8 @@ defmodule BlockScoutWeb.AddressController do
     AccessHelper,
     AddressTransactionController,
     AddressView,
-    Controller
+    Controller,
+    LayoutView
   }
 
   alias Explorer.{Chain, Market}
@@ -111,6 +112,20 @@ defmodule BlockScoutWeb.AddressController do
   end
 
   def show(conn, %{"id" => address_hash_string} = params) do
+    with "0x" <> _ <- address_hash_string,
+         {:ok, valid} <- Chain.Hash.Address.validate(address_hash_string),
+         {:ok, hash} <- Chain.string_to_address_hash(valid),
+         base <- LayoutView.webapp_url(conn),
+         %URI{scheme: scheme, host: host, userinfo: nil} when scheme in ["http", "https"] and is_binary(host) <-
+           URI.parse(base),
+         false <- String.downcase(host) == String.downcase(conn.host) do
+      redirect(conn, external: String.trim_trailing(base, "/") <> "/address/" <> to_string(hash))
+    else
+      _ -> show_address(conn, params)
+    end
+  end
+
+  defp show_address(conn, %{"id" => address_hash_string} = params) do
     ip = AccessHelper.conn_to_ip_string(conn)
 
     with {:ok, address_hash} <- Chain.string_to_address_hash(address_hash_string),

@@ -154,6 +154,14 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
                      }
                      """)
 
+  setup_all do
+    spec = BlockScoutWeb.Specs.Public.spec()
+    # OpenApiSpex otherwise compiles the same patterns for every stack and memory word.
+    spec = update_in(spec.components.schemas["RawTraceOpcode"], &compile_patterns/1)
+
+    {:ok, spec: spec, schema: response_schema(spec), private_spec: BlockScoutWeb.Specs.Private.spec()}
+  end
+
   setup do
     initial_rpc = Application.get_env(:explorer, :json_rpc_named_arguments)
     initial_geth = Application.get_env(:ethereum_jsonrpc, Geth)
@@ -167,9 +175,7 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
   end
 
   test "raw-trace-producer-shape: callTracer nested calls survive each Geth adapter and response validation",
-       %{
-         conn: conn
-       } do
+       context do
     recording = rpc_fixture("geth/trace/struct_logger.json")
     trace = rpc_fixture("geth/trace/calltracer.json")["result"]
     hash = recording["tx"]["hash"]
@@ -182,21 +188,21 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
            )
 
     for adapter <- [PaxeerX, Geth, RSK] do
-      response = request_trace(conn, transaction, adapter, "call_tracer", trace)
+      response = request_trace(context, transaction, adapter, "call_tracer", trace)
       assert response["calls"] == trace["calls"]
       assert response["output"] == trace["output"]
     end
   end
 
   test "raw-trace-producer-shape: recorded creations and execution errors survive the controller",
-       %{conn: conn} do
+       context do
     for name <-
           ~w(create revert revert_reason inner_revert_reason inner_throw_outer_revert oog selfdestruct) do
       recording = Map.fetch!(@native_recordings, name)
       trace = recording["result"]
       hash = signed_transaction_hash(recording["input"])
       transaction = persist_transaction(hash, trace)
-      response = request_trace(conn, transaction, PaxeerX, "call_tracer", trace)
+      response = request_trace(context, transaction, PaxeerX, "call_tracer", trace)
 
       case name do
         "create" ->
@@ -233,7 +239,7 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
   end
 
   test "raw-trace-producer-shape: Parity call and creation recordings pass the supported adapters",
-       %{conn: conn} do
+       context do
     for name <- [
           "internal_transaction_importer_import_1.json",
           "internal_transaction_importer_import_1_with_contract_creation.json"
@@ -247,7 +253,7 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
 
       for adapter <- [Nethermind, Erigon, Besu] do
         node_result = if adapter == Besu, do: result["trace"], else: result
-        response = request_trace(conn, transaction, adapter, "call_tracer", node_result)
+        response = request_trace(context, transaction, adapter, "call_tracer", node_result)
         assert response == result["trace"]
 
         if trace["type"] == "create" do
@@ -260,30 +266,31 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
     end
   end
 
-  test "raw-trace-producer-shape: opcode and JavaScript tracer outputs pass the controller", %{
-    conn: conn
-  } do
-    recording = rpc_fixture("geth/trace/struct_logger.json")
-    transaction = persist_transaction(recording["tx"]["hash"], recording["tx"])
+  for tracer <- ~w(opcode polygon_edge) do
+    test "raw-trace-producer-shape: #{tracer} tracer output passes the controller", context do
+      recording = rpc_fixture("geth/trace/struct_logger.json")
+      transaction = persist_transaction(recording["tx"]["hash"], recording["tx"])
+      response = request_trace(context, transaction, PaxeerX, unquote(tracer), recording["result"])
 
-    for tracer <- ~w(opcode polygon_edge) do
-      response = request_trace(conn, transaction, PaxeerX, tracer, recording["result"])
       assert response["structLogs"] == recording["result"]["structLogs"]
       assert length(response["structLogs"]) > 0
       assert response["failed"] == false
     end
+  end
+
+  test "raw-trace-producer-shape: JavaScript tracer output passes the controller", context do
+    recording = rpc_fixture("geth/trace/struct_logger.json")
+    transaction = persist_transaction(recording["tx"]["hash"], recording["tx"])
 
     frames = Tracer.replay(recording["result"], recording["receipt"], recording["tx"])
     assert length(frames) > 1
     assert Enum.any?(frames, &(length(&1["traceAddress"]) > 1))
-    assert request_trace(conn, transaction, Geth, "js", frames) == frames
+    assert request_trace(context, transaction, Geth, "js", frames) == frames
   end
 
-  test "raw-trace-producer-shape: recursive call frames reject malformed nested fields" do
+  test "raw-trace-producer-shape: recursive call frames reject malformed nested fields", %{spec: spec, schema: schema} do
     trace = rpc_fixture("geth/trace/calltracer.json")["result"]
     [inner | rest] = trace["calls"]
-    spec = BlockScoutWeb.Specs.Public.spec()
-    schema = response_schema(spec)
 
     for malformed <- [
           Map.delete(inner, "from"),
@@ -308,7 +315,8 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
     end
   end
 
-  test "raw-trace-producer-shape: legacy and opcode variants keep their required fields and types" do
+  test "raw-trace-producer-shape: legacy and opcode variants keep their required fields and types",
+       %{spec: spec, schema: schema} do
     [recording] =
       @vcr_fixtures
       |> Path.join("internal_transaction_importer_import_1_with_contract_creation.json")
@@ -318,8 +326,6 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
     [trace] = Jason.decode!(recording["response"]["body"])["result"]["trace"]
     opcode = rpc_fixture("geth/trace/struct_logger.json")["result"]
     [first_log | _] = opcode["structLogs"]
-    spec = BlockScoutWeb.Specs.Public.spec()
-    schema = response_schema(spec)
 
     for invalid <- [
           [%{trace | "action" => Map.delete(trace["action"], "init")}],
@@ -350,9 +356,12 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
     {:ok, req, state}
   end
 
-  defp request_trace(conn, transaction, adapter, tracer, result) do
+  defp request_trace(context, transaction, adapter, tracer, result) do
+    %{conn: conn, spec: spec, schema: schema, private_spec: private_spec} = context
     listener = make_ref()
-    dispatch = :cowboy_router.compile([{:_, [{"/", __MODULE__, {self(), result}}]}])
+    # Encode the large recording before the loopback receive timer starts.
+    payload = Jason.Fragment.new(Jason.encode!(result))
+    dispatch = :cowboy_router.compile([{:_, [{"/", __MODULE__, {self(), payload}}]}])
 
     {:ok, _} =
       :cowboy.start_clear(listener, %{socket_opts: [ip: {127, 0, 0, 1}, port: 0]}, %{
@@ -369,14 +378,15 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
       transport: HTTP,
       transport_options: [
         http: HTTP.HTTPoison,
-        http_options: [recv_timeout: 5_000, timeout: 5_000],
+        http_options: [recv_timeout: 30_000, timeout: 5_000],
         urls: [url],
         trace_urls: [url]
       ]
     )
 
-    response =
-      conn |> get("/api/v2/transactions/#{transaction.hash}/raw-trace") |> json_response(200)
+    conn = get(conn, "/api/v2/transactions/#{transaction.hash}/raw-trace")
+    response = Phoenix.ConnTest.json_response(conn, 200)
+    BlockScoutWeb.TestApiSchemaAssertions.assert_response_schema(conn, 200, response, [spec, private_spec])
 
     expected = if adapter in [Nethermind, Erigon], do: result["trace"], else: result
     assert response == expected
@@ -420,8 +430,6 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
         end
     end
 
-    spec = BlockScoutWeb.Specs.Public.spec()
-    schema = response_schema(spec)
     OpenApiSpex.TestAssertions.assert_raw_schema(response, schema, spec)
     assert {:ok, cast_response} = OpenApiSpex.cast_value(response, schema, spec)
 
@@ -434,6 +442,13 @@ defmodule BlockScoutWeb.RawTraceResponseSchemaTest do
 
     response
   end
+
+  defp compile_patterns(%OpenApiSpex.Schema{pattern: pattern} = schema) when is_binary(pattern),
+    do: %{schema | pattern: Regex.compile!(pattern)}
+
+  defp compile_patterns(map) when is_map(map), do: :maps.map(fn _, value -> compile_patterns(value) end, map)
+  defp compile_patterns(list) when is_list(list), do: Enum.map(list, &compile_patterns/1)
+  defp compile_patterns(value), do: value
 
   defp response_schema(spec) do
     spec.paths

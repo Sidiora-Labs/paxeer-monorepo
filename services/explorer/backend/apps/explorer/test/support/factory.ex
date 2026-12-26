@@ -411,6 +411,16 @@ defmodule Explorer.Factory do
     }
   end
 
+  def proxy_address_factory do
+    # Load the EIP-1967 implementation slot and delegate to the stored address.
+    %Address{
+      hash: address_hash(),
+      verified: true,
+      contract_code:
+        "0x363d3d373d3d3d363d7f360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc545af43d82803e903d91603957fd5bf3"
+    }
+  end
+
   def contract_code_info do
     %{
       bytecode:

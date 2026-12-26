@@ -96,6 +96,44 @@ defmodule Explorer.SmartContract.Solidity.VerifierTest do
       end)
     end
 
+    describe "multipart standard-json settings" do
+      test "omits default evm version, preserves false viaIR and finds an unqualified library" do
+        files = %{
+          "contracts/Lib.sol" =>
+            "pragma solidity ^0.8.20; library Lib { function x(uint a) external pure returns (uint) { return a; } }",
+          "contracts/Main.sol" =>
+            "pragma solidity ^0.8.20; import \"./Lib.sol\"; contract Main { function x() external pure returns (uint) { return 1; } }"
+        }
+
+        assert {:ok, input} =
+                 Verifier.build_standard_json_input(files, %{
+                   "optimization" => false,
+                   "evm_version" => "default",
+                   "external_libraries" => %{"Lib" => "0x0000000000000000000000000000000000000001"},
+                   "via_ir" => false,
+                   "metadata" => %{"bytecodeHash" => "none"}
+                 })
+
+        decoded = Jason.decode!(input)
+        refute Map.has_key?(decoded["settings"], "evmVersion")
+        assert decoded["settings"]["viaIR"] == false
+        assert decoded["settings"]["metadata"] == %{"bytecodeHash" => "none"}
+
+        assert decoded["settings"]["libraries"]["contracts/Lib.sol"]["Lib"] ==
+                 "0x0000000000000000000000000000000000000001"
+      end
+
+      test "explains a library with no declaration" do
+        assert {:error, message} =
+                 Verifier.build_standard_json_input(%{"Main.sol" => "contract Main {}"}, %{
+                   "optimization" => false,
+                   "external_libraries" => %{"Missing" => "0x0000000000000000000000000000000000000001"}
+                 })
+
+        assert message =~ "No source declares library Missing"
+      end
+    end
+
     describe "evaluate_authenticity/2" do
       @describetag :compiler
 

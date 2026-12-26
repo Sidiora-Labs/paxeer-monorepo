@@ -10,6 +10,7 @@ defmodule Explorer.Chain.VerificationStatusTest do
   alias Explorer.Chain.SmartContract.Proxy.VerificationStatus, as: ProxyStatus
   alias Explorer.SmartContract.RustVerifierInterfaceBehaviour
   alias Explorer.SmartContract.Solidity.PublisherWorker
+  alias Que.{Job, Persistence}
 
   setup context do
     # An earlier shared owner leaves the pool in manual mode; these tests commit for real.
@@ -83,6 +84,11 @@ defmodule Explorer.Chain.VerificationStatusTest do
 
         assert {:ok, _} = PublisherWorker.perform({unquote(format), params, input, uid})
         assert VerificationStatus.fetch_status(uid) == unquote(outcome)
+
+        if unquote(outcome) == :fail do
+          assert VerificationStatus.fetch_status(uid, true) == {:fail, "Bytecode mismatch"}
+        end
+
         assert Repo.exists?(from(c in SmartContract, where: c.address_hash == ^address)) == (unquote(outcome) == :pass)
       end
     end
@@ -123,16 +129,47 @@ defmodule Explorer.Chain.VerificationStatusTest do
   end
 
   test "a failed job stops polling with or without a pending row", %{address: address, uid: uid} do
-    job = Que.Persistence.insert(Que.Job.new(PublisherWorker, {"json_api", %{}, "{}", uid}))
-    on_exit(fn -> Que.Persistence.destroy(job.id) end)
+    job = Persistence.insert(Job.new(PublisherWorker, {"json_api", %{}, "{}", uid}))
+    on_exit(fn -> Persistence.destroy(job.id) end)
     assert VerificationStatus.fetch_status(uid) == :pending
 
-    Que.Persistence.update(%{job | status: :failed})
+    Persistence.update(%{job | status: :failed})
     assert VerificationStatus.fetch_status(uid) == :fail
     assert {:ok, _} = VerificationStatus.insert_status(uid, :pending, address)
     assert VerificationStatus.fetch_status(uid) == :fail
     assert {:ok, _} = VerificationStatus.update_status(uid, :pass)
     assert VerificationStatus.fetch_status(uid) == :pass
+  end
+
+  test "failed status preserves a readable reason and pass clears it", %{address: address, uid: uid} do
+    assert {:ok, _} = VerificationStatus.insert_status(uid, :pending, address)
+    assert {:ok, _} = VerificationStatus.update_status(uid, :fail, "compiler mismatch")
+    assert VerificationStatus.fetch_status(uid, true) == {:fail, "compiler mismatch"}
+    assert {:ok, _} = VerificationStatus.update_status(uid, :pass)
+    assert VerificationStatus.fetch_status(uid, true) == :pass
+  end
+
+  test "queued and running attempts stay pending regardless of age", %{address: address, uid: uid} do
+    job = Persistence.insert(Job.new(PublisherWorker, {"json_api", %{}, "{}", uid}))
+    on_exit(fn -> Persistence.destroy(job.id) end)
+    assert VerificationStatus.fetch_status(uid, true) == :pending
+    Persistence.update(%{job | status: :started})
+    assert VerificationStatus.fetch_status(uid, true) == :pending
+    {:ok, _} = VerificationStatus.insert_status(uid, :pending, address)
+    old = DateTime.add(DateTime.utc_now(), -3600, :second)
+    Repo.update_all(from(s in VerificationStatus, where: s.uid == ^uid), set: [inserted_at: old, updated_at: old])
+    assert VerificationStatus.fetch_status(uid, true) == :pending
+  end
+
+  @tag :proxy
+  test "proxy attempts distinguish lookup errors from a missing implementation", %{address: address, uid: uid} do
+    assert {:ok, _} = ProxyStatus.insert_status(uid, :pending, address)
+    assert {:ok, _} = ProxyStatus.set_proxy_verification_result(:error, uid)
+    assert ProxyStatus.fetch_status(uid).failure_reason =~ "lookup failed"
+    assert {:ok, _} = ProxyStatus.set_proxy_verification_result(:empty, uid)
+    assert ProxyStatus.fetch_status(uid).failure_reason =~ "not detected"
+    assert {:ok, _} = ProxyStatus.update_status(uid, :pass)
+    assert is_nil(ProxyStatus.fetch_status(uid).failure_reason)
   end
 
   defp assert_proxy_duplicate(uid, address) do

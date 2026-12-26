@@ -65,6 +65,9 @@ defmodule Explorer.Application do
       Supervisor.child_spec({Task.Supervisor, name: Explorer.MarketTaskSupervisor}, id: Explorer.MarketTaskSupervisor),
       Supervisor.child_spec({Task.Supervisor, name: Explorer.GenesisDataTaskSupervisor}, id: GenesisDataTaskSupervisor),
       Supervisor.child_spec({Task.Supervisor, name: Explorer.TaskSupervisor}, id: Explorer.TaskSupervisor),
+      Supervisor.child_spec({Task.Supervisor, name: Explorer.NameLookupSupervisor, max_children: 32},
+        id: Explorer.NameLookupSupervisor
+      ),
       Supervisor.child_spec({Task.Supervisor, name: Explorer.LookUpSmartContractSourcesTaskSupervisor},
         id: LookUpSmartContractSourcesTaskSupervisor
       ),
@@ -91,10 +94,27 @@ defmodule Explorer.Application do
       Transactions,
       Uncles,
       AddressTabsElementsCount,
+      con_cache_child_spec(Explorer.SmartContract.RustVerifierInterface,
+        ttl_check_interval: 500,
+        global_ttl: :timer.seconds(10),
+        acquire_lock_timeout: :timer.seconds(15)
+      ),
       con_cache_child_spec(MarketHistoryCache.cache_name()),
+      con_cache_child_spec(Explorer.SmartContract.SigProviderInterface,
+        ttl_check_interval: 500,
+        global_ttl: :timer.seconds(10)
+      ),
       con_cache_child_spec(Explorer.Chain.Cache.Counters.AddressActivity,
         ttl_check_interval: 1_000,
         global_ttl: 30_000
+      ),
+      con_cache_child_spec(Explorer.MicroserviceInterfaces.BENS,
+        ttl_check_interval: 1_000,
+        global_ttl: :timer.hours(1)
+      ),
+      con_cache_child_spec(Explorer.Chain.Address.DetailLookup,
+        ttl_check_interval: 1_000,
+        global_ttl: :timer.minutes(5)
       ),
       con_cache_child_spec(RSK.cache_name(), ttl_check_interval: :timer.minutes(1), global_ttl: :timer.minutes(30)),
       {Redix, redix_opts()},
@@ -153,9 +173,11 @@ defmodule Explorer.Application do
         configure(Explorer.SmartContract.CertifiedSmartContractCataloger),
         configure(MinMissingBlockNumber),
         configure(Explorer.Chain.Fetcher.CheckBytecodeMatchingOnDemand),
+        configure_mode_dependent_process(Explorer.Chain.Fetcher.ContractCodeSweep, :indexer),
         configure(Explorer.Chain.Fetcher.FetchValidatorInfoOnDemand),
         configure(Explorer.TokenInstanceOwnerAddressMigration.Supervisor),
         configure_sc_microservice(Explorer.Chain.Fetcher.LookUpSmartContractSourcesOnDemand),
+        configure_mode_dependent_process(Explorer.SmartContract.SiblingVerification, :indexer),
         configure(Explorer.Chain.Cache.Counters.Rootstock.LockedBTCCount),
         configure(Explorer.Chain.Cache.OptimismFinalizationPeriod),
         configure(Explorer.Chain.Cache.CeloEpochs),

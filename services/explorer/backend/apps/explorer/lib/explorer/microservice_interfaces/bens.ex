@@ -4,10 +4,8 @@ defmodule Explorer.MicroserviceInterfaces.BENS do
   """
 
   alias Explorer.{Chain, HttpClient}
-  alias Explorer.Chain.Address.MetadataPreloader
-
   alias Explorer.Chain.{Address, Transaction}
-
+  alias Explorer.Chain.Address.{DetailLookup, MetadataPreloader}
   alias Explorer.Utility.Microservice
 
   require Logger
@@ -17,6 +15,91 @@ defmodule Explorer.MicroserviceInterfaces.BENS do
   @post_timeout :timer.seconds(5)
   @request_error_msg "Error while sending request to BENS microservice"
 
+  @name_ttl :timer.seconds(30)
+  @service_retry_after :timer.seconds(30)
+  @failure_threshold 3
+
+  @doc "Begins resolving an address in parallel with its database reads."
+  def start_address_lookup(hash) do
+    if enabled?() do
+      now = System.monotonic_time(:millisecond)
+      deadline = now + Keyword.get(Application.fetch_env!(:explorer, __MODULE__), :detail_fetch_timeout, 300)
+
+      {name_lookup(hash, now), deadline}
+    end
+  end
+
+  defp name_lookup(hash, now) do
+    case {ConCache.get(DetailLookup, :ens), ConCache.get(__MODULE__, hash)} do
+      {{:cooldown, until}, _} when until > now ->
+        nil
+
+      {_, {_name, until}} when until > now ->
+        nil
+
+      _ ->
+        DetailLookup.start({:ens, hash}, @post_timeout, fn -> resolve_name(hash) end,
+          supervisor: Explorer.NameLookupSupervisor,
+          on_finish: &record_outcome(hash, &1)
+        )
+    end
+  end
+
+  @doc "Uses the last successful answer if resolution is slow or unavailable."
+  def finish_address_lookup(address, nil), do: address
+
+  def finish_address_lookup(%Address{hash: hash} = address, {pid, deadline}) do
+    DetailLookup.wait(pid, deadline)
+
+    case ConCache.get(__MODULE__, hash) do
+      {name, _until} -> %Address{address | ens_domain_name: name}
+      nil -> address
+    end
+  end
+
+  defp resolve_name(hash) do
+    case batch_request([hash]) do
+      {:ok, %{"names" => names}} when is_map(names) ->
+        name = names[Address.checksum(hash)]
+        ConCache.put(__MODULE__, hash, {name, System.monotonic_time(:millisecond) + @name_ttl})
+
+      {:error, :disconnected} ->
+        :disconnected
+
+      _ ->
+        :error
+    end
+  end
+
+  # Serialize only the counter update. The network request never holds this lock.
+  defp record_outcome(hash, outcome) do
+    ConCache.isolated(DetailLookup, :ens, fn ->
+      now = System.monotonic_time(:millisecond)
+
+      case ConCache.get(DetailLookup, :ens) do
+        {:cooldown, until} when until > now -> :ok
+        {:failures, hashes, until} when until > now -> update_failures(outcome, [hash | hashes], now)
+        _ -> update_failures(outcome, [hash], now)
+      end
+    end)
+  end
+
+  defp update_failures({:ok, :ok}, _, _), do: ConCache.dirty_delete(DetailLookup, :ens)
+
+  defp update_failures(outcome, hashes, now) do
+    distinct = Enum.uniq(hashes)
+    until = now + @service_retry_after
+
+    state =
+      if outcome == {:ok, :disconnected} or length(distinct) >= @failure_threshold do
+        {:cooldown, until}
+      else
+        {:failures, distinct, until}
+      end
+
+    ConCache.dirty_put(DetailLookup, :ens, %ConCache.Item{value: state, ttl: @service_retry_after})
+  end
+
   @doc """
     Batch request for ENS names via POST.
     In multiprotocol mode: {{baseUrl}}/api/v1/addresses:batch-resolve with protocols in body.
@@ -24,6 +107,13 @@ defmodule Explorer.MicroserviceInterfaces.BENS do
   """
   @spec ens_names_batch_request([binary()]) :: {:error, :disabled | binary() | Jason.DecodeError.t()} | {:ok, any}
   def ens_names_batch_request(addresses) do
+    case batch_request(addresses) do
+      {:error, :disconnected} -> {:error, @request_error_msg}
+      result -> result
+    end
+  end
+
+  defp batch_request(addresses) do
     with :ok <- Microservice.check_enabled(__MODULE__) do
       body =
         %{addresses: Enum.map(addresses, &to_string/1)}
@@ -122,9 +212,13 @@ defmodule Explorer.MicroserviceInterfaces.BENS do
         end)
 
         Logger.configure(truncate: old_truncate)
-        {:error, @request_error_msg}
+        if disconnected?(error), do: {:error, :disconnected}, else: {:error, @request_error_msg}
     end
   end
+
+  defp disconnected?(%{reason: reason}), do: disconnected?(reason)
+  defp disconnected?({:failed_connect, _}), do: true
+  defp disconnected?(reason), do: reason in [:econnrefused, :nxdomain, :enetunreach, :ehostunreach]
 
   defp http_get_request(url, query_params) do
     case HttpClient.get(url, [], params: query_params) do

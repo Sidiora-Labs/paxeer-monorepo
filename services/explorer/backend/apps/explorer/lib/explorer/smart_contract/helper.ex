@@ -5,12 +5,37 @@ defmodule Explorer.SmartContract.Helper do
 
   alias Explorer.{Chain, Helper}
   alias Explorer.Chain.{Address, Hash, SmartContract}
+  alias Explorer.Chain.Address.DetailLookup
   alias Explorer.Chain.SmartContract.Proxy
   alias Explorer.Chain.SmartContract.Proxy.Models.Implementation
   alias Explorer.Helper, as: ExplorerHelper
   alias Explorer.SmartContract.{Reader, Writer}
+  alias Explorer.SmartContract.Solidity.PublishHelper
+  alias Explorer.ThirdPartyIntegrations.Sourcify
 
   @api_true [api?: true]
+
+  @doc "Schedules the optional source check once per address in five minutes."
+  def trigger_sourcify_check(address_hash_string) do
+    key = {:sourcify, String.downcase(address_hash_string)}
+    now = System.monotonic_time(:millisecond)
+
+    if Application.get_env(:explorer, Sourcify)[:enabled] do
+      ConCache.isolated(DetailLookup, key, fn ->
+        case ConCache.get(DetailLookup, key) do
+          {:cooldown, until} when until > now ->
+            :ok
+
+          _ ->
+            ConCache.put(DetailLookup, key, %ConCache.Item{value: {:cooldown, now + 30_000}, ttl: 30_000})
+
+            Task.Supervisor.start_child(Explorer.TaskSupervisor, fn ->
+              PublishHelper.sourcify_check(address_hash_string)
+            end)
+        end
+      end)
+    end
+  end
 
   def queryable_method?(method) do
     method["constant"] || method["stateMutability"] == "view" || method["stateMutability"] == "pure"
@@ -249,35 +274,96 @@ defmodule Explorer.SmartContract.Helper do
   def prepare_license_type(_), do: nil
 
   @doc """
-  Pre-fetches implementation for unverified smart-contract or verified proxy smart-contract
+  Detail pages refresh recent results in the background. Missing or old
+  results wait for discovery up to the page budget.
   """
   @spec pre_fetch_implementations(Address.t()) :: Implementation.t() | nil
-  def pre_fetch_implementations(address) do
-    implementation =
-      with {:verified_smart_contract, %SmartContract{}} <- {:verified_smart_contract, address.smart_contract},
-           {:proxy?, true} <- {:proxy?, address_is_proxy?(address, @api_true)},
-           # we should fetch implementations only for original smart-contract and exclude fetching implementations of bytecode twin
-           {:bytecode_twin?, false} <- {:bytecode_twin?, address.hash != address.smart_contract.address_hash} do
-        Implementation.get_implementation(address.smart_contract, @api_true)
+  def pre_fetch_implementations(%Address{hash: hash, smart_contract: %SmartContract{address_hash: other}})
+      when hash != other, do: nil
+
+  def pre_fetch_implementations(%Address{} = address) do
+    if Address.smart_contract?(address) do
+      address
+      |> detail_implementation()
+      |> Chain.select_repo(@api_true).preload(Implementation.proxy_implementations_addresses_association())
+    end
+  end
+
+  defp detail_implementation(%Address{hash: hash} = address) do
+    cached = Implementation.get_proxy_implementations(hash, @api_true)
+    config = Application.fetch_env!(:explorer, :proxy)
+    updated_at = cached && cached.updated_at
+    wait? = old_result?(updated_at, config)
+
+    if (wait? or Implementation.check_implementation_refetch_necessity(updated_at)) and
+         possible_proxy?(address, cached) do
+      deadline =
+        System.monotonic_time(:millisecond) + Keyword.get(config, :implementation_data_first_fetch_timeout, 500)
+
+      pid = DetailLookup.start({:proxy, hash}, config[:implementation_data_fetching_timeout], fn -> refresh(hash) end)
+
+      if wait? and DetailLookup.wait(pid, deadline) == :finished do
+        Implementation.get_proxy_implementations(hash, []) || cached
       else
-        {:bytecode_twin?, true} ->
-          nil
-
-        {:verified_smart_contract, _} ->
-          if Address.smart_contract?(address) do
-            smart_contract = %SmartContract{
-              address_hash: address.hash
-            }
-
-            Implementation.get_implementation(smart_contract, @api_true)
-          end
-
-        {:proxy?, false} ->
-          nil
+        cached
       end
+    else
+      cached
+    end
+  end
 
-    implementation
-    |> Chain.select_repo(@api_true).preload(Implementation.proxy_implementations_addresses_association())
+  defp old_result?(nil, _config), do: true
+
+  defp old_result?(updated_at, config) do
+    DateTime.diff(DateTime.utc_now(), updated_at, :millisecond) >=
+      Keyword.get(config, :implementation_data_max_age, :timer.minutes(10))
+  end
+
+  # Keep known proxies, delegation designators and unverified contracts eligible.
+  defp possible_proxy?(_, %Implementation{address_hashes: [_ | _]}), do: true
+  defp possible_proxy?(%Address{contract_code: %{bytes: <<0xEF, 1, 0, _::160>>}}, _), do: true
+
+  defp possible_proxy?(
+         %Address{
+           smart_contract: %SmartContract{metadata_from_verified_bytecode_twin: twin},
+           contract_code: %{bytes: bytes}
+         },
+         _
+       )
+       when twin != true do
+    delegates?(bytes)
+  end
+
+  defp possible_proxy?(_, _), do: true
+
+  # CALLCODE and DELEGATECALL can execute another contract in this address's context.
+  # Skip PUSH data so a literal containing either opcode does not trigger discovery.
+  defp delegates?(<<op, _::binary>>) when op in [0xF2, 0xF4], do: true
+
+  defp delegates?(<<op, rest::binary>>) when op in 0x60..0x7F do
+    size = op - 0x5F
+
+    case rest do
+      <<_::binary-size(size), tail::binary>> -> delegates?(tail)
+      _ -> false
+    end
+  end
+
+  defp delegates?(<<_, rest::binary>>), do: delegates?(rest)
+  defp delegates?(<<>>), do: false
+
+  defp refresh(hash) do
+    # Another request may have completed between the page read and acquiring the lock.
+    updated_at = Implementation.get_proxy_implementation_updated_at(hash, [])
+    config = Application.fetch_env!(:explorer, :proxy)
+
+    if (Implementation.check_implementation_refetch_necessity(updated_at) or
+          old_result?(updated_at, config)) and
+         Proxy.fetch_implementation_address_hash(hash, @api_true) == :error do
+      :error
+    else
+      :ok
+    end
   end
 
   @doc """
