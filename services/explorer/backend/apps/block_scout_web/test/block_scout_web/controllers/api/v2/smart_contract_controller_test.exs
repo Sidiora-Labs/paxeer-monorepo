@@ -161,9 +161,11 @@ defmodule BlockScoutWeb.API.V2.SmartContractControllerTest do
     test "get smart-contract", %{conn: conn} do
       lib_address = build(:address)
       lib_address_string = to_string(lib_address)
+      proxy = insert(:proxy_address)
 
       target_contract =
         insert(:smart_contract,
+          address_hash: proxy.hash,
           external_libraries: [%{name: "ABC", address_hash: lib_address_string}],
           constructor_arguments:
             "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000002cf6e7c9ec35d0b08a1062e13854f74b1aaae54e"
@@ -204,8 +206,7 @@ defmodule BlockScoutWeb.API.V2.SmartContractControllerTest do
         "external_libraries" => [%{"name" => "ABC", "address_hash" => Address.checksum(lib_address)}],
         "constructor_args" => target_contract.constructor_arguments,
         "decoded_constructor_args" => nil,
-        "deployed_bytecode" =>
-          "0x6080604052600436106049576000357c0100000000000000000000000000000000000000000000000000000000900463ffffffff16806360fe47b114604e5780636d4ce63c146078575b600080fd5b348015605957600080fd5b5060766004803603810190808035906020019092919050505060a0565b005b348015608357600080fd5b50608a60aa565b6040518082815260200191505060405180910390f35b8060008190555050565b600080549050905600a165627a7a7230582061b7676067d537e410bb704932a9984739a959416170ea17bda192ac1218d2790029",
+        "deployed_bytecode" => to_string(proxy.contract_code),
         "creation_bytecode" =>
           "0x608060405234801561001057600080fd5b5060df8061001f6000396000f3006080604052600436106049576000357c0100000000000000000000000000000000000000000000000000000000900463ffffffff16806360fe47b114604e5780636d4ce63c146078575b600080fd5b348015605957600080fd5b5060766004803603810190808035906020019092919050505060a0565b005b348015608357600080fd5b50608a60aa565b6040518082815260200191505060405180910390f35b8060008190555050565b600080549050905600a165627a7a7230582061b7676067d537e410bb704932a9984739a959416170ea17bda192ac1218d2790029",
         "abi" => target_contract.abi,
@@ -333,8 +334,7 @@ defmodule BlockScoutWeb.API.V2.SmartContractControllerTest do
         "conflicting_implementations" => nil
       }
 
-      EthereumJSONRPC.Mox
-      |> TestHelper.mock_generic_proxy_requests()
+      expect(EthereumJSONRPC.Mox, :json_rpc, 0, fn _, _ -> :error end)
 
       request = get(conn, "/api/v2/smart-contracts/#{Address.checksum(target_contract.address_hash)}")
       response = json_response(request, 200)
@@ -600,8 +600,7 @@ defmodule BlockScoutWeb.API.V2.SmartContractControllerTest do
         "conflicting_implementations" => nil
       }
 
-      EthereumJSONRPC.Mox
-      |> TestHelper.mock_generic_proxy_requests()
+      expect(EthereumJSONRPC.Mox, :json_rpc, 0, fn _, _ -> :error end)
 
       request = get(conn, "/api/v2/smart-contracts/#{Address.checksum(target_contract.address_hash)}")
       response = json_response(request, 200)
@@ -707,7 +706,7 @@ defmodule BlockScoutWeb.API.V2.SmartContractControllerTest do
   test "returns smart-contract with conflicting implementations", %{conn: conn} do
     Application.put_env(:tesla, :adapter, Tesla.Adapter.Mint)
 
-    proxy_smart_contract = insert(:smart_contract)
+    proxy_smart_contract = insert(:smart_contract, address_hash: insert(:proxy_address).hash)
     implementation_smart_contract1 = insert(:smart_contract, name: "implementation1")
     implementation_smart_contract2 = insert(:smart_contract, name: "implementation2")
     implementation_smart_contract3 = insert(:smart_contract, name: "implementation3")

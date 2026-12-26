@@ -3,6 +3,8 @@ defmodule Utils.ConfigHelper do
   Helper functions for parsing config values.
   """
 
+  require Logger
+
   @doc """
   Parses a time value from a string.
   """
@@ -61,18 +63,31 @@ defmodule Utils.ConfigHelper do
   """
   @spec parse_url_env_var(String.t(), String.t() | nil, boolean()) :: String.t() | nil
   def parse_url_env_var(env_var, default_value \\ nil, trailing_slash_needed? \\ false) do
-    with url when url != "" <- safe_get_env(env_var, default_value),
-         true <- valid_url?(url),
-         url <- String.trim_trailing(url, "/"),
-         {url, true} <- {url, trailing_slash_needed?} do
-      url <> "/"
-    else
-      {url, false} ->
-        url
+    case safe_get_env(env_var, default_value) do
+      "" -> default_value
+      value -> normalize_url(value, env_var, trailing_slash_needed?)
+    end
+  end
+
+  defp normalize_url(value, env_var, trailing_slash_needed?) do
+    url = value |> String.trim() |> with_scheme()
+
+    case URI.new(url) do
+      {:ok, %URI{scheme: scheme, host: host, port: port}}
+      when is_binary(host) and (host != "" or scheme not in ["http", "https", "ws", "wss"]) and
+             (is_nil(port) or port in 0..65535) ->
+        String.trim_trailing(url, "/") <> if(trailing_slash_needed?, do: "/", else: "")
 
       _ ->
-        default_value
+        Logger.error("Invalid URL in #{env_var}")
+        nil
     end
+  end
+
+  defp with_scheme("//" <> _ = value), do: "https:" <> value
+
+  defp with_scheme(value) do
+    if Regex.match?(~r{^[a-z][a-z0-9+.\-]*://}i, value), do: value, else: "https://" <> value
   end
 
   @doc """

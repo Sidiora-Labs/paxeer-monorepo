@@ -37,11 +37,53 @@ defmodule Explorer.Utility.AddressContractCodeFetchAttempt do
   def get_retries_number(address_hash) do
     __MODULE__
     |> where([address_contract_code_fetch_attempt], address_contract_code_fetch_attempt.address_hash == ^address_hash)
+    |> where([attempt], attempt.retries_number > 0)
     |> select(
       [address_contract_code_fetch_attempt],
       {address_contract_code_fetch_attempt.retries_number, address_contract_code_fetch_attempt.updated_at}
     )
     |> Repo.one()
+  end
+
+  # Positive values belong to the missing-code fetcher. Zero records a
+  # successful comparison and -1 is a short lease, also used on failure.
+  @lease -1
+  @retry_seconds 300
+
+  def retry_seconds, do: @retry_seconds
+
+  @doc "Claim only if the observed check is due, including across replicas."
+  def claim_check(hash, now, cutoff) do
+    retry_cutoff = DateTime.add(now, -@retry_seconds, :second)
+    row = %{address_hash: hash, retries_number: @lease, inserted_at: now, updated_at: now}
+
+    refresh =
+      from(a in __MODULE__,
+        where:
+          a.retries_number > 0 or
+            (a.retries_number == 0 and a.updated_at <= ^cutoff) or
+            (a.retries_number == @lease and a.updated_at <= ^retry_cutoff),
+        update: [set: [retries_number: @lease, updated_at: ^now]]
+      )
+
+    Repo.insert_all(__MODULE__, [row], on_conflict: refresh, conflict_target: :address_hash) == {1, nil}
+  end
+
+  @doc "A late response must never overwrite the result of a newer claim."
+  def complete_check(hash, claimed_at, now) do
+    Repo.update_all(lease(hash, claimed_at), set: [retries_number: 0, updated_at: now]) == {1, nil}
+  end
+
+  def fail_check(hash, claimed_at, now) do
+    Repo.update_all(lease(hash, claimed_at), set: [updated_at: now]) == {1, nil}
+  end
+
+  def release_check(hash, claimed_at), do: Repo.delete_all(lease(hash, claimed_at))
+
+  defp lease(hash, claimed_at) do
+    from(a in __MODULE__,
+      where: a.address_hash == ^hash and a.retries_number == @lease and a.updated_at == ^claimed_at
+    )
   end
 
   @doc """
@@ -84,7 +126,7 @@ defmodule Explorer.Utility.AddressContractCodeFetchAttempt do
       address_contract_code_fetch_attempt in __MODULE__,
       update: [
         set: [
-          retries_number: fragment("? + 1", address_contract_code_fetch_attempt.retries_number),
+          retries_number: fragment("GREATEST(?, 0) + 1", address_contract_code_fetch_attempt.retries_number),
           inserted_at: fragment("LEAST(?, EXCLUDED.inserted_at)", address_contract_code_fetch_attempt.inserted_at),
           updated_at: fragment("GREATEST(?, EXCLUDED.updated_at)", address_contract_code_fetch_attempt.updated_at)
         ]

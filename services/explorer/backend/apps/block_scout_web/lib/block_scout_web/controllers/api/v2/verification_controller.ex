@@ -162,6 +162,23 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
     |> json(config)
   end
 
+  operation :health,
+    summary: "Configured verification provider and readiness",
+    responses: [
+      ok:
+        {"Verification provider status", "application/json",
+         %OpenApiSpex.Schema{
+           type: :object,
+           properties: %{
+             provider: %OpenApiSpex.Schema{type: :string},
+             status: %OpenApiSpex.Schema{type: :string}
+           },
+           required: [:provider, :status]
+         }}
+    ]
+
+  def health(conn, _params), do: json(conn, RustVerifierInterface.health())
+
   defp get_verification_options do
     if Application.get_env(:explorer, :chain_type) == :zksync do
       ["standard-input"]
@@ -227,6 +244,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         |> Map.put("autodetect_constructor_args", Map.get(params, "autodetect_constructor_args", true))
         |> Map.put("constructor_arguments", Map.get(params, "constructor_args", ""))
         |> Map.put("name", Map.get(params, "contract_name", ""))
+        |> Map.put("file_path", Map.get(params, "file_path"))
         |> Map.put("external_libraries", Map.get(params, "libraries", %{}))
         |> Map.put("is_yul", Map.get(params, "is_yul_contract", false))
         |> Map.put("license_type", Map.get(params, "license_type"))
@@ -304,7 +322,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
     with :verifier_enabled <- check_microservice(),
          :validated <- validate_address(conn, params),
          libraries <- Map.get(params, "libraries", "{}"),
-         {:libs_format, {:ok, json}} <- {:libs_format, Jason.decode(libraries)} do
+         {:libs_format, {:ok, json}} when is_map(json) <- {:libs_format, decode_libraries(libraries)} do
       verification_params =
         %{
           "address_hash" => String.downcase(address_hash_string),
@@ -317,7 +335,11 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
             )).()
         |> Map.put("evm_version", Map.get(params, "evm_version", "default"))
         |> Map.put("external_libraries", json)
+        |> Map.put("name", Map.get(params, "contract_name", ""))
         |> Map.put("license_type", Map.get(params, "license_type"))
+        |> Map.put("file_path", Map.get(params, "file_path"))
+        |> Map.put("metadata", Map.get(params, "metadata"))
+        |> Map.put("via_ir", Map.get(params, "via_ir", params["viaIR"]))
 
       files_array =
         files
@@ -333,6 +355,10 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
     end
   end
 
+  defp decode_libraries(value) when is_map(value), do: {:ok, value}
+  defp decode_libraries(value) when is_binary(value), do: Jason.decode(value)
+  defp decode_libraries(_), do: :error
+
   def verification_via_vyper_code(
         conn,
         %{"address_hash" => address_hash_string, "compiler_version" => compiler_version, "source_code" => source_code} =
@@ -347,6 +373,7 @@ defmodule BlockScoutWeb.API.V2.VerificationController do
         }
         |> Map.put("constructor_arguments", Map.get(params, "constructor_args", "") || "")
         |> Map.put("name", Map.get(params, "contract_name", "Vyper_contract"))
+        |> Map.put("file_path", Map.get(params, "file_path"))
         |> Map.put("evm_version", Map.get(params, "evm_version"))
         |> Map.put("license_type", Map.get(params, "license_type"))
 

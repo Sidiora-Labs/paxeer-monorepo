@@ -120,6 +120,7 @@ impl Downloader {
 /// 8 MiB catalogue, 128 MiB compiler. Cache directories must be owned by the service account.
 pub struct ListFetcherBuilder<Ver> {
     list_url: Url,
+    additional_list_url: Option<Url>,
     folder: PathBuf,
     refresh_schedule: Option<Schedule>,
     validator: Option<Arc<dyn FileValidator<Ver>>>,
@@ -152,7 +153,9 @@ where
 
     pub async fn build(self) -> anyhow::Result<ListFetcher<Ver>> {
         let downloader = Downloader::new(self.limits)?;
-        let fetcher = Arc::new(ListVersionFetcher::new(self.list_url, downloader.clone()));
+        let mut fetcher = ListVersionFetcher::new(self.list_url, downloader.clone());
+        fetcher.additional_list_url = self.additional_list_url;
+        let fetcher = Arc::new(fetcher);
         let versions = VersionsRefresher::new(fetcher, self.refresh_schedule).await?;
         Ok(ListFetcher {
             versions,
@@ -165,6 +168,7 @@ where
 
 struct ListVersionFetcher<Ver> {
     list_url: Url,
+    additional_list_url: Option<Url>,
     downloader: Downloader,
     _phantom_data: PhantomData<Ver>,
 }
@@ -173,6 +177,7 @@ impl<Ver> ListVersionFetcher<Ver> {
     fn new(list_url: Url, downloader: Downloader) -> Self {
         Self {
             list_url,
+            additional_list_url: None,
             downloader,
             _phantom_data: Default::default(),
         }
@@ -223,7 +228,21 @@ where
     async fn fetch_versions(&self) -> Result<Self::Versions, Self::Error> {
         let list_json = self.fetch_json_versions().await?;
         debug!("found list json file of len = {}", list_json.builds.len());
-        self.parse_json_versions(list_json)
+        let mut versions = self.parse_json_versions(list_json)?;
+        if let Some(url) = &self.additional_list_url {
+            let extra = Self::new(url.clone(), self.downloader.clone());
+            let supplemental =
+                async { extra.parse_json_versions(extra.fetch_json_versions().await?) }.await;
+            match supplemental {
+                Ok(entries) => {
+                    for (version, info) in entries {
+                        versions.entry(version).or_insert(info);
+                    }
+                }
+                Err(_) => tracing::warn!("supplemental compiler catalogue unavailable"),
+            }
+        }
+        Ok(versions)
     }
 }
 
@@ -244,7 +263,18 @@ where
         refresh_schedule: Option<Schedule>,
         validator: Option<Arc<dyn FileValidator<Ver>>>,
     ) -> anyhow::Result<Self> {
+        Self::with_additional_list(list_url, None, folder, refresh_schedule, validator).await
+    }
+
+    pub async fn with_additional_list(
+        list_url: Url,
+        additional_list_url: Option<Url>,
+        folder: PathBuf,
+        refresh_schedule: Option<Schedule>,
+        validator: Option<Arc<dyn FileValidator<Ver>>>,
+    ) -> anyhow::Result<Self> {
         let mut builder = Self::builder(list_url, folder);
+        builder.additional_list_url = additional_list_url;
         builder.refresh_schedule = refresh_schedule;
         builder.validator = validator;
         builder.build().await
@@ -253,6 +283,7 @@ where
     pub fn builder(list_url: Url, folder: PathBuf) -> ListFetcherBuilder<Ver> {
         ListFetcherBuilder {
             list_url,
+            additional_list_url: None,
             folder,
             refresh_schedule: None,
             validator: None,

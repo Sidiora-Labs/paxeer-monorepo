@@ -245,7 +245,7 @@ pub async fn write_executable<Ver: Version>(
     let folder = root.join(version);
     let file = folder.join("solc");
     let limit = data.len();
-    let mut temporary = tokio::task::spawn_blocking(move || {
+    let (temporary, mut reader) = tokio::task::spawn_blocking(move || {
         private_directory(&root)?;
         private_directory(&folder)?;
         let mut temporary = tempfile::Builder::new()
@@ -257,22 +257,26 @@ pub async fn write_executable<Ver: Version>(
         temporary.write_all(&data)?;
         temporary.as_file().sync_all()?;
         check_file(temporary.path(), temporary.as_file())?;
-        checksum_file(temporary.as_file_mut(), sha, limit)?;
-        Ok::<_, FetchError>(temporary)
+        // Executing a file with an open writer fails with ETXTBSY. Keep a
+        // read handle to the checked inode across validation and publication.
+        let mut reader = File::open(temporary.path())?;
+        check_file(temporary.path(), &reader)?;
+        checksum_file(&mut reader, sha, limit)?;
+        Ok::<_, FetchError>((temporary.into_temp_path(), reader))
     })
     .await??;
 
     if let Some(validator) = validator {
         validator
-            .validate(ver, temporary.path())
+            .validate(ver, &temporary)
             .await
             .map_err(FetchError::Validation)?;
     }
 
     let result = file.clone();
     tokio::task::spawn_blocking(move || {
-        check_file(temporary.path(), temporary.as_file())?;
-        checksum_file(temporary.as_file_mut(), sha, limit)?;
+        check_file(&temporary, &reader)?;
+        checksum_file(&mut reader, sha, limit)?;
         temporary
             .persist(&file)
             .map_err(|error| FetchError::File(error.error))?;

@@ -69,7 +69,7 @@ defmodule Explorer.SmartContract.Vyper.Verifier do
       params,
       params["evm_version"],
       %{
-        "#{params["name"]}.vy" => params["contract_source_code"]
+        source_file_name(params) => params["contract_source_code"]
       },
       address_hash
     )
@@ -77,6 +77,11 @@ defmodule Explorer.SmartContract.Vyper.Verifier do
 
   defp evaluate_authenticity_inner(false, address_hash, params) do
     verify(address_hash, params)
+  end
+
+  defp source_file_name(params) do
+    path = Map.get(params, "file_path") || params["name"]
+    if String.ends_with?(path, ".vy"), do: path, else: path <> ".vy"
   end
 
   defp verify(address_hash, params) do

@@ -52,8 +52,7 @@ defmodule Explorer.SmartContract.Solidity.Verifier do
     %{}
     |> prepare_bytecode_for_microservice(creation_transaction_input, deployed_bytecode)
     |> Map.put("sourceFiles", %{
-      "#{params["name"]}.#{smart_contract_source_file_extension(parse_boolean(params["is_yul"]))}" =>
-        params["contract_source_code"]
+      source_file_name(params, parse_boolean(params["is_yul"])) => params["contract_source_code"]
     })
     |> Map.put("libraries", params["external_libraries"])
     |> Map.put("optimizationRuns", prepare_optimization_runs(params["optimization"], params["optimization_runs"]))
@@ -92,6 +91,12 @@ defmodule Explorer.SmartContract.Solidity.Verifier do
 
   defp smart_contract_source_file_extension(true), do: "yul"
   defp smart_contract_source_file_extension(_), do: "sol"
+
+  defp source_file_name(params, is_yul) do
+    path = Map.get(params, "file_path") || params["name"]
+    extension = "." <> smart_contract_source_file_extension(is_yul)
+    if String.ends_with?(path, extension), do: path, else: path <> extension
+  end
 
   defp prepare_optimization_runs(false_, _) when false_ in [false, "false"], do: nil
 
@@ -156,6 +161,17 @@ defmodule Explorer.SmartContract.Solidity.Verifier do
   end
 
   def evaluate_authenticity_via_multi_part_files(address_hash, params, files) do
+    if requires_standard_json?(params) do
+      case build_standard_json_input(files, params) do
+        {:ok, json_input} -> evaluate_authenticity_via_standard_json_input(address_hash, params, json_input)
+        {:error, reason} -> {:error, reason}
+      end
+    else
+      evaluate_authenticity_via_multi_part_files_inner(address_hash, params, files)
+    end
+  end
+
+  defp evaluate_authenticity_via_multi_part_files_inner(address_hash, params, files) do
     {creation_transaction_input, deployed_bytecode, verifier_metadata} = fetch_data_for_verification(address_hash)
 
     %{}
@@ -166,6 +182,98 @@ defmodule Explorer.SmartContract.Solidity.Verifier do
     |> Map.put("evmVersion", Map.get(params, "evm_version", "default"))
     |> Map.put("compilerVersion", params["compiler_version"])
     |> RustVerifierInterface.verify_multi_part(verifier_metadata)
+  end
+
+  @doc "Builds compiler input from uploaded sources and the multipart verification settings."
+  def build_standard_json_input(files, params) do
+    with {:ok, libraries} <- standard_json_libraries(files, params["external_libraries"] || %{}),
+         {runs, ""} when runs >= 0 <- Integer.parse(to_string(params["optimization_runs"] || @optimization_runs)) do
+      settings = %{
+        "optimizer" => %{"enabled" => parse_boolean(params["optimization"]), "runs" => runs},
+        "libraries" => libraries,
+        "outputSelection" => %{"*" => %{"*" => ["abi", "evm.bytecode", "evm.deployedBytecode"]}}
+      }
+
+      settings =
+        case params["evm_version"] do
+          value when value in [nil, "", "default"] -> settings
+          value -> Map.put(settings, "evmVersion", value)
+        end
+
+      settings =
+        settings
+        |> put_setting("metadata", params["metadata"])
+        |> put_setting("viaIR", Map.get(params, "viaIR", params["via_ir"]))
+
+      Jason.encode(%{
+        "language" => "Solidity",
+        "sources" => Map.new(files, fn {path, source} -> {path, %{"content" => source}} end),
+        "settings" => settings
+      })
+    else
+      {:error, _} = error -> error
+      _ -> {:error, "Optimization runs must be a non-negative integer."}
+    end
+  end
+
+  defp requires_standard_json?(params) do
+    params["external_libraries"] not in [nil, %{}] or
+      Enum.any?(["metadata", "viaIR", "via_ir"], &(not is_nil(params[&1])))
+  end
+
+  defp put_setting(settings, _, nil), do: settings
+
+  defp put_setting(settings, key, value) when is_binary(value) do
+    case Jason.decode(value) do
+      {:ok, decoded} -> Map.put(settings, key, decoded)
+      _ -> Map.put(settings, key, value)
+    end
+  end
+
+  defp put_setting(settings, key, value), do: Map.put(settings, key, value)
+
+  defp standard_json_libraries(files, libraries) when is_map(libraries) do
+    libraries
+    |> Enum.flat_map(fn
+      {path, entries} when is_map(entries) ->
+        Enum.map(entries, fn {name, addr} -> {path, name, addr} end)
+
+      {key, addr} ->
+        case String.split(key, ":", parts: 2) do
+          [path, name] -> [{path, name, addr}]
+          [name] -> [{nil, name, addr}]
+        end
+    end)
+    |> Enum.reduce_while({:ok, %{}}, fn {path, name, address}, {:ok, acc} ->
+      with {:ok, file} <- library_file(files, path, name),
+           true <- is_binary(address) and match?({:ok, _}, Chain.string_to_address_hash(address)) do
+        {:cont, {:ok, Map.update(acc, file, %{name => address}, &Map.put(&1, name, address))}}
+      else
+        false -> {:halt, {:error, "Invalid address for library #{name}."}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp standard_json_libraries(_, _), do: {:error, "Libraries must be a JSON object."}
+
+  defp library_file(files, path, name) when path in [nil, ""] do
+    declaration = ~r/(?<![\w$])library\s+#{Regex.escape(name)}\s*\{/
+    matches = for {file, source} <- files, Regex.match?(declaration, declarations(source)), do: file
+
+    case matches do
+      [file] -> {:ok, file}
+      [] -> {:error, "No source declares library #{name}. Supply its file and name."}
+      _ -> {:error, "Multiple sources declare library #{name}. Specify file:name."}
+    end
+  end
+
+  defp library_file(files, path, name) do
+    if Map.has_key?(files, path), do: {:ok, path}, else: {:error, "Missing file #{path} for library #{name}."}
+  end
+
+  defp declarations(source) do
+    Regex.replace(~r{\/\/[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'}s, source, " ")
   end
 
   defp verify(address_hash, params, json_input) do

@@ -86,6 +86,8 @@ pub enum FetcherSettings {
 #[serde(deny_unknown_fields)]
 pub struct ListFetcherSettings {
     pub list_url: Url,
+    #[serde(default)]
+    pub additional_list_url: Option<Url>,
 }
 
 #[derive(Deserialize, Default, Clone, PartialEq, Eq, Debug)]
@@ -190,6 +192,7 @@ fn default_compilers_dir<P: AsRef<std::path::Path>>(path: P) -> PathBuf {
 
 fn default_list_fetcher(list_url: &str) -> FetcherSettings {
     FetcherSettings::List(ListFetcherSettings {
+        additional_list_url: None,
         list_url: Url::try_from(list_url).expect("invalid default list.json url"),
     })
 }

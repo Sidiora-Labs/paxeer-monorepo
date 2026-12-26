@@ -27,19 +27,21 @@ defmodule BlockScoutWeb.API.V2.AddressController do
 
   import Explorer.Helper, only: [safe_parse_non_negative_integer: 1]
 
-  import Explorer.MicroserviceInterfaces.BENS, only: [maybe_preload_ens: 1, maybe_preload_ens_to_address: 1]
+  import Explorer.MicroserviceInterfaces.BENS,
+    only: [finish_address_lookup: 2, maybe_preload_ens: 1, start_address_lookup: 1]
+
   import Explorer.MicroserviceInterfaces.Metadata, only: [maybe_preload_metadata: 1]
   import Explorer.Chain.Address.Reputation, only: [reputation_association: 0]
 
-  alias BlockScoutWeb.API.V2.PaxeerX.PriceUpdateList
-  alias Explorer.Chain.PaxeerX.PriceFeed
-  alias BlockScoutWeb.API.V2.RestrictedAccessHelper
   alias BlockScoutWeb.AccessHelper
 
   alias BlockScoutWeb.API.V2.{
     BlockView,
+    CeloView,
     Ethereum.DepositController,
     Ethereum.DepositView,
+    PaxeerX.PriceUpdateList,
+    RestrictedAccessHelper,
     TransactionView,
     WithdrawalView
   }
@@ -49,11 +51,10 @@ defmodule BlockScoutWeb.API.V2.AddressController do
   alias Explorer.Chain.{Address, Beacon.Deposit, Block, Hash, Token, Transaction}
   alias Explorer.Chain.Address.{CoinBalance, Counters}
 
+  alias Explorer.Chain.Celo.ElectionReward, as: CeloElectionReward
+  alias Explorer.Chain.PaxeerX.PriceFeed
   alias Explorer.Chain.Token.Instance
   alias Explorer.SmartContract.Helper, as: SmartContractHelper
-
-  alias BlockScoutWeb.API.V2.CeloView
-  alias Explorer.Chain.Celo.ElectionReward, as: CeloElectionReward
 
   alias Indexer.Fetcher.OnDemand.CoinBalance, as: CoinBalanceOnDemand
   alias Indexer.Fetcher.OnDemand.ContractCode, as: ContractCodeOnDemand
@@ -210,6 +211,8 @@ defmodule BlockScoutWeb.API.V2.AddressController do
     ip = AccessHelper.conn_to_ip_string(conn)
 
     with {:ok, address_hash} <- validate_address_hash(address_hash_string, params) do
+      lookup = start_address_lookup(address_hash)
+
       case Chain.hash_to_address(address_hash, hash_to_address_options(@address_options)) do
         {:ok, address} ->
           %Address{} =
@@ -226,7 +229,7 @@ defmodule BlockScoutWeb.API.V2.AddressController do
           |> render(:address, %{
             address:
               %Address{fully_preloaded_address | proxy_implementations: implementations}
-              |> maybe_preload_ens_to_address()
+              |> finish_address_lookup(lookup)
           })
 
         _ ->
@@ -239,7 +242,7 @@ defmodule BlockScoutWeb.API.V2.AddressController do
               signed_authorization: nil,
               smart_contract: nil
             }
-            |> maybe_preload_ens_to_address()
+            |> finish_address_lookup(lookup)
 
           CoinBalanceOnDemand.trigger_fetch(ip, address)
           ContractCodeOnDemand.trigger_fetch(ip, address)
