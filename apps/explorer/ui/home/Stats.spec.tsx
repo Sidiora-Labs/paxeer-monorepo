@@ -112,13 +112,18 @@ describe('Stats', () => {
     expect(container.querySelector('[data-stat="gas_tracker"] [data-value]')?.textContent).toBe('23.75 Gwei');
   });
 
-  it('pairs the transaction total with the 24-hour rate and height with average time', async() => {
+  it('pairs the transaction total with the UTC day rate and height with average time', async({ onTestFinished }) => {
+    vi.useFakeTimers({ toFake: [ 'Date' ] });
+    vi.setSystemTime(new Date('2026-01-01T12:00:00Z'));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { container } = render(<Stats/>);
 
     await screen.findByText('82,258,122');
 
     expect(screen.getByText('Transactions')).toBeTruthy();
-    expect(container.textContent).toContain('(0.3 TPS)');
+    expect(container.textContent).toContain('(0.6 TPS)');
     expect(container.querySelector('[data-stat="total_txs"] [data-value]')?.textContent).toBe('82,258,122');
     expect(screen.getByText('Latest block')).toBeTruthy();
     expect(container.querySelector('[data-stat="average_block_time"] [data-value]')?.textContent).toBe('6.2s');

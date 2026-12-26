@@ -18,6 +18,14 @@ export const EXPLORER_CHARTS: Array<ExplorerChart> = [
     resource: 'general:stats_charts_txs', field: 'transactions_count', resolutions: [ Resolution.DAY ],
   },
   {
+    id: 'newEvmTxns', title: 'Daily EVM transactions', description: 'EVM transactions recorded each day',
+    resource: 'general:stats_charts_txs', field: 'evm_transactions_count', resolutions: [ Resolution.DAY ],
+  },
+  {
+    id: 'newPriceSubmissions', title: 'Daily price submissions', description: 'Price submissions recorded each day',
+    resource: 'general:stats_charts_txs', field: 'price_submissions_count', resolutions: [ Resolution.DAY ],
+  },
+  {
     id: 'coinPrice', title: 'PAX price', description: 'Daily PAX closing price', units: 'USD',
     resource: 'general:stats_charts_market', field: 'closing_price', resolutions: [ Resolution.DAY ],
   },
@@ -35,9 +43,18 @@ export const EXPLORER_CHARTS: Array<ExplorerChart> = [
   },
 ];
 
+// The statistics service uses newTxns for its EVM-only series.
+export const DAILY_TRANSACTIONS = { ...EXPLORER_CHARTS[0], id: 'dailyTransactions' };
+
+export function findExplorerChart(id: string, hasStatsService: boolean) {
+  if (id === DAILY_TRANSACTIONS.id) return DAILY_TRANSACTIONS;
+  return EXPLORER_CHARTS.find(chart => chart.id === id && (!hasStatsService || chart.field === 'evm_transactions_count' ||
+    chart.field === 'price_submissions_count'));
+}
+
 export const EXPLORER_CHART_SECTIONS: Array<LineChartSection> = [
-  { id: 'transactions', title: 'Transactions', charts: EXPLORER_CHARTS.filter((chart) => chart.field === 'transactions_count') },
-  { id: 'market', title: 'Market', charts: EXPLORER_CHARTS.filter((chart) => chart.field !== 'transactions_count') },
+  { id: 'transactions', title: 'Transactions', charts: EXPLORER_CHARTS.filter((chart) => chart.resource === 'general:stats_charts_txs') },
+  { id: 'market', title: 'Market', charts: EXPLORER_CHARTS.filter((chart) => chart.resource !== 'general:stats_charts_txs') },
 ];
 
 export function explorerNumber(value: string | number | null | undefined): number | undefined {
@@ -49,8 +66,8 @@ export function explorerNumber(value: string | number | null | undefined): numbe
 }
 
 export function explorerChartValue(item: ExplorerChartItem, field: ExplorerChart['field']): number | undefined {
-  if (field === 'transactions_count') {
-    return explorerNumber('transactions_count' in item ? item.transactions_count : undefined);
+  if (field === 'closing_price' || field === 'market_cap') {
+    return explorerNumber('closing_price' in item ? item[field] : undefined);
   }
-  return explorerNumber('closing_price' in item ? item[field] : undefined);
+  return explorerNumber('transactions_count' in item ? item[field] : undefined);
 }

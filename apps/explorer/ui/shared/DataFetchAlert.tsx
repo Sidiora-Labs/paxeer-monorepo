@@ -5,7 +5,7 @@ import IconSvg from './IconSvg';
 import { cardSurface, ScanCardContext } from './scan/context';
 import EmptyState from './scan/EmptyState';
 
-const DataFetchAlert = ({ className }: { className?: string }) => {
+const DataFetchAlert = ({ className, description = 'Try refreshing the page or come back later.' }: { className?: string; description?: string }) => {
   const nested = React.useContext(ScanCardContext);
 
   return (
@@ -13,7 +13,7 @@ const DataFetchAlert = ({ className }: { className?: string }) => {
       <EmptyState
         icon={ <IconSvg name="status/error" color="negative" boxSize={ 7 }/> }
         title="Something went wrong."
-        description="Try refreshing the page or come back later."
+        description={ description }
       />
     </Box>
   );
