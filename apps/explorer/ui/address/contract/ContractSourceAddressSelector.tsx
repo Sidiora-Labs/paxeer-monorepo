@@ -38,7 +38,7 @@ const ContractSourceAddressSelector = ({ className, selectedItem, onItemSelect, 
   }, [ items ]);
 
   if (isLoading) {
-    return <Skeleton loading h={ 6 } w={{ base: '300px', lg: '500px' }} className={ className }/>;
+    return <Skeleton loading h={ 6 } w={{ base: '300px', lg: '500px' }} maxW="100%" className={ className }/>;
   }
 
   if (items.length === 0) {
@@ -57,18 +57,20 @@ const ContractSourceAddressSelector = ({ className, selectedItem, onItemSelect, 
   }
 
   return (
-    <Flex columnGap={ 3 } rowGap={ 2 } alignItems="center" className={ className }>
-      <chakra.span fontWeight={ 500 } fontSize="sm">{ label }</chakra.span>
+    <Flex flexWrap={{ base: 'wrap', sm: 'nowrap' }} columnGap={ 3 } rowGap={ 2 } alignItems="center" className={ className }>
+      <chakra.span flexBasis={{ base: '100%', sm: 'auto' }} fontWeight={ 500 } fontSize="sm">{ label }</chakra.span>
       <Select
         collection={ collection }
         placeholder="Select contract"
         value={ [ selectedItem.address_hash ] }
         onValueChange={ handleItemSelect }
+        minW={ 0 }
+        flex={{ base: '1', sm: 'initial' }}
         maxW={{ base: '180px', lg: '400px' }}
         w="fit-content"
         loading={ isLoading }
       />
-      <Flex alignItems="center">
+      <Flex alignItems="center" flexShrink={ 0 }>
         <CopyToClipboard text={ selectedItem.address_hash } ml={ 0 }/>
         <LinkNewTab
           label="Open contract details page in new tab"
