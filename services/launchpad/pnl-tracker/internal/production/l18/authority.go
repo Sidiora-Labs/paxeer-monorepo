@@ -314,12 +314,12 @@ func (a *CanonicalAuthority) VerifyFunding(ctx context.Context, f Funding) error
 	if !p.matchesFunding(f) {
 		return ErrUnauthorized
 	}
-	return a.verifyDeposit(ctx, p, f.Proof, f.FundedRaw, f.Day, f.Day)
+	return a.verifyDeposit(ctx, p, f.Proof, f.FundedRaw, f.Day, f.Day, []string{p.Treasury})
 }
 
-// A dated proof is valid on its transfer day only. A reserve may be
-// deposited ahead of its first earning day, never afterwards.
-func (a *CanonicalAuthority) verifyDeposit(ctx context.Context, p Program, proof, raw, earliest, latest string) error {
+// Dated funding requires the Treasury on the transfer day. A reserve also
+// accepts the operations wallet and may arrive on or before its first day.
+func (a *CanonicalAuthority) verifyDeposit(ctx context.Context, p Program, proof, raw, earliest, latest string, senders []string) error {
 	b, e := a.creator.checkpoint(ctx)
 	if e != nil {
 		return e
@@ -327,7 +327,7 @@ func (a *CanonicalAuthority) verifyDeposit(ctx context.Context, p Program, proof
 	if e = a.verifyPayoutDeployment(ctx, p, b); e != nil {
 		return e
 	}
-	ev, e := a.creator.tokenTransfer(ctx, proof, p.Treasury, p.Custody)
+	ev, e := a.creator.tokenTransferFrom(ctx, proof, senders, p.Custody)
 	if e != nil {
 		return e
 	}
@@ -350,9 +350,21 @@ type TransferEvidence struct {
 }
 
 func (c *Creator) tokenTransfer(ctx context.Context, txHash, from, to string) (TransferEvidence, error) {
+	return c.tokenTransferFrom(ctx, txHash, []string{from}, to)
+}
+
+func (c *Creator) tokenTransferFrom(ctx context.Context, txHash string, senders []string, to string) (TransferEvidence, error) {
 	var out TransferEvidence
-	if !hash.MatchString(txHash) || !address.MatchString(from) || !address.MatchString(to) {
+	if !hash.MatchString(txHash) || !address.MatchString(to) || len(senders) == 0 {
 		return out, ErrInvalid
+	}
+	// Match each receipt log once even if both roles share an address.
+	allowed := make(map[string]string, len(senders))
+	for _, from := range senders {
+		if !address.MatchString(from) {
+			return out, ErrInvalid
+		}
+		allowed[addressTopic(from)] = from
 	}
 	frontier, e := c.checkpoint(ctx)
 	if e != nil {
@@ -391,7 +403,11 @@ func (c *Creator) tokenTransfer(ctx context.Context, txHash, from, to string) (T
 	found := false
 	topic := crypto.Keccak256Hash([]byte("Transfer(address,address,uint256)")).Hex()
 	for _, log := range r.Logs {
-		if log.Removed || strings.ToLower(log.Address) != USDL || len(log.Topics) != 3 || log.Topics[0] != topic || log.Topics[1] != addressTopic(from) || log.Topics[2] != addressTopic(to) {
+		if log.Removed || strings.ToLower(log.Address) != USDL || len(log.Topics) != 3 || log.Topics[0] != topic || log.Topics[2] != addressTopic(to) {
+			continue
+		}
+		from, ok := allowed[log.Topics[1]]
+		if !ok {
 			continue
 		}
 		if found || len(log.Data) != 32 {
