@@ -15,7 +15,7 @@ import { EmptyState } from 'ui/shared/scan';
 import ChartsLoadingErrorAlert from './ChartsLoadingErrorAlert';
 import ChartWidgetContainer from './ChartWidgetContainer';
 import { getStatsSectionAnchorId } from './constants';
-import { EXPLORER_CHARTS } from './explorerCharts';
+import { findExplorerChart } from './explorerCharts';
 import ExplorerChartWidget from './ExplorerChartWidget';
 import useStatsService from './useStatsService';
 
@@ -130,7 +130,7 @@ const ChartsWidgetsList = ({ isError, isPlaceholderData, charts, interval, initi
                       </Card.Root>
                     );
                   }
-                  const explorerChart = !hasStatsService && EXPLORER_CHARTS.find((item) => item.id === chart.id);
+                  const explorerChart = findExplorerChart(chart.id, hasStatsService);
                   const href = { pathname: '/stats/[id]', query: { id: chart.id, ...(chain?.id ? { chain_id: chain.id } : {}) } } as const;
                   return explorerChart ? <ExplorerChartWidget href={ href } key={ chart.id } chart={ explorerChart } interval={ interval }/> : (
                     <ChartWidgetContainer

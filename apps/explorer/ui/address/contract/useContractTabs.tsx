@@ -1,10 +1,13 @@
+import type { UseQueryResult } from '@tanstack/react-query';
 import type { Channel } from 'phoenix';
 import React from 'react';
 
 import type { Address } from 'types/api/address';
+import type { SmartContract } from 'types/api/contract';
 import type { ClusterChainConfig } from 'types/multichain';
 
 import config from 'configs/app';
+import type { ResourceError } from 'lib/api/resources';
 import useApiQuery from 'lib/api/useApiQuery';
 import * as stubs from 'stubs/contract';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
@@ -33,21 +36,23 @@ interface ReturnType {
 interface Props {
   addressData: Address | undefined;
   isEnabled: boolean;
+  mainContractQuery?: UseQueryResult<SmartContract, ResourceError>;
   hasMudTab?: boolean;
   channel?: Channel;
   chain?: ClusterChainConfig;
 }
 
-export default function useContractTabs({ addressData, isEnabled, hasMudTab, channel, chain }: Props): ReturnType {
-  const contractQuery = useApiQuery('general:contract', {
+export default function useContractTabs({ addressData, isEnabled, mainContractQuery, hasMudTab, channel, chain }: Props): ReturnType {
+  const ownContractQuery = useApiQuery('general:contract', {
     pathParams: { hash: addressData?.hash },
     queryOptions: {
-      enabled: isEnabled && addressData?.is_contract,
+      enabled: !mainContractQuery && isEnabled && addressData?.is_contract,
       refetchOnMount: false,
       placeholderData: addressData?.is_verified ? stubs.CONTRACT_CODE_VERIFIED : stubs.CONTRACT_CODE_UNVERIFIED,
     },
     chain,
   });
+  const contractQuery = mainContractQuery || ownContractQuery;
 
   const mudSystemsQuery = useApiQuery('general:mud_systems', {
     pathParams: { hash: addressData?.hash },

@@ -13,7 +13,8 @@ import config from 'configs/app';
 import { MultichainProvider } from 'lib/contexts/multichain';
 import dayjs from 'lib/date/dayjs';
 import getQueryParamString from 'lib/router/getQueryParamString';
-import { EXPLORER_CHARTS } from 'ui/stats/explorerCharts';
+import { findExplorerChart } from 'ui/stats/explorerCharts';
+import { getStatsChartTitle } from 'ui/stats/statsServiceLabels';
 
 const Chart = dynamic(() => import('ui/pages/Chart'), { ssr: false });
 
@@ -40,7 +41,7 @@ export const getServerSideProps: GetServerSideProps<Props<typeof pathname>> = as
 
   if ('props' in baseResponse) {
     const id = getQueryParamString(ctx.query.id);
-    const chart = EXPLORER_CHARTS.find(item => item.id === id);
+    const chart = findExplorerChart(id, Boolean(config.apis.stats));
     if (!config.apis.stats && !config.features.multichain.isEnabled && !chart) {
       return { notFound: true };
     }
@@ -49,7 +50,7 @@ export const getServerSideProps: GetServerSideProps<Props<typeof pathname>> = as
       config.meta.seo.enhancedDataEnabled ||
       (config.meta.og.enhancedDataEnabled && detectBotRequest(ctx.req)?.type === 'social_preview')
     ) {
-      if (!config.apis.stats) {
+      if (chart || !config.apis.stats) {
         (await baseResponse.props).apiData = chart ?? null;
         return baseResponse;
       }
@@ -60,7 +61,7 @@ export const getServerSideProps: GetServerSideProps<Props<typeof pathname>> = as
         timeout: 1000,
       });
 
-      (await baseResponse.props).apiData = chartData?.info ?? null;
+      (await baseResponse.props).apiData = chartData?.info ? { ...chartData.info, title: getStatsChartTitle(chartData.info) } : null;
     }
   }
 

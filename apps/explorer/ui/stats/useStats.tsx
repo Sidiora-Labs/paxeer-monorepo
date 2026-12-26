@@ -9,7 +9,8 @@ import useApiQuery from 'lib/api/useApiQuery';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { STATS_CHARTS } from 'stubs/stats';
 
-import { EXPLORER_CHART_SECTIONS } from './explorerCharts';
+import { DAILY_TRANSACTIONS, EXPLORER_CHART_SECTIONS } from './explorerCharts';
+import { getStatsChartTitle } from './statsServiceLabels';
 import useStatsService from './useStatsService';
 
 function isSectionMatches(section: stats.LineChartSection, currentSection: string): boolean {
@@ -35,7 +36,22 @@ export default function useStats({ chain }: Props = {}) {
     },
     chain,
   });
-  const data = useMemo(() => hasStatsService ? serviceQuery.data : { sections: EXPLORER_CHART_SECTIONS }, [ hasStatsService, serviceQuery.data ]);
+  const history = useApiQuery('general:stats_charts_txs', { chain, queryOptions: { refetchOnMount: false } });
+  const data = useMemo(() => {
+    const sections = hasStatsService ? serviceQuery.data?.sections : EXPLORER_CHART_SECTIONS;
+    const daily = EXPLORER_CHART_SECTIONS[0].charts.filter(({ id }) => {
+      if (id === 'newEvmTxns') return history.data?.chart_data?.some(row => row.evm_transactions_count != null);
+      if (id === 'newPriceSubmissions') return history.data?.chart_data?.some(row => row.price_submissions_count != null);
+      return true;
+    });
+    return {
+      sections: (sections || []).map((section) => {
+        const charts = section.charts.map(chart => ({ ...chart, title: getStatsChartTitle(chart) }));
+        if (section.id !== 'transactions') return hasStatsService ? { ...section, charts } : section;
+        return { ...section, charts: hasStatsService ? [ DAILY_TRANSACTIONS, ...daily.slice(1), ...charts ] : daily };
+      }),
+    };
+  }, [ hasStatsService, serviceQuery.data, history.data ]);
   const isPlaceholderData = hasStatsService && serviceQuery.isPlaceholderData;
   const isError = hasStatsService && serviceQuery.isError;
 

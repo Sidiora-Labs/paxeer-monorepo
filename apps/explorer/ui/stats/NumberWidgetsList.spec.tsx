@@ -68,7 +68,7 @@ describe('NumberWidgetsList', () => {
 
     expect(cards).toHaveLength(counters.counters.length);
     expect(cards.map((card) => card.getAttribute('data-scan-stat')))
-      .toEqual(counters.counters.map((counter) => counter.title));
+      .toEqual(counters.counters.map((counter) => counter.id === 'totalTxns' ? 'Total EVM transactions' : counter.title));
   });
 
   it('gives every card its label, its value and its information icon', async() => {
