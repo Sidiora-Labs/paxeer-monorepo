@@ -150,12 +150,35 @@ func (f *OperatorFeed) allocate(ctx context.Context, l *Ledger, reserves []Reser
 					return nil, err
 				}
 			}
-			if funded != nil && funded.Cmp(b.target) < 0 {
+			if funded != nil && funded.Cmp(b.target) < 0 && !b.superseded(day, budgets) {
 				state.short[i] += fmt.Sprintf("%s %s/%s fundedRaw=%s targetRaw=%s ", day, p.ID, p.Version, funded, b.target)
 			}
 		}
 	}
 	return state, nil
+}
+
+func (b *dailyBudget) superseded(day string, budgets []*dailyBudget) bool {
+	var latest string
+	for _, s := range b.sources {
+		r := s.reserve
+		// An exhausted reserve still covers its scheduled days.
+		if r.FirstDay <= day && (r.LastDay == "" || day <= r.LastDay) {
+			return false
+		}
+		latest = max(latest, r.FirstDay)
+	}
+	for _, other := range budgets {
+		if other.program.ID != b.program.ID || other.program.Version == b.program.Version {
+			continue
+		}
+		for _, s := range other.sources {
+			if first := s.reserve.FirstDay; latest < first && first <= day {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // bindReserves builds one daily target per programme and an ordered list

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -543,6 +544,104 @@ func TestReserveOperationsNineDays(t *testing.T) {
 	}
 	if err = feed.RunOnce(ctx); err != nil || feed.ReserveCheck(false)(ctx) == nil || query(t, fixture.ledger, "SELECT count(*)::text FROM l18_funding") != "18" {
 		t.Fatal("day ten must remain unfunded", err)
+	}
+}
+
+func versionedReserveFeed(t *testing.T, day *time.Time, reserves ...Reserve) (*OperatorFeed, *Ledger) {
+	t.Helper()
+	fixture, node, s, _ := operatorFixture(t)
+	daily := funding()
+	cash, err := s.authority.Program(daily.Program, daily.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cash.ID, cash.CashbackBPS, cash.CashbackStartHeight = "cashback", 100, "1"
+	next, ref := cash, cash
+	next.Version = "v2"
+	ref.ID, ref.CashbackBPS = "referral", 0
+	for _, p := range []Program{cash, next, ref} {
+		s.authority.programs[fingerprint([]string{p.ID, p.Version})] = p
+	}
+	for i := range reserves {
+		r := &reserves[i]
+		r.Proof, r.Asset = fmt.Sprintf("0x%064x", i+1), USDL
+		raw, err := strconv.Atoi(r.FundedRaw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		node.transfer(r.Proof, testOperationsWallet, actorC, raw)
+	}
+	return reserveFeed(t, s, OperatorBatch{Reserves: reserves}, day), fixture.ledger
+}
+
+func TestReserveVersionRollover(t *testing.T) {
+	ctx := context.Background()
+	day := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	ref := Allocation{"referral", "v1", "1000000"}
+	feed, ledger := versionedReserveFeed(t, &day,
+		Reserve{FirstDay: "2026-12-16", LastDay: "2026-12-20", FundedRaw: "10000000",
+			Allocations: []Allocation{{"cashback", "v1", "1000000"}, ref}},
+		Reserve{FirstDay: "2026-12-26", LastDay: "2027-01-03", FundedRaw: "18000000",
+			Allocations: []Allocation{{"cashback", "v2", "1000000"}, ref}},
+	)
+	for n := 0; n < 10; n++ {
+		if err := feed.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		for offset := 0; offset <= 1; offset++ {
+			date := day.AddDate(0, 0, offset).Format(time.DateOnly)
+			err := feed.ReserveCheck(offset == 1)(ctx)
+			if date <= "2027-01-03" {
+				if err != nil {
+					t.Fatalf("%s should be funded: %v", date, err)
+				}
+				continue
+			}
+			want := fmt.Sprintf("reward funding shortfall: %s referral/v1 fundedRaw=0 targetRaw=1000000 %s cashback/v2 fundedRaw=0 targetRaw=1000000 ", date, date)
+			if err == nil || err.Error() != want {
+				t.Fatalf("%s shortfall: got %v, want %q", date, err, want)
+			}
+		}
+		day = day.AddDate(0, 0, 1)
+	}
+	if got := query(t, ledger, "SELECT count(*)::text FROM l18_funding WHERE funded=1000000"); got != "18" {
+		t.Fatal("expected nine days of both draws, got", got)
+	}
+}
+
+func TestReserveVersionShortfall(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, last, replacement string
+	}{
+		{"gap", "2026-12-05", "2026-12-08"},
+		{"exhausted overlap", "2026-12-07", "2026-12-06"},
+		{"single version", "2026-12-05", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+			reserves := []Reserve{{FirstDay: "2026-12-01", LastDay: tc.last, FundedRaw: "1000000",
+				Allocations: []Allocation{{"cashback", "v1", "1000000"}}}}
+			if tc.replacement != "" {
+				reserves = append(reserves, Reserve{FirstDay: tc.replacement, FundedRaw: "2000000",
+					Allocations: []Allocation{{"cashback", "v2", "1000000"}}})
+			}
+			feed, _ := versionedReserveFeed(t, &day, reserves...)
+			// Use the last of v1's balance on the 5th.
+			if err := feed.RunOnce(ctx); err != nil {
+				t.Fatal(err)
+			}
+			day = day.AddDate(0, 0, 1)
+			if err := feed.RunOnce(ctx); err != nil {
+				t.Fatal(err)
+			}
+			for offset := 0; offset <= 1; offset++ {
+				date := day.AddDate(0, 0, offset).Format(time.DateOnly)
+				if err := feed.ReserveCheck(offset == 1)(ctx); err == nil || !strings.Contains(err.Error(), date+" cashback/v1 fundedRaw=0") {
+					t.Fatalf("%s missing v1 shortfall: %v", date, err)
+				}
+			}
+		})
 	}
 }
 
