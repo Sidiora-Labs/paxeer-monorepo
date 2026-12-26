@@ -4,6 +4,7 @@ import React, { useCallback, useState } from 'react';
 import * as mixpanel from 'lib/mixpanel/index';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
+import { AD_FRAME_ATTRIBUTES } from 'ui/shared/ad/consts';
 
 const IframeBanner = ({ contentUrl, linkUrl }: { contentUrl: string; linkUrl: string }) => {
   const [ isFrameLoading, setIsFrameLoading ] = useState(true);
@@ -39,6 +40,7 @@ const IframeBanner = ({ contentUrl, linkUrl }: { contentUrl: string; linkUrl: st
         zIndex={ 1 }
       />
       <chakra.iframe
+        { ...AD_FRAME_ATTRIBUTES }
         h="100%"
         w="100%"
         src={ contentUrl }

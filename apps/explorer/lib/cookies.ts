@@ -20,7 +20,6 @@ export enum NAMES {
   TIME_FORMAT = 'time_format',
   LOCAL_TIME = 'local_time',
   INDEXING_ALERT = 'indexing_alert',
-  ADBLOCK_DETECTED = 'adblock_detected',
   MIXPANEL_DEBUG = '_mixpanel_debug',
   ADDRESS_NFT_DISPLAY_TYPE = 'address_nft_display_type',
   HIDE_ADD_TO_WALLET_BUTTON = 'hide_add_to_wallet_button',
@@ -37,7 +36,6 @@ export enum NAMES {
  */
 export const PRIVATE_MODE_DISALLOWED: ReadonlyArray<NAMES> = [
   NAMES.UUID,
-  NAMES.ADBLOCK_DETECTED,
   NAMES.MIXPANEL_DEBUG,
 ];
 

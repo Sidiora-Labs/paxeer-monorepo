@@ -5,7 +5,6 @@ function generateCspPolicy(isPrivateMode = false) {
   const policyDescriptor = mergeDescriptors(
     descriptors.app(isPrivateMode),
     // Exclude tracking/analytics sources in private mode
-    isPrivateMode ? {} : descriptors.ad(),
     isPrivateMode ? {} : descriptors.blockchainInteraction(),
     descriptors.cloudFlare(),
     descriptors.flashblocks(),

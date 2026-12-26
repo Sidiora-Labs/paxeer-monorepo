@@ -1,10 +1,14 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
+import { adFrame } from 'nextjs/adFrame';
 import * as csp from 'nextjs/csp/index';
 import * as middlewares from 'nextjs/middlewares/index';
 
 export async function middleware(req: NextRequest) {
+  const frame = adFrame(req);
+  if (frame) return frame;
+
   const isPageRequest = req.headers.get('accept')?.includes('text/html');
   const start = Date.now();
 

@@ -1,4 +1,3 @@
-export { ad } from './ad';
 export { app } from './app';
 export { blockchainInteraction } from './blockchainInteraction';
 export { cloudFlare } from './cloudFlare';
