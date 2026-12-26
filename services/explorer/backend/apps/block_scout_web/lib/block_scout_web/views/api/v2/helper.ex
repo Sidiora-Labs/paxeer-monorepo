@@ -7,7 +7,7 @@ defmodule BlockScoutWeb.API.V2.Helper do
   alias Ecto.Association.NotLoaded
   alias Explorer.Chain.{Address, Address.Reputation, SmartContract}
   alias Explorer.Chain.SmartContract.Proxy
-  alias Explorer.Chain.Transaction.History.TransactionStats
+  alias Explorer.Chain.Transaction.History.{TodayStats, TransactionStats}
 
   import BlockScoutWeb.Account.AuthController, only: [current_user: 1]
   import BlockScoutWeb.Models.GetAddressTags, only: [get_address_tags: 3]
@@ -220,14 +220,19 @@ defmodule BlockScoutWeb.API.V2.Helper do
   end
 
   def get_transaction_stats do
-    stats_scale = date_range(1)
-    transaction_stats = TransactionStats.by_date_range(stats_scale.earliest, stats_scale.latest, api?: true)
-
-    # Need datapoint for legend if none currently available.
-    if Enum.empty?(transaction_stats) do
-      [%{number_of_transactions: 0, gas_used: 0}]
+    if @chain_type == :paxeer_x do
+      today = TodayStats.current()
+      [%{number_of_transactions: today.transactions, gas_used: today.gas_used, date: today.date}]
     else
-      transaction_stats
+      stats_scale = date_range(1)
+      transaction_stats = TransactionStats.by_date_range(stats_scale.earliest, stats_scale.latest, api?: true)
+
+      # Need datapoint for legend if none currently available.
+      if Enum.empty?(transaction_stats) do
+        [%{number_of_transactions: 0, gas_used: 0}]
+      else
+        transaction_stats
+      end
     end
   end
 

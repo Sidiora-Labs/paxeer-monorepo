@@ -25,12 +25,14 @@ defmodule Explorer.Chain.Transaction.History.Historian do
           required(:date) => Date.t(),
           required(:number_of_transactions) => non_neg_integer(),
           required(:gas_used) => non_neg_integer(),
-          required(:total_fee) => non_neg_integer()
+          required(:total_fee) => non_neg_integer(),
+          optional(:price_submissions_count) => non_neg_integer()
         }
 
   # Chain performance stats.
   @typep record :: %{
            number_of_transactions: non_neg_integer(),
+           price_submissions_count: non_neg_integer(),
            gas_used: non_neg_integer(),
            total_fee: non_neg_integer()
          }
@@ -73,7 +75,7 @@ defmodule Explorer.Chain.Transaction.History.Historian do
       day_to_fetch = Date.add(date_today(), -1 * (num_days - 1))
 
       earliest = datetime(day_to_fetch, ~T[00:00:00])
-      latest = datetime(day_to_fetch, ~T[23:59:59])
+      latest = datetime(day_to_fetch, ~T[23:59:59.999999])
 
       Logger.info("tx/per day chart: earliest date #{DateTime.to_string(earliest)}")
 
@@ -135,7 +137,12 @@ defmodule Explorer.Chain.Transaction.History.Historian do
               # If it is not possible to identify the block range for the given day,
               # the stats for the day are set to zero.
               Logger.warning("tx/per day chart: failed to get min/max blocks through a fallback option}")
-              records = [%{date: day_to_fetch, number_of_transactions: 0, gas_used: 0, total_fee: 0} | records]
+
+              records = [
+                %{date: day_to_fetch, number_of_transactions: 0, price_submissions_count: 0, gas_used: 0, total_fee: 0}
+                | records
+              ]
+
               compile_records(num_days - 1, records)
           end
       end
@@ -238,7 +245,12 @@ defmodule Explorer.Chain.Transaction.History.Historian do
     total_fee = Repo.one(total_fee_query, timeout: :infinity)
     Logger.info("tx/per day chart: total fee #{total_fee}")
 
-    %{number_of_transactions: num_transactions, gas_used: gas_used, total_fee: total_fee}
+    %{
+      number_of_transactions: num_transactions,
+      price_submissions_count: num_price_updates,
+      gas_used: gas_used,
+      total_fee: total_fee
+    }
   end
 
   defp price_updates_query(min_block, max_block) do
@@ -269,8 +281,27 @@ defmodule Explorer.Chain.Transaction.History.Historian do
   def save_records(records) do
     Logger.info("tx/per day chart: save records")
 
+    # Startup can revisit days whose submissions have expired. Keep their original
+    # totals for the backfill, including legacy rows whose split is ambiguous.
+    yesterday = Date.add(date_today(), -1)
+
+    replace =
+      from(stat in TransactionStats,
+        where:
+          stat.date > ^yesterday or
+            (stat.date == ^yesterday and (stat.number_of_transactions == 0 or not is_nil(stat.price_submissions_count))),
+        update: [
+          set: [
+            number_of_transactions: fragment("EXCLUDED.number_of_transactions"),
+            price_submissions_count: fragment("EXCLUDED.price_submissions_count"),
+            gas_used: fragment("EXCLUDED.gas_used"),
+            total_fee: fragment("EXCLUDED.total_fee")
+          ]
+        ]
+      )
+
     {num_inserted, _} =
-      Repo.insert_all(TransactionStats, records, on_conflict: {:replace_all_except, [:id]}, conflict_target: [:date])
+      Repo.insert_all(TransactionStats, records, on_conflict: replace, conflict_target: [:date])
 
     Logger.info("tx/per day chart: number of inserted #{num_inserted}")
 

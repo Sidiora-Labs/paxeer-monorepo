@@ -27,7 +27,7 @@ defmodule BlockScoutWeb.API.V2.StatsController do
   alias Explorer.Chain.Cache.GasPriceOracle
   alias Explorer.Chain.PaxeerX.PriceFeed
   alias Explorer.Chain.Supply.RSK
-  alias Explorer.Chain.Transaction.History.TransactionStats
+  alias Explorer.Chain.Transaction.History.{TodayStats, TransactionStats}
   alias Explorer.Stats.HotSmartContracts
   alias Plug.Conn
   alias Timex.Duration
@@ -65,7 +65,22 @@ defmodule BlockScoutWeb.API.V2.StatsController do
     exchange_rate = Market.get_coin_exchange_rate()
     secondary_coin_exchange_rate = Market.get_secondary_coin_exchange_rate()
 
-    transaction_stats = Helper.get_transaction_stats()
+    today =
+      if @chain_type == :paxeer_x do
+        TodayStats.current()
+      else
+        [row | _] = Helper.get_transaction_stats()
+
+        %{
+          transactions: row.number_of_transactions,
+          evm_transactions: row.number_of_transactions,
+          price_submissions: 0,
+          gas_used: row.gas_used
+        }
+      end
+
+    total_evm = TransactionsCount.get()
+    total_submissions = PriceFeed.total_update_count()
 
     gas_prices =
       case GasPriceOracle.get_gas_prices() do
@@ -86,7 +101,9 @@ defmodule BlockScoutWeb.API.V2.StatsController do
       %{
         "total_blocks" => Chain.block_height() |> to_string(),
         "total_addresses" => AddressesCount.fetch() |> to_string(),
-        "total_transactions" => (TransactionsCount.get() + PriceFeed.total_update_count()) |> to_string(),
+        "total_transactions" => to_string(total_evm + total_submissions),
+        "total_evm_transactions" => to_string(total_evm),
+        "total_price_submissions" => to_string(total_submissions),
         "average_block_time" => AverageBlockTime.average_block_time() |> Duration.to_milliseconds(),
         "coin_image" => exchange_rate.image_url,
         "secondary_coin_image" => secondary_coin_exchange_rate.image_url,
@@ -96,8 +113,10 @@ defmodule BlockScoutWeb.API.V2.StatsController do
         "secondary_coin_market_cap" => secondary_coin_exchange_rate.market_cap,
         "secondary_coin_price_change_percentage" => secondary_coin_price_change,
         "total_gas_used" => GasUsageSum.total() |> to_string(),
-        "transactions_today" => Enum.at(transaction_stats, 0).number_of_transactions |> to_string(),
-        "gas_used_today" => Enum.at(transaction_stats, 0).gas_used,
+        "transactions_today" => to_string(today.transactions),
+        "evm_transactions_today" => to_string(today.evm_transactions),
+        "price_submissions_today" => to_string(today.price_submissions),
+        "gas_used_today" => today.gas_used,
         "gas_prices" => gas_prices,
         "gas_prices_update_in" => GasPriceOracle.update_in(),
         "gas_price_updated_at" => GasPriceOracle.get_updated_at(),
@@ -147,7 +166,32 @@ defmodule BlockScoutWeb.API.V2.StatsController do
     responses: [
       ok:
         {"Time series data for transaction count charts.", "application/json",
-         %Schema{type: :object, properties: %{chart_data: %Schema{type: :array, items: %Schema{type: :object}}}}},
+         %Schema{
+           type: :object,
+           properties: %{
+             chart_data: %Schema{
+               type: :array,
+               items: %Schema{
+                 type: :object,
+                 required: [:date, :transactions_count, :evm_transactions_count, :price_submissions_count],
+                 properties: %{
+                   date: %Schema{type: :string, format: :date, description: "UTC date of the daily counts."},
+                   transactions_count: %Schema{type: :integer, description: "All transactions on the date."},
+                   evm_transactions_count: %Schema{
+                     type: :integer,
+                     nullable: true,
+                     description: "EVM transactions, when known."
+                   },
+                   price_submissions_count: %Schema{
+                     type: :integer,
+                     nullable: true,
+                     description: "Native price submissions, when known."
+                   }
+                 }
+               }
+             }
+           }
+         }},
       unprocessable_entity: JsonErrorResponse.response()
     ]
 
@@ -168,7 +212,18 @@ defmodule BlockScoutWeb.API.V2.StatsController do
     transaction_history_data =
       date_range
       |> Enum.map(fn row ->
-        %{date: row.date, transactions_count: row.number_of_transactions}
+        price_count = row.price_submissions_count
+
+        evm_count =
+          if is_integer(price_count) and is_integer(row.number_of_transactions),
+            do: row.number_of_transactions - price_count
+
+        %{
+          date: row.date,
+          transactions_count: row.number_of_transactions,
+          evm_transactions_count: evm_count,
+          price_submissions_count: price_count
+        }
       end)
 
     json(conn, %{
