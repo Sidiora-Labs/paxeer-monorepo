@@ -279,7 +279,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        directory: [sdk/js, apps/web, contracts/launchpad]
+        directory: [sdk/js, sdk/chainflow/typescript, apps/web, contracts/launchpad]
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -294,7 +294,11 @@ jobs:
           node-version: '24.22.0'
           package-manager-cache: false
       - name: Install package dependencies
+        if: matrix.directory != 'sdk/chainflow/typescript'
         run: npm ci --workspaces=false --no-audit --no-fund
+      - name: Install Chainflow dependencies
+        if: matrix.directory == 'sdk/chainflow/typescript'
+        run: npm install --workspaces=false --no-package-lock --no-audit --no-fund
       - name: Run package suite
         run: npm test
 
@@ -345,7 +349,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        directory: [sdk/names, services/wallet/ceremony/legacy-import]
+        directory: [sdk/names, services/wallet/ceremony/legacy-import, tools/names]
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -362,7 +366,13 @@ jobs:
       - name: Install pnpm
         run: npm install --global "$(node -p 'require("./package.json").packageManager')"
       - name: Install package dependencies
+        if: matrix.directory != 'tools/names'
         run: pnpm install --ignore-workspace --frozen-lockfile
+      - name: Build Names SDK and install CLI dependencies
+        if: matrix.directory == 'tools/names'
+        run: |
+          (cd ../../sdk/names && pnpm install --ignore-workspace --frozen-lockfile && pnpm build)
+          pnpm install --frozen-lockfile
       - name: Run package suite
         run: pnpm test
 
