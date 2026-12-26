@@ -8,3 +8,14 @@ export {
   transferName as transfer,
   setPrimaryName as setPrimary,
 } from './client.js';
+export {
+  decodeNameError,
+  getNamesState,
+  getRegistrationLimits,
+  NameStateError,
+  nativeNamesAbi,
+  resolveNameAddress,
+  resolvePrimaryName,
+  type NameErrorCode,
+  type NamesState,
+} from './native.js';

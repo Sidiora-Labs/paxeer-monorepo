@@ -9,10 +9,13 @@ import {
   parseTransaction,
   type Hex,
 } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import * as sdk from '@sidioralabs/paxeer-names';
+import { registrationAbi } from '../src/register.ts';
+import { resolverAbi } from '../src/publish.ts';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
-export const privateKey = `0x${'11'.repeat(32)}` as const;
-export const resolver = '0x0000000000000000000000000000000000001234' as const;
+export const privateKey = generatePrivateKey();
+export const resolver = sdk.NAMES_RESOLVER;
 const blockHash = `0x${'22'.repeat(32)}` as const;
 const account = privateKeyToAccount(privateKey);
 export const abi = [
@@ -145,20 +148,69 @@ export async function startRpc(t: TestContext, vector?: StorageProofVector) {
   const headerHeights: bigint[] = [];
   let reverted = false;
   let proofValue: Hex | undefined;
+  const path = import.meta.url.endsWith('.ts') ? '../../../' : '../../../../';
+  const { proofTree, liveWords } = await import(
+    new URL(path + 'sdk/names/test/storage.mjs', import.meta.url).href
+  );
+  const state = {
+    reserved: true,
+    sequencerOnly: false,
+    chainId: 'hyperpax_125-1',
+    mismatchedHeader: false,
+    governance: account.address,
+    expiry: 0n,
+    price: 0n,
+    balance: 10n ** 20n,
+    recipient: '',
+    reverse: -1,
+    recordsApproval: false,
+    tokenApproval: false,
+    refuseSimulation: false,
+    simulations: 0,
+    paused: false,
+    frozen: false,
+    inactive: false,
+    time: 80,
+    owner: account.address,
+    foreign: false,
+    fixed: false,
+  };
+  const height = vector?.height ?? 8;
+  function tree() {
+    const name = vector?.name ?? 'example.pax';
+    const node = sdk.namehash(name);
+    const digest = state.fixed
+      ? vector!.value
+      : sdk.decodeContenthash(records.get(node) ?? '0x')?.digest;
+    const words = liveWords(sdk, name, digest ?? 0n, state.owner);
+    if (!digest) words.delete(sdk.contenthashSlot(node));
+    if (state.foreign) words.set(sdk.nodeResolverSlot(node), 5n);
+    if (state.inactive) words.clear();
+    return proofTree(words);
+  }
   const rpc = createServer((request, response) => {
     void (async () => {
       if (request.method === 'GET') {
-        assert.ok(vector, 'Storage proof vector is required');
-        const height = BigInt(vector.height) + 1n;
-        assert.equal(request.url, `/commit?height=${height}`);
-        headerHeights.push(height);
+        // Advance through the entire search window without waiting for new commits.
+        const advance = state.mismatchedHeader ? 12 * Math.min(headerHeights.length, 2) : 0;
+        const requested =
+          request.url === '/commit'
+            ? height + 1 + advance
+            : Number(new URL(request.url!, 'http://localhost').searchParams.get('height'));
+        if (state.mismatchedHeader) assert.ok(requested >= 2 && requested <= height + 25);
+        else assert.ok(requested === height || requested === height + 1);
+        headerHeights.push(BigInt(requested));
         response.writeHead(200, { 'content-type': 'application/json' }).end(
           JSON.stringify({
             result: {
               signed_header: {
                 header: {
-                  height: String(height),
-                  app_hash: vector.app_hash.slice(2).toUpperCase(),
+                  height: String(requested),
+                  chain_id: state.chainId,
+                  time: new Date(1000 * state.time).toISOString(),
+                  app_hash: state.mismatchedHeader
+                    ? '00'.repeat(32)
+                    : tree().appHash.toString('hex').toUpperCase(),
                 },
               },
             },
@@ -179,7 +231,20 @@ export async function startRpc(t: TestContext, vector?: StorageProofVector) {
           result = '0x7d';
           break;
         case 'eth_getTransactionCount':
+          if (state.sequencerOnly && params[1] === 'pending') {
+            response.writeHead(200, { 'content-type': 'application/json' }).end(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: payload.id,
+                error: { code: -32000, message: 'pending served by sequencer' },
+              })
+            );
+            return;
+          }
           result = `0x${transactions.length.toString(16)}`;
+          break;
+        case 'eth_getBalance':
+          result = `0x${state.balance.toString(16)}`;
           break;
         case 'eth_gasPrice':
           result = '0x3b9aca00';
@@ -191,12 +256,13 @@ export async function startRpc(t: TestContext, vector?: StorageProofVector) {
           result = '0x3b9aca00';
           break;
         case 'eth_blockNumber':
-          result = vector ? `0x${vector.height.toString(16)}` : '0x1';
+          result = `0x${height.toString(16)}`;
           break;
         case 'eth_getProof':
-          assert.ok(vector, 'Storage proof vector is required');
-          assert.deepEqual(params.slice(0, 2), [vector.address, [vector.slot]]);
-          if (params.length !== 3 || params[2] !== `0x${vector.height.toString(16)}`) {
+          assert.equal(params[0], resolver);
+          assert.ok(Array.isArray(params[1]));
+          const latestBatch = params[2] === 'latest' && params[1].length > 1;
+          if (params.length !== 3 || (!latestBatch && params[2] !== `0x${height.toString(16)}`)) {
             response.writeHead(200, { 'content-type': 'application/json' }).end(
               JSON.stringify({
                 jsonrpc: '2.0',
@@ -206,26 +272,18 @@ export async function startRpc(t: TestContext, vector?: StorageProofVector) {
             );
             return;
           }
-          result = {
-            address: vector.address,
-            hexValues: [proofValue ?? vector.value],
-            storageProof: [
-              {
-                ops: vector.proof_ops.map((op) => ({
-                  type: op.type,
-                  key: Buffer.from(op.key.slice(2), 'hex').toString('base64'),
-                  data: Buffer.from(op.data.slice(2), 'hex').toString('base64'),
-                })),
-              },
-            ],
-          };
+          {
+            const proof = tree().proof(params[1]);
+            if (proofValue) proof.hexValues[0] = proofValue;
+            result = proof;
+          }
           break;
         case 'eth_getBlockByNumber':
           result = {
             number: '0x1',
             hash: blockHash,
             parentHash: blockHash,
-            timestamp: '0x1',
+            timestamp: `0x${state.time.toString(16)}`,
             gasLimit: '0x1c9c380',
             gasUsed: '0x186a0',
             baseFeePerGas: '0x3b9aca00',
@@ -238,11 +296,20 @@ export async function startRpc(t: TestContext, vector?: StorageProofVector) {
           assert.equal(transaction.chainId, 125);
           assert.ok(transaction.to);
           assert.ok(transaction.data);
-          const decoded = decodeFunctionData({ abi, data: transaction.data });
-          assert.equal(decoded.functionName, 'setContenthash');
-          if (decoded.functionName !== 'setContenthash') throw new Error('Unexpected transaction');
-          const [node, contenthash] = decoded.args;
-          if (!reverted) records.set(node, contenthash);
+          const decoded = decodeFunctionData({
+            abi: [...abi, ...registrationAbi],
+            data: transaction.data,
+          });
+          if (decoded.functionName === 'register') {
+            state.recipient = decoded.args[0].owner;
+            state.reverse = decoded.args[0].reverseRecord;
+          } else if (decoded.functionName !== 'commit') {
+            assert.equal(decoded.functionName, 'setContenthash');
+            if (decoded.functionName !== 'setContenthash')
+              throw new Error('Unexpected transaction');
+            const [node, contenthash] = decoded.args;
+            if (!reverted) records.set(node, contenthash);
+          }
           const hash = keccak256(raw);
           transactions.push({ to: transaction.to, data: transaction.data, hash, raw });
           result = hash;
@@ -273,9 +340,70 @@ export async function startRpc(t: TestContext, vector?: StorageProofVector) {
         case 'eth_call': {
           const call = params[0] as { to: string; data: Hex };
           assert.equal(call.to.toLowerCase(), resolver.toLowerCase());
-          const decoded = decodeFunctionData({ abi, data: call.data });
-          assert.equal(decoded.functionName, 'contenthash');
-          result = encodeAbiParameters([{ type: 'bytes' }], [records.get(decoded.args[0]) ?? '0x']);
+          const decoded = decodeFunctionData({
+            abi: [...resolverAbi, ...registrationAbi],
+            data: call.data,
+          });
+          const fn = decoded.functionName;
+          const values: Record<string, bigint> = {
+            minRegistrationDuration: 1n,
+            maxRegistrationDuration: 1000n,
+            minCommitmentAge: 1n,
+            maxCommitmentAge: 100n,
+            nameExpires: state.expiry,
+            GRACE_PERIOD: 30n,
+            commitments: 79n,
+          };
+          if (fn === 'governance')
+            result = encodeAbiParameters([{ type: 'address' }], [state.governance]);
+          else if (fn === 'reserved' || fn === 'available')
+            result = encodeAbiParameters(
+              [{ type: 'bool' }],
+              [fn === 'reserved' ? state.reserved : !state.reserved]
+            );
+          else if (fn in values) result = encodeAbiParameters([{ type: 'uint256' }], [values[fn]!]);
+          else if (fn === 'makeCommitment') result = blockHash;
+          else if (fn === 'rentPrice')
+            result = encodeAbiParameters(
+              [{ type: 'uint256' }, { type: 'uint256' }],
+              [state.price, 0n]
+            );
+          else if (fn === 'setContenthash') {
+            assert.equal(
+              (params[0] as { from: string }).from.toLowerCase(),
+              account.address.toLowerCase()
+            );
+            state.simulations++;
+            if (state.refuseSimulation) {
+              response.end(
+                JSON.stringify({
+                  jsonrpc: '2.0',
+                  id: payload.id,
+                  error: { code: 3, message: 'execution reverted' },
+                })
+              );
+              return;
+            }
+            result = '0x';
+          } else if (fn === 'isRecordsApprovedForAll') {
+            assert.deepEqual(
+              decoded.args.map((a) => a.toLowerCase()),
+              [state.owner.toLowerCase(), account.address.toLowerCase()]
+            );
+            result = encodeAbiParameters([{ type: 'bool' }], [state.recordsApproval]);
+          } else if (fn === 'paused' || fn === 'frozen')
+            result = encodeAbiParameters([{ type: 'bool' }], [state[fn]]);
+          else if (fn === 'owner' || fn === 'resolver')
+            result = encodeAbiParameters(
+              [{ type: 'address' }],
+              [fn === 'owner' ? state.owner : resolver]
+            );
+          else if (fn === 'contenthash')
+            result = encodeAbiParameters(
+              [{ type: 'bytes' }],
+              [records.get(decoded.args[0]) ?? '0x']
+            );
+          else throw new Error('Unexpected call');
           break;
         }
         default:
@@ -299,6 +427,8 @@ export async function startRpc(t: TestContext, vector?: StorageProofVector) {
   const rpcUrl = await listen(rpc);
   return {
     rpcUrl,
+    state,
+    tree,
     transactions,
     records,
     calls,

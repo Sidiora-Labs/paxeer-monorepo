@@ -16,11 +16,14 @@ test('all three valid settings enable names as one immutable group', () => {
   expect(Object.isFrozen(config.contracts)).toBe(true);
 });
 
-test('no settings disable names and identify every missing contract', () => {
+test('no settings select the native service for every role', () => {
+  const native = '0x0000000000000000000000000000000000001028';
+  expect(namesConfig()).toEqual(namesConfig({}));
+  expect(Object.isFrozen(namesConfig().contracts)).toBe(true);
   expect(namesConfig({})).toMatchObject({
-    enabled: false,
-    contracts: null,
-    missing: keys,
+    enabled: true,
+    contracts: { controller: native, publicResolver: native, reverseRegistrar: native },
+    missing: [],
     invalid: [],
   });
 });

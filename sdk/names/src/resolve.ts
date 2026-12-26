@@ -1,15 +1,30 @@
 import { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils.js';
-import { namehash } from './namehash.js';
+import { labelhash, namehash, normalize } from './namehash.js';
 import {
   ProofError,
+  proofRoot,
   verifyStorageAbsence,
   verifyStorageProof,
   type ProofOp,
 } from './proof.js';
-import { contenthashSlot } from './slot.js';
+import { checkChainId, headerSeconds, signedHeaderAt } from './header.js';
+import {
+  NAMES_RESOLVER,
+  contenthashSlot,
+  tokenExpirySlot,
+  gracePeriodSlot,
+  nodeOwnerSlot,
+  nodeResolverSlot,
+  nodeVersionSlot,
+  nodeParentSlot,
+  nodeParentVersionSlot,
+} from './slot.js';
 
 export type HeaderSource = {
-  appHashAt(height: bigint): Promise<Uint8Array>;
+  readonly chainId?: string;
+  appHashAt(height: bigint, signal?: AbortSignal): Promise<Uint8Array>;
+  timeAt?(height: bigint, signal?: AbortSignal): Promise<bigint>;
+  latestCommit?(signal?: AbortSignal): Promise<{ height: bigint; appHash: Uint8Array }>;
 };
 
 function record(value: unknown): Record<string, unknown> {
@@ -33,16 +48,60 @@ function heightOf(value: unknown): bigint {
   return height;
 }
 
-async function rpcResult(response: Response): Promise<unknown> {
+class HistoricalProofLimit extends Error {}
+
+export class ProofRateLimitError extends Error {
+  readonly code = 'proof_rate_limited';
+
+  constructor() {
+    super('This node is limiting proof requests. Try again or use another RPC.');
+    this.name = 'ProofRateLimitError';
+  }
+}
+
+function delay(ms: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
+async function rpcResult(
+  response: Response,
+  method: 'eth_blockNumber' | 'eth_getProof'
+): Promise<unknown> {
   if (!response.ok) throw new Error(`RPC HTTP status ${response.status}`);
   const envelope = record(await response.json());
-  if (envelope.error != null)
+  if (envelope.error != null) {
+    const error = record(envelope.error);
+    // A commit can move the live tree while the node is querying a proof.
+    if (
+      method === 'eth_getProof' &&
+      error.code === -32000 &&
+      typeof error.message === 'string' &&
+      /^storage proof query failed \(code 26\)(?::|$)/.test(error.message)
+    )
+      throw new ProofError(method, error.message, error);
+    if (
+      typeof error.message === 'string' &&
+      /\bhistorical proof (?:rate limited|busy)\b/.test(error.message)
+    )
+      throw new HistoricalProofLimit('Historical proof rate limited');
     throw new Error(`RPC error: ${JSON.stringify(envelope.error)}`);
+  }
   return envelope.result;
 }
 
 async function rpcResponse(response: Response): Promise<Record<string, unknown>> {
-  return record(await rpcResult(response));
+  return record(await rpcResult(response, 'eth_getProof'));
 }
 
 function proofOps(value: unknown): ProofOp[] {
@@ -61,19 +120,46 @@ function proofOps(value: unknown): ProofOp[] {
   });
 }
 
-export async function resolveContent(
-  name: string,
-  {
-    rpcUrl,
-    resolver,
-    headers,
-  }: { rpcUrl: string; resolver: string; headers: HeaderSource }
-): Promise<{ digest: `0x${string}`; height: bigint; verified: true } | null> {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(resolver))
-    throw new TypeError('Invalid resolver address');
-  const slot = contenthashSlot(namehash(name));
+export type ResolutionOptions = {
+  chainId: string;
+  rpcUrl: string;
+  resolver?: string;
+  headers: HeaderSource;
+  signal?: AbortSignal;
+};
+
+export type ResolutionFailureReason =
+  | 'names_not_active'
+  | 'never_made'
+  | 'ended'
+  | 'parent_changed_hands'
+  | 'resolver_elsewhere'
+  | 'no_digest';
+
+export type ContentResolution = {
+  digest: `0x${string}`;
+  height: bigint;
+  provenTime: bigint;
+  endTime: bigint;
+  verified: true;
+};
+
+export type DetailedResolution = {
+  height: bigint;
+  provenTime: bigint;
+  expiry: bigint;
+  endTime: bigint;
+  owner: `0x${string}`;
+  resolver: `0x${string}`;
+} & (
+  | { status: 'resolved'; resolution: ContentResolution }
+  | { status: 'unresolved'; reason: ResolutionFailureReason }
+);
+
+async function blockNumberAt(rpcUrl: string, signal: AbortSignal) {
   const blockNumber = await rpcResult(
     await fetch(rpcUrl, {
+      signal,
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -82,7 +168,8 @@ export async function resolveContent(
         method: 'eth_blockNumber',
         params: [],
       }),
-    })
+    }),
+    'eth_blockNumber'
   );
   if (
     typeof blockNumber !== 'string' ||
@@ -90,82 +177,353 @@ export async function resolveContent(
   ) {
     throw new TypeError('eth_blockNumber must return a positive hex quantity');
   }
-  const height = BigInt(blockNumber);
+  return BigInt(blockNumber);
+}
+
+async function readBatch(
+  rpcUrl: string,
+  slots: string[],
+  signal: AbortSignal,
+  anchor?: { height: bigint; appHash: Uint8Array }
+) {
+  const tag = anchor ? `0x${anchor.height.toString(16)}` : 'latest';
   const result = await rpcResponse(
     await fetch(rpcUrl, {
+      signal,
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         jsonrpc: '2.0',
         id: 2,
         method: 'eth_getProof',
-        params: [resolver, [slot], `0x${height.toString(16)}`],
+        params: [NAMES_RESOLVER, slots, tag],
       }),
     })
   );
   if (
     typeof result.address !== 'string' ||
-    result.address.toLowerCase() !== resolver.toLowerCase()
+    result.address.toLowerCase() !== NAMES_RESOLVER
   ) {
     throw new ProofError(
       'ics23:iavl',
       'Proof response address differs from the resolver'
     );
   }
+  const reported = 'height' in result ? heightOf(result.height) : undefined;
+  if (anchor && reported !== undefined && reported !== anchor.height)
+    throw new ProofError('proofOps', 'Wrong proof height');
+  const { hexValues, storageProof } = result;
   if (
-    !Array.isArray(result.hexValues) ||
-    result.hexValues.length !== 1 ||
-    !Array.isArray(result.storageProof) ||
-    result.storageProof.length !== 1
+    !Array.isArray(hexValues) ||
+    hexValues.length !== slots.length ||
+    !Array.isArray(storageProof) ||
+    storageProof.length !== slots.length
   ) {
-    throw new ProofError('ics23:iavl', 'Expected exactly one storage value and proof');
+    throw new ProofError('ics23:iavl', 'Expected one word and proof per slot');
   }
-  const encodedValue: unknown = result.hexValues[0];
+  const appHash = anchor?.appHash ?? proofRoot(proofOps(storageProof[0]));
+  const words = new Map<string, bigint>();
+  const prefix = concatBytes(Uint8Array.of(3), hexToBytes(NAMES_RESOLVER.slice(2)));
+  for (const [index, slot] of slots.entries()) {
+    const key = concatBytes(prefix, hexToBytes(slot.slice(2)));
+    const input = { proofOps: proofOps(storageProof[index]), appHash, store: 'evm', key };
+    const word: unknown = hexValues[index];
+    if (word === '') {
+      verifyStorageAbsence(input);
+      words.set(slot, 0n);
+    } else {
+      if (typeof word !== 'string' || !/^(?:0x)?[0-9a-fA-F]{64}$/.test(word))
+        throw new ProofError('ics23:iavl', 'Expected a 32-byte storage word');
+      const value = hexToBytes(word.replace(/^0x/, ''));
+      verifyStorageProof({ ...input, value });
+      words.set(slot, BigInt(`0x${bytesToHex(value)}`));
+    }
+  }
+  return { words, appHash, reported };
+}
+
+async function committedHeight(
+  headers: HeaderSource,
+  first: bigint,
+  root: Uint8Array,
+  signal: AbortSignal
+) {
+  const missing = new ProofError('header', 'No matching committed app hash');
+  const deadline = new AbortController();
+  const request = AbortSignal.any([signal, deadline.signal]);
+  const timer = setTimeout(() => deadline.abort(missing), 15_000);
+  try {
+    // Header h + 1 commits the application state produced by block h.
+    function matches(hash: Uint8Array) {
+      request.throwIfAborted();
+      return hash.length === root.length && hash.every((byte, i) => byte === root[i]);
+    }
+    if (!headers.latestCommit) {
+      for (let h = first + 1n; h <= first + 12n; h++) {
+        if (matches(await headers.appHashAt(h, request))) return h - 1n;
+      }
+      throw missing;
+    }
+
+    // Freeze both bounds. Time spent getting the proof can only raise the ceiling.
+    request.throwIfAborted();
+    let tip = await headers.latestCommit(request);
+    const last = (tip.height > first ? tip.height : first) + 12n;
+    let low = first > 13n ? first - 12n : 2n;
+    for (;;) {
+      const high = tip.height < last ? tip.height : last;
+      for (let h = high; h >= low; h--) {
+        const hash = h === tip.height ? tip.appHash : await headers.appHashAt(h, request);
+        if (matches(hash)) return h - 1n;
+      }
+      if (high >= low) low = high + 1n;
+      if (low > last) throw missing;
+      await delay(250, request);
+      request.throwIfAborted();
+      tip = await headers.latestCommit(request);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function checkProofRetry(error: unknown, failures: number) {
+  if (!(error instanceof ProofError)) throw error;
+  if (failures >= 5) {
+    error.retriesExhausted = true;
+    throw error;
+  }
+}
+
+async function readWords(
+  rpcUrl: string,
+  slots: string[],
+  headers: HeaderSource,
+  signal: AbortSignal
+) {
+  const initial = await headers.latestCommit?.(signal);
+  const first = initial?.height ?? (await blockNumberAt(rpcUrl, signal));
+  signal.throwIfAborted();
+  const deadline = new AbortController();
+  const request = AbortSignal.any([signal, deadline.signal]);
+  let limited = false;
+  const timer = setTimeout(() => {
+    deadline.abort(limited ? new ProofRateLimitError() : new Error('Proof timed out'));
+  }, 60_000);
+  try {
+    let batchFailures = 0;
+    for (;;) {
+      let batch;
+      try {
+        batch = await readBatch(rpcUrl, slots, request);
+      } catch (error) {
+        if (error instanceof HistoricalProofLimit) {
+          if (limited) break;
+          limited = true;
+          continue;
+        }
+        checkProofRetry(error, ++batchFailures);
+        await delay(150, request);
+        continue;
+      }
+
+      // Header failures are final, even when the header source throws ProofError.
+      const height = await committedHeight(headers, first, batch.appHash, request);
+      if (batch.reported !== undefined && batch.reported !== height) {
+        checkProofRetry(new ProofError('proofOps', 'Wrong proof height'), ++batchFailures);
+        await delay(150, request);
+        continue;
+      }
+      return {
+        height,
+        words: batch.words,
+        provenTime: await headers.timeAt!(height, request),
+      };
+    }
+
+    // The default historical limiter grants one permit per second, even in a batch.
+    const tip = await headers.latestCommit?.(request);
+    const height = tip ? tip.height - 1n : first;
+    if (height <= 0n) throw new RangeError('No committed state yet');
+    const appHash = tip?.appHash ?? (await headers.appHashAt(height + 1n, request));
+    const anchor = { height, appHash };
+    const words = new Map<string, bigint>();
+    const provenTime = await headers.timeAt!(height, request);
+    for (const slot of slots) {
+      let slotFailures = 0;
+      let wait = 1100;
+      for (;;) {
+        await delay(wait, request);
+        try {
+          const batch = await readBatch(rpcUrl, [slot], request, anchor);
+          words.set(slot, batch.words.get(slot)!);
+          break;
+        } catch (error) {
+          if (error instanceof HistoricalProofLimit) {
+            wait = Math.min(wait * 2, 4000);
+          } else {
+            // Even a torn answer consumed a permit. Keep the historical spacing.
+            checkProofRetry(error, ++slotFailures);
+          }
+        }
+      }
+    }
+    return { height, words, provenTime };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function address(word: bigint): `0x${string}` {
+  if (word >= 1n << 160n) throw new ProofError('evm', 'Invalid address word');
+  return `0x${word.toString(16).padStart(40, '0')}`;
+}
+
+export async function resolveContentDetailed(
+  name: string,
+  options: ResolutionOptions
+): Promise<DetailedResolution> {
+  const controller = new AbortController();
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, controller.signal])
+    : controller.signal;
+  signal.throwIfAborted();
+  const cancelled = new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+  try {
+    return await Promise.race([resolveAtHeight(name, options, signal), cancelled]);
+  } finally {
+    controller.abort();
+  }
+}
+
+async function resolveAtHeight(
+  name: string,
+  { rpcUrl, chainId, resolver = NAMES_RESOLVER, headers }: ResolutionOptions,
+  signal: AbortSignal
+): Promise<DetailedResolution> {
+  if (resolver.toLowerCase() !== NAMES_RESOLVER)
+    throw new TypeError('Name liveness requires the native resolver at 0x1028');
+  if (typeof headers.timeAt !== 'function')
+    throw new TypeError(
+      'Add HeaderSource.timeAt(height) returning Unix seconds as bigint'
+    );
+  checkChainId(chainId, headers.chainId);
+  const labels = normalize(name).split('.');
+  if (labels.length < 2 || labels.length > 10 || labels.at(-1) !== 'pax')
+    throw new TypeError('Expected a .pax name with at most eight subnames');
+  const nodes = labels.slice(0, -1).map((_, i) => namehash(labels.slice(i).join('.')));
+  const node = nodes[0]!;
+  const expirySlot = tokenExpirySlot(labelhash(labels.at(-2)!));
+  const slots = [
+    contenthashSlot(node),
+    expirySlot,
+    gracePeriodSlot(),
+    nodeResolverSlot(node),
+    nodeOwnerSlot(node),
+    ...nodes.flatMap((level) => [
+      nodeVersionSlot(level),
+      nodeParentSlot(level),
+      nodeParentVersionSlot(level),
+    ]),
+  ];
+  const { height, words, provenTime } = await readWords(rpcUrl, slots, headers, signal);
+  const word = (slot: string) => words.get(slot)!;
+  if (typeof provenTime !== 'bigint' || provenTime < 0n)
+    throw new TypeError('Expected nonnegative Unix seconds from HeaderSource.timeAt');
+  const expiry = word(expirySlot);
+  const grace = word(gracePeriodSlot());
+  const endTime = expiry + grace;
+  const facts = {
+    height,
+    provenTime,
+    expiry,
+    endTime,
+    owner: address(word(nodeOwnerSlot(node))),
+    resolver: address(word(nodeResolverSlot(node))),
+  };
+  const refuse = (reason: ResolutionFailureReason): DetailedResolution => ({
+    ...facts,
+    status: 'unresolved',
+    reason,
+  });
+  if (!grace) return refuse('names_not_active');
   if (
-    typeof encodedValue !== 'string' ||
-    (encodedValue !== '' &&
-      (encodedValue.replace(/^0x/, '').length !== 64 ||
-        !/^(?:0x)?[0-9a-fA-F]{64}$/.test(encodedValue)))
-  ) {
-    throw new ProofError('ics23:iavl', 'Manifest digest must be a 32-byte storage word');
+    !expiry ||
+    nodes.some((level) => !word(nodeVersionSlot(level)) || !word(nodeParentSlot(level)))
+  )
+    return refuse('never_made');
+  if (provenTime > endTime) return refuse('ended');
+  for (const [index, level] of nodes.entries()) {
+    const parent = nodes[index + 1];
+    if (
+      word(nodeParentSlot(level)) !== BigInt(parent ?? namehash('pax')) ||
+      word(nodeParentVersionSlot(level)) !== (parent ? word(nodeVersionSlot(parent)) : 0n)
+    )
+      return refuse('parent_changed_hands');
   }
-  const key = concatBytes(
-    Uint8Array.of(3),
-    hexToBytes(resolver.slice(2)),
-    hexToBytes(slot.slice(2))
-  );
-  const ops = proofOps(result.storageProof[0]);
-  // Header h + 1 commits the application state produced by block h.
-  const appHash = await headers.appHashAt(height + 1n);
-  if (encodedValue === '') {
-    verifyStorageAbsence({ proofOps: ops, appHash, store: 'evm', key });
-    return null;
-  }
-  const value = hexToBytes(encodedValue.replace(/^0x/, ''));
-  verifyStorageProof({ proofOps: ops, appHash, store: 'evm', key, value });
-  if (value.every((byte) => byte === 0)) return null;
-  return { digest: `0x${bytesToHex(value)}`, height, verified: true };
+  if (BigInt(facts.resolver) && facts.resolver !== NAMES_RESOLVER)
+    return refuse('resolver_elsewhere');
+  const digest = word(contenthashSlot(node));
+  if (!digest) return refuse('no_digest');
+  return {
+    ...facts,
+    status: 'resolved',
+    resolution: {
+      digest: `0x${digest.toString(16).padStart(64, '0')}`,
+      height,
+      provenTime,
+      endTime,
+      verified: true,
+    },
+  };
+}
+
+export async function resolveContent(
+  name: string,
+  options: ResolutionOptions
+): Promise<ContentResolution | null> {
+  const result = await resolveContentDetailed(name, options);
+  return result.status === 'resolved' ? result.resolution : null;
 }
 
 /** Reads consensus RPC headers; callers must trust the RPC until signature verification is added. */
-export function tendermintHeaders(url: string): HeaderSource {
+export function tendermintHeaders(
+  url: string,
+  { chainId }: { chainId: string }
+): Required<HeaderSource> {
+  async function read(height?: bigint, signal?: AbortSignal) {
+    if (height !== undefined && height <= 0n)
+      throw new RangeError('Header height must be positive');
+    const header = record((await signedHeaderAt(url, height, signal)).header);
+    checkChainId(chainId, header.chain_id);
+    if (height !== undefined && heightOf(header.height) !== height)
+      throw new Error('Consensus RPC returned the wrong header height');
+    return header;
+  }
+  function hash(header: Record<string, unknown>) {
+    if (
+      typeof header.app_hash !== 'string' ||
+      header.app_hash.length !== 64 ||
+      !/^[0-9a-fA-F]+$/.test(header.app_hash)
+    )
+      throw new TypeError('Header app_hash must be 32 bytes encoded as hex');
+    return hexToBytes(header.app_hash);
+  }
   return {
-    async appHashAt(height: bigint): Promise<Uint8Array> {
-      if (height <= 0n) throw new RangeError('Header height must be positive');
-      const endpoint = new URL(`${url.replace(/\/$/, '')}/commit`);
-      endpoint.searchParams.set('height', height.toString());
-      const result = await rpcResponse(await fetch(endpoint));
-      const header = record(record(result.signed_header).header);
-      if (heightOf(header.height) !== height)
-        throw new Error('Consensus RPC returned the wrong header height');
-      if (
-        typeof header.app_hash !== 'string' ||
-        header.app_hash.length !== 64 ||
-        !/^[0-9a-fA-F]+$/.test(header.app_hash)
-      ) {
-        throw new TypeError('Header app_hash must be 32 bytes encoded as hex');
-      }
-      return hexToBytes(header.app_hash);
+    chainId,
+    async latestCommit(signal) {
+      const header = await read(undefined, signal);
+      return { height: heightOf(header.height), appHash: hash(header) };
+    },
+    async appHashAt(height, signal) {
+      return hash(await read(height, signal));
+    },
+    async timeAt(height, signal) {
+      const header = await read(height, signal);
+      if (typeof header.time !== 'string') throw new TypeError('Missing header time');
+      return headerSeconds(header.time);
     },
   };
 }

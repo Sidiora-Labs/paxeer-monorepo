@@ -1,5 +1,7 @@
+import { NAMES_RESOLVER } from '@sidioralabs/paxeer-names';
 import { shellDependencies } from './_pns/[label]/[[...path]]/route.ts';
 import { serve } from '../lib/serve.ts';
+import VerificationForm from '../components/verification-form.tsx';
 import ThemeToggle from '../components/theme-toggle.tsx';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +26,10 @@ export default async function StatusPage({
           new Request(`https://${name}.${domain}/`, { method: 'HEAD' }),
           shellDependencies()
         );
-        if (!response.ok) error = `Site verification failed (HTTP ${response.status}).`;
+        if (!response.ok) {
+          const { message } = await response.json();
+          error = message || `Site verification failed (HTTP ${response.status}).`;
+        }
       } catch {
         error = 'Shell configuration unavailable.';
       }
@@ -64,7 +69,7 @@ export default async function StatusPage({
               <h2 id="verify-heading">Site verification</h2>
               <p>Enter a published name to inspect its latest manifest and proven height.</p>
             </div>
-            <form className="verification-form" method="get">
+            <VerificationForm>
               <div className="field">
                 <label htmlFor="name">.pax name</label>
                 <input
@@ -83,8 +88,7 @@ export default async function StatusPage({
                 />
                 <span className="field-hint" id="name-hint">Use 3–63 lowercase letters, numbers or hyphens, followed by .pax.</span>
               </div>
-              <button className="primary-action" type="submit">Verify site</button>
-            </form>
+            </VerificationForm>
 
             {name && (
               <section className="result" aria-label="Verification result">
@@ -122,7 +126,7 @@ export default async function StatusPage({
                   </div>
                   <div className="fact">
                     <dt>Resolver address</dt>
-                    <dd data-monospace="true">{process.env.NAMES_RESOLVER ?? 'Not configured'}</dd>
+                    <dd data-monospace="true">{process.env.NAMES_RESOLVER || NAMES_RESOLVER}</dd>
                   </div>
                 </dl>
               </section>
@@ -135,7 +139,7 @@ export default async function StatusPage({
               <p>Every response is tied to the published name and its proof.</p>
             </div>
             <ul className="principles">
-              <li>The resolver returns a verified manifest digest and proven height.</li>
+              <li>The proof checks expiry, grace and each parent before accepting the site digest.</li>
               <li>The manifest belongs to the requested .pax name.</li>
               <li>Each file is fetched by digest and checked before it is served.</li>
             </ul>

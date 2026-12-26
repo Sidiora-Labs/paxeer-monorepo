@@ -6,22 +6,22 @@ import {
   canonicalManifest,
   encodeContenthash,
   manifestDigest,
+  NAMES_RESOLVER,
   namehash,
   normalize,
   type Manifest,
 } from '@sidioralabs/paxeer-names';
-import {
-  createPublicClient,
-  createWalletClient,
-  defineChain,
-  http,
-  parseAbi,
-  type Address,
-  type Hex,
-} from 'viem';
+import { createWalletClient, http, parseAbi, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
+import { CommandError, inspect, network, reasons, writeNonce } from './network.ts';
+
 export const resolverAbi = parseAbi([
+  'function isRecordsApprovedForAll(address owner,address operator) view returns (bool)',
+  'function paused() view returns (bool)',
+  'function frozen(bytes32) view returns (bool)',
+  'function owner(bytes32) view returns (address)',
+  'function resolver(bytes32) view returns (address)',
   'function setContenthash(bytes32 node, bytes hash)',
   'function contenthash(bytes32 node) view returns (bytes)',
 ]);
@@ -39,7 +39,8 @@ export type PublishOptions = {
     credentials: { accessKeyId: string; secretAccessKey: string; sessionToken?: string };
   };
   rpcUrl: string;
-  resolver: Address;
+  resolver?: Address;
+  consensusRpcUrl?: string;
   privateKey: Hex;
 };
 
@@ -70,10 +71,44 @@ function hasStatus(error: unknown, status: number): boolean {
   );
 }
 
-export async function publish({ dir, name, bucket, rpcUrl, resolver, privateKey }: PublishOptions) {
+export async function publish(options: PublishOptions) {
+  const { dir, name, bucket, rpcUrl, resolver = NAMES_RESOLVER, privateKey } = options;
   const siteName = normalize(name);
   const node = namehash(siteName);
   const account = privateKeyToAccount(privateKey);
+  const publicClient = network(rpcUrl);
+  const proven = await inspect(options);
+  if (proven.status === 'unresolved' && proven.reason !== 'no_digest')
+    throw new CommandError(reasons[proven.reason]);
+  if (proven.provenTime >= proven.expiry) throw new CommandError('Name expired');
+
+  async function writable() {
+    const read = { address: resolver, abi: resolverAbi };
+    const [paused, frozen, owner, current, block] = await Promise.all([
+      publicClient.readContract({ ...read, functionName: 'paused' }),
+      publicClient.readContract({ ...read, functionName: 'frozen', args: [node] }),
+      publicClient.readContract({ ...read, functionName: 'owner', args: [node] }),
+      publicClient.readContract({ ...read, functionName: 'resolver', args: [node] }),
+      publicClient.getBlock(),
+    ]);
+    if (paused) throw new CommandError('Names are paused');
+    if (frozen) throw new CommandError('Name is frozen');
+    if (block.timestamp >= proven.expiry) throw new CommandError('Name expired');
+    if (owner.toLowerCase() !== proven.owner)
+      throw new CommandError('Name is owned by another account');
+    if (owner.toLowerCase() !== account.address.toLowerCase()) {
+      const approved = await publicClient.readContract({
+        ...read,
+        functionName: 'isRecordsApprovedForAll',
+        args: [owner, account.address],
+      });
+      if (!approved)
+        throw new CommandError('Name is owned by another account and records approval is missing');
+    }
+    if (BigInt(current) && current.toLowerCase() !== NAMES_RESOLVER)
+      throw new CommandError(reasons.resolver_elsewhere);
+  }
+  await writable();
   const manifest: Manifest = { version: 1, name: siteName, entries: {} };
   const objects = new Map<string, { bytes: Buffer; type: string }>();
 
@@ -97,9 +132,24 @@ export async function publish({ dir, name, bucket, rpcUrl, resolver, privateKey 
     }
   }
 
-  await walk(dir, '');
+  try {
+    await walk(dir, '');
+  } catch {
+    throw new CommandError('Cannot read site directory or non-regular file');
+  }
   const bytes = Buffer.from(canonicalManifest(manifest));
   const digest = manifestDigest(manifest);
+  try {
+    await publicClient.simulateContract({
+      account: account.address,
+      address: resolver,
+      abi: resolverAbi,
+      functionName: 'setContenthash',
+      args: [node, encodeContenthash(digest)],
+    });
+  } catch {
+    throw new CommandError('The name service refused the site update simulation');
+  }
   const s3 = new S3Client({
     endpoint: bucket.endpoint,
     region: bucket.region,
@@ -141,25 +191,23 @@ export async function publish({ dir, name, bucket, rpcUrl, resolver, privateKey 
       else skipped++;
     }
     await upload(`manifests/${digest.slice(2)}.json`, bytes, 'application/json');
+  } catch {
+    throw new CommandError('Cannot upload site objects or manifest to the bucket');
   } finally {
     s3.destroy();
   }
 
-  const publicClient = createPublicClient({ transport: http(rpcUrl) });
-  const chain = defineChain({
-    id: await publicClient.getChainId(),
-    name: 'Paxeer',
-    nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
-    rpcUrls: { default: { http: [rpcUrl] } },
-  });
+  await writable();
+  const chain = publicClient.chain;
   const walletClient = createWalletClient({ account, chain, transport: http(rpcUrl) });
   const txHash = await walletClient.writeContract({
+    nonce: await writeNonce(publicClient, account.address),
     address: resolver,
     abi: resolverAbi,
     functionName: 'setContenthash',
     args: [node, encodeContenthash(digest)],
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
-  if (receipt.status !== 'success') throw new Error(`Contenthash transaction reverted: ${txHash}`);
+  if (receipt.status !== 'success') throw new CommandError('Contenthash transaction reverted');
   return { digest, uploaded, skipped, txHash };
 }

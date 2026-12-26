@@ -13,14 +13,22 @@ export async function proxy(request: NextRequest): Promise<Response> {
     path = url.pathname.slice(1).split('/').map(decodeURIComponent);
   } catch {
     return serve(
-      new Request(request.url, { method: request.method, headers: request.headers }),
+      new Request(request.url, {
+        method: request.method,
+        headers: request.headers,
+        signal: request.signal,
+      }),
       shellDependencies()
     );
   }
   url.pathname = `/_pns/${label}${url.pathname}`;
   // Next excludes underscore folders from route discovery; dispatch the rewritten URL here.
   return GET(
-    new NextRequest(url.toString(), { method: request.method, headers: request.headers }),
+    new NextRequest(url.toString(), {
+      method: request.method,
+      headers: request.headers,
+      signal: request.signal,
+    }),
     {
       params: Promise.resolve({ label, path }),
     }

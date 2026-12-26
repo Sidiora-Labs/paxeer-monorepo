@@ -1,4 +1,4 @@
-import { resolveContent, tendermintHeaders } from '@sidioralabs/paxeer-names';
+import { resolveContentDetailed, tendermintHeaders } from '@sidioralabs/paxeer-names';
 import type { NextRequest } from 'next/server.js';
 import { nameForHost, serve, type ServeDependencies } from '../../../../lib/serve.ts';
 
@@ -13,10 +13,12 @@ function required(name: string): string {
 
 export function shellDependencies(): ServeDependencies {
   const rpcUrl = required('NAMES_RPC_URL');
-  const resolver = required('NAMES_RESOLVER');
-  const headers = tendermintHeaders(required('NAMES_CONSENSUS_RPC_URL'));
+  const resolver = process.env.NAMES_RESOLVER || undefined;
+  const chainId = process.env.NAMES_CHAIN_ID || 'hyperpax_125-1';
+  const headers = tendermintHeaders(required('NAMES_CONSENSUS_RPC_URL'), { chainId });
   return {
-    resolve: (name) => resolveContent(name, { rpcUrl, resolver, headers }),
+    resolve: (name, signal) =>
+      resolveContentDetailed(name, { rpcUrl, chainId, resolver, headers, signal }),
     bucketBaseUrl: required('NAMES_BUCKET_BASE_URL'),
     fetch: globalThis.fetch,
   };
@@ -33,7 +35,7 @@ export async function GET(
   const url = new URL(request.url);
   url.pathname = `/${path.map(encodeURIComponent).join('/')}`;
   return serve(
-    new Request(url, { method: request.method, headers: request.headers }),
+    new Request(url, { method: request.method, headers: request.headers, signal: request.signal }),
     shellDependencies()
   );
 }

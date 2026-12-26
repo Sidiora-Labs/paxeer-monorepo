@@ -24,6 +24,9 @@ importers:
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.5
+      names-v1:
+        specifier: npm:@sidioralabs/paxeer-names@0.1.0
+        version: '@sidioralabs/paxeer-names@0.1.0'
       tinypool:
         specifier: 2.1.2
         version: 2.1.2
@@ -173,6 +176,10 @@ packages:
 
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
+
+  '@sidioralabs/paxeer-names@0.1.0':
+    resolution: {integrity: sha512-MD/T6Dcv1hrB/hJYGnMhSrzOWMjIt38vSbBcsLYsoMAfGcGSREa4T7s8IU8bM15cpojTKFRAAgB29tja+Oq59g==}
+    engines: {node: '>=22.0.0'}
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -577,6 +584,12 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.0.1': {}
+
+  '@sidioralabs/paxeer-names@0.1.0':
+    dependencies:
+      '@confio/ics23': 0.6.8
+      '@noble/curves': 1.9.7
+      '@noble/hashes': 1.8.0
 
   '@standard-schema/spec@1.1.0': {}
 

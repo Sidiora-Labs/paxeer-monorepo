@@ -70,7 +70,7 @@ function configureContracts() {
 }
 
 async function pns_refuses_writes_until_the_contracts_are_configured() {
-  for (const variable of contractVariables) setSetting(variable, undefined);
+  for (const variable of contractVariables) setSetting(variable, 'invalid');
   const signer = new ethers.Wallet(`0x${'01'.repeat(32)}`);
   const getAddress = vi.spyOn(signer, 'getAddress');
   const sendTransaction = vi.spyOn(signer, 'sendTransaction');
@@ -313,7 +313,7 @@ test(
 test('bound contract methods preserve the configuration guard and legacy aliases', async () => {
   const getProvider = vi.fn<() => ethers.Provider>();
   const client = createNamesClient({
-    config: () => namesConfig({}),
+    config: () => namesConfig({ controller: 'invalid' }),
     chainId: 125,
     getProvider,
   });

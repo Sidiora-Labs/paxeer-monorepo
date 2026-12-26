@@ -18,10 +18,38 @@ export {
   type StorageProofInput,
   type StorageAbsenceInput,
 } from './proof.js';
-export { MANIFEST_DIGEST_SLOT, contenthashSlot } from './slot.js';
-export { resolveContent, tendermintHeaders, type HeaderSource } from './resolve.js';
+export {
+  MANIFEST_DIGEST_SLOT,
+  NAMES_RESOLVER,
+  contenthashSlot,
+  namesSlot,
+  type NamesSlotTag,
+  recordAddrSlot,
+  recordNameSlot,
+  recordTextSlot,
+  nodeOwnerSlot,
+  nodeResolverSlot,
+  nodeVersionSlot,
+  nodeParentSlot,
+  nodeParentVersionSlot,
+  nodeDepthSlot,
+  tokenExpirySlot,
+  gracePeriodSlot,
+} from './slot.js';
+export {
+  resolveContent,
+  resolveContentDetailed,
+  ProofRateLimitError,
+  tendermintHeaders,
+  type ResolutionOptions,
+  type HeaderSource,
+  type ContentResolution,
+  type DetailedResolution,
+  type ResolutionFailureReason,
+} from './resolve.js';
 export {
   HeaderError,
+  ChainIdError,
   headerHash,
   validatorSetHash,
   voteSignBytes,

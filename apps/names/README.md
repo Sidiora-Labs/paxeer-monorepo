@@ -2,6 +2,20 @@
 
 This directory holds the Next.js shell for published `.pax` sites on the Paxeer network. It uses `@sidioralabs/paxeer-names` from `sdk/names` to resolve a site's manifest digest with storage-proof verification, checks the manifest and content hashes before serving files from the configured bucket, and provides a status page for checking a name's published content.
 
+## Site liveness
+
+Kit 0.1.0 proved only the last digest. Subnames can retain that digest
+indefinitely after expiry, sale or re-registration. The shell uses 0.2.0
+to check the digest, expiry plus grace, node versions, stored parents and
+the native or unset resolver against one committed state. Trust the configured
+consensus endpoint and keep the server clock accurate. The shell refuses
+proofs over 600 seconds behind its clock with 503 `chain_behind`.
+Ended names return 410 `name_ended`, detached names 410 `parent_changed_hands`,
+missing sites 404 `name_has_no_site`, and inactive networks 503 `names_not_active`.
+A default node may take several seconds to prove a name. If the node
+limits proofs for a minute, the shell returns 503 `proof_rate_limited`.
+Try again or switch RPCs. The server checks content hashes on every request and disables response caching.
+
 ## Layout
 
 - `src/` — App Router pages and handlers, host routing in `proxy.ts`, and content verification and serving in `lib/serve.ts`.
@@ -34,7 +48,8 @@ The server reads these environment variables:
 | --- | --- |
 | `NAMES_SHELL_DOMAIN` | Base domain used to match site hosts. |
 | `NAMES_RPC_URL` | Node JSON-RPC endpoint used for name resolution and storage proofs. |
-| `NAMES_RESOLVER` | Resolver contract used by the names SDK. |
+| `NAMES_CHAIN_ID` | Expected consensus chain ID from trusted settings. Defaults to `hyperpax_125-1`. |
+| `NAMES_RESOLVER` | Optional resolver address. Defaults to the native names precompile at `0x1028`. |
 | `NAMES_CONSENSUS_RPC_URL` | Consensus RPC endpoint used to retrieve headers for proof verification. |
 | `NAMES_BUCKET_BASE_URL` | Base URL for published manifests and content objects. |
 
