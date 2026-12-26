@@ -83,6 +83,12 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
                timeout: @connect_timeout,
                recv_timeout: @post_timeout
              ) do
+          {:ok, %{body: body, status_code: status}} when options == [:sibling] ->
+            sibling_response(status, body)
+
+          {:error, _} when options == [:sibling] ->
+            :retry
+
           {:ok, %{status_code: status}} when status in [429, 502, 503, 504] ->
             {:error, @request_error_msg}
 
@@ -94,6 +100,23 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
             {:error, @request_error_msg}
         end
       end
+
+      # Only a definitive negative proof can be persisted across sweeps.
+      defp sibling_response(200, body) do
+        case Jason.decode(body) do
+          {:ok, %{"status" => "FAILURE", "message" => _}} ->
+            :mismatch
+
+          {:ok, %{"status" => "SUCCESS", "source" => %{"matchType" => kind}} = result}
+          when kind in ["FULL", "PARTIAL"] ->
+            process_verifier_response(result, [])
+
+          _ ->
+            :retry
+        end
+      end
+
+      defp sibling_response(_, _), do: :retry
 
       defp put_api_key_header(headers) do
         api_key = Application.get_env(:explorer, Explorer.SmartContract.RustVerifierInterfaceBehaviour)[:api_key]

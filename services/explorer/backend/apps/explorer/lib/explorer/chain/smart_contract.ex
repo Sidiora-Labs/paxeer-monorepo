@@ -127,7 +127,7 @@ defmodule Explorer.Chain.SmartContract do
   alias Explorer.Chain.SmartContract.{LegacyHelper, Proxy}
   alias Explorer.Chain.SmartContract.Proxy.Models.Implementation
   alias Explorer.Helper, as: ExplorerHelper
-  alias Explorer.SmartContract.Helper
+  alias Explorer.SmartContract.{Helper, SiblingVerification}
   alias Explorer.SmartContract.Solidity.Verifier
 
   @typep api? :: {:api?, true | false}
@@ -1019,6 +1019,7 @@ defmodule Explorer.Chain.SmartContract do
 
     case insert_result do
       {:ok, %{smart_contract: smart_contract}} ->
+        SiblingVerification.enqueue(smart_contract.address_hash)
         {:ok, smart_contract}
 
       {:error, :smart_contract, changeset, _} ->
@@ -1124,6 +1125,7 @@ defmodule Explorer.Chain.SmartContract do
 
     case insert_result do
       {:ok, %{smart_contract: smart_contract}} ->
+        SiblingVerification.enqueue(smart_contract.address_hash)
         {:ok, smart_contract}
 
       {:error, :smart_contract, changeset, _} ->

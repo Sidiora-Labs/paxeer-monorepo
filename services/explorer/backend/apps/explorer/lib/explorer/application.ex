@@ -161,6 +161,7 @@ defmodule Explorer.Application do
         configure(Explorer.Chain.Fetcher.FetchValidatorInfoOnDemand),
         configure(Explorer.TokenInstanceOwnerAddressMigration.Supervisor),
         configure_sc_microservice(Explorer.Chain.Fetcher.LookUpSmartContractSourcesOnDemand),
+        configure_mode_dependent_process(Explorer.SmartContract.SiblingVerification, :indexer),
         configure(Explorer.Chain.Cache.Counters.Rootstock.LockedBTCCount),
         configure(Explorer.Chain.Cache.OptimismFinalizationPeriod),
         configure(Explorer.Chain.Cache.CeloEpochs),

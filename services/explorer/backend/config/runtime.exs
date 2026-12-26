@@ -834,6 +834,14 @@ config :explorer, Explorer.SmartContract.RustVerifierInterfaceBehaviour,
   eth_bytecode_db?: enabled? && type == "eth_bytecode_db",
   api_key: System.get_env("MICROSERVICE_SC_VERIFIER_API_KEY")
 
+config :explorer, Explorer.SmartContract.SiblingVerification,
+  enabled:
+    ConfigHelper.parse_bool_env_var("CONTRACT_SIBLING_VERIFICATION_ENABLED") and
+      not is_nil(ConfigHelper.parse_url_env_var("MICROSERVICE_SC_VERIFIER_URL")),
+  page_size: min(max(ConfigHelper.parse_integer_env_var("CONTRACT_SIBLING_VERIFICATION_PAGE_SIZE", 25), 1), 100),
+  sweep_pause: max(ConfigHelper.parse_time_env_var("CONTRACT_SIBLING_VERIFICATION_SWEEP_PAUSE", "1s"), 1),
+  retry_interval: max(ConfigHelper.parse_time_env_var("CONTRACT_SIBLING_VERIFICATION_RETRY_INTERVAL", "5s"), 1)
+
 config :explorer, Explorer.Visualize.Sol2uml,
   service_url: ConfigHelper.parse_url_env_var("MICROSERVICE_VISUALIZE_SOL2UML_URL"),
   enabled: ConfigHelper.parse_bool_env_var("MICROSERVICE_VISUALIZE_SOL2UML_ENABLED")
