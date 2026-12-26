@@ -24,7 +24,7 @@ export default function TrademarkGuidelinesPage() {
       <DocSection title="Permitted Uses">
         <p>You may use the incipio Marks only in the following circumstances and only in strict compliance with these guidelines:</p>
         <ul>
-          <li><strong>Referential use:</strong> You may use the incipio Marks to accurately refer to the incipio Platform or incipio Services (e.g., &ldquo;Built on incipio&rdquo; or &ldquo;Integrated with Sidiora.fun&rdquo;), provided the reference is truthful and not misleading.</li>
+          <li><strong>Referential use:</strong> You may use the incipio Marks to accurately refer to the incipio Platform or incipio Services (e.g., &ldquo;Built on incipio&rdquo; or &ldquo;Integrated with launchpad.paxeer.app&rdquo;), provided the reference is truthful and not misleading.</li>
           <li><strong>Press and editorial use:</strong> Journalists, analysts, and media outlets may use the incipio Marks when writing about the incipio Platform for informational or editorial purposes.</li>
           <li><strong>Community content:</strong> Community members may use the incipio Marks to discuss, promote, or educate others about the incipio Platform, provided there is no suggestion of official affiliation, endorsement, or sponsorship unless expressly authorised in writing by Sidiora.</li>
         </ul>
@@ -55,7 +55,7 @@ export default function TrademarkGuidelinesPage() {
       </DocSection>
 
       <DocSection title="Third-Party Tokens and Projects">
-        <p>If you are a token creator or project builder using the incipio Platform, you may indicate that your project was &ldquo;launched on incipio&rdquo; or &ldquo;built on Sidiora.fun&rdquo; in a plain, factual manner. You may not, however:</p>
+        <p>If you are a token creator or project builder using the incipio Platform, you may indicate that your project was &ldquo;launched on incipio&rdquo; or &ldquo;built on launchpad.paxeer.app&rdquo; in a plain, factual manner. You may not, however:</p>
         <ul>
           <li>Imply that Sidiora endorses, backs, or is affiliated with your token or project;</li>
           <li>Use the incipio name or logo as part of your token name, project name, or brand identity in a way that is confusing or misleading;</li>

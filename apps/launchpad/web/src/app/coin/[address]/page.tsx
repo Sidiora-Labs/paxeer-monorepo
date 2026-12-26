@@ -49,7 +49,7 @@ function coinClients(origins: NonNullable<ReturnType<typeof backendConfiguration
 }
 
 async function referringUrl(poolAddress: string, searchParams: Promise<SearchParams>): Promise<string> {
-  const url = new URL(`/coin/${poolAddress}`, process.env.NEXT_PUBLIC_CANONICAL_ORIGIN || 'https://sidiora.fun');
+  const url = new URL(`/coin/${poolAddress}`, process.env.NEXT_PUBLIC_CANONICAL_ORIGIN || 'https://launchpad.paxeer.app');
   for (const [name, value] of Object.entries(await searchParams)) {
     for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) url.searchParams.append(name, item);
   }

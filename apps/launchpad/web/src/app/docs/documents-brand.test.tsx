@@ -21,7 +21,9 @@ const DOCUMENTS: ReadonlyArray<{ href: DocumentHref; Page: ComponentType }> = [
   { href: '/docs/do-not-sell', Page: DoNotSellPage },
 ];
 
-type Reason = 'company entity' | 'definition of the company' | 'contact' | 'link';
+const WORD_MARKS = 'The word marks “Sidiora” and “Sidiora.fun”';
+
+type Reason = 'company entity' | 'definition of the company' | 'contact';
 
 /**
  * Every place where a document still says "Sidiora": the product is incipio, the company stays Sidiora.
@@ -48,20 +50,14 @@ const KEPT: ReadonlyArray<{ href: DocumentHref; phrase: string; count: number; r
   { href: '/docs/terms', phrase: 'system, operated by Sidiora,', count: 1, reason: 'definition of the company', note: '32 incipio Platform: the operator' },
   { href: '/docs/terms', phrase: 'the official Sidiora account', count: 1, reason: 'contact', note: '29 the account official announcements come from' },
   { href: '/docs/terms', phrase: 'https://t.me/Sidiorafunsupport', count: 1, reason: 'contact', note: '28.1 support handle' },
-  { href: '/docs/terms', phrase: 'the Sidiora.fun web app, Sidiora.fun/advanced, and the Sidiora.fun mobile app', count: 1, reason: 'link', note: '4.1 the web addresses of the platform' },
-  { href: '/docs/terms', phrase: 'the Sidiora.fun web domain', count: 1, reason: 'link', note: '7.3 the web domain' },
-  { href: '/docs/terms', phrase: 'https://Sidiora.fun/docs/privacy-policy', count: 1, reason: 'link', note: '32 Privacy Notice: its address' },
-  { href: '/docs/terms', phrase: 'www.Sidiora.fun', count: 1, reason: 'link', note: '32 Website: its address' },
   // Privacy Notice
   { href: '/docs/privacy', phrase: 'Sidiora and Sidiora Affiliates (collectively, “Sidiora”, “our”, “us” or “we”)', count: 1, reason: 'definition of the company', note: 'opening paragraph: who "Sidiora", "our", "us" and "we" are' },
   { href: '/docs/privacy', phrase: 'rights and interests of Sidiora and its affiliates', count: 1, reason: 'company entity', note: 'How We Use Personal Data' },
   { href: '/docs/privacy', phrase: 'Sidiora is a company with operations throughout the world', count: 1, reason: 'company entity', note: 'Overseas Disclosure and Your Privacy Rights' },
   // Trademark Guidelines
   { href: '/docs/trademark-guidelines', phrase: 'trademarks owned by Sidiora (“incipio Marks”)', count: 1, reason: 'definition of the company', note: 'Our Trademarks: the owner of the marks' },
-  { href: '/docs/trademark-guidelines', phrase: 'The word marks “Sidiora” and “Sidiora.fun”', count: 1, reason: 'company entity', note: 'Our Trademarks: the registered word marks, the company name and its domain' },
+  { href: '/docs/trademark-guidelines', phrase: WORD_MARKS, count: 1, reason: 'company entity', note: 'Our Trademarks: the registered word marks, the company name and its domain' },
   { href: '/docs/trademark-guidelines', phrase: 'Sidiora Entities', count: 4, reason: 'company entity', note: 'owners of the marks' },
-  { href: '/docs/trademark-guidelines', phrase: 'Integrated with Sidiora.fun', count: 1, reason: 'link', note: 'Permitted Uses: the web domain' },
-  { href: '/docs/trademark-guidelines', phrase: 'built on Sidiora.fun', count: 1, reason: 'link', note: 'Third-Party Tokens and Projects: the web domain' },
   { href: '/docs/trademark-guidelines', phrase: 'expressly authorised in writing by Sidiora', count: 1, reason: 'definition of the company', note: 'Permitted Uses: the company authorises' },
   { href: '/docs/trademark-guidelines', phrase: 'approved by Sidiora, unless you have received prior written authorisation from Sidiora', count: 1, reason: 'definition of the company', note: 'Prohibited Uses: the company authorises' },
   { href: '/docs/trademark-guidelines', phrase: 'tarnishes Sidiora or', count: 1, reason: 'definition of the company', note: 'Prohibited Uses: the company itself' },
@@ -146,4 +142,23 @@ test('documentsCallTheProductIncipio', () => {
   expect(index.querySelector('[data-docs-intro]')?.textContent).toBe('incipio is a place to create and trade coins on the Paxeer network.');
   expect(Array.from(index.querySelectorAll('a')).find(link => link.getAttribute('href') === '/')?.textContent).toBe('Back to incipio');
   for (const { label, summary } of DOC_LINKS) expect(`${label} ${summary}`).not.toMatch(/sidiora/i);
+});
+
+test('documentsUseThePublishedLaunchpadAddress', () => {
+  for (const { href, Page } of DOCUMENTS) {
+    const text = readText(render(<Page />).querySelector('article.prose-legal')!);
+    if (href === '/docs/terms') {
+      expect(text).toContain('(e.g., the launchpad.paxeer.app web app and the launchpad.paxeer.app mobile app)');
+      expect(text).toContain('the launchpad.paxeer.app web domain');
+      expect(text).toContain('https://launchpad.paxeer.app/docs/privacy.');
+      expect(text).toContain('official incipio website at launchpad.paxeer.app.');
+    }
+    if (href === '/docs/trademark-guidelines') {
+      expect(text).toContain('Integrated with launchpad.paxeer.app');
+      expect(text).toContain('built on launchpad.paxeer.app');
+    }
+
+    const otherText = href === '/docs/trademark-guidelines' ? text.replace(WORD_MARKS, '') : text;
+    expect(otherText, href).not.toMatch(/sidiora\.fun/i);
+  }
 });

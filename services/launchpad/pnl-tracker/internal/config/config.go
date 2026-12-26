@@ -92,7 +92,7 @@ type Config struct {
 
 	// PublicBaseURL is the origin used to build a card's shareUrl
 	// (PublicBaseURL + "/pnl/" + shortCode) — the referral landing page.
-	PublicBaseURL string `env:"PNL_PUBLIC_BASE_URL" envDefault:"https://sidiora.fun"`
+	PublicBaseURL string `env:"PNL_PUBLIC_BASE_URL" envDefault:"https://launchpad.paxeer.app"`
 
 	// OGBaseURL is the origin that serves rendered OG images. Empty falls back to
 	// PublicBaseURL. The ogUrl is OGBaseURL + "/pnl/cards/" + cardId + "/og.png".

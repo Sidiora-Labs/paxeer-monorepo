@@ -12,7 +12,7 @@ import { BRAND_ICONS, PRODUCT_NAME } from '@/core/brand';
 export { getPaxeerRpcUrl };
 
 /** Origin this deployment is served from; used for wallet pairing metadata. */
-export const CANONICAL_ORIGIN = (process.env.NEXT_PUBLIC_CANONICAL_ORIGIN || 'https://sidiora.fun').replace(/\/+$/, '');
+export const CANONICAL_ORIGIN = (process.env.NEXT_PUBLIC_CANONICAL_ORIGIN || 'https://launchpad.paxeer.app').replace(/\/+$/, '');
 
 export const paxeer = {
   id: 125,

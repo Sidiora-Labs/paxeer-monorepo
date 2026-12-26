@@ -59,11 +59,11 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.RewardPerConversion != 1 {
 		t.Errorf("RewardPerConversion = %d, want 1", cfg.RewardPerConversion)
 	}
-	if cfg.ShareOrigin() != "https://sidiora.fun" {
+	if cfg.ShareOrigin() != "https://launchpad.paxeer.app" {
 		t.Errorf("ShareOrigin = %q", cfg.ShareOrigin())
 	}
 	// OGOrigin falls back to the public base URL when PNL_OG_BASE_URL is unset.
-	if cfg.OGOrigin() != "https://sidiora.fun" {
+	if cfg.OGOrigin() != "https://launchpad.paxeer.app" {
 		t.Errorf("OGOrigin = %q, want public fallback", cfg.OGOrigin())
 	}
 }

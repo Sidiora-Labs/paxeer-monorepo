@@ -23,14 +23,14 @@ exports[`/docs document pages > docsWordingIsUnchanged > /docs/privacy 1`] = `
 
 exports[`/docs document pages > docsWordingIsUnchanged > /docs/terms 1`] = `
 {
-  "length": 69443,
-  "sha256": "99558291e084ff31e5ed3658d9d38230f61873c5abe32c973a626ebab9b7c9a0",
+  "length": 69454,
+  "sha256": "90be18f2f500e166c027752b8f159452a9bf070de0d3f7a157ccb406883fbef0",
 }
 `;
 
 exports[`/docs document pages > docsWordingIsUnchanged > /docs/trademark-guidelines 1`] = `
 {
-  "length": 4547,
-  "sha256": "77041ac70bd8f9472bf914d6b4d35220d5d05e0d1ccfd37d4a1b54b0585fbcdd",
+  "length": 4565,
+  "sha256": "edd89fce6720e35b0a63d22d48bc06563be180529877128fd5ae2b171eb8c12b",
 }
 `;
