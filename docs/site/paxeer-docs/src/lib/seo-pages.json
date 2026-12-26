@@ -598,5 +598,9 @@
   "/xweb": {
     "title": "Web Search and xweb",
     "description": "Search the web, fetch content, and consume attested API results from agents and Solidity contracts."
+  },
+  "/verify-a-contract": {
+    "title": "Verify a contract",
+    "description": "Publish Solidity or Vyper source for a contract on Paxscan and get a verified contract page through the web form or an automation API."
   }
 }

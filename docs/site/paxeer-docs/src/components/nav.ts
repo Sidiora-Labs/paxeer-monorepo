@@ -73,6 +73,7 @@ export const navStructure = [
       { title: 'Query the EVM', href: '/querying-evm' },
       { title: 'Debug transactions', href: '/debugging-transactions' },
       { title: 'Contracts', href: '/contracts' },
+      { title: 'Verify a contract', href: '/verify-a-contract' },
     ],
   },
   {

@@ -170,10 +170,7 @@ defmodule BlockScoutWeb.API.RPC.ContractController do
          {:format, {:ok, casted_address_hash}} <- to_address_hash(address_hash),
          {:params, {:ok, fetched_params}} <- {:params, fetch_verifysourcecode_params(params)},
          {:not_a_smart_contract, {:ok, _bytecode}} <-
-           {:not_a_smart_contract,
-            conn
-            |> AccessHelper.conn_to_ip_string()
-            |> ContractCode.get_or_fetch_bytecode(casted_address_hash)},
+           {:not_a_smart_contract, verification_bytecode(conn, casted_address_hash)},
          uid <- VerificationStatus.generate_uid(address_hash) do
       Que.add(SolidityPublisherWorker, {"json_api", fetched_params, json_input, uid})
 
@@ -189,7 +186,10 @@ defmodule BlockScoutWeb.API.RPC.ContractController do
         render(conn, :error, error: error, data: error)
 
       {:not_a_smart_contract, _} ->
-        render(conn, :error, error: @not_a_smart_contract, data: @not_a_smart_contract)
+        render(conn, :error,
+          error: "NOTOK",
+          data: "Unable to locate ContractCode at #{address_hash}. Wait for indexing and retry."
+        )
     end
   end
 
@@ -209,10 +209,7 @@ defmodule BlockScoutWeb.API.RPC.ContractController do
          {:format, {:ok, casted_address_hash}} <- to_address_hash(address_hash),
          {:params, {:ok, fetched_params}} <- {:params, fetch_verifysourcecode_solidity_single_file_params(params)},
          {:not_a_smart_contract, {:ok, _bytecode}} <-
-           {:not_a_smart_contract,
-            conn
-            |> AccessHelper.conn_to_ip_string()
-            |> ContractCode.get_or_fetch_bytecode(casted_address_hash)},
+           {:not_a_smart_contract, verification_bytecode(conn, casted_address_hash)},
          external_libraries <- fetch_external_libraries_for_verifysourcecode(params),
          uid <- VerificationStatus.generate_uid(address_hash) do
       Que.add(SolidityPublisherWorker, {"flattened_api", fetched_params, external_libraries, uid})
@@ -229,7 +226,10 @@ defmodule BlockScoutWeb.API.RPC.ContractController do
         render(conn, :error, error: error, data: error)
 
       {:not_a_smart_contract, _} ->
-        render(conn, :error, error: @not_a_smart_contract, data: @not_a_smart_contract)
+        render(conn, :error,
+          error: "NOTOK",
+          data: "Unable to locate ContractCode at #{address_hash}. Wait for indexing and retry."
+        )
     end
   end
 
@@ -237,16 +237,37 @@ defmodule BlockScoutWeb.API.RPC.ContractController do
     render(conn, :error, error: "Missing codeformat field")
   end
 
+  defp verification_bytecode(conn, hash) do
+    case ContractCode.get_or_fetch_bytecode(AccessHelper.conn_to_ip_string(conn), hash) do
+      {:ok, code} when not is_nil(code) -> {:ok, code}
+      _ -> await_indexing(hash, [100, 250, 500, 1_000, 2_000])
+    end
+  end
+
+  defp await_indexing(_, []), do: :error
+
+  defp await_indexing(hash, [delay | rest]) do
+    Process.sleep(delay)
+
+    case Chain.hash_to_address(hash, []) do
+      {:ok, %{contract_code: code}} when not is_nil(code) -> {:ok, code}
+      _ -> await_indexing(hash, rest)
+    end
+  end
+
   def checkverifystatus(conn, %{"guid" => guid}) do
-    case VerificationStatus.fetch_status(guid) do
+    case VerificationStatus.fetch_status(guid, true) do
       :pending ->
         render(conn, :show, %{result: "Pending in queue"})
 
       :pass ->
         render(conn, :show, %{result: "Pass - Verified"})
 
+      {:fail, reason} ->
+        render(conn, :error, error: "NOTOK", data: "Fail - Unable to verify: " <> reason)
+
       :fail ->
-        render(conn, :show, %{result: "Fail - Unable to verify"})
+        render(conn, :error, error: "NOTOK", data: "Fail - Unable to verify")
 
       :unknown_uid ->
         render(conn, :show, %{result: "Unknown UID"})
@@ -315,7 +336,9 @@ defmodule BlockScoutWeb.API.RPC.ContractController do
       :fail ->
         render(conn, :error, %{
           error: "NOTOK",
-          data: "A corresponding implementation contract was unfortunately not detected for the proxy address."
+          data:
+            submission.failure_reason ||
+              "A corresponding implementation contract was unfortunately not detected for the proxy address."
         })
 
       _ ->

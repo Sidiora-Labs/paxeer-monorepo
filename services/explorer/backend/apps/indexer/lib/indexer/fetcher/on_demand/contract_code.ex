@@ -15,6 +15,7 @@ defmodule Indexer.Fetcher.OnDemand.ContractCode do
   alias Explorer.Chain.Cache.Accounts
   alias Explorer.Chain.Cache.Counters.Helper
   alias Explorer.Chain.Events.Publisher
+  alias Explorer.Chain.Fetcher.CheckBytecodeMatchingOnDemand
   alias Explorer.Chain.SmartContract.Proxy.Models.Implementation
   alias Explorer.Utility.{AddressContractCodeFetchAttempt, RateLimiter}
   alias Indexer.Fetcher.OnDemand.ContractCreator, as: ContractCreatorOnDemand
@@ -29,6 +30,7 @@ defmodule Indexer.Fetcher.OnDemand.ContractCode do
         :deny -> :ok
       end
     else
+      CheckBytecodeMatchingOnDemand.trigger_check(caller, address, address.smart_contract)
       ContractCreatorOnDemand.trigger_fetch(address)
     end
   end

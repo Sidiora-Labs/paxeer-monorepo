@@ -29,12 +29,13 @@ defmodule BlockScoutWeb.API.V2.SmartContractController do
       safe_parse_non_negative_integer: 1
     ]
 
+  alias BlockScoutWeb.AccessHelper
   alias BlockScoutWeb.API.V2.RestrictedAccessHelper
   alias Explorer.Chain
   alias Explorer.Chain.{Address, SmartContract}
   alias Explorer.Chain.SmartContract.AuditReport
+  alias Explorer.MicroserviceInterfaces.BENS
   alias Explorer.SmartContract.Helper, as: SmartContractHelper
-  alias Explorer.SmartContract.Solidity.PublishHelper
 
   action_fallback(BlockScoutWeb.API.V2.FallbackController)
 
@@ -76,16 +77,24 @@ defmodule BlockScoutWeb.API.V2.SmartContractController do
   """
   @spec smart_contract(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def smart_contract(conn, %{address_hash_param: address_hash_string} = params) do
+    options = Keyword.put(smart_contract_address_options(), :ip, AccessHelper.conn_to_ip_string(conn))
+
     with {:format, {:ok, address_hash}} <- {:format, Chain.string_to_address_hash(address_hash_string)},
          {:ok, false} <- RestrictedAccessHelper.restricted_access?(address_hash_string, params),
-         _ <- PublishHelper.sourcify_check(address_hash_string),
          {:not_found, {:ok, %Address{} = address}} <-
-           {:not_found, Address.find_contract_address(address_hash, smart_contract_address_options())} do
+           {:not_found, Address.find_contract_address(address_hash, options)} do
+      ens_lookup = BENS.start_address_lookup(address_hash)
+      SmartContractHelper.trigger_sourcify_check(address_hash_string)
       implementations = SmartContractHelper.pre_fetch_implementations(address)
 
       conn
       |> put_status(200)
-      |> render(:smart_contract, %{address: %Address{address | proxy_implementations: implementations}})
+      |> render(:smart_contract, %{
+        address:
+          address
+          |> BENS.finish_address_lookup(ens_lookup)
+          |> Map.put(:proxy_implementations, implementations)
+      })
     end
   end
 

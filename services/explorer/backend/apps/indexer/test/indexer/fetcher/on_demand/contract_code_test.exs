@@ -10,7 +10,9 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
   alias Explorer.Chain.SmartContract.Proxy.EIP7702
   alias Explorer.Chain.SmartContract.Proxy.Models.Implementation
   alias Explorer.Chain.Events.Subscriber
-  alias Explorer.Utility.AddressContractCodeFetchAttempt
+  alias Explorer.Chain.Fetcher.CheckBytecodeMatchingOnDemand
+  alias Explorer.Utility.{AddressContractCodeFetchAttempt, RateLimiter}
+  alias Explorer.Utility.Hammer.ETS
   alias Indexer.Fetcher.OnDemand.ContractCode, as: ContractCodeOnDemand
   alias Indexer.Fetcher.OnDemand.ContractCreator, as: ContractCreatorOnDemand
   @moduletag :capture_log
@@ -45,9 +47,7 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
 
       eth_get_code_expectation(string_address_hash, contract_code)
 
-      assert ContractCodeOnDemand.trigger_fetch(address) == :ok
-
-      :timer.sleep(100)
+      fetch_and_wait(address)
 
       address = assert(Repo.get(Address, address_hash))
       refute is_nil(address.contract_code)
@@ -61,9 +61,7 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
       address = insert(:address, nonce: 2)
       address_hash = address.hash
 
-      assert ContractCodeOnDemand.trigger_fetch(address) == :ok
-
-      :timer.sleep(100)
+      fetch_and_wait(address)
 
       address = assert(Repo.get(Address, address_hash))
       assert is_nil(address.contract_code)
@@ -81,9 +79,7 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
 
       eth_get_code_expectation(string_address_hash, "0x")
 
-      assert ContractCodeOnDemand.trigger_fetch(address) == :ok
-
-      :timer.sleep(100)
+      fetch_and_wait(address)
 
       address = assert(Repo.get(Address, address_hash))
       assert is_nil(address.contract_code)
@@ -96,8 +92,7 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
 
     test "updates contract_code after 2nd attempt" do
       Indexer.Fetcher.OnDemand.TestEnvironment.preserve(:indexer, ContractCodeOnDemand)
-      threshold = parse_time_env_var("CONTRACT_CODE_ON_DEMAND_FETCHER_THRESHOLD", "500ms")
-      Application.put_env(:indexer, ContractCodeOnDemand, threshold: threshold)
+      Application.put_env(:indexer, ContractCodeOnDemand, threshold: 30_000)
 
       address = insert(:address)
       address_hash = address.hash
@@ -105,9 +100,7 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
 
       eth_get_code_expectation(string_address_hash, "0x")
 
-      assert ContractCodeOnDemand.trigger_fetch(address) == :ok
-
-      :timer.sleep(200)
+      fetch_and_wait(address)
 
       address = assert(Repo.get(Address, address_hash))
       assert is_nil(address.contract_code)
@@ -119,12 +112,9 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
 
       contract_code = "0x6080"
 
-      # try 2nd time before update threshold reached: nothing should be updated
-      :timer.sleep(100)
+      # A fresh failure is still in backoff.
 
-      assert ContractCodeOnDemand.trigger_fetch(address) == :ok
-
-      :timer.sleep(200)
+      fetch_and_wait(address)
 
       address = assert(Repo.get(Address, address_hash))
       assert is_nil(address.contract_code)
@@ -133,14 +123,11 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
 
       refute_receive({:chain_event, :fetched_bytecode, :on_demand, [^address_hash, ^contract_code]})
 
-      # trying 3d time after update threshold reached: update is expected.
-      :timer.sleep(1000)
+      expire_retry(address_hash)
 
       eth_get_code_expectation(string_address_hash, contract_code)
 
-      assert ContractCodeOnDemand.trigger_fetch(address) == :ok
-
-      :timer.sleep(200)
+      fetch_and_wait(address)
 
       address = assert(Repo.get(Address, address_hash))
       refute is_nil(address.contract_code)
@@ -152,8 +139,7 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
 
     test "updates code for eip7702 address" do
       Indexer.Fetcher.OnDemand.TestEnvironment.preserve(:indexer, ContractCodeOnDemand)
-      threshold = parse_time_env_var("CONTRACT_CODE_ON_DEMAND_FETCHER_THRESHOLD", "1ms")
-      Application.put_env(:indexer, ContractCodeOnDemand, threshold: threshold)
+      Application.put_env(:indexer, ContractCodeOnDemand, threshold: 30_000)
 
       address = insert(:address)
       address_hash = address.hash
@@ -178,9 +164,8 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
         code = code |> Data.cast() |> elem(1)
 
         address = assert(Repo.get(Address, address_hash))
-        assert ContractCodeOnDemand.trigger_fetch(address) == :ok
-
-        :timer.sleep(300)
+        expire_retry(address_hash)
+        fetch_and_wait(address)
 
         address = assert(Repo.get(Address, address_hash))
 
@@ -213,14 +198,52 @@ defmodule Indexer.Fetcher.OnDemand.ContractCodeTest do
       end)
     end
 
-    defp parse_time_env_var(env_var, default_value) do
-      case env_var |> Utils.ConfigHelper.safe_get_env(default_value) |> String.downcase() |> Integer.parse() do
-        {milliseconds, "ms"} -> milliseconds
-        {hours, "h"} -> :timer.hours(hours)
-        {minutes, "m"} -> :timer.minutes(minutes)
-        {seconds, s} when s in ["s", ""] -> :timer.seconds(seconds)
-        _ -> 0
+    for marker <- [-1, 0] do
+      test "comparison marker #{marker} leaves missing code and its retry eligible" do
+        start_supervised!(CheckBytecodeMatchingOnDemand)
+        Indexer.Fetcher.OnDemand.TestEnvironment.preserve(:explorer, RateLimiter)
+        Indexer.Fetcher.OnDemand.TestEnvironment.preserve(:indexer, ContractCodeOnDemand)
+        Application.put_env(:indexer, ContractCodeOnDemand, threshold: 30_000)
+        scale = :timer.hours(1)
+        config = Application.fetch_env!(:explorer, RateLimiter)
+        limits = Keyword.merge(config, enabled: true, storage: :ets, hammer_backend_module: ETS)
+        Application.put_env(:explorer, RateLimiter, put_in(limits, [:on_demand, :time_interval_limit], scale))
+        unless Process.whereis(RateLimiter), do: start_supervised!(RateLimiter)
+
+        address = insert(:address)
+        hash = address.hash
+        ip = "192.0.2.#{2 + unquote(marker)}"
+        key = "#{Application.get_env(:block_scout_web, :chain_id)}_#{ip}_on_demand"
+        Repo.insert!(%AddressContractCodeFetchAttempt{address_hash: hash, retries_number: unquote(marker)})
+        assert is_nil(AddressContractCodeFetchAttempt.get_retries_number(hash))
+        eth_get_code_expectation(to_string(hash), "0x")
+        fetch_and_wait(address, ip)
+        assert {1, _} = AddressContractCodeFetchAttempt.get_retries_number(hash)
+        assert ETS.get(key, scale) == 1
+        refute_received {:chain_event, :fetched_bytecode, _, _}
+
+        expire_retry(hash)
+        eth_get_code_expectation(to_string(hash), "0x60806040")
+        fetch_and_wait(address, ip)
+        assert ETS.get(key, scale) == 2
+        assert :ets.info(CheckBytecodeMatchingOnDemand, :size) == 0
+        assert Data.to_string(Repo.reload!(address).contract_code) == "0x60806040"
+        refute Repo.get(AddressContractCodeFetchAttempt, hash)
+        assert_received {:chain_event, :fetched_bytecode, :on_demand, [^hash, "0x60806040"]}
+        refute_received {:chain_event, :fetched_bytecode, _, _}
       end
+    end
+
+    # The server handles the state request after the preceding cast from this process.
+    defp fetch_and_wait(address, caller \\ nil) do
+      assert :ok = ContractCodeOnDemand.trigger_fetch(caller, address)
+      :sys.get_state(ContractCodeOnDemand)
+    end
+
+    defp expire_retry(hash) do
+      Repo.update_all(from(a in AddressContractCodeFetchAttempt, where: a.address_hash == ^hash),
+        set: [updated_at: DateTime.add(DateTime.utc_now(), -300, :second)]
+      )
     end
   end
 

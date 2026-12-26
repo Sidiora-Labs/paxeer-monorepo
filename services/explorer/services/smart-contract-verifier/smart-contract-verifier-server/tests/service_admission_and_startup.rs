@@ -487,7 +487,7 @@ async fn startup_catalogue_outage_isolated_across_restart() {
             .unwrap()
             .into_inner()
             .status(),
-        ServingStatus::Serving
+        ServingStatus::NotServing
     );
     let error = SolidityVerifierClient::new(reopened.channel.clone())
         .list_compiler_versions(ListCompilerVersionsRequest {})
