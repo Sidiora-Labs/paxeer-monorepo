@@ -571,6 +571,13 @@ defmodule EthereumJSONRPC do
     )
   end
 
+  @doc "Summarizes a trace failure without formatting arbitrary node data or request parameters."
+  def trace_error_summary([reason]), do: trace_error_summary(reason)
+  def trace_error_summary(%{code: code}) when is_integer(code), do: "RPC code #{code}"
+  def trace_error_summary(%{"code" => code}) when is_integer(code), do: "RPC code #{code}"
+  def trace_error_summary(reason) when is_atom(reason), do: Atom.to_string(reason)
+  def trace_error_summary(_), do: "node error"
+
   @doc """
     Fetches transaction receipts and logs for a list of transactions.
 

@@ -2471,9 +2471,7 @@ defmodule Explorer.Chain.Transaction do
           first_trace_params |> Enum.at(0) |> Map.get(:output, %Data{bytes: <<>>}) |> to_string()
 
         {:error, reason} ->
-          Logger.error(fn ->
-            ["Error while fetching first trace for transaction: #{hash_string} error reason: ", inspect(reason)]
-          end)
+          Logger.error("Error while fetching first trace for transaction: " <> EthereumJSONRPC.trace_error_summary(reason))
 
           fetch_transaction_revert_reason_using_call(transaction)
 

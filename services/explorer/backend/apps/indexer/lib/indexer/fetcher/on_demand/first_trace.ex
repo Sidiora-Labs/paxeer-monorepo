@@ -52,9 +52,7 @@ defmodule Indexer.Fetcher.OnDemand.FirstTrace do
         })
 
       {:error, reason} ->
-        Logger.error(fn ->
-          ["Error while fetching first trace for transaction: #{hash_string} error reason: ", reason]
-        end)
+        Logger.error("Error while fetching first trace for transaction: " <> EthereumJSONRPC.trace_error_summary(reason))
 
       :ignore ->
         :ignore

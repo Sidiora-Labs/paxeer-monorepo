@@ -255,7 +255,7 @@ defmodule BlockScoutWeb.Notifier do
     # TODO: delete duplicated event when old UI becomes deprecated
     Endpoint.broadcast("transactions_old:#{transaction_hash}", "raw_trace", %{raw_trace_origin: transaction_hash})
 
-    internal_transactions = InternalTransaction.all_transaction_to_internal_transactions(transaction_hash)
+    internal_transactions = InternalTransaction.stored_trace(transaction_hash, [])
 
     v2_params = %{
       raw_trace: TransactionView.render("raw_trace.json", %{internal_transactions: internal_transactions})
