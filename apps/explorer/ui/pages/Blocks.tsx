@@ -6,6 +6,7 @@ import React from 'react';
 import { route } from 'nextjs/routes';
 
 import config from 'configs/app';
+import { shareBlockPage } from 'lib/block/blockCounts';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { BLOCK } from 'stubs/block';
@@ -31,6 +32,7 @@ const BlocksPageContent = () => {
     resourceName: 'general:blocks',
     filters: { type: 'block' },
     options: {
+      structuralSharing: shareBlockPage,
       enabled: !isFlashblocksTab,
       placeholderData: generateListStub<'general:blocks'>(BLOCK, 8, { next_page_params: {
         block_number: 8988686,

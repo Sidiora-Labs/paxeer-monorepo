@@ -48,7 +48,11 @@ const LatestBlocksItem = ({ block, duration, isLoading }: Props) => {
         </Flex>
         <Skeleton loading={ isLoading } color="text.muted" fontSize="13px" w="fit-content">
           { isLoading ? <Box h="21px" w="98px"/> : (
-            <span>{ block.transactions_count ?? '—' } { block.transactions_count === 1 ? 'txn' : 'txns' }{ durationText }</span>
+            <span>
+              { block.transactions_count == null ? '—' : (
+                <>{ block.transactions_count } { block.transactions_count === 1 ? 'txn' : 'txns' }{ durationText }</>
+              ) }
+            </span>
           ) }
         </Skeleton>
       </Box>

@@ -113,15 +113,18 @@ const BlockDetails = ({ query }: Props) => {
 
   const txsNum = (() => {
     // transactions_count already counts the price updates; price_update_count is their share
-    const priceUpdateCount = data.price_update_count ?? 0;
+    const priceUpdateCount = data.price_update_count;
     const txsCount = data.transactions_count;
+    if (txsCount == null) {
+      return <span>—</span>;
+    }
     const blockTxsNum = (
-      <Link href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: heightOrHash, tab: 'txs' } }, multichainContext) }>
+      <Link data-touch-inline href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: heightOrHash, tab: 'txs' } }, multichainContext) }>
         { txsCount } txn{ txsCount === 1 ? '' : 's' }
       </Link>
     );
 
-    const blockPriceUpdatesNum = priceUpdateCount > 0 ? (
+    const blockPriceUpdatesNum = priceUpdateCount != null && priceUpdateCount > 0 ? (
       <span data-block-price-updates> including { priceUpdateCount } price update{ priceUpdateCount === 1 ? '' : 's' }</span>
     ) : null;
 

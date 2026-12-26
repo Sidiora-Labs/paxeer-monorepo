@@ -7,6 +7,7 @@ import type { TabItemRegular } from 'toolkit/components/AdaptiveTabs/types';
 import { route } from 'nextjs/routes';
 
 import multichainConfig from 'configs/multichain';
+import { shareBlockPage } from 'lib/block/blockCounts';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { BLOCK } from 'stubs/block';
@@ -41,6 +42,7 @@ const MultichainBlocks = () => {
     resourceName: 'general:blocks',
     filters: { type: 'block' },
     options: {
+      structuralSharing: shareBlockPage,
       enabled: tab === 'blocks' || !tab,
       placeholderData: generateListStub<'general:blocks'>(BLOCK, 50, { next_page_params: {
         block_number: 8988686,
@@ -54,6 +56,7 @@ const MultichainBlocks = () => {
     resourceName: 'general:blocks',
     filters: { type: 'reorg' },
     options: {
+      structuralSharing: shareBlockPage,
       enabled: tab === 'reorgs',
       placeholderData: generateListStub<'general:blocks'>(BLOCK, 50, { next_page_params: {
         block_number: 8988686,
@@ -67,6 +70,7 @@ const MultichainBlocks = () => {
     resourceName: 'general:blocks',
     filters: { type: 'uncle' },
     options: {
+      structuralSharing: shareBlockPage,
       enabled: tab === 'uncles',
       placeholderData: generateListStub<'general:blocks'>(BLOCK, 50, { next_page_params: {
         block_number: 8988686,

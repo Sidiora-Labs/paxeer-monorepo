@@ -7,6 +7,7 @@ import type { AddressBlocksValidatedResponse } from 'types/api/address';
 
 import config from 'configs/app';
 import { getResourceKey } from 'lib/api/useApiQuery';
+import { mergeBlockCounts, shareBlockPage } from 'lib/block/blockCounts';
 import useIsMounted from 'lib/hooks/useIsMounted';
 import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
@@ -42,6 +43,7 @@ const AddressBlocksValidated = ({ shouldRender = true, isQueryEnabled = true }: 
     pathParams: { hash: addressHash },
     options: {
       enabled: isQueryEnabled,
+      structuralSharing: shareBlockPage,
       placeholderData: generateListStub<'general:address_blocks_validated'>(
         BLOCK,
         50,
@@ -69,15 +71,20 @@ const AddressBlocksValidated = ({ shouldRender = true, isQueryEnabled = true }: 
           return;
         }
 
+        const block = payload.block;
+        const index = prevData.items.findIndex(item => item.hash === block.hash || item.height === block.height);
+        if (index !== -1) {
+          const items = [ ...prevData.items ];
+          items[index] = mergeBlockCounts(items[index], block);
+          return { ...prevData, items };
+        }
+
         if (prevData.items.length >= OVERLOAD_COUNT) {
           setNewItemsCount(prev => prev + 1);
           return prevData;
         }
 
-        return {
-          ...prevData,
-          items: [ payload.block, ...prevData.items ],
-        };
+        return { ...prevData, items: [ block, ...prevData.items ] };
       });
   }, [ addressHash, queryClient ]);
 

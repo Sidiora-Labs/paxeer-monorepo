@@ -2,6 +2,8 @@
 
 import React from 'react';
 
+import type { Block } from 'types/api/block';
+
 import * as blockMock from 'mocks/blocks/block';
 import { TableBody, TableRoot } from 'toolkit/chakra/table';
 import { render } from 'ui/shared/layout/testWrapper';
@@ -12,13 +14,15 @@ vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper'))
 import { desktopBlockValueScale, desktopBlockChainLink } from './blocksChainTest';
 import BlocksTableItem from './BlocksTableItem';
 
-const renderItem = (data = blockMock.base) => render(
+const item = (data: Block = blockMock.base) => (
   <TableRoot variant="scan">
     <TableBody>
       <BlocksTableItem data={ data }/>
     </TableBody>
-  </TableRoot>,
+  </TableRoot>
 );
+
+const renderItem = (data: Block = blockMock.base) => render(item(data));
 
 describe('BlocksTableItem', () => {
   beforeEach(() => {
@@ -55,6 +59,18 @@ describe('BlocksTableItem', () => {
     const { container } = renderItem(blockMock.base2);
 
     expect(container.querySelector('a[href^="/block/"]')?.getAttribute('href')).toBe(`/block/${ blockMock.base2.height }`);
+  });
+
+  it('shows a dash and no transaction link for an unknown count', () => {
+    const { container, rerender } = renderItem({ ...blockMock.base, transactions_count: null });
+    const cells = Array.from(container.querySelectorAll('td'));
+
+    expect(cells[2].textContent).toBe('—');
+    expect(cells[2].querySelector('a')).toBeNull();
+    rerender(item({ ...blockMock.base, transactions_count: 0 }));
+    expect(cells[2].textContent).toBe('0');
+    rerender(item());
+    expect(cells[2].querySelector('a')?.textContent).toBe('5');
   });
 });
 

@@ -2,6 +2,7 @@ import { Box, Flex } from '@chakra-ui/react';
 import React from 'react';
 
 import useApiQuery from 'lib/api/useApiQuery';
+import { shareLatestBlocks } from 'lib/block/blockCounts';
 import { BLOCK } from 'stubs/block';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
@@ -13,7 +14,7 @@ import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 
 const RecentBlocks = () => {
   const { data, isPlaceholderData, isError } = useApiQuery('general:homepage_blocks', {
-    queryOptions: { placeholderData: Array.from({ length: 5 }, () => BLOCK) },
+    queryOptions: { structuralSharing: shareLatestBlocks, placeholderData: Array.from({ length: 5 }, () => BLOCK) },
   });
 
   return (
@@ -48,7 +49,7 @@ const RecentBlocks = () => {
                     <TableRow key={ isPlaceholderData ? index : block.hash }>
                       <TableCell><BlockEntity number={ block.height } noIcon textStyle="number"/></TableCell>
                       <TableCell><TimeWithTooltip timestamp={ block.timestamp } color="text.secondary"/></TableCell>
-                      <TableCell isNumeric>{ block.transactions_count.toLocaleString() }</TableCell>
+                      <TableCell isNumeric>{ block.transactions_count?.toLocaleString() ?? '—' }</TableCell>
                       <TableCell isNumeric>{ block.gas_used === null ? '—' : Number(block.gas_used).toLocaleString() }</TableCell>
                     </TableRow>
                   )) }

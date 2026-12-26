@@ -96,6 +96,18 @@ describe('BlockPageContent', () => {
     expect(container.querySelector('[data-block-details-card] a[href$="?tab=txs"]')?.textContent).toBe('5 txns');
   }, 60_000);
 
+  it('does not report the visible page as the total while the block count is pending', async() => {
+    routerState.query = { height_or_hash: height, tab: 'txs' };
+    fetchMock.mockResponse((request) => {
+      const body = request.url.includes('/transactions') ? { items: [ transaction ], next_page_params: null } :
+        { ...blockMock.base, transactions_count: null, price_update_count: null };
+      return Promise.resolve({ body: JSON.stringify(body), ...responseInit });
+    });
+    const { container } = await renderPage();
+    await waitFor(() => expect(container.querySelector('[data-scan-preview]')).not.toBeNull());
+    expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent).toBe('—');
+  });
+
   it('uses the transaction card with separate parties and preview', async() => {
     routerState.query = { height_or_hash: height, tab: 'txs' };
     const { container } = await renderPage();

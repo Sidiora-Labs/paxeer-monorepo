@@ -8,7 +8,7 @@ import { ZERO_ADDRESS } from 'toolkit/utils/consts';
 import * as addressMock from '../address/address';
 import * as tokenMock from '../tokens/tokenInfo';
 
-export const base: Block = {
+export const base: Block & { transactions_count: number } = {
   base_fee_per_gas: '10000000000',
   burnt_fees: '5449200000000000',
   burnt_fees_percentage: 20.292245650793845,
@@ -212,7 +212,7 @@ export const zilliqaWithoutAggregateQuorumCertificate: Block = {
   } as ZilliqaBlockData,
 };
 
-export const withBlobTxs: Block = {
+export const withBlobTxs: typeof base = {
   ...base,
   blob_gas_price: '21518435987',
   blob_gas_used: '393216',

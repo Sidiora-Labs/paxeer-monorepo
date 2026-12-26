@@ -8,6 +8,7 @@ import type { Block, BlocksResponse } from 'types/api/block';
 
 import useApiFetch from 'lib/api/useApiFetch';
 import useApiQuery, { getResourceKey } from 'lib/api/useApiQuery';
+import { mergeBlockCounts, shareLatestBlocks } from 'lib/block/blockCounts';
 import dayjs from 'lib/date/dayjs';
 import getNetworkUtilizationParams from 'lib/networks/getNetworkUtilizationParams';
 import useSocketBuffer from 'lib/socket/useSocketBuffer';
@@ -33,13 +34,9 @@ const blocksMaxCount = 6;
 // The buffer counts messages, including repeats for the same height.
 const blockMessageLimit = 60;
 
-function headHeight(data: unknown) {
-  return (data as Array<Block> | undefined)?.[0]?.height ?? -1;
-}
-
 function mergeBlocks(previous: Array<Block>, incoming: Array<Block>) {
   const byHeight = new Map(previous.map(block => [ block.height, block ]));
-  incoming.forEach(block => byHeight.set(block.height, block));
+  incoming.forEach(block => byHeight.set(block.height, mergeBlockCounts(byHeight.get(block.height), block)));
   return Array.from(byHeight.values()).sort((a, b) => b.height - a.height).slice(0, blocksMaxCount + 1);
 }
 
@@ -62,7 +59,7 @@ const LatestBlocks = () => {
     queryOptions: {
       placeholderData: Array(blocksMaxCount).fill(BLOCK),
       // A reconnect can also refetch the snapshot after newer socket rows have arrived.
-      structuralSharing: (previous, incoming) => headHeight(previous) > headHeight(incoming) ? previous : incoming,
+      structuralSharing: shareLatestBlocks,
     },
   });
 

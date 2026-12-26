@@ -2,6 +2,8 @@
 
 import React from 'react';
 
+import type { Block } from 'types/api/block';
+
 import * as blockMock from 'mocks/blocks/block';
 import { render } from 'ui/shared/layout/testWrapper';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +13,7 @@ vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper'))
 import { mobileBlockChainLink } from './blocksChainTest';
 import BlocksListItem from './BlocksListItem';
 
-const renderItem = (data = blockMock.base) => render(<BlocksListItem data={ data }/>);
+const renderItem = (data: Block = blockMock.base) => render(<BlocksListItem data={ data }/>);
 
 describe('BlocksListItem', () => {
   beforeEach(() => {
@@ -53,6 +55,19 @@ describe('BlocksListItem', () => {
     expect(container.textContent).toContain('Burnt fees');
     expect(container.querySelectorAll('svg').length).toBeGreaterThan(0);
   });
+
+  it('shows a dash and no transaction link for an unknown count', () => {
+    const { getByText, rerender } = renderItem({ ...blockMock.base, transactions_count: null });
+    const row = getByText('Txn').parentElement!;
+    expect(row.textContent).toBe('Txn—');
+    expect(row.querySelector('a')).toBeNull();
+    rerender(<BlocksListItem data={{ ...blockMock.base, transactions_count: 0 }}/>);
+    expect(row.textContent).toBe('Txn0');
+    rerender(<BlocksListItem data={ blockMock.base }/>);
+    expect(row.querySelector('a')?.textContent).toBe('5');
+  });
 });
 
-it(mobileBlockChainLink, mobileBlockChainLink);
+it('mobile block chain link', async function mobileBlockChainLinkTest() {
+  await expect(mobileBlockChainLink()).resolves.toBeUndefined();
+});

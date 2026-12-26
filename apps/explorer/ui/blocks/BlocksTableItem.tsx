@@ -82,16 +82,16 @@ const BlocksTableItem = ({ data, isLoading, enableTimeIncrement, animation, chai
         />
       </TableCell>
       <TableCell isNumeric >
-        { data.transactions_count > 0 ? (
+        { data.transactions_count != null && data.transactions_count > 0 ? (
           <Skeleton loading={ isLoading } display="inline-block">
-            <Link href={ route({
+            <Link data-touch-inline href={ route({
               pathname: '/block/[height_or_hash]',
               query: { height_or_hash: String(data.height), tab: 'txs' },
             }, { chain: chainData }) }>
               { data.transactions_count }
             </Link>
           </Skeleton>
-        ) : data.transactions_count }
+        ) : data.transactions_count ?? '—' }
       </TableCell>
       { !appConfig.UI.views.block.hiddenFields?.miner && (
         <TableCell >

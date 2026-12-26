@@ -142,13 +142,17 @@ test('an earlier completion preserves the remaining debounce time', () => {
 });
 
 test.each([ [ 0, 1 ], [ 1, 0 ] ])('keeps the latest search when pushes finish in order %i, %i', (first, second) => {
-  const { input, type, wait, complete } = setup();
+  const { input, type, wait, complete, publishQuery } = setup();
   type('s');
   wait(330);
   type('si');
   wait(330);
   expect(push).toHaveBeenCalledTimes(2);
+  publishQuery(first);
+  expect(input.value).toBe('si');
   complete[first]();
+  expect(input.value).toBe('si');
+  publishQuery(second);
   expect(input.value).toBe('si');
   complete[second]();
   expect(input.value).toBe('si');
@@ -162,13 +166,15 @@ test.each([ [ 0, 1 ], [ 1, 0 ] ])('keeps the latest search when pushes finish in
 test.each([
   [ 0, 1, 2 ], [ 0, 2, 1 ], [ 1, 0, 2 ], [ 1, 2, 0 ], [ 2, 0, 1 ], [ 2, 1, 0 ],
 ])('keeps the full word through three completions ordered %i, %i, %i', (...order) => {
-  const { input, type, wait, complete } = setup();
+  const { input, type, wait, complete, publishQuery } = setup();
   for (const word of [ 's', 'si', 'sid' ]) {
     type(word);
     wait(300);
   }
   expect(push).toHaveBeenCalledTimes(3);
   for (const index of order) {
+    publishQuery(index);
+    expect(input.value).toBe('sid');
     complete[index]();
     expect(input.value).toBe('sid');
   }

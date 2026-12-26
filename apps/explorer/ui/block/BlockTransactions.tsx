@@ -43,14 +43,14 @@ const sequence: Record<TransactionsSortingField, Array<TransactionsSortingValue>
 
 interface Props {
   query: QueryWithPagesResult<'general:block_txs'>;
-  total?: number;
+  total?: number | null;
 }
 
 export default function BlockTransactions({ query, total }: Props) {
   const context = useMultichainContext();
   const settings = useSettingsContext();
   const { data, sorting, setSortByValue, isPlaceholderData: loading } = useTxsSort(query);
-  const { rows, pageSize, pagination } = useBlockRows(data?.items ?? [], query.pagination, total);
+  const { rows, pageSize, pagination } = useBlockRows(data?.items ?? [], query.pagination, total ?? undefined);
   const translations = useDescribeTxs(rows, undefined, loading);
   const hidden = config.UI.views.tx.hiddenFields;
   const feeUnit = hidden?.fee_currency || config.chain.hasMultipleGasCurrencies ? '' : ' ' + currencyUnits.ether;
@@ -60,7 +60,7 @@ export default function BlockTransactions({ query, total }: Props) {
 
   return (
     <TableCard
-      summary={ formatScanTableCount({ kind: 'total', value: total ?? rows.length, itemsName: 'transactions' }) }
+      summary={ total == null ? '—' : formatScanTableCount({ kind: 'total', value: total, itemsName: 'transactions' }) }
       pageSize={ pageSize }
       pagination={ pagination }
     >

@@ -20,7 +20,7 @@ export interface BlockBaseFeeCelo {
 export interface Block {
   height: number;
   timestamp: string;
-  transactions_count: number;
+  transactions_count: number | null;
   internal_transactions_count: number;
   miner: AddressParam;
   size?: number;
@@ -58,7 +58,7 @@ export interface Block {
   burnt_blob_fees?: string;
   excess_blob_gas?: string;
   blob_transactions_count?: number;
-  price_update_count?: number;
+  price_update_count?: number | null;
   // ZKSYNC FIELDS
   zksync?: Omit<ZkSyncBatchesItem, 'number' | 'transactions_count' | 'timestamp'> & {
     batch_number: number | null;

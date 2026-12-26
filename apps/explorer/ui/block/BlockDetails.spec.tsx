@@ -103,6 +103,29 @@ describe('BlockDetails', () => {
     expect(valuesOf(card())[4].textContent).toBe('6 txns including 1 price update in this block');
   });
 
+  it('shows a dash until the transaction count is known', async() => {
+    fetchMock.mockResponse(JSON.stringify({ ...blockMock.base, transactions_count: null, price_update_count: null }), responseInit);
+
+    const socket = await createTestSocket();
+    try {
+      render(
+        <SocketProvider url={ socket.url }>
+          <BlockDetailsWithQuery heightOrHash={ String(blockMock.base.height) }/>
+        </SocketProvider>,
+      );
+      await screen.findByText('30,146,364');
+      await socket.join('blocks:new_block');
+      const row = valuesOf(card())[4];
+      expect(row.textContent).toBe('—');
+      expect(row.querySelector('a')).toBeNull();
+      socket.send('blocks:new_block', 'new_block', { block: { ...blockMock.base, transactions_count: 0 } });
+      await waitFor(() => expect(row.textContent).toBe('0 txns in this block'));
+      expect(valuesOf(card())[4]).toBe(row);
+    } finally {
+      await socket.close();
+    }
+  });
+
   it('takes the price update count from the block sent again on blocks:new_block', async() => {
     const socket = await createTestSocket();
 
@@ -130,6 +153,38 @@ describe('BlockDetails', () => {
       await waitFor(() => {
         expect(valuesOf(card())[4].textContent).toBe('7 txns including 2 price updates in this block');
       });
+    } finally {
+      await socket.close();
+    }
+  });
+
+  it('keeps each known socket count when the other count is null', async() => {
+    const socket = await createTestSocket();
+
+    try {
+      render(
+        <SocketProvider url={ socket.url }>
+          <BlockDetailsWithQuery heightOrHash={ String(blockMock.base.height) }/>
+        </SocketProvider>,
+      );
+
+      await screen.findByText('30,146,364');
+      await socket.join('blocks:new_block');
+      const send = (transactionCount: number | null, updateCount: number | null) => socket.send('blocks:new_block', 'new_block', {
+        average_block_time: '200',
+        block: { ...blockMock.base, transactions_count: transactionCount, price_update_count: updateCount },
+      });
+
+      send(null, 2);
+      await waitFor(() => expect(valuesOf(card())[4].textContent).toBe('5 txns including 2 price updates in this block'));
+      send(7, null);
+      await waitFor(() => expect(valuesOf(card())[4].textContent).toBe('7 txns including 2 price updates in this block'));
+      send(null, null);
+      // The next frame confirms the preceding all-null frame has been processed.
+      socket.send('blocks:new_block', 'new_block', { block: { ...blockMock.base, transactions_count: 8 } });
+      await waitFor(() => expect(valuesOf(card())[4].textContent).toBe('8 txns including 2 price updates in this block'));
+      socket.send('blocks:new_block', 'new_block', { block: { ...blockMock.base, transactions_count: undefined, price_update_count: 0 } });
+      await waitFor(() => expect(valuesOf(card())[4].textContent).toBe('8 txns in this block'));
     } finally {
       await socket.close();
     }

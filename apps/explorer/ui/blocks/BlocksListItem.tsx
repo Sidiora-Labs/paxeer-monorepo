@@ -90,7 +90,7 @@ const BlocksListItem = ({ data, isLoading, enableTimeIncrement, animation, chain
       ) }
       <Flex columnGap={ 2 } alignItems="center">
         <Text fontWeight="medium">Txn</Text>
-        { data.transactions_count > 0 ? (
+        { data.transactions_count != null && data.transactions_count > 0 ? (
           <Skeleton loading={ isLoading } textStyle="number" display="inline-block">
             <Link
               href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: String(data.height), tab: 'txs' } }, { chain: chainData }) }
@@ -101,7 +101,7 @@ const BlocksListItem = ({ data, isLoading, enableTimeIncrement, animation, chain
             </Link>
           </Skeleton>
         ) :
-          <Text color="text.secondary" textStyle="number">{ data.transactions_count }</Text>
+          <Text color="text.secondary" textStyle="number">{ data.transactions_count ?? '—' }</Text>
         }
       </Flex>
       <Box>

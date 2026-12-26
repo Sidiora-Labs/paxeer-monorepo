@@ -5,6 +5,7 @@ import type { SocketMessage } from 'lib/socket/types';
 import type { Block, BlockType, BlocksResponse } from 'types/api/block';
 
 import { getResourceKey } from 'lib/api/useApiQuery';
+import { mergeBlockCounts } from 'lib/block/blockCounts';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
@@ -48,7 +49,7 @@ export default function useBlocksNewBlock({ type, isDisabled }: Params) {
           if (!matchesExistingBlock(block)) {
             return [ block ];
           }
-          return shouldAddToList && index === existingIndex ? [ payload.block ] : [];
+          return shouldAddToList && index === existingIndex ? [ mergeBlockCounts(block, payload.block) ] : [];
         });
 
         return { ...prevData, items };

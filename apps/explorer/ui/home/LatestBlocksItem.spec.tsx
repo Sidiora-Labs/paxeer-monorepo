@@ -32,6 +32,16 @@ describe('LatestBlocksItem', () => {
     expect(row.querySelector(`a[href="/block/${ blockMock.base.hash }"]`)).not.toBeNull();
   });
 
+  it('shows a dash without a transaction label until the count arrives', () => {
+    const { container, rerender } = render(<LatestBlocksItem block={{ ...blockMock.base, transactions_count: null }}/>);
+    const slot = () => container.querySelector('[data-label="block-validator"]') as HTMLElement;
+
+    expect(slot().textContent).toContain('—');
+    expect(slot().textContent).not.toContain('txns');
+    rerender(<LatestBlocksItem block={ blockMock.base }/>);
+    expect(slot().textContent).toContain(`${ blockMock.base.transactions_count } txns`);
+  });
+
   it('adds the time the block took when the list knows it', () => {
     const { container, rerender } = render(<LatestBlocksItem block={ blockMock.base } duration={ 2 }/>);
 

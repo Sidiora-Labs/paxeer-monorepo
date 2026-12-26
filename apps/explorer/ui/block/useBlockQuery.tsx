@@ -9,6 +9,7 @@ import type { Block } from 'types/api/block';
 import type { ResourceError } from 'lib/api/resources';
 import useApiQuery, { getResourceKey } from 'lib/api/useApiQuery';
 import { retry } from 'lib/api/useQueryClientConfig';
+import { shareBlock } from 'lib/block/blockCounts';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
@@ -40,6 +41,7 @@ export default function useBlockQuery({ heightOrHash }: Params): BlockQuery {
     queryOptions: {
       enabled: Boolean(heightOrHash),
       placeholderData: BLOCK,
+      structuralSharing: shareBlock,
       refetchOnMount: false,
       retry: (failureCount, error) => {
         if (isRefetchEnabled) {
@@ -100,7 +102,8 @@ export default function useBlockQuery({ heightOrHash }: Params): BlockQuery {
   const blockHeight = apiQuery.data?.height;
 
   const handleNewBlockMessage: SocketMessage.NewBlock['handler'] = React.useCallback((payload) => {
-    if (payload.block.height !== blockHeight || payload.block.price_update_count === undefined) {
+    const block = payload.block;
+    if (block.height !== blockHeight || (block.transactions_count == null && block.price_update_count == null)) {
       return;
     }
 
@@ -110,22 +113,16 @@ export default function useBlockQuery({ heightOrHash }: Params): BlockQuery {
     });
 
     queryClient.setQueryData(queryKey, (prevData: Block | undefined) => {
-      if (!prevData || prevData.height !== payload.block.height) {
+      if (!prevData || prevData.height !== block.height || prevData.hash !== block.hash) {
         return prevData;
       }
 
-      if (
-        prevData.price_update_count === payload.block.price_update_count &&
-        prevData.transactions_count === payload.block.transactions_count
-      ) {
+      const transactions = block.transactions_count ?? prevData.transactions_count;
+      const updates = block.price_update_count ?? prevData.price_update_count;
+      if (transactions === prevData.transactions_count && updates === prevData.price_update_count) {
         return prevData;
       }
-
-      return {
-        ...prevData,
-        transactions_count: payload.block.transactions_count,
-        price_update_count: payload.block.price_update_count,
-      };
+      return { ...prevData, transactions_count: transactions, price_update_count: updates };
     });
   }, [ blockHeight, heightOrHash, multichainContext?.chain?.id, queryClient ]);
 

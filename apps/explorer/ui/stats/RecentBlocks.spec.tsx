@@ -36,6 +36,14 @@ beforeEach(() => {
   fetchMock.mockResponse(JSON.stringify([ blockMock.base, blockMock.base2 ]), { headers: { 'Content-Type': 'application/json' } });
 });
 
+test('shows a dash beside a real zero for recent blocks', async() => {
+  const blocks = [ { ...blockMock.base, transactions_count: null }, { ...blockMock.base2, transactions_count: 0 } ];
+  fetchMock.mockResponse(JSON.stringify(blocks), { headers: { 'Content-Type': 'application/json' } });
+  render(<RecentBlocks/>);
+  await screen.findByText(String(blockMock.base.height));
+  expect(Array.from(screen.getByRole('table').querySelectorAll('tbody td:nth-child(3)'), cell => cell.textContent)).toEqual([ '—', '0' ]);
+});
+
 test('keeps short column heads whole within the available width', async function keepsShortColumnHeadsWholeWithinTheAvailableWidth(): Promise<void> {
   render(<RecentBlocks/>);
   await screen.findByText(String(blockMock.base.height));
