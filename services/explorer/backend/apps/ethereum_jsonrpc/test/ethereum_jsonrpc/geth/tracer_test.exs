@@ -23,8 +23,9 @@ defmodule EthereumJSONRPC.Geth.TracerTest do
         end)
         |> Calls.to_internal_transactions_params()
 
-      init_tracer = Application.get_env(:ethereum_jsonrpc, Geth, :tracer)
-      Application.put_env(:ethereum_jsonrpc, Geth, tracer: "call_tracer")
+      config = Application.fetch_env!(:ethereum_jsonrpc, Geth)
+      on_exit(fn -> Application.put_env(:ethereum_jsonrpc, Geth, config) end)
+      Application.put_env(:ethereum_jsonrpc, Geth, Keyword.put(config, :tracer, "call_tracer"))
 
       calls =
         File.read!(File.cwd!() <> "/test/support/fixture/geth/trace/calltracer.json")
@@ -46,8 +47,6 @@ defmodule EthereumJSONRPC.Geth.TracerTest do
         |> Calls.to_internal_transactions_params()
 
       assert sl_calls == ct_calls
-
-      Application.put_env(:ethereum_jsonrpc, Geth, tracer: init_tracer)
     end
   end
 end

@@ -3,7 +3,7 @@ defmodule EthereumJSONRPC.HTTP do
   JSONRPC over HTTP
   """
 
-  alias EthereumJSONRPC.Transport
+  alias EthereumJSONRPC.{DecodeError, Transport}
   alias EthereumJSONRPC.HTTP.Throttle
   alias EthereumJSONRPC.Utility.{CommonHelper, EndpointAvailabilityObserver}
 
@@ -137,23 +137,17 @@ defmodule EthereumJSONRPC.HTTP do
     response_body = Keyword.fetch!(response, :body)
 
     with {:error, _} <- Jason.decode(response_body) do
+      request_url = named_arguments |> Keyword.fetch!(:request) |> Keyword.fetch!(:url)
+
       case Keyword.fetch!(response, :status_code) do
         # CloudFlare protected server return HTML errors for 502, so the JSON decode will fail
         502 ->
-          request_url =
-            named_arguments
-            |> Keyword.fetch!(:request)
-            |> Keyword.fetch!(:url)
-
           {:error, {:bad_gateway, request_url}}
 
-        _ ->
-          Logger.error("Invalid JSON-RPC response")
-
-          request_url =
-            named_arguments
-            |> Keyword.fetch!(:request)
-            |> Keyword.fetch!(:url)
+        status ->
+          Logger.error(
+            "Failed to decode Ethereum JSONRPC response (status code: #{status}, url: #{DecodeError.redact_url(request_url)})"
+          )
 
           {:error, {:bad_response, request_url}}
       end
