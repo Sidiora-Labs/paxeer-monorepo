@@ -471,7 +471,7 @@ test('configured statistics service keeps its counters and charts', async functi
   expect(lineRequest?.searchParams.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(paths).not.toContain('/api/v2/transactions/stats');
   expect(paths).not.toContain('/api/v2/paxeer-x/feed/markets');
-  expect(paths.some(path => path.startsWith('/api/v2/stats/charts/'))).toBe(false);
+  expect(paths).toContain('/api/v2/stats/charts/transactions');
 }, 30_000);
 test('statistics colours resolve in both modes', function statisticsColoursResolveInBothModes() {
   for (const mode of [ '_light', '_dark' ] as const) {
@@ -561,3 +561,14 @@ test('slow transaction statistics keep the same tile order through timeout and r
   await waitFor(() => expect(counterValue(container, 'Transactions (24h)')).toBe('1,399'));
   expect(labels()).toEqual(Object.keys(counterValues));
 }, 45_000);
+
+test('daily counts share a response and hide unavailable parts', async() => {
+  responses.set('/api/v2/stats/charts/transactions', { chart_data: transactionChart.chart_data.map(row => ({
+    ...row, evm_transactions_count: 0, price_submissions_count: null,
+  })) });
+  const { container } = renderStatistics();
+  await waitFor(() => expect(chartValue(container, 'newEvmTxns')).toBe('0'));
+  expect(chartValue(container, 'newTxns')).toBe('1,444');
+  expect(container.querySelector('[data-chart-card="newPriceSubmissions"]')).toBeNull();
+  expect(requests.filter(url => url.pathname === '/api/v2/stats/charts/transactions')).toHaveLength(1);
+});

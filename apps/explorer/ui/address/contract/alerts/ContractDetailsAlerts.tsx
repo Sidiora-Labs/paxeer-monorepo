@@ -1,4 +1,4 @@
-import { chakra, Box, Flex } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 import type { Channel } from 'phoenix';
 import React from 'react';
 
@@ -6,13 +6,12 @@ import type { SocketMessage } from 'lib/socket/types';
 import type { Address } from 'types/api/address';
 import type { SmartContract } from 'types/api/contract';
 
-import { route } from 'nextjs-routes';
-
 import useSocketMessage from 'lib/socket/useSocketMessage';
 import { Alert } from 'toolkit/chakra/alert';
 import { Link } from 'toolkit/chakra/link';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 
+import { getVerifiedTwin } from '../utils';
 import ContractDetailsAlertProxyPattern from './ContractDetailsAlertProxyPattern';
 import ContractDetailsAlertVerificationStatus from './ContractDetailsAlertVerificationStatus';
 
@@ -35,6 +34,8 @@ const ContractDetailsAlerts = ({ data, isLoading, addressData, channel }: Props)
     event: 'changed_bytecode',
     handler: handleChangedBytecodeMessage,
   });
+
+  const twin = !isChangedBytecodeSocket && getVerifiedTwin(data);
 
   return (
     <Flex flexDir="column" rowGap={ 1 } mb={ 6 } _empty={{ display: 'none' }}>
@@ -59,20 +60,15 @@ const ContractDetailsAlerts = ({ data, isLoading, addressData, channel }: Props)
           Warning! Contract bytecode has been changed and does not match the verified one. Therefore, interaction with this smart contract may be risky.
         </Alert>
       ) }
-      { !data?.is_verified && data?.verified_twin_address_hash && (!addressData.proxy_type || addressData.proxy_type === 'unknown') && (
-        <Alert status="warning" whiteSpace="pre-wrap">
-          <span>Contract is not verified. However, Paxscan found a verified contract with the same bytecode </span>
+      { twin && (
+        <Alert status="success" whiteSpace="pre-wrap">
+          <span>Verified: same code as </span>
           <AddressEntity
-            address={{ hash: data.verified_twin_address_hash, filecoin: { robust: data.verified_twin_filecoin_robust_address }, is_contract: true }}
+            address={{ hash: twin, filecoin: { robust: data?.verified_twin_filecoin_robust_address }, is_contract: true, is_verified: true }}
             truncation="constant"
             fontSize="sm"
             fontWeight="500"
           />
-          <chakra.span mt={ 1 }>All functions displayed below are from ABI of that contract. In order to verify current contract, proceed with </chakra.span>
-          <Link href={ route({ pathname: '/address/[hash]/contract-verification', query: { hash: addressData.hash } }) }>
-            Verify & Publish
-          </Link>
-          <span> page</span>
         </Alert>
       ) }
     </Flex>

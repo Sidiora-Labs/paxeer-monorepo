@@ -74,6 +74,8 @@ test('everyExplorerChartNamesARegisteredGeneralResource', function everyExplorer
   const names = Object.keys(GENERAL_API_RESOURCES).map((name) => `general:${ name }`);
   expect(EXPLORER_CHARTS.map(({ resource }) => resource)).toEqual([
     'general:stats_charts_txs',
+    'general:stats_charts_txs',
+    'general:stats_charts_txs',
     'general:stats_charts_market',
     'general:stats_charts_market',
     'general:stats_charts_secondary_coin_market',

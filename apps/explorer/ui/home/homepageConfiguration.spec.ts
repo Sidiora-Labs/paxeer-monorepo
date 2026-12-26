@@ -249,13 +249,6 @@ function widgetValues(container: HTMLElement) {
   ]));
 }
 
-const serviceTileValues = {
-  total_blocks: Number(mainStatsFixtures.base.total_blocks!.value).toLocaleString(),
-  average_block_time: `${ Number(mainStatsFixtures.base.average_block_time!.value).toFixed(1) }s`,
-  total_txs: Number(mainStatsFixtures.base.total_transactions!.value).toLocaleString(),
-  wallet_addresses: Number(mainStatsFixtures.base.total_addresses!.value).toLocaleString(),
-  gas_tracker: '23.75 Gwei',
-};
 const backendTileValues = {
   total_blocks: Number(statsFixtures.base.total_blocks).toLocaleString(),
   average_block_time: '6.2s',
@@ -267,15 +260,15 @@ const backendTileValues = {
 registerTest('statsCoreTilesAndProducerValues', async function statsCoreTilesAndProducerValues() {
   expect(config.UI.homepage.stats).toEqual(allWidgetIds);
   const { container } = render(React.createElement(Stats));
-  await expect.poll(() => widgetValues(container).wallet_addresses).toBe(serviceTileValues.wallet_addresses);
-  await expect.poll(() => widgetValues(container).total_blocks).toBe(serviceTileValues.total_blocks);
-  await expect.poll(() => widgetValues(container)).toEqual(serviceTileValues);
+  await expect.poll(() => widgetValues(container).wallet_addresses).toBe(backendTileValues.wallet_addresses);
+  await expect.poll(() => widgetValues(container).total_blocks).toBe(backendTileValues.total_blocks);
+  await expect.poll(() => widgetValues(container)).toEqual(backendTileValues);
   expect(Array.from(container.querySelectorAll('[data-label="home-stats"] h2'), (label) => label.textContent))
     .toEqual([ 'ETH price', 'ETH market cap', 'Transactions', 'Latest block', 'Wallet addresses', 'Gas price', 'Total blocks' ]);
   for (const id of [ 'btc_locked', 'current_epoch', 'total_operational_txs', 'latest_batch', 'latest_l1_state_batch' ]) {
     expect(container.querySelector(`[data-stat="${ id }"]`)).toBeNull();
   }
-  expect(requests).toContain('/api/v1/pages/main');
+  expect(requests).not.toContain('/api/v1/pages/main');
   expect(requests).toContain('/api/v2/stats');
   expect(requests).not.toContain('/api/v2/main-page/blocks');
   expect(requests).not.toContain('/api/v2/main-page/arbitrum/batches/latest-number');
@@ -286,10 +279,10 @@ registerTest('statsMissingGasKeepsCoreTiles', async function statsMissingGasKeep
   config.UI.homepage.stats.splice(0, config.UI.homepage.stats.length, 'wallet_addresses', 'gas_tracker');
   gasPrices = null;
   const { container } = render(React.createElement(Stats));
-  await expect.poll(() => widgetValues(container)).toEqual({ ...serviceTileValues, gas_tracker: '—' });
+  await expect.poll(() => widgetValues(container)).toEqual({ ...backendTileValues, gas_tracker: '—' });
   for (const id of allWidgetIds) {
     const tile = container.querySelector(`[data-stat="${ id }"]`);
-    if (id in serviceTileValues) {
+    if (id in backendTileValues) {
       expect(tile).not.toBeNull();
     } else {
       expect(tile).toBeNull();
@@ -303,12 +296,12 @@ registerTest('statsConfiguredMarketChartsAndCoreTiles', async function statsConf
   const empty = render(React.createElement(Stats));
   await expect.poll(() => requests.includes('/api/v2/stats')).toBe(true);
   expect(empty.container.querySelector('[data-label="home-stats"]')).not.toBeNull();
-  await expect.poll(() => widgetValues(empty.container)).toEqual(serviceTileValues);
+  await expect.poll(() => widgetValues(empty.container)).toEqual(backendTileValues);
   expect(empty.container.querySelector('[data-label="home-market-history"]')).toBeNull();
   empty.unmount();
   config.UI.homepage.charts.push('coin_price', 'market_cap');
   const { container } = render(React.createElement(React.Fragment, null, React.createElement(Stats), React.createElement(MarketCharts)));
-  await expect.poll(() => widgetValues(container)).toEqual(serviceTileValues);
+  await expect.poll(() => widgetValues(container)).toEqual(backendTileValues);
   for (const [ id, field, title ] of [ [ 'coin_price', 'closing_price', 'ETH price' ], [ 'market_cap', 'market_cap', 'ETH market cap' ] ] as const) {
     const chart = container.querySelector(`[data-label="home-market-history"][data-indicator="${ id }"]`)!;
     await expect.poll(() => chart.querySelector('[data-points]')?.getAttribute('data-points')).toBe('2');

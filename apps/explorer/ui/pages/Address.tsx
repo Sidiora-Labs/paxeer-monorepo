@@ -25,6 +25,7 @@ import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 import useFetchXStarScore from 'lib/xStarScore/useFetchXStarScore';
 import { ADDRESS_TABS_COUNTERS } from 'stubs/address';
+import { CONTRACT_CODE_UNVERIFIED } from 'stubs/contract';
 import { USER_OPS_ACCOUNT } from 'stubs/userOps';
 import { Badge } from 'toolkit/chakra/badge';
 import { Button } from 'toolkit/chakra/button';
@@ -53,7 +54,7 @@ import AddressTxs, { ADDRESS_TXS_TAB_IDS } from 'ui/address/AddressTxs';
 import AddressUserOps from 'ui/address/AddressUserOps';
 import AddressWithdrawals from 'ui/address/AddressWithdrawals';
 import AddressClusters from 'ui/address/clusters/AddressClusters';
-import { CONTRACT_TAB_IDS } from 'ui/address/contract/utils';
+import { CONTRACT_TAB_IDS, getVerifiedTwin } from 'ui/address/contract/utils';
 import AddressAlerts from 'ui/address/details/AddressAlerts';
 import AddressFavoriteButton from 'ui/address/details/AddressFavoriteButton';
 import AddressQrCode from 'ui/address/details/AddressQrCode';
@@ -100,6 +101,16 @@ const AddressPageContent = () => {
 
   const areQueriesEnabled = !checkDomainName && !checkAddressFormat;
   const addressQuery = useAddressQuery({ hash, isEnabled: areQueriesEnabled });
+  const contractQuery = useApiQuery('general:contract', {
+    pathParams: { hash: addressQuery.data?.hash },
+    queryOptions: {
+      enabled: areQueriesEnabled && !addressQuery.isPlaceholderData && Boolean(addressQuery.data?.is_contract && !addressQuery.data.is_verified),
+      retry: false,
+      placeholderData: CONTRACT_CODE_UNVERIFIED,
+      refetchOnMount: false,
+    },
+  });
+  const twin = !addressQuery.data?.is_verified && getVerifiedTwin(contractQuery.data);
   useIncipioPools();
   const registryEntry = getRegistryEntry(hash, Boolean(addressQuery.data?.is_contract));
   const poolLabel = getIncipioPoolLabel(hash);
@@ -264,7 +275,7 @@ const AddressPageContent = () => {
         title: () => {
           const tabName = addressQuery.data.proxy_type === 'eip7702' ? 'Code' : 'Contract';
 
-          if (addressQuery.data.is_verified) {
+          if (addressQuery.data.is_verified || twin) {
             return (
               <>
                 <span>{ tabName }</span>
@@ -279,6 +290,7 @@ const AddressPageContent = () => {
           <AddressContract
             inCard
             addressData={ addressQuery.data }
+            mainContractQuery={ addressQuery.data?.is_verified ? undefined : contractQuery }
             isLoading={ isTabsLoading }
             hasMudTab={ Boolean(config.features.mudFramework.isEnabled && mudTablesCountQuery.data && mudTablesCountQuery.data > 0) }
           />
@@ -366,6 +378,8 @@ const AddressPageContent = () => {
     ].filter(Boolean);
   }, [
     addressQuery,
+    contractQuery,
+    twin,
     addressTabsCountersQuery.data,
     counters,
     userOpsAccountQuery.data,
@@ -628,6 +642,8 @@ const AddressPageContent = () => {
       <Box my={ 4 }>
         <ChipsRow actions={ actions }>
           { addressQuery.data?.is_verified && !isLoading && <Badge colorPalette="green">Verified</Badge> }
+          { twin && !isLoading && <Badge colorPalette="green">Verified by code match</Badge> }
+          { addressEnsDomainsQuery.isError && <Box role="status">Name service unavailable.</Box> }
           { addressQuery.data?.name && !isLoading &&
             (!registryEntry || !isRegistryName(registryEntry, addressQuery.data.name)) &&
             <Badge maxW="100%">{ addressQuery.data.name }</Badge> }
@@ -651,6 +667,7 @@ const AddressPageContent = () => {
         <AddressAlerts tags={ addressMetadataQuery.data?.addresses?.[hash.toLowerCase()]?.tags }/> }
       { config.features.metasuites.isEnabled && <Box display="none" id="meta-suites__address" data-ready={ !isLoading }/> }
       <AddressDetails
+        verifiedTwin={ twin || undefined }
         addressQuery={ addressQuery }
         countersQuery={ countersQuery }
         isLoading={ isLoading }

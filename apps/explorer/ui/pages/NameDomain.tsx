@@ -8,7 +8,7 @@ import { route } from 'nextjs-routes';
 
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
-import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
+import getErrorObjStatusCode from 'lib/errors/getErrorObjStatusCode';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { ENS_DOMAIN } from 'stubs/ENS';
 import { Link } from 'toolkit/chakra/link';
@@ -45,7 +45,14 @@ const NameDomain = () => {
     { id: 'history', title: 'History', component: <NameDomainHistory domain={ infoQuery.data }/> },
   ];
 
-  throwOnResourceLoadError(infoQuery);
+  if (infoQuery.isError) {
+    return (
+      <>
+        <PageTitle title="Name details" secondRow={ domainName }/>
+        <p role="alert">{ getErrorObjStatusCode(infoQuery.error) === 404 ? 'Name not found.' : 'Name service is temporarily unavailable.' }</p>
+      </>
+    );
+  }
 
   const isLoading = infoQuery.isPlaceholderData;
 
