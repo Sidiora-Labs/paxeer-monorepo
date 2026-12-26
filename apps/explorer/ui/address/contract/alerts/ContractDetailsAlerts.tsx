@@ -34,7 +34,8 @@ const ContractDetailsAlerts = ({ data, isLoading, addressData, channel, isRetire
   const twin = !retiredContract.isChanged && getVerifiedTwin(data);
 
   if (retiredContract.isLoading) {
-    return <Alert status="warning" loading mb={ 6 }/>;
+    // Allow for the replacement link and the lines that wrap around it on narrow screens.
+    return <Alert status="warning" loading minH={{ base: '90px', lg: '46px' }} mb={ 6 }/>;
   }
 
   return (

@@ -75,6 +75,7 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
   const { data, isPlaceholderData, isError } = selectedItem?.address_hash !== addressData.hash ? contractQuery : mainContractQuery;
 
   // Keep the skeleton until the notice and implementation rows above the source are settled.
+  const isMainLoading = mainContractQuery.isPlaceholderData || retiredContract.isLoading;
   const isLoading = isPlaceholderData || retiredContract.isLoading;
   const tabs = useContractDetailsTabs({ data, isLoading, addressData, sourceAddress: selectedItem?.address_hash });
 
@@ -84,7 +85,7 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
 
   const addressSelector = sourceItems.length > 1 && selectedItem ? (
     <ContractSourceAddressSelector
-      isLoading={ mainContractQuery.isPlaceholderData }
+      isLoading={ isMainLoading }
       label="Source code"
       items={ sourceItems }
       selectedItem={ selectedItem }
@@ -97,7 +98,7 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
     <>
       <ContractDetailsAlerts
         data={ mainContractQuery.data }
-        isLoading={ mainContractQuery.isPlaceholderData }
+        isLoading={ isMainLoading }
         addressData={ addressData }
         channel={ channel }
         isRetired={ isRetired }
@@ -105,7 +106,7 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
       { mainContractQuery.data?.is_verified && (
         <ContractDetailsInfo
           data={ mainContractQuery.data }
-          isLoading={ mainContractQuery.isPlaceholderData }
+          isLoading={ isMainLoading }
           addressData={ addressData }
           isRetired={ isRetired }
         />
@@ -117,10 +118,10 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
               addressHash={ addressData.creator_address_hash }
               txHash={ addressData.creation_transaction_hash }
               creationStatus={ addressData.creation_status }
-              isLoading={ mainContractQuery.isPlaceholderData }
+              isLoading={ isMainLoading }
             />
           ) }
-          { !isRetired && addressData.implementations && addressData.implementations.length > 0 && !mainContractQuery.isPlaceholderData && (
+          { !isRetired && addressData.implementations && addressData.implementations.length > 0 && !isMainLoading && (
             <ContractDetailsInfoImplementations
               implementations={ addressData.implementations }
               proxyType={ addressData.proxy_type }

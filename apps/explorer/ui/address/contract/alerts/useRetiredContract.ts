@@ -40,7 +40,8 @@ export default function useRetiredContract({ addressHash, isChangedBytecode, cha
 
       const response = await fetch(`${ api.endpoint }${ api.basePath ?? '' }/api/eth-rpc`, {
         method: 'POST',
-        signal: AbortSignal.timeout(5000),
+        // Leave time to render the fallback within five seconds of starting the read.
+        signal: AbortSignal.timeout(4000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getCode', params: [ addressHash, 'latest' ] }),
       });
