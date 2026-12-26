@@ -69,6 +69,9 @@ const renderCard = (socketUrl?: string, onRender?: React.ProfilerOnRenderCallbac
 const heights = (container: HTMLElement) => Array.from(container.querySelectorAll('[data-latest-block]'))
   .map((item) => item.getAttribute('data-latest-block'));
 
+const blockPageRequests = () => fetchMock.mock.calls.filter(([ request ]) =>
+  String((request as Request).url || request).includes('/api/v2/blocks'));
+
 const rowsContainer = (container: HTMLElement) => container.querySelector('[data-label="latest-blocks-rows"]') as HTMLElement;
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -80,9 +83,11 @@ describe('LatestBlocks', () => {
     rowRenders.length = 0;
     fetchMock.resetMocks();
     fetchMock.mockResponse((request) => {
-      const body = request.url.includes('/api/v2/main-page/blocks') ?
-        [ blockMock.base, blockMock.base2 ] :
-        statsMock.base;
+      const path = new URL(request.url).pathname;
+      if (path === '/api/v2/blocks') {
+        return { body: JSON.stringify({ items: [], next_page_params: null }), headers: { 'Content-Type': 'application/json' } };
+      }
+      const body = path === '/api/v2/main-page/blocks' ? [ blockMock.base, blockMock.base2 ] : statsMock.base;
 
       return { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } };
     });
@@ -139,6 +144,49 @@ describe('LatestBlocks', () => {
     expect(footer.getAttribute('href')).toBe('/blocks');
   });
 
+  it('never joins a socket head to a nonadjacent snapshot when the missing blocks are unavailable', async() => {
+    const socket = await createTestSocket();
+    try {
+      const { container } = renderCard(socket.url);
+      await socket.join(TOPIC);
+      socket.send(TOPIC, 'new_block', { average_block_time: '400', block: socketBlock(4) });
+
+      await vi.waitFor(() => {
+        expect(heights(container)[0]).toBe(String(blockMock.base.height + 4));
+      }, { timeout: 10_000 });
+      expect(heights(container)).toEqual([ String(blockMock.base.height + 4) ]);
+      socket.send(TOPIC, 'new_block', { average_block_time: '400', block: socketBlock(5) });
+      await vi.waitFor(() => {
+        expect(heights(container)).toEqual([ 5, 4 ].map(offset => String(blockMock.base.height + offset)));
+      }, { timeout: 10_000 });
+      expect(blockPageRequests()).toHaveLength(1);
+    } finally {
+      await socket.close();
+    }
+  });
+
+  it('fills skipped heights after a break in the stream without losing a newer socket row to the older page', async() => {
+    const socket = await createTestSocket();
+    try {
+      const { container } = renderCard(socket.url);
+      await socket.join(TOPIC);
+      const send = (offset: number) => socket.send(TOPIC, 'new_block', { average_block_time: '400', block: socketBlock(offset) });
+      send(1);
+      await vi.waitFor(() => expect(heights(container)[0]).toBe(String(blockMock.base.height + 1)), { timeout: 10_000 });
+
+      fetchMock.mockResponse(JSON.stringify({ items: [ 4, 3, 2, 1 ].map(socketBlock), next_page_params: null }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+      send(5);
+      await vi.waitFor(() => {
+        expect(heights(container)).toEqual([ 5, 4, 3, 2, 1, 0 ].map(offset => String(blockMock.base.height + offset)));
+      }, { timeout: 10_000 });
+      expect(blockPageRequests()).toHaveLength(1);
+    } finally {
+      await socket.close();
+    }
+  });
+
   it('turns twenty blocks that arrive inside half a second into one flush and one row set update', async() => {
     const socket = await createTestSocket();
 
@@ -156,7 +204,7 @@ describe('LatestBlocks', () => {
 
       // One message the list merges below the two it already holds. Its flush lands on a cadence tick, so
       // the burst that follows sits inside one cadence instead of straddling two of them.
-      socket.send(TOPIC, 'new_block', { average_block_time: '1000', block: socketBlock(-100) });
+      socket.send(TOPIC, 'new_block', { average_block_time: '1000', block: socketBlock(-2) });
 
       await vi.waitFor(() => {
         expect(heights(container)).toHaveLength(3);
@@ -200,6 +248,7 @@ describe('LatestBlocks', () => {
       // commit, which is what the upper bound leaves room for.
       expect(commits.length - commitsBeforeBurst).toBeLessThanOrEqual(2);
       expect(batches).toHaveLength(1);
+      expect(blockPageRequests()).toHaveLength(0);
 
       observer.disconnect();
     } finally {

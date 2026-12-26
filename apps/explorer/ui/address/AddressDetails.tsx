@@ -218,7 +218,7 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, veri
           { addressType === 'contract' ? 'Smart contract' : 'Externally owned account' }
         </SummaryItem>
       ) }
-      { !hasUnifiedAccount && data.is_contract && !isLoading && !hideProxy && (
+      { data.is_contract && !isLoading && !hideProxy && (
         <SummaryItem label="Source code">
           { verifiedTwin ? (
             <Flex wrap="wrap" gap={ 1 }>

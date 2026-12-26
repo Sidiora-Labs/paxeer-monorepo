@@ -4,6 +4,7 @@ import React from 'react';
 import { publicClient } from 'lib/web3/client';
 import { BLOCK } from 'stubs/block';
 
+import consecutiveBlocks from '../consecutiveBlocks';
 import { HomeEmpty } from '../HomeRow';
 import LatestBlocksItem from '../LatestBlocksItem';
 import LatestBlocksFallback from './LatestBlocksFallback';
@@ -28,7 +29,7 @@ const LatestBlocksDegraded = ({ maxNum }: Props) => {
     return <LatestBlocksFallback/>;
   }
 
-  const items = isLoading ? Array(maxNum).fill(BLOCK) : blocks.slice(0, maxNum);
+  const items = isLoading ? Array(maxNum).fill(BLOCK) : consecutiveBlocks(blocks.slice(0, maxNum));
 
   if (items.length === 0) {
     return <HomeEmpty>No latest blocks found.</HomeEmpty>;

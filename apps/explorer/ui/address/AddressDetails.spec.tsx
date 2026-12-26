@@ -110,6 +110,7 @@ describe('AddressDetails', () => {
     const { container } = render(<Harness/>);
     await waitFor(() => expect(cardTitles(container)).toContain('Paxeer X account'));
     expect(container.querySelector('[data-address-details]')?.textContent).not.toContain('Widgets');
+    expect(container.querySelector('[data-address-details]')?.textContent).not.toContain('Source code');
     expect(container.querySelector('[data-address-card="More Info"]')?.textContent).toContain('Transactions sentLatest—First—');
   });
 
@@ -147,6 +148,17 @@ describe('AddressDetails', () => {
       expect(container.querySelector('[data-address-details]')?.textContent)
         .toContain(`${ implementation.slice(0, 12) }...${ implementation.slice(-4) }`);
     });
+  });
+
+  it('shows source verification alongside unified contract identities', async() => {
+    answer({ ...addressMock.contract, is_verified: true }, true);
+
+    const { container } = render(<Harness/>);
+
+    await waitFor(() => expect(cardTitles(container)).toContain('Paxeer X account'));
+    const card = container.querySelector('[data-address-card="Paxeer X account"]');
+    expect(card?.textContent).toContain('Source codeVerified');
+    expect(card?.textContent).not.toContain('Account type');
   });
 
   it('counts transactions and transfers in Analytics and keeps the funding source in More Info', async() => {
