@@ -19,7 +19,7 @@ const hooksConfig = {
 test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async({ mockApiResponse, page }) => {
-  await page.route('https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/**', (route) => {
+  await page.route('**/static/monaco/**', (route) => {
     route.abort();
   });
   await mockApiResponse('general:address', addressMock.contract, { pathParams: { hash: addressMock.contract.hash } });

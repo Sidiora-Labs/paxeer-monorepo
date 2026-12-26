@@ -22,6 +22,7 @@ import CodeEditorLoading from './CodeEditorLoading';
 import CodeEditorSideBar from './CodeEditorSideBar';
 import CodeEditorTabs from './CodeEditorTabs';
 import useCodeEditorModels from './useCodeEditorModels';
+import useEditorLoader from './useEditorLoader';
 import addExternalLibraryWarningDecoration from './utils/addExternalLibraryWarningDecoration';
 import addFileImportDecorations from './utils/addFileImportDecorations';
 import addMainContractCodeDecoration from './utils/addMainContractCodeDecoration';
@@ -58,6 +59,7 @@ const CodeEditor = (props: Props) => {
 };
 
 const CodeEditorViewer = ({ data, remappings, libraries, language, mainFile, contractName, identity }: Props & { identity: string }) => {
+  const status = useEditorLoader();
   const [ instance, setInstance ] = React.useState<Monaco | undefined>();
   const [ editor, setEditor ] = React.useState<monaco.editor.IStandaloneCodeEditor | undefined>();
   const [ selectedIndex, setIndex ] = React.useState(0);
@@ -142,7 +144,7 @@ const CodeEditorViewer = ({ data, remappings, libraries, language, mainFile, con
         editor?.revealLineInCenter(lineNumber);
       }, 0);
     }
-    editor?.focus();
+    window.requestAnimationFrame(() => editor?.focus());
   }, [ data, editor ]);
 
   const handleTabSelect = React.useCallback((path: string) => {
@@ -194,8 +196,16 @@ const CodeEditorViewer = ({ data, remappings, libraries, language, mainFile, con
     return () => action.dispose();
   }, [ editor, handleTabClose, instance ]);
 
+  // Keep the editor from moving the cursor and replacing the import spans before click.
+  const handleMouseDown = React.useCallback((event: React.MouseEvent) => {
+    if ((event.metaKey || isMetaPressed || isMobile) && (event.target as HTMLElement).classList.contains('import-link')) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, [ isMetaPressed, isMobile ]);
+
   const handleClick = React.useCallback((event: React.MouseEvent) => {
-    if (!isMetaPressed && !isMobile) {
+    if (!event.metaKey && !isMetaPressed && !isMobile) {
       return;
     }
 
@@ -278,8 +288,24 @@ const CodeEditorViewer = ({ data, remappings, libraries, language, mainFile, con
   }), [ themeColors, borderRadius ]);
 
   const renderErrorScreen = React.useCallback(() => {
-    return <CodeEditorLoading source={ data[index].source_code } borderRadius="md"/>;
+    return <CodeEditorLoading failed source={ data[index].source_code } borderRadius="md"/>;
   }, [ data, index ]);
+
+  const source = data[index].source_code;
+  const loading = <CodeEditorLoading failed={ status === 'failed' } source={ source } borderRadius="md"/>;
+  const viewer = status === 'ready' ? (
+    <MonacoEditor
+      className="editor-container"
+      language={ editorLanguage }
+      path={ modelPath(data[index].file_path) }
+      value={ source }
+      beforeMount={ handleEditorWillMount }
+      keepCurrentModel
+      options={ EDITOR_OPTIONS }
+      onMount={ handleEditorDidMount }
+      loading={ loading }
+    />
+  ) : loading;
 
   if (data.length === 1) {
     const css = {
@@ -295,17 +321,7 @@ const CodeEditorViewer = ({ data, remappings, libraries, language, mainFile, con
     return (
       <Box height="var(--chakra-spacing-100)" width="100%" minW={ 0 } position="relative" css={ css }>
         <ErrorBoundary renderErrorScreen={ renderErrorScreen }>
-          <MonacoEditor
-            className="editor-container"
-            language={ editorLanguage }
-            path={ modelPath(data[index].file_path) }
-            value={ data[index].source_code }
-            beforeMount={ handleEditorWillMount }
-            keepCurrentModel
-            options={ EDITOR_OPTIONS }
-            onMount={ handleEditorDidMount }
-            loading={ <CodeEditorLoading source={ data[index].source_code } borderRadius="md"/> }
-          />
+          { viewer }
         </ErrorBoundary>
       </Box>
     );
@@ -319,6 +335,7 @@ const CodeEditorViewer = ({ data, remappings, libraries, language, mainFile, con
       css={ containerCss }
       minW={ 0 }
       borderRadius="md"
+      onMouseDownCapture={ handleMouseDown }
       onClick={ handleClick }
       onKeyDown={ handleKeyDown }
       onKeyUp={ handleKeyUp }
@@ -334,18 +351,7 @@ const CodeEditorViewer = ({ data, remappings, libraries, language, mainFile, con
           />
           <CodeEditorBreadcrumbs path={ data[index].file_path }/>
           <Box h="var(--chakra-spacing-100)" position="relative">
-            <MonacoEditor
-              className="editor-container"
-              height="100%"
-              language={ editorLanguage }
-              path={ modelPath(data[index].file_path) }
-              value={ data[index].source_code }
-              beforeMount={ handleEditorWillMount }
-              keepCurrentModel
-              options={ EDITOR_OPTIONS }
-              onMount={ handleEditorDidMount }
-              loading={ <CodeEditorLoading source={ data[index].source_code } borderBottomLeftRadius="md"/> }
-            />
+            { viewer }
           </Box>
         </Box>
         <CodeEditorSideBar

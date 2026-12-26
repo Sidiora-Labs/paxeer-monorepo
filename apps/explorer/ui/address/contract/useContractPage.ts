@@ -6,11 +6,10 @@ import getCheckedSummedAddress from 'lib/address/getCheckedSummedAddress';
 import useApiQuery from 'lib/api/useApiQuery';
 import { isLaunchpadSurfaceRuntime } from 'lib/contracts/launchpadSurfaces';
 import * as stubs from 'stubs/contract';
+import { EDITOR_ROOT } from 'ui/shared/monaco/editorRoot';
 
 import useRetiredContract from './alerts/useRetiredContract';
 import { CONTRACT_TAB_IDS, getVerifiedTwin } from './utils';
-
-const EDITOR_ROOT = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs';
 
 export default function useContractPage(hash: string, tab: string, enabled: boolean, address?: Address) {
   const active = enabled && Boolean(hash) && Boolean(address?.is_contract) && (tab === 'contract' || CONTRACT_TAB_IDS.includes(tab));

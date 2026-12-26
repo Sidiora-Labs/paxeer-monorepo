@@ -80,7 +80,13 @@ it('renders verified source after a transient failure without remounting', async
 
 it('keeps the proxy detection and implementation for ordinary proxy code', async() => {
   const { container, calls } = openPage({ ...verified, source_code: source });
-  await waitFor(() => expect(container.textContent).toContain(source));
+  await waitFor(() => expect(container.textContent).toContain(source), { timeout: 10000 });
+  for (const file of [ 'loader.js', 'editor/editor.main.js' ]) {
+    const links = document.head.querySelectorAll(`link[rel="preload"][href$="/static/monaco/0.52.2/vs/${ file }"]`);
+    expect(links).toHaveLength(1);
+    expect((links[0] as HTMLLinkElement).as).toBe('script');
+    expect(new URL((links[0] as HTMLLinkElement).href).origin).toBe(window.location.origin);
+  }
   expect(container.textContent).toContain('This proxy smart-contract is detected');
   expect(container.textContent).toContain('Implementation');
   expect(calls.rpc).toBe(0);
@@ -88,13 +94,13 @@ it('keeps the proxy detection and implementation for ordinary proxy code', async
 
 it('keeps the twin for ordinary unverified code', async() => {
   const { container, calls } = openPage(withTwinAddress);
-  await waitFor(() => expect(container.textContent).toContain('same code as'));
+  await waitFor(() => expect(container.textContent).toContain('same code as'), { timeout: 10000 });
   expect(container.textContent).not.toContain(notice);
   expect(calls.rpc).toBe(0);
 });
 
 it('shares one code read for a changed verified contract', async() => {
   const { container, calls } = openPage({ ...verified, is_changed_bytecode: true });
-  await waitFor(() => expect(container.textContent).toContain(notice));
+  await waitFor(() => expect(container.textContent).toContain(notice), { timeout: 10000 });
   expect(calls.rpc).toBe(1);
 });

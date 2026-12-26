@@ -8,11 +8,11 @@
     "npm": ">=10.9.0"
   },
   "scripts": {
-    "dev": "./tools/scripts/dev.sh",
-    "dev:preset": "./tools/scripts/dev.preset.sh",
+    "dev": "node tools/scripts/copy-monaco.js && ./tools/scripts/dev.sh",
+    "dev:preset": "node tools/scripts/copy-monaco.js && ./tools/scripts/dev.preset.sh",
     "dev:preset:sync": "tsc -p ./tools/preset-sync/tsconfig.json && node ./tools/preset-sync/index.js",
-    "build": "next build",
-    "build:next": "./deploy/scripts/download_assets.sh ./public/assets/configs && yarn svg:build-sprite && ./deploy/scripts/make_envs_script.sh && next build",
+    "build": "node tools/scripts/copy-monaco.js && next build",
+    "build:next": "node tools/scripts/copy-monaco.js && ./deploy/scripts/download_assets.sh ./public/assets/configs && yarn svg:build-sprite && ./deploy/scripts/make_envs_script.sh && next build",
     "build:docker": "./tools/scripts/build.docker.sh",
     "start": "next start",
     "start:docker:local": "docker run -p 3000:3000 --env-file .env.local blockscout-frontend:local",
@@ -111,6 +111,7 @@
     "magic-bytes.js": "1.8.0",
     "mixpanel-browser": "2.67.0",
     "monaco-editor": "^0.34.1",
+    "monaco-runtime": "npm:monaco-editor@0.52.2",
     "next": "15.5.28",
     "next-themes": "0.4.4",
     "nextjs-routes": "^1.0.8",

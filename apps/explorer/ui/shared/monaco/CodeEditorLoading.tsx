@@ -6,9 +6,10 @@ import useThemeColors from './utils/useThemeColors';
 interface Props {
   className?: string;
   source: string;
+  failed?: boolean;
 }
 
-const CodeEditorLoading = ({ className, source }: Props) => {
+const CodeEditorLoading = ({ className, source, failed }: Props) => {
   const themeColors = useThemeColors();
 
   return (
@@ -28,6 +29,7 @@ const CodeEditorLoading = ({ className, source }: Props) => {
       m={ 0 }
       tabIndex={ 0 }
     >
+      { failed && <Box as="span" display="block" role="status" whiteSpace="normal" mb={ 2 }>The editor could not load. Showing plain text.</Box> }
       { source }
     </Box>
   );

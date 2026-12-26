@@ -6,7 +6,6 @@ function generateCspPolicy(isPrivateMode = false) {
     descriptors.app(isPrivateMode),
     // Exclude tracking/analytics sources in private mode
     isPrivateMode ? {} : descriptors.blockchainInteraction(),
-    descriptors.cloudFlare(),
     descriptors.flashblocks(),
     isPrivateMode ? {} : descriptors.googleAnalytics(),
     descriptors.googleFonts(),
@@ -16,7 +15,6 @@ function generateCspPolicy(isPrivateMode = false) {
     isPrivateMode ? {} : descriptors.marketplace(),
     descriptors.megaEth(),
     isPrivateMode ? {} : descriptors.mixpanel(),
-    descriptors.monaco(),
     descriptors.multichain(),
     isPrivateMode ? {} : descriptors.rollbar(),
     descriptors.rollup(),

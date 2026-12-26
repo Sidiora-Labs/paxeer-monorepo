@@ -1,6 +1,10 @@
 async function headers() {
   return [
     {
+      source: '/static/monaco/:version/:path*',
+      headers: [ { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' } ],
+    },
+    {
       source: '/icons/sprite.:hash([0-9a-f]{8}).svg',
       headers: [ { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' } ],
     },

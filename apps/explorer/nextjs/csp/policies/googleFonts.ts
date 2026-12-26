@@ -1,7 +1,12 @@
 import type CspDev from 'csp-dev';
 
+import config from 'configs/app';
+
 export function googleFonts(): CspDev.DirectiveDescriptor {
-  // we use Inter and Poppins in the app
+  const fonts = config.UI.fonts;
+  if (![ fonts.body, fonts.heading ].some((font) => font?.url?.startsWith('https://fonts.googleapis.com/'))) {
+    return {};
+  }
 
   return {
     'connect-src': [
