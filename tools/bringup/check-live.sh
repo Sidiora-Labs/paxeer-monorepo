@@ -275,7 +275,7 @@ Environment:
                        required by indexer, with no public node default
   CHECK_LIVE_GAS_RPC   node JSON-RPC URL at the root, chain id 125,
                        default https://api-mainnet-beta.paxeer.network;
-                       api1 through api14.mainnet-beta.paxeer.network also
+                       api1 through api14.mainnet-beta.paxeer.network (except api7) also
                        serve JSON-RPC at the root, with no router or /rpc
   CHECK_LIVE_GAS_RECEIPT_ATTEMPTS  receipt polls five seconds apart, default 36
 

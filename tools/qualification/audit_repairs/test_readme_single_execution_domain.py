@@ -76,7 +76,7 @@ def test_readme_two_domains_root_rpc_hosts_and_chain_probe():
     urls = re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC)
     public = [urlsplit(url) for url in urls if "mainnet-beta.paxeer.network" in url]
     assert public
-    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)}
+    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7}
     hosts.add("api-mainnet-beta.paxeer.network")
     for url in public:
         assert url.scheme == "https" and url.hostname in hosts

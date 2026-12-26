@@ -115,7 +115,7 @@ def test_readme_topology_public_rpc_hosts_are_root_urls_for_chain_125():
         assert fact in public_rpc, fact
     hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url)

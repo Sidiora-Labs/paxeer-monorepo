@@ -85,7 +85,7 @@ def test_readme_root_rpc_range_and_chain_125_request():
     }
     assert '# Expected result: "0x7d"' in blocks[0]
     assert argv[argv.index("-H") - 1] == "$PAXEER_RPC_URL"
-    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)}
+    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7}
     hosts.add("api-mainnet-beta.paxeer.network")
     urls = [urlsplit(url) for url in re.findall(
         r"https?://[^\s`<>)]+", source("docs/readme/PUBLIC-RPC.md")

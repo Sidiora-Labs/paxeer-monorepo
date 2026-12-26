@@ -18,7 +18,7 @@ IBC client state describes the counterparty chain being verified.
 
 The public Ethereum JSON-RPC uses the root URL of
 `https://api1.mainnet-beta.paxeer.network` through
-`https://api14.mainnet-beta.paxeer.network` and
+`https://api14.mainnet-beta.paxeer.network` (except `api7`) and
 `https://api-mainnet-beta.paxeer.network`. An Ethereum JSON-RPC response does not
 supply a Tendermint signed header and validator set. The HTTP provider in
 [`consensus/light`](../../../light/provider/http/http.go) instead needs the

@@ -74,6 +74,7 @@ def test_f22_one_bft_network_embeds_kernel_in_paxd():
 
 
 def test_f22_chain_125_probe_uses_numbered_node_root_urls():
+    assert "api7.mainnet-beta.paxeer.network" not in PUBLIC_RPC
     quickstart = section("Quick start: connect to chain 125")
     assert "Use `api1` through `api14.mainnet-beta.paxeer.network` or" in PUBLIC_RPC
     assert "`api-mainnet-beta.paxeer.network`, all at the root path." in PUBLIC_RPC
@@ -81,7 +82,7 @@ def test_f22_chain_125_probe_uses_numbered_node_root_urls():
     assert "Set `PAXEER_RPC_URL` to a node root URL" in quickstart
     allowed_hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     node_urls = [
         urlsplit(url) for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC)

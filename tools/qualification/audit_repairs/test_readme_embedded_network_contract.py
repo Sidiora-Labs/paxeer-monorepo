@@ -69,6 +69,7 @@ def test_doc_1_merged_paxd_network_programs_and_tenant_domains():
 
 
 def test_doc_1_public_root_rpc_and_chain_probe():
+    assert "api7.mainnet-beta.paxeer.network" not in PUBLIC_RPC
     quickstart = section("Quick start: connect to chain 125")
     for fact in (
         "Use `api1` through `api14.mainnet-beta.paxeer.network` or",
@@ -81,7 +82,7 @@ def test_doc_1_public_root_rpc_and_chain_probe():
         "compare `eth_blockNumber`",
     ))
     hosts = {"api-mainnet-beta.paxeer.network"} | {
-        f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)
+        f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7
     }
     urls = [urlsplit(url) for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC)]
     rpc_urls = [url for url in urls if url.hostname in hosts]

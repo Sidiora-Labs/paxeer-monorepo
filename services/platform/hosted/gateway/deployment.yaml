@@ -102,7 +102,7 @@ spec:
                  "https://api4.mainnet-beta.paxeer.network/",
                  "https://api5.mainnet-beta.paxeer.network/",
                  "https://api6.mainnet-beta.paxeer.network/",
-                 "https://api7.mainnet-beta.paxeer.network/",
+                 "https://api9.mainnet-beta.paxeer.network/",
                  "https://api8.mainnet-beta.paxeer.network/"]
             - name: LAYERX_GATEWAY_REDIS_URL
               valueFrom:

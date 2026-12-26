@@ -94,7 +94,7 @@ def test_doc_readme_root_rpc_probe_and_mirror_distinction():
     }
     assert argv[argv.index("-H") - 1] == "$PAXEER_RPC_URL"
     assert '# Expected result: "0x7d"' in blocks[0]
-    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)}
+    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7}
     hosts.add("api-mainnet-beta.paxeer.network")
     for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC):
         parsed = urlsplit(url)

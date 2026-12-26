@@ -90,7 +90,7 @@ def test_docs_root_readme_root_rpc_hosts_and_chain_probe():
     public = [urlsplit(url) for url in urls if "mainnet-beta.paxeer.network" in url]
     assert public
     allowed = {"api-mainnet-beta.paxeer.network"} | {
-        f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)
+        f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7
     }
     for url in public:
         assert url.scheme == "https" and url.hostname in allowed

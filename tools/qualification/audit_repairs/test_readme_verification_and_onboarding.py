@@ -89,7 +89,7 @@ def test_readme_retired_architecture_root_rpc():
             assert parsed.scheme == "https" and parsed.path in ("", "/")
             assert parsed.hostname in {
                 "api-mainnet-beta.paxeer.network",
-                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
             }
     assert 'if path == "" {\n\t\treturn r.URL.Path == "/"' in source("rpc/rpcstack.go")
 

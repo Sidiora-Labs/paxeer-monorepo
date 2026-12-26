@@ -75,6 +75,7 @@ def test_root_network_description_integrates_kernel_and_bft_finality():
 
 
 def test_root_network_description_public_rpc_and_chain_probe():
+    assert "api7.mainnet-beta.paxeer.network" not in PUBLIC_RPC
     quickstart = section("Quick start: connect to chain 125")
     assert_facts(quickstart, (
         "Send HTTPS JSON-RPC requests to the root path without a route suffix",
@@ -85,7 +86,7 @@ def test_root_network_description_public_rpc_and_chain_probe():
     assert "api14.mainnet-beta.paxeer.network" in PUBLIC_RPC
     allowed_hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url)
@@ -94,7 +95,7 @@ def test_root_network_description_public_rpc_and_chain_probe():
     ]
     assert {url.hostname for url in urls} == {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     for url in urls:
         assert url.scheme == "https"

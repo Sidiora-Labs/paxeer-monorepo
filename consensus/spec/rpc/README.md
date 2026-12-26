@@ -18,7 +18,7 @@ Paxeer mainnet-beta uses EVM chain ID 125 (`0x7d`).
 The LayerX kernel runs inside every `paxd` node, executes each transaction when it arrives, assigns the next position in one global sequence, returns a signed execution receipt and builds each block; validators check that block and commit it.
 A receipt is final once its block
 is committed. The public JSON-RPC endpoints are HTTPS at the **root path** of
-`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network` and
+`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network` (except `api7`) and
 `api-mainnet-beta.paxeer.network`. They expose the node namespaces `debug`,
 `echo`, `eth`, `net`, `pax`, `test` and `txpool`. For example:
 

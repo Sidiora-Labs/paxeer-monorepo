@@ -102,7 +102,7 @@ def test_doc_root_readme_root_rpc_and_chain_probe():
     assert '# Expected result: "0x7d"' in blocks[0]
     allowed_hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC):
         parsed = urlsplit(url)

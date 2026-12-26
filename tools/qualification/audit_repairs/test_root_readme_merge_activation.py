@@ -98,7 +98,7 @@ def test_f15_root_rpc_hosts_and_chain_probe():
             assert not parsed.query and not parsed.fragment
             assert parsed.hostname in {
                 "api-mainnet-beta.paxeer.network",
-                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
             }
     assert 'if path == "" {\n\t\treturn r.URL.Path == "/"' in source("rpc/rpcstack.go")
     assert "gateway contract does not establish method availability at public node URLs" in quickstart

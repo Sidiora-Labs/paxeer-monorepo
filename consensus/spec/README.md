@@ -40,7 +40,7 @@ distinguishes the implemented lifecycle from the retained upstream ABCI++ draft.
 
 Public Ethereum JSON-RPC uses the root HTTPS path, for example
 `https://api1.mainnet-beta.paxeer.network`. The public node names are
-`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network`,
+`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network` (except `api7`),
 and `api-mainnet-beta.paxeer.network`. These endpoints serve chain ID 125;
 `eth_chainId` returns `0x7d`. The consensus engine's internal RPC routes and peer
 transport are different interfaces from the public Ethereum JSON-RPC surface.

@@ -96,7 +96,7 @@ def test_doc_01_chain_125_root_rpc_hosts_and_request():
         assert fact in quickstart + RPC_REFERENCE, fact
     allowed_hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = re.findall(r"https?://[^\s`<>)]+", RPC_REFERENCE)
     public_urls = [urlsplit(url) for url in urls if "mainnet-beta.paxeer.network" in url]

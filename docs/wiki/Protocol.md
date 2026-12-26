@@ -34,7 +34,7 @@ a tenant does not require a separately deployed chain infrastructure.
 The public JSON-RPC listener is at the root of
 `https://api-mainnet-beta.paxeer.network`. The numbered node hosts run from
 `api1.mainnet-beta.paxeer.network` through
-`api14.mainnet-beta.paxeer.network`, also at the root. An `eth_chainId` read
+`api14.mainnet-beta.paxeer.network` (except `api7`), also at the root. An `eth_chainId` read
 returns `0x7d`. The node's HTTP registration includes `debug`, `echo`, `eth`,
 `net`, `pax`, `pax2`, `px`, `txpool` and `web3`; method availability also depends
 on node configuration. The `test` namespace requires explicit enablement on a

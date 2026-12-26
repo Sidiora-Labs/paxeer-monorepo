@@ -24,7 +24,7 @@ curl --fail-with-body --silent --show-error --max-time 30 "$RPC_URL" \
 
 Require `result` to be `"0x7d"` before signing. The other public node names
 are `https://api1.mainnet-beta.paxeer.network` through
-`https://api14.mainnet-beta.paxeer.network`, also at the root path. Compare
+`https://api14.mainnet-beta.paxeer.network` (except `api7`), also at the root path. Compare
 `eth_blockNumber` when choosing a current node. A lagging or unavailable node
 does not establish that a transaction failed.
 

@@ -26,7 +26,7 @@ curl --fail-with-body --silent --show-error "$RPC_URL" \
 
 The expected result is `"0x7d"`. Other public node names are
 `api1.mainnet-beta.paxeer.network` through
-`api14.mainnet-beta.paxeer.network`, also at the root path. Check chain ID
+`api14.mainnet-beta.paxeer.network` (except `api7`), also at the root path. Check chain ID
 before signing. Use integer base units for amounts and fee limits.
 
 The node serves the `px` account, history and capability reads at the root.

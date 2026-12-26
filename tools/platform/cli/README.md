@@ -66,7 +66,7 @@ on your PATH. A configured `CARGO_TARGET_DIR` changes the output location.
 The public JSON-RPC endpoints are HTTPS URLs at the **root path**, including
 `https://api-mainnet-beta.paxeer.network/` and the numbered hosts
 `https://api1.mainnet-beta.paxeer.network/` through
-`https://api14.mainnet-beta.paxeer.network/`. For example, a direct node read is:
+`https://api14.mainnet-beta.paxeer.network/` (except `api7`). For example, a direct node read is:
 
 ```bash
 export RPC_URL=https://api1.mainnet-beta.paxeer.network/

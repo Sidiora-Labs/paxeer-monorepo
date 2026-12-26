@@ -178,7 +178,7 @@ pub struct StartupConfig {
     pub network_id: u32,
     /// Set `node_endpoint` / `LAYERX_NODE_ENDPOINT` to the node root. The documented
     /// mainnet default is `https://api1.mainnet-beta.paxeer.network`/ (api2 through
-    /// api14 are alternatives). Explicit configuration remains required.
+    /// api14 except api7 are alternatives). Explicit configuration remains required.
     pub node_endpoint: String,
     pub expected_chain_id: u64,
     pub tenants: BTreeSet<TenantId>,

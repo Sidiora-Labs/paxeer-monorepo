@@ -80,6 +80,7 @@ def test_finding_22_overview_is_one_embedded_paxd_bft_network():
 
 
 def test_finding_22_public_rpc_hosts_and_chain_probe_use_the_root():
+    assert "api7.mainnet-beta.paxeer.network" not in PUBLIC_RPC
     quickstart = section("Quick start: connect to chain 125")
     assert_facts(quickstart, (
         "Send HTTPS JSON-RPC requests to the root path without a route suffix",
@@ -98,7 +99,7 @@ def test_finding_22_public_rpc_hosts_and_chain_probe_use_the_root():
     assert '# Expected result: "0x7d"' in examples[0]
     allowed = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url)

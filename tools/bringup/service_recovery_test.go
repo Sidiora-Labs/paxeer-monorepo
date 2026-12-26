@@ -283,7 +283,7 @@ func TestArchiveUnpublishedNames(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if len(i.Nodes) != 14 || len(strings.Fields(names)) != 14 {
+	if len(i.Nodes) != 13 || len(strings.Fields(names)) != 13 {
 		t.Fatal("unexpected maintained node inventory")
 	}
 	for _, name := range strings.Fields(names) {

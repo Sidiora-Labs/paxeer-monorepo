@@ -76,7 +76,7 @@ def test_doc_root_public_rpc_hosts_and_chain_probe():
     seen = set()
     allowed = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC):
         parsed = urlsplit(url)
@@ -88,7 +88,7 @@ def test_doc_root_public_rpc_hosts_and_chain_probe():
             seen.add(parsed.hostname)
     assert seen == {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     example, = blocks(quickstart, "sh")
     argv = shlex.split(example.replace("\\\n", " "), comments=True)

@@ -16,7 +16,7 @@ This page describes the native connection and migration path first, then the TLS
 | EVM chain ID | `125`, returned by `eth_chainId` as `0x7d` |
 | Cosmos chain ID | `hyperpax_125-1` |
 | Public HTTPS JSON-RPC | `https://api-mainnet-beta.paxeer.network/` |
-| Individual node names | `api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network`, using HTTPS at `/` |
+| Individual node names | `api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network` (except `api7`), using HTTPS at `/` |
 
 `modules/evm/config/config.go` declares the mapping between `hyperpax_125-1` and EVM chain ID `125`. Check `eth_chainId` before signing or submitting a transaction, and refuse an endpoint that reports another chain.
 

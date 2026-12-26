@@ -80,7 +80,7 @@ def test_merged_network_public_rpc_hosts_and_chain_probe():
     assert "Send HTTPS JSON-RPC requests to the root path without a route suffix" in quickstart
     assert "Set `PAXEER_RPC_URL` to a node root URL" in quickstart
     hosts = {"api-mainnet-beta.paxeer.network"} | {
-        f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)
+        f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7
     }
     urls = re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC)
     public_urls = [urlsplit(url) for url in urls if urlsplit(url).hostname in hosts]

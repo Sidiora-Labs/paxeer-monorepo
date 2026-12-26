@@ -99,7 +99,7 @@ def test_embedded_paxd_root_rpc_hosts_and_chain_probe_are_unambiguous():
         assert url.scheme == "https"
         assert url.hostname in {
             "api-mainnet-beta.paxeer.network",
-            *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+            *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
         }
         assert url.path in ("", "/")
         assert not url.query and not url.fragment

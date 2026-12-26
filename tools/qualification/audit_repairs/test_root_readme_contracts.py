@@ -103,7 +103,7 @@ def test_root_rpc_hosts_chain_probe_and_library_mirror():
             assert parsed.scheme == "https" and parsed.path in ("", "/")
             assert parsed.hostname in {
                 "api-mainnet-beta.paxeer.network",
-                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
             }
     stack = source("rpc/rpcstack.go")
     assert 'if path == "" {\n\t\treturn r.URL.Path == "/"' in stack

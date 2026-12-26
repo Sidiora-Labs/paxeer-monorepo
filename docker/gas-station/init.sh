@@ -29,7 +29,7 @@ need() {
 }
 uint='[0-9]+'
 addr='0x[0-9a-fA-F]{40}'
-# Node-root default; api2 through api14.mainnet-beta.paxeer.network are alternatives.
+# Node-root default; api2 through api14.mainnet-beta.paxeer.network (except api7) are alternatives.
 GAS_STATION_ENDPOINTS="${GAS_STATION_ENDPOINTS-https://api1.mainnet-beta.paxeer.network/}"
 need GAS_STATION_LISTEN '\[::\]:[0-9]+'
 need GAS_STATION_CHAIN_ID "$uint"

@@ -22,6 +22,7 @@ curl -s https://api-mainnet-beta.paxeer.network \
 
 Use `api1` through `api14.mainnet-beta.paxeer.network` or
 `api-mainnet-beta.paxeer.network`, all at the root path.
+`api7` is not public.
 
 | Node | HTTPS JSON-RPC | WebSocket |
 | --- | --- | --- |
@@ -32,7 +33,6 @@ Use `api1` through `api14.mainnet-beta.paxeer.network` or
 | 4 | `https://api4.mainnet-beta.paxeer.network` | `wss://api4.mainnet-beta.paxeer.network` |
 | 5 | `https://api5.mainnet-beta.paxeer.network` | `wss://api5.mainnet-beta.paxeer.network` |
 | 6 | `https://api6.mainnet-beta.paxeer.network` | `wss://api6.mainnet-beta.paxeer.network` |
-| 7 | `https://api7.mainnet-beta.paxeer.network` | `wss://api7.mainnet-beta.paxeer.network` |
 | 8 | `https://api8.mainnet-beta.paxeer.network` | `wss://api8.mainnet-beta.paxeer.network` |
 | 9 | `https://api9.mainnet-beta.paxeer.network` | `wss://api9.mainnet-beta.paxeer.network` |
 | 10 | `https://api10.mainnet-beta.paxeer.network` | `wss://api10.mainnet-beta.paxeer.network` |
@@ -42,7 +42,7 @@ Use `api1` through `api14.mainnet-beta.paxeer.network` or
 | 14 | `https://api14.mainnet-beta.paxeer.network` | `wss://api14.mainnet-beta.paxeer.network` |
 
 **Retention:** `api2.mainnet-beta.paxeer.network` is the archive node and keeps
-full history; the other thirteen numbered nodes prune. Historical queries
+full history; the other twelve numbered nodes prune. Historical queries
 depend on the node's retained state and receipt availability. Send historical
 receipt and state queries to
 `https://api2.mainnet-beta.paxeer.network` at the root path, on EVM chain ID 125.
@@ -56,8 +56,8 @@ Names are numbered, not ranked. Pick any one and fall back to another if it
 stops answering; compare `eth_blockNumber` across two names when you need the
 newest head.
 
-WebSocket upgrades for `api-mainnet-beta.paxeer.network` and the fourteen
-numbered hosts `api1` through `api14.mainnet-beta.paxeer.network` are served at
+WebSocket upgrades for `api-mainnet-beta.paxeer.network` and the thirteen
+numbered hosts listed above are served at
 the root of each host, the same path as JSON-RPC.
 
 ## Usage

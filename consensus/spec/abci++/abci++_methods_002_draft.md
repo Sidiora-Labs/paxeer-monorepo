@@ -15,7 +15,7 @@ The LayerX kernel runs inside every `paxd` node, executes each transaction when 
 is final when its block is committed. The methods below are internal Go calls,
 not public JSON-RPC methods. Public JSON-RPC uses the root path on the node
 hosts `api1.mainnet-beta.paxeer.network` through
-`api14.mainnet-beta.paxeer.network` and `api-mainnet-beta.paxeer.network`.
+`api14.mainnet-beta.paxeer.network` (except `api7`) and `api-mainnet-beta.paxeer.network`.
 
 ## Current interface and mode applicability
 

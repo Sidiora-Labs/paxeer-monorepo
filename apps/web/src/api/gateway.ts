@@ -18,7 +18,7 @@ const HASH = /^0x[0-9a-fA-F]{64}$/u;
 
 export const HISTORY_PAGE_LIMIT = 25;
 
-/** LAYERX_NODE_ENDPOINT uses a node root, default api1; api2 through api14 are alternatives. */
+/** LAYERX_NODE_ENDPOINT uses a node root, default api1; api2 through api14 (except api7) are alternatives. */
 export const DEFAULT_NODE_ENDPOINT = "https://api1.mainnet-beta.paxeer.network/";
 
 const NODE_METHODS: ReadonlySet<string> = new Set([

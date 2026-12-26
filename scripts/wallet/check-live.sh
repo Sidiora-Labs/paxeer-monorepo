@@ -9,7 +9,7 @@ Checks a deployed wallet service against its live answers.
 
 endpoint  posts eth_chainId and the served px_ reads to the node root at
           CHECK_LIVE_NODE_RPC_URL, default https://api1.mainnet-beta.paxeer.network/.
-          api2 through api14.mainnet-beta.paxeer.network are alternate nodes.
+          api2 through api14.mainnet-beta.paxeer.network (except api7) are alternate nodes.
           The URL must name the root, without the retired /rpc suffix.
           Each result names its owner and URL. CHECK_LIVE_HOSTED_RPC_URL is
           retained for hosted operations; endpoint mode does not call it.

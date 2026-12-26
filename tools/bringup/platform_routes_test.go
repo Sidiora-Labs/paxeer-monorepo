@@ -612,7 +612,7 @@ func TestDocsNamePolicy(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if len(inventory.Nodes) != 14 || !allowed["api-mainnet-beta.paxeer.network"] || !allowed["mainnet-beta.paxeer.network"] || allowed["api15.mainnet-beta.paxeer.network"] || allowed["api16.mainnet-beta.paxeer.network"] {
+	if len(inventory.Nodes) != 13 || !allowed["api-mainnet-beta.paxeer.network"] || !allowed["mainnet-beta.paxeer.network"] || allowed["api15.mainnet-beta.paxeer.network"] || allowed["api16.mainnet-beta.paxeer.network"] {
 		t.Fatal("merged public-name set differs")
 	}
 	var text strings.Builder

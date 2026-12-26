@@ -14,7 +14,7 @@ Accounts use `pax1...` Bech32 addresses; validators use `paxvaloper1...`.
 These SDK commands and gRPC queries use the node's configured SDK services.
 Paxeer mainnet-beta's public EVM JSON-RPC uses chain id 125 (`0x7d`) at the root of
 `https://api1.mainnet-beta.paxeer.network` through
-`https://api14.mainnet-beta.paxeer.network`, and
+`https://api14.mainnet-beta.paxeer.network` (except `api7`), and
 `https://api-mainnet-beta.paxeer.network`. Those addresses do not imply public
 exposure of the SDK gRPC or REST services. Configure the CLI's node connection and
 SDK chain-id string for your network; the EVM numeric chain id is not a substitute

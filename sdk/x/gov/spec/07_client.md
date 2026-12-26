@@ -12,7 +12,7 @@ Governance queries and transactions use `paxd` and the
 The LayerX kernel runs inside every `paxd` node, executes each transaction when it arrives, assigns the next position in one global sequence, returns a signed execution receipt and builds each block; validators check that block and commit it. A receipt is final when its block is committed. Its public EVM
 JSON-RPC uses chain ID `125` (`0x7d`) and the root path of
 `https://api1.mainnet-beta.paxeer.network/` through
-`https://api14.mainnet-beta.paxeer.network/`, and
+`https://api14.mainnet-beta.paxeer.network/` (except `api7`), and
 `https://api-mainnet-beta.paxeer.network/`. The Cosmos CLI, gRPC and REST examples
 below require the corresponding node services; these public EVM URLs do not
 establish that those services are exposed there.

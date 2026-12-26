@@ -97,7 +97,7 @@ def test_public_rpc_urls_and_chain_probe_use_the_root():
     ))
     hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     public_urls = []
     for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC):

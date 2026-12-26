@@ -107,7 +107,7 @@ def test_readme_separate_daemon_root_rpc():
     assert urls
     allowed_hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     for url in urls:
         assert url.scheme == "https" and url.hostname in allowed_hosts

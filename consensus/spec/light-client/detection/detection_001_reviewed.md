@@ -40,7 +40,7 @@ classic detector verifies Autobahn blocks or implements Autobahn recovery.
 
 The public EVM JSON-RPC is served at the root path of
 `https://api-mainnet-beta.paxeer.network` and the numbered
-`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network`
+`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network` (except `api7`)
 nodes, with chain ID 125. See the [public RPC reference][public-rpc]. Those
 `eth_` calls are distinct from the engine's classic light-block and evidence
 methods. The consensus header's string `ChainID`, used in signature checks,

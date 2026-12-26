@@ -49,7 +49,7 @@ def test_finding_61_public_root_hosts_and_chain_probe():
     urls = re.findall(r"https://api[^\s`\\]+", RPC_REFERENCE)
     assert set(urls) == {
         "https://api-mainnet-beta.paxeer.network",
-        *(f"https://api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"https://api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     assert (
         "Use `api1` through `api14.mainnet-beta.paxeer.network` or"

@@ -106,7 +106,7 @@ def test_root_rpc_hosts_and_chain_probe_are_current():
         assert fact in public_rpc, fact
     hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url)

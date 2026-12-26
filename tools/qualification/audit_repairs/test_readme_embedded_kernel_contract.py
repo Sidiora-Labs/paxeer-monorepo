@@ -96,7 +96,7 @@ def test_f048_root_rpc_chain_probe_and_mirror_boundary():
         "$PAXEER_RPC_URL"
     ]
     allowed = {"api-mainnet-beta.paxeer.network"} | {
-        f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)
+        f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7
     }
     for url in re.findall(r"https?://[^\s`<>)]+", RPC_REFERENCE):
         parsed = urlsplit(url)

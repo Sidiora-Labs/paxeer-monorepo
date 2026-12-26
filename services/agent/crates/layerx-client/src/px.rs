@@ -1,7 +1,7 @@
 //! Node-root reads and explicitly configured hosted service operations.
 //!
 //! The recommended mainnet endpoint is `https://api1.mainnet-beta.paxeer.network/`;
-//! api2 through api14 serve the same root interface. Each read crosses the
+//! api2 through api14 (except api7) serve the same root interface. Each read crosses the
 //! transport again. Registration and funding require a separate hosted endpoint.
 
 use serde_json::{json, Map, Value};
