@@ -5,7 +5,7 @@ This directory holds the Next.js shell for published `.pax` sites on the Paxeer 
 ## Site liveness
 
 Kit 0.1.0 proved only the last digest. Subnames can retain that digest
-indefinitely after expiry, sale or re-registration. The shell uses 0.2.2
+indefinitely after expiry, sale or re-registration. The shell uses 0.2.3
 to check the digest, expiry plus grace, node versions, stored parents and
 the native or unset resolver against one committed state. Trust the configured
 consensus endpoint and keep the server clock accurate. The shell refuses
@@ -13,7 +13,7 @@ proofs over 600 seconds behind its clock with 503 `chain_behind`.
 Ended names return 410 `name_ended`, detached names 410 `parent_changed_hands`,
 missing sites 404 `name_has_no_site`, and inactive networks 503 `names_not_active`.
 The wildcard covers a single label before `.pax`. Subnames get an explanation
-instead of a site. DNS names are case insensitive. The chain accepts names
+instead of a site. DNS names are case insensitive and may end with a single dot. The chain accepts names
 beginning with `xn--`, but this server refuses them with 400 `idn_name`
 because browsers can display them as different letters. The shell also
 rejects encoded slashes and paths longer than 4096 characters.
@@ -23,9 +23,16 @@ name, or a retry link for a temporary failure. HTML requests and the
 verification form have a 14-second deadline. JSON clients retain
 the kit's full proof retry window, including 503 `proof_rate_limited` after
 a minute of refusals. Simultaneous requests for the same name share one
-pending proof per process. A verified resolution can be reused for up to
-five seconds from its proven time. A change can therefore take about five
-seconds to appear. Refusals and errors are never cached. The server checks
+pending proof. If all visitors leave, the read continues up to the kit's
+60-second deadline. Try again on the same server while the read is running
+to join it. Each proof map holds at most 64 pending reads. At capacity,
+new names get a retryable 503 while existing reads can still be joined.
+
+A completed verified resolution can be reused for up to five seconds from
+its proven time. A visitor who joins a pending read can see the state from
+earlier in that read, even if more than five seconds have passed. The
+14-second limit bounds each page's wait, not the age of the state it sees.
+Refusals and errors are never cached. The server checks
 content hashes on every request and checks the end time again before
 sending files. HTTP responses use `Cache-Control: no-store`.
 

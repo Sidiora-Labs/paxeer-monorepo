@@ -145,3 +145,22 @@ test('final refusals identify the escaped name and lead back to the configured c
   assert.match(message, /shxsite\.pax/);
   assert.match(message, /Check another name/);
 });
+
+test('one final DNS dot preserves the name and the configured port', () => {
+  assert.equal(nameForHost('KXTSITE.PAX.LOCALHOST.:8080', domain), 'kxtsite.pax');
+  assert.equal(nameForHost('kxtsite.pax.localhost.', 'localhost'), 'kxtsite.pax');
+  assert.equal(nameForHost('kxtsite.pax.localhost:8080', 'localhost.:8080'), 'kxtsite.pax');
+  assert.equal(nameForHost('kxtsite.pax.localhost.:8081', domain), null);
+  assert.equal(nameForHost('kxtsite.pax.localhost..:8080', domain), null);
+  assert.equal(nameForHost('kxtsite.pax.localhost:8080.', domain), null);
+});
+
+test('a full proof map gives visitors a retryable 503', async () => {
+  const { ProofCapacityError } = await import('../src/lib/proofs.ts');
+  const response = await serve(new Request(url, { headers: { accept: 'text/html' } }), {
+    ...deps,
+    resolve: async () => { throw new ProofCapacityError(); },
+  });
+  assert.equal(response.status, 503);
+  assert.match(await response.text(), /busy.*Try again/s);
+});

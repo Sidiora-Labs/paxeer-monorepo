@@ -1,4 +1,5 @@
 import { answers, nameProblem, refusalPage, wantsPage } from './answers.ts';
+import { ProofCapacityError } from './proofs.ts';
 import { createHash } from 'node:crypto';
 import {
   parseManifest,
@@ -21,10 +22,14 @@ export type ServeDependencies = {
   fetch: typeof globalThis.fetch;
 };
 
+function normalizeHost(host: string) {
+  return host.toLowerCase().replace(/^([^:]+)\.(:[0-9]+)?$/, '$1$2');
+}
+
 export function siteForHost(host: string, shellDomain: string): string | null {
-  const domain = shellDomain.toLowerCase();
+  const domain = normalizeHost(shellDomain);
   if (!/^[a-z0-9.-]+(?::[0-9]+)?$/.test(domain)) return null;
-  const normalized = host.toLowerCase();
+  const normalized = normalizeHost(host);
   if (!normalized.endsWith(`.${domain}`)) return null;
   const name = normalized.slice(0, -domain.length - 1);
   return name === 'pax' || name.endsWith('.pax') ? name : null;
@@ -110,6 +115,7 @@ export async function serve(request: Request, deps: ServeDependencies): Promise<
   } catch (error) {
     if (signal.aborted && signal.reason?.name === 'TimeoutError') return failure(503, 'verification_timeout');
     if (error instanceof ChainIdError) return failure(502, error.code, error.message);
+    if (error instanceof ProofCapacityError) return failure(503, 'verification_busy');
     if (error instanceof ProofRateLimitError) return failure(503, error.code, error.message);
     return failure(502, 'resolution_failed');
   }

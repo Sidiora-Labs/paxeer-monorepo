@@ -11,6 +11,7 @@ export const answers = {
   chain_behind: 'The network data is too old to verify this site.',
   proof_rate_limited: 'The name service is limiting proof requests.',
   verification_timeout: 'The name service took too long to verify this site.',
+  verification_busy: 'The name service is busy. Please try again.',
   wrong_chain: 'The name service is connected to the wrong network.',
   resolution_failed: 'The name service could not verify this site.',
   invalid_resolution: 'The name service returned an invalid result.',

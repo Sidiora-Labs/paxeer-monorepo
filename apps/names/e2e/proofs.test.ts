@@ -51,7 +51,7 @@ test('refusals and errors leave no cached answer', async () => {
   assert.equal(await read('site', async () => site), site);
 });
 
-test('readers share one in-flight proof and cancel only when the last reader leaves', async () => {
+test('readers share one in-flight proof and release it on settlement', async () => {
   const read = shareProofs(() => 101_000);
   const pending = Promise.withResolvers<DetailedResolution>();
   let calls = 0;
@@ -71,11 +71,59 @@ test('readers share one in-flight proof and cancel only when the last reader lea
   pending.resolve(site);
   assert.equal(await second, site);
   const last = new AbortController();
+  const work = Promise.withResolvers<DetailedResolution>();
   const alone = read('other', (signal) => {
     shared = signal;
-    return new Promise(() => {});
+    return work.promise;
   }, last.signal);
   last.abort();
   await assert.rejects(alone, { name: 'AbortError' });
+  assert.equal(shared?.aborted, false);
+  const next = read('other', async () => assert.fail('started a duplicate read'));
+  work.resolve(site);
+  assert.equal(await next, site);
   assert.equal(shared?.aborted, true);
+});
+
+test('a retry after the page deadline joins one continuing read', async () => {
+  let now = 100_000;
+  const read = shareProofs(() => now);
+  const pending = Promise.withResolvers<DetailedResolution>();
+  let calls = 0;
+  const load = (signal: AbortSignal) => {
+    calls++;
+    signal.addEventListener('abort', () => pending.reject(signal.reason), { once: true });
+    return pending.promise;
+  };
+  const page = new AbortController();
+  const first = read('site', load, page.signal);
+  now += 14_000;
+  page.abort(new DOMException('Timeout', 'TimeoutError'));
+  await assert.rejects(first, { name: 'TimeoutError' });
+  const retry = read('site', load);
+  assert.equal(calls, 1);
+  pending.resolve(site);
+  assert.equal(await retry, site);
+  // Already too old to keep once the in-flight read has settled.
+  assert.equal(await read('site', async () => { calls++; return site; }), site);
+  assert.equal(calls, 2);
+});
+
+test('a full pending map admits retries and releases space after failure', async () => {
+  const read = shareProofs(() => 101_000);
+  const pending = Promise.withResolvers<DetailedResolution>();
+  let calls = 0;
+  const load = () => { calls++; return pending.promise; };
+  for (let i = 0; i < 64; i++) {
+    const page = new AbortController();
+    const first = read(String(i), load, page.signal);
+    page.abort();
+    await assert.rejects(first, { name: 'AbortError' });
+  }
+  await assert.rejects(read('extra', async () => site), /Too many pending proofs/);
+  const retry = read('0', load);
+  assert.equal(calls, 64);
+  pending.reject(new Error('offline'));
+  await assert.rejects(retry, /offline/);
+  assert.equal(await read('extra', async () => site), site);
 });
