@@ -10,6 +10,7 @@ import { VERIFIED_CONTRACTS_COUNTERS } from 'stubs/contract';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { StatCard } from 'ui/shared/scan';
+import { isPaxscanStats } from 'ui/stats/useStatsService';
 
 const VerifiedContractsCounters = () => {
   const multichainContext = useMultichainContext();
@@ -39,7 +40,7 @@ const VerifiedContractsCounters = () => {
     </Skeleton>
   );
 
-  const verifiedLabel = chainConfig.features.stats.isEnabled ? (
+  const verifiedLabel = chainConfig.features.stats.isEnabled && !isPaxscanStats ? (
     <Link data-touch-inline href={ route({
       pathname: '/stats/[id]',
       query: { id: 'verifiedContractsGrowth', ...(multichainContext?.chain.id ? { chain_id: multichainContext.chain.id } : {}) },

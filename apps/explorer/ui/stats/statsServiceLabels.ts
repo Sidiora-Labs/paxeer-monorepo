@@ -26,3 +26,19 @@ export function getStatsCounterTitle(counter: stats.Counter): string {
 export function getStatsChartTitle(chart: stats.LineChartInfo): string {
   return CHART_TITLES[chart.id] || chart.title;
 }
+
+const COUNTERS = new Set([ 'totalAccounts', 'totalTokens', 'totalNativeCoinTransfers', 'completedTxns', 'lastNewVerifiedContracts' ]);
+const LINES = new Set([
+  'accountsGrowth', 'activeAccounts', 'newAccounts', 'averageTxnFee', 'txnsFee', 'newBlocks', 'averageBlockSize',
+  'newNativeCoinTransfers', 'averageGasLimit', 'averageGasPrice', 'averageGasUsed', 'networkUtilization', 'newVerifiedContracts',
+]);
+
+export function selectServiceCounters(counters: Array<stats.Counter> = []) {
+  return counters.filter(({ id, value }, index) => COUNTERS.has(id) && value?.trim() && Number.isFinite(Number(value)) &&
+    counters.findIndex(counter => counter.id === id) === index);
+}
+
+// An unresolved explorer request is not evidence that the EVM series is missing.
+export function showServiceLine(id: string, hasDailyEvm?: boolean) {
+  return LINES.has(id) || (id === 'newTxns' && hasDailyEvm === false);
+}

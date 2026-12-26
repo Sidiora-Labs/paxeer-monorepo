@@ -1,6 +1,8 @@
 import { Box, chakra, Flex } from '@chakra-ui/react';
+import { useIsFetching } from '@tanstack/react-query';
 import React from 'react';
 
+import useApiQuery from 'lib/api/useApiQuery';
 import useEtherscanRedirects from 'lib/router/useEtherscanRedirects';
 import IconSvg from 'ui/shared/IconSvg';
 import { ExpandCard, TitleRow } from 'ui/shared/scan';
@@ -12,11 +14,34 @@ import NumberWidgetsList from '../stats/NumberWidgetsList';
 import RecentBlocks from '../stats/RecentBlocks';
 import StatsFilters from '../stats/StatsFilters';
 import useStats from '../stats/useStats';
-import useStatsService from '../stats/useStatsService';
+import useStatsService, { isPaxscanStats } from '../stats/useStatsService';
+
+function ServiceNotice({ failed }: { failed: boolean }) {
+  const pending = useIsFetching({ predicate: query => String(query.queryKey[0]).startsWith('stats:') }) > 0;
+  const [ slow, setSlow ] = React.useState(false);
+  React.useEffect(() => {
+    if (!pending) {
+      setSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlow(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, [ pending ]);
+
+  if (!failed && !slow) return null;
+  return (
+    <Box role="status" color="text.muted" fontSize="sm" mt={ 3 }>
+      { failed ? 'Some statistics are temporarily unavailable.' : 'Loading additional statistics…' }
+    </Box>
+  );
+}
 
 const Stats = () => {
   const hasStatsService = useStatsService();
+  const counters = useApiQuery('stats:counters', { queryOptions: { enabled: isPaxscanStats, throwOnError: false } });
   const {
+    serviceError,
+    onLineError,
     isPlaceholderData,
     isError,
     sections,
@@ -98,7 +123,8 @@ const Stats = () => {
           <chakra.span data-section-title>{ STATS_OVERVIEW_SECTION.title }</chakra.span>
         </chakra.h2>
         <NetworkStatsHero/>
-        <NumberWidgetsList/>
+        <NumberWidgetsList counters={ counters.data?.counters }/>
+        { isPaxscanStats && <ServiceNotice failed={ counters.isError || serviceError }/> }
       </Box>
 
       <StatsFilters
@@ -140,6 +166,7 @@ const Stats = () => {
       </chakra.nav>
 
       <ChartsWidgetsList
+        onLineError={ isPaxscanStats ? onLineError : undefined }
         initialFilterQuery={ initialFilterQuery }
         isError={ isError }
         isPlaceholderData={ isPlaceholderData }

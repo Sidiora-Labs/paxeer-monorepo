@@ -8,7 +8,7 @@ import { formatCount } from 'lib/formatMarket';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import { ScanStatCard } from 'ui/shared/scan';
 
-import useStatsService from './useStatsService';
+import useStatsService, { isPaxscanStats } from './useStatsService';
 
 export function getNetworkCounter(counters: Array<stats.Counter> | undefined, label: string): string | undefined {
   const counter = counters?.find((item) => item.title.toLowerCase() === label.toLowerCase());
@@ -19,8 +19,8 @@ export function getNetworkCounter(counters: Array<stats.Counter> | undefined, la
 }
 
 const NetworkStatsHero = () => {
-  const hasStatsService = useStatsService();
-  const counters = useApiQuery('stats:counters', { queryOptions: { enabled: hasStatsService } });
+  const hasStatsService = useStatsService() && !isPaxscanStats;
+  const counters = useApiQuery('stats:counters', { queryOptions: { enabled: hasStatsService, ...(isPaxscanStats && { throwOnError: false }) } });
   const stats = useApiQuery('general:stats', { queryOptions: { refetchOnMount: false } });
 
   const data = stats.data;
