@@ -300,16 +300,20 @@ bringup_inspect() {
 
 rpc_inventory="$repo_root/docs/readme/PUBLIC-RPC.md"
 rpc_names=()
+rpc_numbers=()
 node_endpoints=()
 rpc_public_names=()
 load_rpc_inventory() {
-	local names endpoints
-	names="$(bringup_inspect rpc-names "$rpc_inventory")" || return 1
+	local endpoints
 	endpoints="$(bringup_inspect node-endpoints "$rpc_inventory")" || return 1
-	mapfile -t rpc_names <<<"$names"
 	mapfile -t node_endpoints <<<"$endpoints"
-	mapfile -t rpc_public_names < <(printf '%s\n' "${node_endpoints[@]#https://}")
+	rpc_public_names=("${node_endpoints[@]#https://}")
+	# node-endpoints puts the canonical alias first.
+	rpc_names=("${rpc_public_names[@]:1}")
 	rpc_name_count="${#rpc_names[@]}"
+	[ "$rpc_name_count" -gt 0 ] || return 1
+	rpc_numbers=("${rpc_names[@]%%.*}")
+	rpc_numbers=("${rpc_numbers[@]#api}")
 	rpc_domain="${rpc_names[0]#*.}"
 }
 
@@ -584,17 +588,17 @@ check_rpc_nodes() {
 	# eaten by the chain advancing between one request and the next.
 	polls="$(mktemp -d)"
 	trap 'rm -rf "$polls"' EXIT
-	for n in $(seq 1 "$rpc_name_count"); do
+	for n in "${rpc_numbers[@]}"; do
 		rpc_head "api$n" >"$polls/$n" 2>/dev/null &
 	done
 	wait
-	for n in $(seq 1 "$rpc_name_count"); do
+	for n in "${rpc_numbers[@]}"; do
 		heads[n]="$(cat "$polls/$n")"
 		if [ -n "${heads[n]}" ] && [ "${heads[n]}" -gt "$top" ]; then
 			top="${heads[n]}"
 		fi
 	done
-	for n in $(seq 1 "$rpc_name_count"); do
+	for n in "${rpc_numbers[@]}"; do
 		name="api$n"
 		head="${heads[n]}"
 		lag=none
@@ -669,17 +673,17 @@ check_rpc_placement() {
 	done
 	polls="$(mktemp -d)"
 	trap 'rm -rf "$polls"' EXIT
-	for n in $(seq 1 "$rpc_name_count"); do
+	for n in "${rpc_numbers[@]}"; do
 		rpc_head "api$n" >"$polls/$n" 2>/dev/null &
 	done
 	wait
-	for n in $(seq 1 "$rpc_name_count"); do
+	for n in "${rpc_numbers[@]}"; do
 		heads[n]="$(cat "$polls/$n")"
 		if [ -n "${heads[n]}" ] && [ "${heads[n]}" -gt "$top" ]; then
 			top="${heads[n]}"
 		fi
 	done
-	for n in $(seq 1 "$rpc_name_count"); do
+	for n in "${rpc_numbers[@]}"; do
 		name="api$n"
 		mapfile -t addrs < <(rpc_addrs "$name")
 		at=none
@@ -1858,20 +1862,16 @@ for l in $(sed -n "s/^boundary \([0-9][0-9]*\) .*/\1/p" "$d/found"); do
 	ask "$l" eth_chainId "c$l" &
 	ask "$l" eth_blockNumber "h$l" &
 done
-n=1
-while [ "$n" -le "$RPC_COUNT" ]; do
+for n in $RPC_NUMBERS; do
 	pub "$n" &
-	n=$((n + 1))
 done
 wait
 for l in $(sed -n "s/^boundary \([0-9][0-9]*\) .*/\1/p" "$d/found"); do
 	echo "chain $l $(result "c$l") $(cat "$d/c$l.exit")"
 	echo "head $l $(result "h$l")"
 done
-n=1
-while [ "$n" -le "$RPC_COUNT" ]; do
+for n in $RPC_NUMBERS; do
 	echo "public $n $(result "p$n")"
-	n=$((n + 1))
 done
 rm -rf "$d"'
 	local toml=services/wallet/deploy/human.toml
@@ -1890,7 +1890,7 @@ rm -rf "$d"'
 		echo "fail paxeer-boundary app=$app ca=absent"
 		finish 1
 	fi
-	reply="$(fly_ssh "$app" - "sh -s" < <(printf "T=%s\nRPC_COUNT=%s\nRPC_DOMAIN=%s\nCA='%s'\n%s\n" "$(((timeout + 1) / 2))" "$rpc_name_count" "$rpc_domain" "$(cat "$ca_dir/ca.pem")" "$script"))" || reply=""
+	reply="$(fly_ssh "$app" - "sh -s" < <(printf "T=%s\nRPC_NUMBERS='%s'\nRPC_DOMAIN=%s\nCA='%s'\n%s\n" "$(((timeout + 1) / 2))" "${rpc_numbers[*]}" "$rpc_domain" "$(cat "$ca_dir/ca.pem")" "$script"))" || reply=""
 	if [ -z "$reply" ]; then
 		echo "fail paxeer-boundary app=$app machine=unreadable"
 		finish 1

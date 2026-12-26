@@ -408,6 +408,30 @@ func TestCABundleConsistency(t *testing.T) {
 	}
 }
 
+func TestPublicInventoryNumbering(t *testing.T) {
+	const alias = "| Canonical alias | `https://rpc.example` |\n"
+	const first = "| 2 | `https://api2.nodes.example` |\n"
+	const last = "| 10 | `https://api10.nodes.example` |\n"
+	got, err := ReadPublicInventory(strings.NewReader(alias + first + last))
+	want := []string{"https://api2.nodes.example", "https://api10.nodes.example"}
+	if err != nil || !reflect.DeepEqual(got.Nodes, want) {
+		t.Fatalf("gapped inventory: %+v, %v", got, err)
+	}
+	for name, rows := range map[string]string{
+		"repeated":     first + first,
+		"descending":   last + first,
+		"wrong host":   first + "| 10 | `https://api3.nodes.example` |\n",
+		"wrong domain": first + "| 10 | `https://api10.other.example` |\n",
+		"empty":        "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ReadPublicInventory(strings.NewReader(alias + rows)); err == nil {
+				t.Fatal("invalid inventory accepted")
+			}
+		})
+	}
+}
+
 func TestRPCRoster(t *testing.T) {
 	inventory := runtimePublicInventory(t)
 	if len(inventory.Nodes) != 13 || len(inventory.Endpoints()) != 14 || inventory.Canonical != "https://api-mainnet-beta.paxeer.network" {
@@ -427,10 +451,10 @@ func TestRPCRoster(t *testing.T) {
 			t.Fatalf("wrong node %q", name)
 		}
 	}
-	if err := inventory.ValidatePool([]string{inventory.Canonical, inventory.Nodes[12]}); err != nil {
+	if err := inventory.ValidatePool([]string{inventory.Canonical, inventory.Nodes[len(inventory.Nodes)-1]}); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"https://api15.mainnet-beta.paxeer.network", "https://api16.mainnet-beta.paxeer.network", inventory.Canonical + "/rpc"} {
+	for _, bad := range []string{"https://api7.mainnet-beta.paxeer.network", "https://api15.mainnet-beta.paxeer.network", "https://api16.mainnet-beta.paxeer.network", inventory.Canonical + "/rpc"} {
 		if err := inventory.ValidatePool([]string{inventory.Canonical, bad}); err == nil {
 			t.Fatalf("retired endpoint admitted: %s", bad)
 		}
@@ -439,14 +463,14 @@ func TestRPCRoster(t *testing.T) {
 	if strings.Contains(source, "api{1..16}") || strings.Contains(source, "-le 16") || strings.Contains(source, "rpc_name_count=16") {
 		t.Fatal("fleet consumer retains sixteen-node loop")
 	}
-	if !strings.Contains(source, "RPC_COUNT=%s") || !strings.Contains(source, "canonical chain_id=125") || !strings.Contains(string(runtimeInventoryRead(t, "search-front.sh")), "load_rpc_inventory") {
+	if !strings.Contains(source, "RPC_NUMBERS='%s'") || !strings.Contains(source, "canonical chain_id=125") || !strings.Contains(string(runtimeInventoryRead(t, "search-front.sh")), "load_rpc_inventory") {
 		t.Fatal("fleet consumer bypasses maintained inventory")
 	}
 }
 
 func TestGasRPCRoute(t *testing.T) {
 	inventory := runtimePublicInventory(t)
-	config := map[string]any{"chain_id": 125, "token": "0x21f7b20a555199fa73A238B1a91FD0f549068fEe", "endpoints": []string{inventory.Canonical, inventory.Nodes[0], inventory.Nodes[12]}}
+	config := map[string]any{"chain_id": 125, "token": "0x21f7b20a555199fa73A238B1a91FD0f549068fEe", "endpoints": []string{inventory.Canonical, inventory.Nodes[0], inventory.Nodes[len(inventory.Nodes)-1]}}
 	raw, err := json.Marshal(config)
 	if err != nil {
 		t.Fatal(err)

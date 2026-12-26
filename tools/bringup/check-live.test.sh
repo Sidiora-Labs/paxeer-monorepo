@@ -812,6 +812,23 @@ CHECK_LIVE_TEST_TIMEOUT=1 expect check_live_hosts_timeout "$work/hosts-hang.env"
 	"fail OLD_WALLET_HOST reachable=0/1 ssh=124" \
 	"check-live: 1 check(s) failed"
 
+expect check_live_rpc_nodes_passing "$work/hosts-rpc-good.env" 0 rpc-nodes -- \
+	"pass api1 head=26400000 lag=0 unit=active active=7200s" \
+	"pass api12 head=26400000 lag=0 unit=active active=7200s" \
+	"pass api14 head=26400000 lag=0 unit=active active=7200s" \
+	"check-live: all checks passed"
+
+rpc_count="$(grep -cE '^\| [0-9]+ \|' "$root/docs/readme/PUBLIC-RPC.md")"
+if grep -qx 'api14 curl' "$CHECK_LIVE_TEST_CALLS" && ! grep -qx 'api7 curl' "$CHECK_LIVE_TEST_CALLS" &&
+	[ "$(grep -c ' curl$' "$CHECK_LIVE_TEST_CALLS")" -eq "$rpc_count" ] && [ "$(grep -c 'systemctl' "$CHECK_LIVE_TEST_CALLS")" -eq "$rpc_count" ] &&
+	[ "$(grep -c '^pass api' <<<"$(BRINGUP_HOSTS_FILE="$work/hosts-rpc-good.env" "$checker" rpc-nodes)")" -eq "$rpc_count" ]; then
+	echo "ok   check_live_rpc_nodes_one_request_per_name_and_destination"
+else
+	echo "FAIL check_live_rpc_nodes_one_request_per_name_and_destination: want $rpc_count numbered node calls and $rpc_count pass lines"
+	cat "$CHECK_LIVE_TEST_CALLS"
+	failures=$((failures + 1))
+fi
+
 # The CA cases run both scripts from a fixture tree. ca.sh reaches the box
 # rows through the ssh stand-in, whose box up-box-kernel is the kernel
 # fixture app's volume, and the Railway rows through the railway stand-in.
@@ -1061,8 +1078,8 @@ else
 	failures=$((failures + 1))
 fi
 
-# The indexer cases put the archive node behind up-rpc-7, so its public name
-# is api7; a local openssl s_server serves a fixture chain for that name and
+# The indexer cases put the archive node behind up-rpc-9, so its public name
+# must be published (api9); a local openssl s_server serves a fixture chain for that name and
 # archive.paxeer.network ending at its own fixture ISRG Root X1; a copy of bash
 # named layerx-indexer carries the indexer environment and a real SQLite
 # database with the cursor tables; and a curl wrapper ahead on PATH answers
@@ -1080,9 +1097,9 @@ openssl x509 -in "$ix/chain/root-X1.pem" -outform DER -out "$ix/chain/root-X1.de
 openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/O=Fixture/CN=Fixture Indexer E1" -keyout "$ix/chain/inter.key" -out "$ix/chain/inter.csr" 2>/dev/null
 printf 'basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n' >"$ix/chain/inter.ext"
 openssl x509 -req -in "$ix/chain/inter.csr" -CA "$ix/chain/root-X1.pem" -CAkey "$ix/chain/root-X1.key" -CAcreateserial -days 30 -extfile "$ix/chain/inter.ext" -out "$ix/chain/inter.pem" 2>/dev/null
-sed 's/^RPC_HOSTS=.*/RPC_HOSTS="up-rpc-1 up-rpc-2 up-rpc-3"/; s/^ARCHIVE_HOST=.*/ARCHIVE_HOST=up-rpc-7/' "$work/hosts-good.env" >"$work/hosts-indexer.env"
-openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=api7.mainnet-beta.paxeer.network" -keyout "$ix/chain/archive.key" -out "$ix/chain/archive.csr" 2>/dev/null
-printf 'subjectAltName=DNS:api7.mainnet-beta.paxeer.network,DNS:archive.paxeer.network\nextendedKeyUsage=serverAuth\n' >"$ix/chain/archive.ext"
+sed 's/^RPC_HOSTS=.*/RPC_HOSTS="up-rpc-1 up-rpc-2 up-rpc-3"/; s/^ARCHIVE_HOST=.*/ARCHIVE_HOST=up-rpc-9/' "$work/hosts-good.env" >"$work/hosts-indexer.env"
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=api9.mainnet-beta.paxeer.network" -keyout "$ix/chain/archive.key" -out "$ix/chain/archive.csr" 2>/dev/null
+printf 'subjectAltName=DNS:api9.mainnet-beta.paxeer.network,DNS:archive.paxeer.network\nextendedKeyUsage=serverAuth\n' >"$ix/chain/archive.ext"
 openssl x509 -req -in "$ix/chain/archive.csr" -CA "$ix/chain/inter.pem" -CAkey "$ix/chain/inter.key" -CAcreateserial -days 30 -extfile "$ix/chain/archive.ext" -out "$ix/chain/archive.pem" 2>/dev/null
 archive_port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
 openssl s_server -quiet -accept "127.0.0.1:$archive_port" -cert "$ix/chain/archive.pem" -key "$ix/chain/archive.key" -cert_chain "$ix/chain/inter.pem" </dev/null >/dev/null 2>&1 &
@@ -1128,7 +1145,7 @@ https://*.internal:8095/healthz)
 	grep -q 'BEGIN CERTIFICATE' "$cacert" || exit 77
 	reply 200 '{"status":"ok"}'
 	;;
-https://api7.mainnet-beta.paxeer.network/comet)
+https://api9.mainnet-beta.paxeer.network/comet)
 	[ -n "$data" ] || reply "${CHECK_LIVE_TEST_COMET_GET:-403}" '<html>403 Forbidden</html>'
 	reply 200 '{"jsonrpc":"2.0","id":1,"result":{"sync_info":{"earliest_block_height":"25000000"}}}'
 	;;
@@ -1206,13 +1223,13 @@ export CHECK_LIVE_INDEXER_ACCOUNT=0x00000000000000000000000000000000000000aa
 LAYERX_RAILWAY_BIN="$ix/bin/railway" PATH="$indexer_path" CHECK_LIVE_TEST_PROGRAM="$fx_checker" expect check_live_indexer_nothing_running "$work/hosts-indexer.env" 1 indexer -- \
 	"pass public-domains service=$indexer count=0" \
 	"pass deployment service=$indexer status=SUCCESS replicas=1 regions=europe-west4 volume=/data" \
-	"pass archive-name name=api7.mainnet-beta.paxeer.network" \
+	"pass archive-name name=api9.mainnet-beta.paxeer.network" \
 	"fail indexer app=$indexer process=none" \
 	"check-live: 1 check(s) failed"
 
 LAYERX_INDEXER_DB="$ix/state/indexer.sqlite" LAYERX_INDEXER_LISTEN='[::]:8095' LAYERX_INDEXER_START_BLOCK=25000000 \
-	LAYERX_INDEXER_EVM_URL=https://api7.mainnet-beta.paxeer.network LAYERX_INDEXER_EVM_CA_DER="$ix/chain/root-X1.der" \
-	LAYERX_INDEXER_COMET_URL=https://api7.mainnet-beta.paxeer.network/comet LAYERX_INDEXER_COMET_CA_DER="$ix/chain/root-X1.der" \
+	LAYERX_INDEXER_EVM_URL=https://api9.mainnet-beta.paxeer.network LAYERX_INDEXER_EVM_CA_DER="$ix/chain/root-X1.der" \
+	LAYERX_INDEXER_COMET_URL=https://api9.mainnet-beta.paxeer.network/comet LAYERX_INDEXER_COMET_CA_DER="$ix/chain/root-X1.der" \
 	"$ix/layerx-indexer" -c 'sleep 600; wait' &
 internal_pids="$internal_pids $!"
 : >"$CHECK_LIVE_TEST_STDIN"
@@ -1236,12 +1253,12 @@ check_live_indexer_passing() {
 	LAYERX_RAILWAY_BIN="$ix/bin/railway" PATH="$indexer_path" CHECK_LIVE_TEST_PROGRAM="$fx_checker" expect_indexer_history check_live_indexer_passing "$work/hosts-indexer.env" 0 indexer -- \
 		"pass public-domains service=$indexer count=0" \
 		"pass deployment service=$indexer status=SUCCESS replicas=1 regions=europe-west4 volume=/data" \
-		"pass archive-name name=api7.mainnet-beta.paxeer.network" \
+		"pass archive-name name=api9.mainnet-beta.paxeer.network" \
 		"pass listener url=https://$indexer.railway.internal:8095/healthz listen=[::]:8095 tls=internal-ca http=200" \
-		"pass upstream-ca side=evm url=https://api7.mainnet-beta.paxeer.network root=X1 verifies=yes" \
-		"pass upstream-ca side=comet url=https://api7.mainnet-beta.paxeer.network/comet root=X1 verifies=yes" \
+		"pass upstream-ca side=evm url=https://api9.mainnet-beta.paxeer.network root=X1 verifies=yes" \
+		"pass upstream-ca side=comet url=https://api9.mainnet-beta.paxeer.network/comet root=X1 verifies=yes" \
 		"pass upstream-ca side=relay url=https://archive.paxeer.network root=X1 verifies=yes" \
-		"pass comet-location url=https://api7.mainnet-beta.paxeer.network/comet post=200 get=403 earliest=25000000" \
+		"pass comet-location url=https://api9.mainnet-beta.paxeer.network/comet post=200 get=403 earliest=25000000" \
 		"pass start-block block=25000000 earliest=25000000" \
 		"pass backfill chain=paxeer cutover=26400000 backfill=26400000 live=26400120" \
 		"pass history method=px_getUnifiedHistory account=0x00000000000000000000000000000000000000aa items=2" \
@@ -1312,7 +1329,7 @@ check_live_indexer_failing() {
 		"fail public-domains service=$indexer count=1" \
 		"fail listener app=$indexer listen=[::]:8095 curl=7 http=" \
 		"pass upstream-ca side=relay url=https://archive.paxeer.network root=X1 verifies=yes" \
-		"fail comet-location url=https://api7.mainnet-beta.paxeer.network/comet post=200 get=200 earliest=25000000" \
+		"fail comet-location url=https://api9.mainnet-beta.paxeer.network/comet post=200 get=200 earliest=25000000" \
 		"pass start-block block=25000000 earliest=25000000" \
 		"fail backfill chain=paxeer cutover=26400000 backfill=26399000 live=26400120" \
 		"fail history method=px_getUnifiedHistory account=0x00000000000000000000000000000000000000bb http=200 answer=error indexer_unavailable" \
@@ -1396,21 +1413,6 @@ CHECK_LIVE_TEST_PROGRAM="$fx_checker" expect check_live_kernel_boundaries_withou
 	"check-live: 4 check(s) failed"
 mv "$work/agentd-client.pem" "$fly/$kernel/app/data/tls/agentd-client/cert.pem"
 unset CHECK_LIVE_TEST_MACHINES
-
-expect check_live_rpc_nodes_passing "$work/hosts-rpc-good.env" 0 rpc-nodes -- \
-	"pass api1 head=26400000 lag=0 unit=active active=7200s" \
-	"pass api12 head=26400000 lag=0 unit=active active=7200s" \
-	"pass api14 head=26400000 lag=0 unit=active active=7200s" \
-	"check-live: all checks passed"
-
-if [ "$(grep -c ' curl$' "$CHECK_LIVE_TEST_CALLS")" -eq 13 ] && [ "$(grep -c 'systemctl' "$CHECK_LIVE_TEST_CALLS")" -eq 13 ] &&
-	[ "$(grep -c '^pass api' <<<"$(BRINGUP_HOSTS_FILE="$work/hosts-rpc-good.env" "$checker" rpc-nodes)")" -eq 13 ]; then
-	echo "ok   check_live_rpc_nodes_one_request_per_name_and_destination"
-else
-	echo "FAIL check_live_rpc_nodes_one_request_per_name_and_destination: want thirteen numbered node calls and thirteen pass lines"
-	cat "$CHECK_LIVE_TEST_CALLS"
-	failures=$((failures + 1))
-fi
 
 export CHECK_LIVE_TEST_LAG="api14:11 api2:10" CHECK_LIVE_TEST_DOWN="api3"
 expect check_live_rpc_nodes_failing "$work/hosts-rpc-bad.env" 1 rpc-nodes -- \

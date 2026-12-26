@@ -283,7 +283,7 @@ func TestArchiveUnpublishedNames(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if len(i.Nodes) != 13 || len(strings.Fields(names)) != 13 {
+	if len(i.Nodes) != 13 || len(strings.Fields(names)) != len(i.Nodes) {
 		t.Fatal("unexpected maintained node inventory")
 	}
 	for _, name := range strings.Fields(names) {
@@ -291,7 +291,7 @@ func TestArchiveUnpublishedNames(t *testing.T) {
 			t.Fatalf("published node %s refused: %v", name, e)
 		}
 	}
-	for _, name := range []string{"api15.mainnet-beta.paxeer.network", "api16.mainnet-beta.paxeer.network", "api1.paxeer.network", strings.TrimPrefix(i.Canonical, "https://"), "api1.mainnet-beta.paxeer.network/rpc", "api1.mainnet-beta.paxeer.network;exit"} {
+	for _, name := range []string{"api7.mainnet-beta.paxeer.network", "api15.mainnet-beta.paxeer.network", "api16.mainnet-beta.paxeer.network", "api1.paxeer.network", strings.TrimPrefix(i.Canonical, "https://"), "api1.mainnet-beta.paxeer.network/rpc", "api1.mainnet-beta.paxeer.network;exit"} {
 		if e = ArchiveName(i, name); e == nil {
 			t.Fatalf("unpublished archive identity accepted: %q", name)
 		}

@@ -20,9 +20,11 @@ type PublicInventory struct {
 }
 
 // ReadPublicInventory consumes the maintained public endpoint table, not a
-// second hardcoded fleet. Numbered nodes must be unique and contiguous.
+// second hardcoded fleet. Numbered nodes must be unique and strictly ascending, with gaps allowed.
 func ReadPublicInventory(r io.Reader) (PublicInventory, error) {
 	var inventory PublicInventory
+	var previous int
+	var domain string
 	row := regexp.MustCompile("^\\| ([0-9]+|Canonical alias) \\| `([^`]+)` \\|")
 	seen := map[string]bool{}
 	scanner := bufio.NewScanner(r)
@@ -42,10 +44,17 @@ func ReadPublicInventory(r io.Reader) (PublicInventory, error) {
 			}
 			inventory.Canonical = match[2]
 		} else {
-			n, _ := strconv.Atoi(match[1])
-			if n != len(inventory.Nodes)+1 || !strings.HasPrefix(u.Hostname(), fmt.Sprintf("api%d.", n)) {
-				return inventory, errors.New("noncontiguous public node inventory")
+			n, err := strconv.Atoi(match[1])
+			if err != nil || n <= previous {
+				return inventory, errors.New("public node inventory not in ascending order")
 			}
+			if previous == 0 {
+				_, domain, _ = strings.Cut(u.Hostname(), ".")
+			}
+			if domain == "" || match[2] != fmt.Sprintf("https://api%d.%s", n, domain) {
+				return inventory, errors.New("public node hostname disagrees with number or domain")
+			}
+			previous = n
 			inventory.Nodes = append(inventory.Nodes, match[2])
 		}
 	}
@@ -54,12 +63,6 @@ func ReadPublicInventory(r io.Reader) (PublicInventory, error) {
 	}
 	if inventory.Canonical == "" || len(inventory.Nodes) == 0 {
 		return inventory, errors.New("public node inventory is incomplete")
-	}
-	domain := strings.SplitN(strings.TrimPrefix(inventory.Nodes[0], "https://"), ".", 2)[1]
-	for n, endpoint := range inventory.Nodes {
-		if endpoint != fmt.Sprintf("https://api%d.%s", n+1, domain) {
-			return inventory, errors.New("public node domains disagree")
-		}
 	}
 	return inventory, nil
 }
