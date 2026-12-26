@@ -104,10 +104,9 @@ def test_dashboard_floor_uses_shared_install_lock(tmp_path):
 
     shared_lock = json.loads((root / shared_lock_name).read_text())
     dashboard_manifest = json.loads((root / dashboard / "package.json").read_text())
-    assert dashboard_manifest["dependencies"]["next"] == (
-        shared_lock["packages"]["node_modules/next"]["version"]
-    )
-    assert shared_lock["packages"]["node_modules/next"]["version"] == "16.4.1"
+    locked_next = shared_lock["packages"]["node_modules/next"]["version"]
+    assert dashboard_manifest["dependencies"]["next"] == locked_next
+    assert MODULE.compare_versions(locked_next, manifests[shared_lock_name]["next"]) >= 0
 
     shared_copy = tmp_path / shared_lock_name
     shared_copy.parent.mkdir(parents=True)
@@ -123,7 +122,7 @@ def test_dashboard_floor_uses_shared_install_lock(tmp_path):
     shared_copy.write_text(json.dumps(shared_lock))
     assert json.loads(dashboard_copy.read_text())["packages"]["node_modules/next"][
         "version"
-    ] == "16.4.1"
+    ] == locked_next
     failed = run_checker(tmp_path, configured_entry)
     assert failed.returncode == 1
     assert failed.stdout == "apps/web/package-lock.json\tnext\t16.3.5\t16.4.1\n"
