@@ -1408,6 +1408,23 @@ paths:
                 properties:
                   chart_data:
                     items:
+                      required: [date, transactions_count, evm_transactions_count, price_submissions_count]
+                      properties:
+                        date:
+                          description: UTC date of the daily counts.
+                          format: date
+                          type: string
+                        evm_transactions_count:
+                          description: EVM transactions, when known.
+                          nullable: true
+                          type: integer
+                        price_submissions_count:
+                          description: Native price submissions, when known.
+                          nullable: true
+                          type: integer
+                        transactions_count:
+                          description: All transactions on the date.
+                          type: integer
                       type: object
                       x-struct: null
                       x-validate: null
@@ -19215,10 +19232,24 @@ components:
           $ref: '#/components/schemas/IntegerString'
         total_gas_used:
           $ref: '#/components/schemas/IntegerString'
+        total_evm_transactions:
+          description: Total EVM transactions.
+          type: string
+        total_price_submissions:
+          description: Total native price submissions.
+          type: string
         total_transactions:
           $ref: '#/components/schemas/IntegerString'
+        evm_transactions_today:
+          description: EVM transactions in the running UTC day.
+          nullable: true
+          type: string
+        price_submissions_today:
+          description: Native price submissions in the running UTC day.
+          nullable: true
+          type: string
         transactions_today:
-          $ref: '#/components/schemas/IntegerString'
+          $ref: '#/components/schemas/IntegerStringNullable'
         tvl:
           $ref: '#/components/schemas/IntegerStringNullable'
       title: StatsResponse
