@@ -4,6 +4,7 @@ import { useLocalStorage } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { EMPTY_LIST } from "@paxeer-network/types";
 import { cn, Flex, Grid, Spinner } from "@paxeer-network/ui";
+import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { BasicSymbolInfo } from "../../../types/types";
 import { BuySellRatioBar, BuySellRatio } from "../../base/orderBook";
 import {
@@ -18,6 +19,7 @@ import { DesktopHeader } from "./header.desktop";
 import { DesktopMarkPrice } from "./markPrice.desktop";
 
 export interface DesktopOrderBookProps {
+  symbol: string;
   asks: any[];
   bids: any[];
   markPrice: number;
@@ -137,41 +139,46 @@ export const DesktopOrderBook: FC<DesktopOrderBookProps> = (props) => {
             setShowBuySellRatio={setShowBuySellRatio}
           />
         </Flex>
-        <DesktopHeader quote={quote} base={base} />
-        {/* symbolInfo/depth: required by injectable props so plugins replacing Asks/Bids receive them */}
-        <InjectableDesktopAsks
-          data={[...props.asks]}
-          symbolInfo={props.symbolInfo}
-          depth={props.activeDepth}
-        />
-        <DesktopMarkPrice
-          lastPrice={lastPrice}
-          markPrice={markPrice}
-          // ======================================================================
-          // ==         🔥🔥🔥🔥🔥🔥🔥 DO NOT MODIFY THIS 🔥🔥🔥🔥🔥🔥🔥              ==
-          // ======================================================================
-          // Use shallow copy here to avoid mutating the original props array when sorting or modifying inside the component.
-          // Note: This only clones the array itself, not the element objects.
-          asks={[...props.asks]}
-          bids={[...props.bids]}
-          symbolInfo={props.symbolInfo}
-        />
-        <InjectableDesktopBids
-          data={[...props.bids]}
-          symbolInfo={props.symbolInfo}
-          depth={props.activeDepth}
-        />
-        {showBuySellRatio && (
-          <BuySellRatioBar
-            ratio={buySellRatio || null}
-            className="oui-h-toolbar oui-border-t oui-border-line oui-px-3 oui-text-2xs"
+        <MarketPrice
+          symbol={props.symbol}
+          noticeClassName="oui-row-start-2 oui-row-end-[-1] oui-min-h-0 oui-content-center oui-overflow-y-auto oui-break-words oui-px-3 oui-text-center"
+        >
+          <DesktopHeader quote={quote} base={base} />
+          {/* symbolInfo/depth: required by injectable props so plugins replacing Asks/Bids receive them */}
+          <InjectableDesktopAsks
+            data={[...props.asks]}
+            symbolInfo={props.symbolInfo}
+            depth={props.activeDepth}
           />
-        )}
-        {isLoading && (
-          <div className="oui-bg-base-9/70 oui-absolute oui-inset-0 oui-z-10 oui-flex oui-items-center oui-justify-center">
-            <Spinner />
-          </div>
-        )}
+          <DesktopMarkPrice
+            lastPrice={lastPrice}
+            markPrice={markPrice}
+            // ======================================================================
+            // ==         🔥🔥🔥🔥🔥🔥🔥 DO NOT MODIFY THIS 🔥🔥🔥🔥🔥🔥🔥              ==
+            // ======================================================================
+            // Use shallow copy here to avoid mutating the original props array when sorting or modifying inside the component.
+            // Note: This only clones the array itself, not the element objects.
+            asks={[...props.asks]}
+            bids={[...props.bids]}
+            symbolInfo={props.symbolInfo}
+          />
+          <InjectableDesktopBids
+            data={[...props.bids]}
+            symbolInfo={props.symbolInfo}
+            depth={props.activeDepth}
+          />
+          {showBuySellRatio && (
+            <BuySellRatioBar
+              ratio={buySellRatio || null}
+              className="oui-h-toolbar oui-border-t oui-border-line oui-px-3 oui-text-2xs"
+            />
+          )}
+          {isLoading && (
+            <div className="oui-bg-base-9/70 oui-absolute oui-inset-0 oui-z-10 oui-flex oui-items-center oui-justify-center">
+              <Spinner />
+            </div>
+          )}
+        </MarketPrice>
       </Grid>
     </OrderBookProvider>
   );
