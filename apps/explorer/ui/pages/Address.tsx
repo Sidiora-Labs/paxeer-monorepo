@@ -528,7 +528,6 @@ const AddressPageContent = () => {
       isLoading={
         isLoading ||
         (config.features.userOps.isEnabled && userOpsAccountQuery.isPlaceholderData) ||
-        (config.features.addressMetadata.isEnabled && addressMetadataQuery.isPending) ||
         (addressProfileAPIFeature.isEnabled && userPropfileApiQuery.isPending) ||
         (xScoreFeature.isEnabled && xStarQuery.isPlaceholderData)
       }
@@ -611,7 +610,14 @@ const AddressPageContent = () => {
           iconWidth={ registryEntry ? 'auto' : undefined }
           icon={ registryEntry ? (
             <Box bg="#0E1A17" borderRadius="10px" px="14px" py="8px" h="56px" display="flex" alignItems="center">
-              <Image src={ registryEntry.logo.full ?? registryEntry.logo.mark } alt={ `${ registryEntry.entity } logo` } h="40px" w="auto" maxW="none"/>
+              <Image
+                src={ registryEntry.logo.full ?? registryEntry.logo.mark }
+                alt={ `${ registryEntry.entity } logo` }
+                h="40px"
+                w={ registryEntry.logo.full ? 'auto' : '40px' }
+                objectFit="contain"
+                maxW="none"
+              />
             </Box>
           ) : <AddressIdenticon size={ 28 } hash={ checkSummedHash }/> }
           subject={ (

@@ -213,7 +213,8 @@ const Sol2UmlDiagram = ({ addressHash }: Props) => {
           />
         </chakra.button>
       </Tooltip>
-      <DialogContent h="100dvh" p={{ base: 3, lg: 6 }}>
+      { /* The full-screen viewer covers the page. A fading backdrop would block the next click. */ }
+      <DialogContent backdrop={ false } h="100dvh" p={{ base: 3, lg: 6 }}>
         <DiagramViewer src={ imgUrl } alt={ alt }/>
       </DialogContent>
     </DialogRoot>

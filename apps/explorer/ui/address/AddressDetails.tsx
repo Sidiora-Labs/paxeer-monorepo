@@ -140,7 +140,12 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, veri
             <AddressNetWorth addressData={ addressQuery.data } addressHash={ addressHash } isLoading={ isLoading }/>
           </SummaryItem>
         ) }
-        { data.has_tokens && addressQuery.data && <SummaryItem label="Token holdings"><TokenSelect/></SummaryItem> }
+        { data.has_tokens && addressQuery.data && (
+          <SummaryItem label="Token holdings">
+            { /* Reserve the mobile selector's 44px touch target and 4px top margin while balances load. */ }
+            <Box display="flow-root" minH={{ base: '48px', lg: 'auto' }}><TokenSelect/></Box>
+          </SummaryItem>
+        ) }
       </Box>
     </SummaryCard>
   );
