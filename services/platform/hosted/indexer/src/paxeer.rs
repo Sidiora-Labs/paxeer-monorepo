@@ -521,7 +521,21 @@ fn decode_log(
     }
     let (event, decoded) = match inputs.registry.decode_log(emitter, &topics, &data) {
         Ok(Some((event, decoded))) => (event, decoded),
-        Ok(None) => return Ok(()),
+        Ok(None) => {
+            if inputs
+                .registry
+                .abis()
+                .iter()
+                .any(|abi| abi.address == Some(emitter) && abi.contract == "names_registry")
+            {
+                unit.events.push(EventRow {
+                    height_or_seq:height, source:"evm-log".to_owned(), name:"unknown".to_owned(),
+                    contract:Some("names_registry".to_owned()),account:None,tx_id:tx_hash.to_owned(),ordinal,
+                    decoded:json!({"address":emitter_text,"topics":log["topics"],"data":log["data"],"log_index":log_index.to_string()}),
+                });
+            }
+            return Ok(());
+        }
         Err(error) => {
             undecodable(unit, &error);
             return Ok(());

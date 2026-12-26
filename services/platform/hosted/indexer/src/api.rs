@@ -452,7 +452,7 @@ fn names_route(
         }
         let domain = store.name_for_address(&address).map_err(store_error)?;
         let count = store
-            .names_resolving_to(&address, true, NameOrder::Desc)
+            .names_resolving_to(&address, false, NameOrder::Desc)
             .map_err(store_error)?
             .len();
         return Ok(json!({

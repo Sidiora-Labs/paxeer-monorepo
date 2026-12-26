@@ -186,6 +186,17 @@
           "logIndex": "0x1",
           "transactionIndex": "0x0",
           "removed": false
+        },
+        {
+          "address": "0x0404040404040404040404040404040404040404",
+          "topics": [
+            "0x52d7d861f09ab3d26239d492e8968629f95e9e318cf0b73bfddc441522a15fd2",
+            "0x29acd1c6c0aa8768b0be59851ffbe9b94bfae34512d641d252d4b0c6602cf62f"
+          ],
+          "data": "0x0000000000000000000000001111111111111111111111111111111111111111",
+          "logIndex": "0x2",
+          "transactionIndex": "0x0",
+          "removed": false
         }
       ]
     }

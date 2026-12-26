@@ -202,7 +202,7 @@ fn names_api_answers_match_the_committed_vector() -> Checked<()> {
     assert_eq!(fallback.status, 200);
     let fallback: Value = serde_json::from_str(&fallback.body)?;
     assert!(fallback["domain"].is_null());
-    assert_eq!(fallback["resolved_domains_count"], 1);
+    assert_eq!(fallback["resolved_domains_count"], 0);
     drop(store);
 
     let store = Store::open(&database.0)?;

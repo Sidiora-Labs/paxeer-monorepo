@@ -1,3 +1,4 @@
+use rusqlite::{params, Connection};
 use serde_json::{json, Map, Value};
 
 use crate::abi::{keccak, AbiRegistry, DecodedEvent, LoadedAbi};
@@ -187,6 +188,10 @@ pub fn decode(event: &DecodedEvent, sender: &str, timestamp: u64) -> Option<Name
                 "register",
             )
         }
+        ("names_registrar", "NameRenewed") => {
+            put("expires_at", "expires")?;
+            (child_node(pax_node(), decimal_word(text("id")?)?), "renew")
+        }
         ("names_registrar", "Transfer") => {
             put("owner", "to")?;
             put("registrant", "to")?;
@@ -238,6 +243,241 @@ pub fn decode(event: &DecodedEvent, sender: &str, timestamp: u64) -> Option<Name
         timestamp,
         data: json!({"contract": event.contract, "event": event.name, "args": event.args, "changes": changes}),
     })
+}
+
+// Project in block/log order. NewOwner supplies a parent and a label hash,
+// never the clear text of a sublabel.
+const DESCENDANTS: &str = "WITH RECURSIVE descendants(node) AS (
+ SELECT node FROM names WHERE parent=?1
+ UNION ALL SELECT n.node FROM names n JOIN descendants d ON n.parent=d.node
+)";
+
+pub(crate) fn migrate(db: &mut rusqlite::Connection) -> Result<(), IndexError> {
+    let tx = db.transaction()?;
+    if tx.execute(
+        "INSERT OR IGNORE INTO store_migrations VALUES ('names-lifetime-v1')",
+        [],
+    )? != 0
+    {
+        tx.execute_batch(
+            "
+            ALTER TABLE names ADD COLUMN parent TEXT;
+            ALTER TABLE names ADD COLUMN record_name TEXT;
+            ALTER TABLE names ADD COLUMN texts TEXT NOT NULL DEFAULT '{}';
+            ALTER TABLE names ADD COLUMN registrar TEXT;
+            ALTER TABLE names ADD COLUMN provider TEXT;
+            ALTER TABLE names ADD COLUMN registration_tx TEXT;
+            ALTER TABLE names ADD COLUMN first_height INTEGER;
+            ALTER TABLE names ADD COLUMN first_log INTEGER;
+            CREATE INDEX names_parent ON names(parent);
+            CREATE INDEX names_reverse_target ON names(lower(name)) WHERE label IS NULL;
+            CREATE INDEX name_events_order ON name_events(height, log_index);
+            DROP VIEW IF EXISTS name_clock;
+            CREATE VIEW name_clock AS SELECT COALESCE(
+                (SELECT timestamp FROM name_blocks ORDER BY position DESC LIMIT 1),
+                (SELECT timestamp FROM name_events ORDER BY height DESC, log_index DESC LIMIT 1), 0
+            ) AS current_time_s;
+        ",
+        )?;
+        replay(&tx)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) fn replay(db: &Connection) -> Result<(), IndexError> {
+    db.execute("DELETE FROM names", [])?;
+    let mut statement = db.prepare("SELECT node,tx_hash,height,log_index,data,timestamp FROM name_events ORDER BY height,log_index")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let data = serde_json::from_str(&row.get::<_, String>(4)?)
+            .map_err(|e| IndexError::Store(e.to_string()))?;
+        project(
+            db,
+            &row.get::<_, String>(0)?,
+            &row.get::<_, String>(1)?,
+            row.get(2)?,
+            row.get(3)?,
+            row.get(5)?,
+            &data,
+        )?;
+    }
+    Ok(())
+}
+
+fn clear(db: &Connection, node: &str) -> Result<(), IndexError> {
+    db.execute(
+        &format!("{DESCENDANTS} DELETE FROM names WHERE node IN descendants"),
+        [node],
+    )?;
+    db.execute(
+        "UPDATE names SET name=NULL, record_name=NULL WHERE label IS NULL
+        AND lower(name)=(SELECT lower(name) FROM names WHERE node=?1)",
+        [node],
+    )?;
+    db.execute(
+        "UPDATE names SET record_name=NULL, texts='{}', resolved_address=NULL,
+        contenthash=NULL, provider=NULL, name=CASE WHEN label IS NOT NULL THEN name END
+        WHERE node=?1",
+        [node],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn project(
+    db: &Connection,
+    node: &str,
+    tx: &str,
+    height: i64,
+    log: i64,
+    timestamp: i64,
+    data: &Value,
+) -> Result<(), IndexError> {
+    let changes = &data["changes"];
+    let field = |key: &str| changes[key].as_str();
+    let emitter = data["emitter"].as_str();
+    let event = data["event"].as_str().unwrap_or_default();
+    let registrar = data["contract"] == "names_registrar";
+    db.execute(
+        "INSERT OR IGNORE INTO names(node,first_height,first_log) VALUES (?1,?2,?3)",
+        params![node, height, log],
+    )?;
+    match event {
+        "NameRegistered" => {
+            // The registrar opens the lifetime. The controller finishes it
+            // after the resolver calls, so it must not reset those writes.
+            let finishing = !registrar
+                && db.query_row(
+                    "SELECT registration_tx IS ?2 FROM names WHERE node=?1",
+                    params![node, tx],
+                    |r| r.get::<_, bool>(0),
+                )?;
+            if !finishing {
+                clear(db, node)?;
+                db.execute(
+                    "UPDATE names SET first_height=?2,first_log=?3,registration_tx=?4,
+                 resolver=NULL, registrar=?5 WHERE node=?1",
+                    params![node, height, log, tx, emitter.filter(|_| registrar)],
+                )?;
+            }
+            db.execute(
+                "UPDATE names SET owner=?2,registrant=?2,token_id=?3,registered_at=?4,
+              expires_at=?5,label=coalesce(?6,label),name=coalesce(?7,name) WHERE node=?1",
+                params![
+                    node,
+                    field("owner"),
+                    field("token_id"),
+                    changes["registered_at"].as_i64(),
+                    field("expires_at"),
+                    field("label"),
+                    field("name")
+                ],
+            )?;
+        }
+        "NameRenewed" => {
+            db.execute(&format!("{DESCENDANTS} UPDATE names SET expires_at=?2 WHERE node=?1 OR node IN descendants"),params![node,field("expires_at")])?;
+        }
+        "Transfer" | "NewOwner" => {
+            let owner = field("owner");
+            let reset = db.query_row(
+                "SELECT owner IS NOT NULL AND owner IS NOT ?2
+              AND NOT (registration_tx IS ?3 AND owner IS ?4) FROM names WHERE node=?1",
+                params![node, owner, tx, emitter],
+                |r| r.get::<_, bool>(0),
+            )?;
+            if reset {
+                clear(db, node)?;
+            }
+            db.execute(
+                "UPDATE names SET owner=?2,registrant=coalesce(?3,registrant) WHERE node=?1",
+                params![node, owner, field("registrant")],
+            )?;
+            if event == "NewOwner" {
+                let parent = data["args"]["node"].as_str();
+                db.execute(
+                    "UPDATE names SET parent=?2 WHERE node=?1",
+                    params![node, parent],
+                )?;
+                // Hash-only labels are displayed in bracket notation until a
+                // matching clear name is observed.
+                db.execute("UPDATE names AS c SET label=?3,name=?3||'.'||p.name,expires_at=p.expires_at,
+                    registered_at=?4 FROM names p WHERE c.node=?1 AND p.node=?2 AND c.label IS NULL AND p.label IS NOT NULL",
+                    params![node,parent,format!("[{}]",data["args"]["label"].as_str().unwrap_or_default().trim_start_matches("0x")),timestamp])?;
+            }
+        }
+        "NewResolver" => {
+            db.execute(
+                "UPDATE names SET resolver=?2 WHERE node=?1",
+                params![node, field("resolver")],
+            )?;
+        }
+        _ if data["contract"] == "names_resolver" => {
+            db.execute(
+                "UPDATE names SET provider=?2 WHERE node=?1",
+                params![node, emitter],
+            )?;
+            match event {
+                "AddrChanged" => {
+                    db.execute(
+                        "UPDATE names SET resolved_address=nullif(?2,?3) WHERE node=?1",
+                        params![node, field("resolved_address"), hex0x(&[0; 20])],
+                    )?;
+                }
+                "ContenthashChanged" => {
+                    db.execute(
+                        "UPDATE names SET contenthash=nullif(?2,'0x') WHERE node=?1",
+                        params![node, field("contenthash")],
+                    )?;
+                }
+                "NameChanged" => {
+                    let name = field("name").unwrap_or_default();
+                    db.execute("UPDATE names SET record_name=nullif(?2,''),name=CASE WHEN label IS NULL THEN nullif(?2,'') ELSE name END WHERE node=?1",params![node,name])?;
+                    if let Some(target) = forward_node(name) {
+                        db.execute(
+                            "UPDATE names SET name=lower(?2) WHERE node=?1 AND label LIKE '[%]'",
+                            params![target, name],
+                        )?;
+                    }
+                }
+                "TextChanged" => {
+                    let mut texts: Map<String, Value> = serde_json::from_str(&db.query_row(
+                        "SELECT texts FROM names WHERE node=?1",
+                        [node],
+                        |r| r.get::<_, String>(0),
+                    )?)
+                    .map_err(|e| IndexError::Store(e.to_string()))?;
+                    if let Some(key) = data["args"]["key"].as_str() {
+                        let value = &data["args"]["value"];
+                        if value == "" {
+                            texts.remove(key);
+                        } else {
+                            texts.insert(key.to_owned(), value.clone());
+                        }
+                        db.execute(
+                            "UPDATE names SET texts=?2 WHERE node=?1",
+                            params![node, Value::Object(texts).to_string()],
+                        )?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub(crate) fn forward_node(name: &str) -> Option<String> {
+    let name = name.to_ascii_lowercase();
+    let labels = name.strip_suffix(".pax")?;
+    let mut node = pax_node();
+    for label in labels.rsplit('.') {
+        if label.is_empty() {
+            return None;
+        }
+        node = child_node(node, keccak(label.as_bytes()));
+    }
+    Some(hex0x(&node))
 }
 
 #[cfg(test)]

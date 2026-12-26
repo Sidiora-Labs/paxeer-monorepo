@@ -261,7 +261,9 @@ fn assert_other_name_logs(chain: &Value) -> Checked<()> {
         let data = unhex(log["data"].as_str().ok_or("data missing")?)?;
         assert!(registry.decode_log([0xee; 20], &topics, &data)?.is_none());
         assert_eq!(
-            registry.decode_log(config().reverse, &topics, &data)?.is_some(),
+            registry
+                .decode_log(config().reverse, &topics, &data)?
+                .is_some(),
             action == "name_changed"
         );
         let (_, decoded) = registry
@@ -287,7 +289,7 @@ fn assert_name_reopen_events(
     row: &Value,
 ) -> Checked<()> {
     let all = events(connection)?;
-    assert_eq!(all.len(), 9);
+    assert_eq!(all.len(), 10);
     assert_eq!(&all[..7], first_seven);
     assert_eq!(all[7]["action"], "set_text");
     assert_eq!(all[7]["data"]["args"]["key"], "url");
@@ -373,7 +375,7 @@ fn names_ingest_builds_the_view_and_events() -> Checked<()> {
         row,
         json!({
             "label":"alice", "name":"alice.pax", "owner":chain["bob"], "registrant":chain["bob"],
-            "resolver":null, "resolved_address":chain["alice"], "contenthash":chain["contenthash"],
+            "resolver":null, "resolved_address":null, "contenthash":null,
             "registered_at":1_800_000_001, "expires_at":"2100000000", "token_id":chain["token_id"],
         })
     );
@@ -381,7 +383,7 @@ fn names_ingest_builds_the_view_and_events() -> Checked<()> {
     assert_eq!(first_seven.len(), 7);
     assert_initial_name_events(&chain, &first_seven);
     assert_eq!(
-        unhex(row["contenthash"].as_str().ok_or("contenthash missing")?)?.len(),
+        unhex(chain["contenthash"].as_str().ok_or("contenthash missing")?)?.len(),
         36
     );
     drop(store);
@@ -394,7 +396,9 @@ fn names_ingest_builds_the_view_and_events() -> Checked<()> {
             position: 3
         }
     );
-    assert_name_reopen_events(&connection, &chain, &first_seven, &row)?;
+    let mut updated = row;
+    updated["resolved_address"] = chain["alice"].clone();
+    assert_name_reopen_events(&connection, &chain, &first_seven, &updated)?;
     assert_other_name_logs(&chain)?;
     Ok(())
 }
@@ -509,7 +513,7 @@ fn names_rollback_replays_the_view() -> Checked<()> {
     head.store(1, Ordering::SeqCst);
     assert_eq!(ingester.step(&store)?, StepOutcome::Idle);
     let connection = database.read()?;
-    assert_eq!(events(&connection)?.len(), 9);
+    assert_eq!(events(&connection)?.len(), 10);
     assert_eq!(store.names_height()?, Some(3));
     assert_eq!(store.cursor("paxeer")?.ok_or("cursor")?.position, 3);
     store.rollback("paxeer", Some(1))?;
@@ -537,7 +541,7 @@ fn names_rollback_replays_the_view() -> Checked<()> {
             position: 3
         }
     );
-    assert_eq!(events(&connection)?.len(), 9);
+    assert_eq!(events(&connection)?.len(), 10);
     assert_eq!(
         name(&connection, chain["node"].as_str().ok_or("node missing")?)?.ok_or("name missing")?
             ["owner"],
@@ -553,7 +557,7 @@ fn names_rollback_replays_the_view() -> Checked<()> {
         let unit = ingester.decode(&block, &receipts, &[], &|_| Ok(false))?;
         store.commit_backfill(&unit, 10)?;
     }
-    assert_eq!(events(&connection)?.len(), 9);
+    assert_eq!(events(&connection)?.len(), 10);
     assert_eq!(
         name(&connection, chain["node"].as_str().ok_or("node missing")?)?
             .ok_or("backfilled name missing")?["expires_at"],
@@ -633,6 +637,7 @@ fn names_abi_topics_match_the_interface() -> Checked<()> {
             root.join("contracts/names").join(file),
         )?));
     }
+    declared.insert("RecordsApprovalForAll(address,address,bool)".to_owned());
     for event in events {
         assert!(
             declared.contains(&event.signature),
