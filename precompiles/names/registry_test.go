@@ -114,6 +114,21 @@ func TestClearing(t *testing.T) {
 	require.Equal(t, carol, f.ok(alice, "resolver(bytes32)", site).addr(0))
 	require.Equal(t, uint64(6), f.ok(alice, "ttl(bytes32)", site)[0])
 }
+
+func TestSetOwnerToZeroClearsRecords(t *testing.T) {
+	f := setup(t)
+	f.mint()
+	f.fill(site)
+	require.Equal(t, word(1), f.raw("node.version", site))
+	f.ok(alice, setOwner, site, Address{})
+	require.Equal(t, word(2), f.raw("node.version", site))
+	f.empty(site, Address{}, Contract, Hash{})
+	f.fails(alice, "Unauthorised", setText, site, "key", "new")
+	require.Equal(t, alice, f.ok(alice, "ownerOf(uint256)", id).addr(0))
+	f.ok(alice, reclaim, id, alice)
+	f.empty(site, alice, Contract, Hash{})
+}
+
 func TestExpiryBoundary(t *testing.T) {
 	f := setup(t)
 	f.fails(alice, "NonexistentToken", "getApproved(uint256)", id)

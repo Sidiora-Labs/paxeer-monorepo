@@ -122,6 +122,33 @@ func TestRegistration(t *testing.T) {
 	f.ok(gov, registerSig, r)
 	f.ok(carol, renewSig, r.Label, r.Duration)
 }
+
+func TestRegistrationWithRecordsRequiresResolver(t *testing.T) {
+	f := setup(t)
+	r := request("abc", alice)
+	label := crypto.Keccak256Hash([]byte(r.Label))
+	n := Child(PaxNode, label)
+	r.Resolver = Address{}
+	r.Data = [][]byte{input(setAddr, n, alice)}
+	h := f.commit(alice, r)
+	committed := f.ok(alice, "commitments(bytes32)", h).num(0)
+	f.evm.Context.Time += 60
+	cost := f.ok(alice, rent, r.Label, r.Duration).num(0)
+	require.Positive(t, cost.Sign())
+	f.fund(alice, cost)
+	before := len(f.db.Logs())
+	out, _, err := f.evm.Call(alice, Contract, input(registerSig, r), gasLimit, uint256.MustFromBig(cost))
+	f.reverted(out, err, "InvalidConfiguration")
+	require.Len(t, f.db.Logs(), before)
+	require.Equal(t, committed, f.ok(alice, "commitments(bytes32)", h).num(0))
+	require.True(t, f.ok(alice, "available(string)", r.Label)[0].(bool))
+	f.fails(alice, "NonexistentToken", "ownerOf(uint256)", label.Big())
+	f.empty(n, Address{}, Address{}, Hash{})
+	require.Equal(t, cost, f.balance(alice))
+	require.Zero(t, f.balance(Contract).Sign())
+	require.Zero(t, f.balance(gov).Sign())
+}
+
 func TestRecordRestrictions(t *testing.T) {
 	f := setup(t)
 	r := request("record", bob)
