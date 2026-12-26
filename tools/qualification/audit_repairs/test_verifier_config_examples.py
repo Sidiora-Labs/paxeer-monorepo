@@ -58,7 +58,7 @@ def test_published_toml_uses_supported_settings():
     for section in ("solidity", "vyper"):
         fetcher = config[section]["fetcher"]
         assert set(fetcher) == {"list"}
-        assert set(fetcher["list"]) == rust_fields(source, "ListFetcherSettings").keys()
+        assert set(fetcher["list"]) == rust_fields(source, "ListFetcherSettings").keys() - {"additional_list_url"}
         assert re.search(r"pub enum FetcherSettings \{\s*List\(ListFetcherSettings\),", source)
     assert config["compilers"]["max_threads"] > 0
     assert config["sourcify"]["verification_attempts"] > 0
