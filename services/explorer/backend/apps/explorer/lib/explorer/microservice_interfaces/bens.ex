@@ -4,10 +4,8 @@ defmodule Explorer.MicroserviceInterfaces.BENS do
   """
 
   alias Explorer.{Chain, HttpClient}
-  alias Explorer.Chain.Address.MetadataPreloader
-
   alias Explorer.Chain.{Address, Transaction}
-
+  alias Explorer.Chain.Address.{DetailLookup, MetadataPreloader}
   alias Explorer.Utility.Microservice
 
   require Logger
@@ -16,6 +14,44 @@ defmodule Explorer.MicroserviceInterfaces.BENS do
 
   @post_timeout :timer.seconds(5)
   @request_error_msg "Error while sending request to BENS microservice"
+
+  @name_ttl :timer.seconds(30)
+
+  @doc "Begins resolving an address in parallel with its database reads."
+  def start_address_lookup(hash) do
+    if enabled?() do
+      now = System.monotonic_time(:millisecond)
+      deadline = now + Keyword.get(Application.fetch_env!(:explorer, __MODULE__), :detail_fetch_timeout, 300)
+
+      case ConCache.get(__MODULE__, hash) do
+        {_name, until} when until > now -> {nil, deadline}
+        _ -> {DetailLookup.start({:ens, hash}, @post_timeout, fn -> resolve_name(hash) end, :ens), deadline}
+      end
+    end
+  end
+
+  @doc "Uses the last successful answer if resolution is slow or unavailable."
+  def finish_address_lookup(address, nil), do: address
+
+  def finish_address_lookup(%Address{hash: hash} = address, {pid, deadline}) do
+    DetailLookup.wait(pid, deadline)
+
+    case ConCache.get(__MODULE__, hash) do
+      {name, _until} -> %Address{address | ens_domain_name: name}
+      nil -> address
+    end
+  end
+
+  defp resolve_name(hash) do
+    case ens_names_batch_request([to_string(hash)]) do
+      {:ok, %{"names" => names}} when is_map(names) ->
+        name = names[Address.checksum(hash)]
+        ConCache.put(__MODULE__, hash, {name, System.monotonic_time(:millisecond) + @name_ttl})
+
+      _ ->
+        :error
+    end
+  end
 
   @doc """
     Batch request for ENS names via POST.

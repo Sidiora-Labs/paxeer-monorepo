@@ -415,7 +415,9 @@ config :explorer, :proxy,
       "true"
     ),
   fallback_cached_implementation_data_ttl: :timer.seconds(4),
-  implementation_data_fetching_timeout: :timer.seconds(2)
+  implementation_data_fetching_timeout: :timer.seconds(2),
+  implementation_data_first_fetch_timeout:
+    ConfigHelper.parse_time_env_var("CONTRACT_PROXY_IMPLEMENTATION_FIRST_FETCH_TIMEOUT", "500ms")
 
 config :explorer, Explorer.Chain.Events.Listener, enabled: app_mode == :api
 
@@ -853,7 +855,8 @@ config :explorer, Explorer.SmartContract.SigProviderInterface,
 config :explorer, Explorer.MicroserviceInterfaces.BENS,
   service_url: ConfigHelper.parse_url_env_var("MICROSERVICE_BENS_URL"),
   enabled: ConfigHelper.parse_bool_env_var("MICROSERVICE_BENS_ENABLED"),
-  protocols: ConfigHelper.parse_list_env_var("MICROSERVICE_BENS_PROTOCOLS")
+  protocols: ConfigHelper.parse_list_env_var("MICROSERVICE_BENS_PROTOCOLS"),
+  detail_fetch_timeout: ConfigHelper.parse_time_env_var("MICROSERVICE_BENS_DETAIL_FETCH_TIMEOUT", "300ms")
 
 config :explorer, Explorer.MicroserviceInterfaces.AccountAbstraction,
   service_url: ConfigHelper.parse_url_env_var("MICROSERVICE_ACCOUNT_ABSTRACTION_URL"),

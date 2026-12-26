@@ -105,6 +105,14 @@ defmodule Explorer.Application do
         ttl_check_interval: 1_000,
         global_ttl: 30_000
       ),
+      con_cache_child_spec(Explorer.MicroserviceInterfaces.BENS,
+        ttl_check_interval: 1_000,
+        global_ttl: :timer.hours(1)
+      ),
+      con_cache_child_spec(Explorer.Chain.Address.DetailLookup,
+        ttl_check_interval: 1_000,
+        global_ttl: :timer.minutes(5)
+      ),
       con_cache_child_spec(RSK.cache_name(), ttl_check_interval: :timer.minutes(1), global_ttl: :timer.minutes(30)),
       {Redix, redix_opts()},
       {Explorer.Utility.ReplicaAccessibilityManager, []},

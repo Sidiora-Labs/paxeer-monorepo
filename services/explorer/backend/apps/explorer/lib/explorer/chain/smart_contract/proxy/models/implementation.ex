@@ -215,9 +215,7 @@ defmodule Explorer.Chain.SmartContract.Proxy.Models.Implementation do
 
     if fetch_implementation?(implementation_address_fetched?, refetch_necessity_checked?, implementation_updated_at) do
       get_implementation_address_hash_task =
-        Task.async(fn ->
-          # Here and only here we fetch implementations for the given address
-          # using requests to the JSON RPC node for known proxy patterns
+        Task.Supervisor.async_nolink(Explorer.TaskSupervisor, fn ->
           result = Proxy.fetch_implementation_address_hash(address_hash, options)
 
           callback = Keyword.get(options, :callback, nil)
@@ -358,12 +356,20 @@ defmodule Explorer.Chain.SmartContract.Proxy.Models.Implementation do
           names: [String.t()]
         }) :: {:ok, Ecto.Schema.t()} | {:error, Ecto.Changeset.t()}
   defp upsert_implementations(proxy_implementations) do
-    %__MODULE__{}
+    observed_at = proxy_implementations[:observed_at] || DateTime.utc_now()
+
+    %__MODULE__{inserted_at: observed_at, updated_at: observed_at}
     |> changeset(proxy_implementations)
-    |> Repo.insert(on_conflict: on_conflict(), conflict_target: [:proxy_address_hash], allow_stale: true)
+    |> Repo.insert(
+      on_conflict: on_conflict(),
+      conflict_target: [:proxy_address_hash],
+      allow_stale: true
+    )
   end
 
   defp on_conflict do
+    refresh_interval = get_fresh_time_distance()
+
     from(
       proxy_implementations in __MODULE__,
       update: [
@@ -378,14 +384,23 @@ defmodule Explorer.Chain.SmartContract.Proxy.Models.Implementation do
         ]
       ],
       where:
-        fragment("EXCLUDED.proxy_type <> ?", proxy_implementations.proxy_type) or
-          fragment("EXCLUDED.address_hashes <> ?", proxy_implementations.address_hashes) or
-          fragment("EXCLUDED.names <> ?", proxy_implementations.names) or
-          fragment("EXCLUDED.conflicting_proxy_types IS DISTINCT FROM ?", proxy_implementations.conflicting_proxy_types) or
-          fragment(
-            "EXCLUDED.conflicting_address_hashes IS DISTINCT FROM ?",
-            proxy_implementations.conflicting_address_hashes
-          )
+        fragment("EXCLUDED.updated_at >= ?", proxy_implementations.updated_at) and
+          (fragment("EXCLUDED.proxy_type IS DISTINCT FROM ?", proxy_implementations.proxy_type) or
+             fragment("EXCLUDED.address_hashes IS DISTINCT FROM ?", proxy_implementations.address_hashes) or
+             fragment("EXCLUDED.names IS DISTINCT FROM ?", proxy_implementations.names) or
+             fragment(
+               "EXCLUDED.conflicting_proxy_types IS DISTINCT FROM ?",
+               proxy_implementations.conflicting_proxy_types
+             ) or
+             fragment(
+               "EXCLUDED.conflicting_address_hashes IS DISTINCT FROM ?",
+               proxy_implementations.conflicting_address_hashes
+             ) or
+             fragment(
+               "? <= (EXCLUDED.updated_at - (?::bigint * INTERVAL '1 millisecond'))",
+               proxy_implementations.updated_at,
+               ^refresh_interval
+             ))
     )
   end
 
