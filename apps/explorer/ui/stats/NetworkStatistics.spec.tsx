@@ -39,6 +39,7 @@ vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper'))
 const headers = { 'Content-Type': 'application/json' };
 const heroCounters: stats.Counters = {
   counters: [
+    { id: 'newTxns24h', title: 'Transactions in 24 hours', value: '41575', description: 'Rolling count' },
     { id: 'tps', title: 'Transactions per second', value: '12.345', description: 'Measured transaction rate' },
     { id: 'active', title: 'Active validators', value: '42', description: 'Current active validators' },
     { id: 'height', title: 'Latest block', value: '30146364', description: 'Latest indexed block height' },
@@ -105,12 +106,14 @@ describe('network statistics', () => {
   test('network hero uses returned measurements', async function networkHeroUsesReturnedMeasurements() {
     const { container } = render(<Stats/>);
     await waitFor(() => {
-      expect(heroValue(container, 'Transactions per second')).toBe('12.345');
+      expect(heroValue(container, 'EVM transactions per second')).toBe('12.345');
       expect(heroValue(container, 'Current epoch')).toBe('1,739');
     });
     expect(Array.from(container.querySelectorAll('[data-network-stats-hero] [data-label]')).map((node) => node.textContent)).toEqual([
-      'Latest block', 'Average block time', 'Transactions (24h)', 'Wallet addresses', 'Transactions per second', 'Active validators', 'Current epoch',
+      'Latest block', 'Average block time', 'Total transactions', 'Transactions today', 'Wallet addresses',
+      'EVM transactions per second', 'Active validators', 'Current epoch',
     ]);
+    expect(heroValue(container, 'Transactions today')).toBe('26,815');
     expect(heroValue(container, 'Active validators')).toBe('42');
     expect(heroValue(container, 'Current epoch')).toBe('1,739');
     expect(heroValue(container, 'Latest block')).toBe('30,215,608');
@@ -125,15 +128,31 @@ describe('network statistics', () => {
     const { container } = render(<Stats/>);
     await waitFor(() => expect(heroValue(container, 'Current epoch')).toBe('1,739'));
     await waitFor(() => expect(container.querySelector('[data-stats-number-widgets] [data-scan-stat="Total blocks"] [data-value]')?.textContent).toBe('40M'));
-    expect(heroValue(container, 'Transactions per second')).toBeUndefined();
+    expect(heroValue(container, 'EVM transactions per second')).toBeUndefined();
+    expect(heroValue(container, 'Transactions today')).toBe('26,815');
     expect(heroValue(container, 'Active validators')).toBeUndefined();
     expect(heroValue(container, 'Latest block')).toBe('30,215,608');
     expect(container.querySelector('[data-network-stats-hero] svg')).toBeNull();
     expect(container.querySelector('[data-network-stats-hero]')?.textContent).not.toContain('—');
-    expect(getNetworkCounter([ { ...heroCounters.counters[0], value: '0' } ], 'Transactions per second')).toBe('0');
-    expect(getNetworkCounter([ { ...heroCounters.counters[0], value: '' } ], 'Transactions per second')).toBeUndefined();
-    expect(getNetworkCounter([ { ...heroCounters.counters[0], value: 'Infinity' } ], 'Transactions per second')).toBeUndefined();
+    expect(getNetworkCounter([ { ...heroCounters.counters[1], value: '0' } ], 'Transactions per second')).toBe('0');
+    expect(getNetworkCounter([ { ...heroCounters.counters[1], value: '' } ], 'Transactions per second')).toBeUndefined();
+    expect(getNetworkCounter([ { ...heroCounters.counters[1], value: 'Infinity' } ], 'Transactions per second')).toBeUndefined();
   }, 30_000);
+  test('keeps the chain total and reports unavailable service counters once', async() => {
+    fetchMock.mockResponse((request) => {
+      const path = new URL(request.url).pathname;
+      const fallback = path === '/api/v1/lines' ? { sections: [] } : [];
+      const payload = path === '/api/v2/stats' ? {
+        ...homeStats, evm_transactions_today: '0', price_submissions_today: null,
+      } : fallback;
+      return { status: path === '/api/v1/counters' ? 502 : 200, headers, body: JSON.stringify(payload) };
+    });
+    const { container, findAllByText } = render(<Stats/>);
+    expect(await findAllByText('Statistics are temporarily unavailable.')).toHaveLength(1);
+    expect(heroValue(container, 'Transactions today')).toBe('26,815');
+    expect(heroValue(container, 'EVM transactions today')).toBe('0');
+    expect(heroValue(container, 'Price submissions today')).toBeUndefined();
+  });
   test('recent blocks uses real block fields', async function recentBlocksUsesRealBlockFields() {
     const { container } = render(<Stats/>);
     const recent = container.querySelector('[data-network-recent-blocks]') as HTMLElement;

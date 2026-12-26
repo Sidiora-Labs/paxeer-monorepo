@@ -2,10 +2,9 @@ import React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 
 import type { FormFields } from './types';
-import type { SmartContract, SmartContractVerificationResponse } from 'types/api/contract';
+import type { SmartContract, SmartContractVerificationError, SmartContractVerificationResponse } from 'types/api/contract';
 
 import useApiFetch from 'lib/api/useApiFetch';
-import capitalizeFirstLetter from 'lib/capitalizeFirstLetter';
 import getErrorMessage from 'lib/errors/getErrorMessage';
 import getErrorObjPayload from 'lib/errors/getErrorObjPayload';
 import useSocketChannel from 'lib/socket/useSocketChannel';
@@ -64,7 +63,7 @@ export default function useVerificationSubmission({ submissionRef, address, isDi
       errors.forEach(([ field, error ]) => setError(field, error));
     } else {
       const message = Object.values(payload.errors).map(value => value.join(', ')).join('\n\n');
-      setError('root', { message: capitalizeFirstLetter(message) || 'Contract verification failed. Please try again.' });
+      setError('root', { message: message || 'Contract verification failed. Please try again.' });
     }
   }, [ submissionRef, finish, getValues, setError ]);
 
@@ -141,8 +140,10 @@ export default function useVerificationSubmission({ submissionRef, address, isDi
           if (!finish(submission)) {
             return;
           }
-          const payload = getErrorObjPayload<{ message?: string }>(error);
-          setError('root', { message: getErrorMessage(payload) || getErrorMessage(error) || 'Unable to submit verification. Please try again.' });
+          const payload = getErrorObjPayload<{ message?: string; errors?: SmartContractVerificationError }>(error);
+          const serviceReason = payload?.errors && Object.values(payload.errors).flat().filter(Boolean).join('\n');
+          const message = serviceReason || payload?.message || getErrorMessage(payload) || getErrorMessage(error);
+          setError('root', { message: message || 'Unable to submit verification. Please try again.' });
         }
       };
       void send();

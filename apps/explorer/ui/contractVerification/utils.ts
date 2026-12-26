@@ -53,6 +53,7 @@ export const DEFAULT_VALUES: Record<SmartContractVerificationMethod, FormFields>
     method: [ 'flattened-code' ],
     is_yul: false,
     name: '',
+    file_path: '',
     compiler: [],
     evm_version: [],
     is_optimization_enabled: true,
@@ -67,6 +68,7 @@ export const DEFAULT_VALUES: Record<SmartContractVerificationMethod, FormFields>
     address: '',
     method: [ 'standard-input' ],
     name: '',
+    file_path: '',
     compiler: [],
     sources: [],
     autodetect_constructor_args: true,
@@ -87,6 +89,8 @@ export const DEFAULT_VALUES: Record<SmartContractVerificationMethod, FormFields>
     is_optimization_enabled: true,
     optimization_runs: '200',
     sources: [],
+    name: '',
+    file_path: '',
     libraries: [],
     license_type: [],
   },
@@ -94,6 +98,7 @@ export const DEFAULT_VALUES: Record<SmartContractVerificationMethod, FormFields>
     address: '',
     method: [ 'vyper-code' ],
     name: '',
+    file_path: '',
     compiler: [],
     evm_version: [],
     code: '',
@@ -103,6 +108,8 @@ export const DEFAULT_VALUES: Record<SmartContractVerificationMethod, FormFields>
   'vyper-multi-part': {
     address: '',
     method: [ 'vyper-multi-part' ],
+    name: '',
+    file_path: '',
     compiler: [],
     evm_version: [],
     sources: [],
@@ -111,6 +118,8 @@ export const DEFAULT_VALUES: Record<SmartContractVerificationMethod, FormFields>
   'vyper-standard-input': {
     address: '',
     method: [ 'vyper-standard-input' ],
+    name: '',
+    file_path: '',
     compiler: [],
     sources: [],
     license_type: [],
@@ -167,7 +176,6 @@ export function getDefaultValues(
 
   if (config.is_rust_verifier_microservice_enabled) {
     if (method === 'flattened-code' || method === 'standard-input') {
-      'name' in defaultValues && (defaultValues.name = undefined);
       'autodetect_constructor_args' in defaultValues && (defaultValues.autodetect_constructor_args = false);
     }
   }
@@ -211,6 +219,7 @@ export function prepareRequestBody(data: FormFields): FetchParams['body'] {
         is_yul_contract: _data.is_yul,
         optimization_runs: _data.optimization_runs,
         contract_name: _data.name || undefined,
+        file_path: _data.file_path || undefined,
         libraries: reduceLibrariesArray(_data.libraries),
         evm_version: _data.evm_version?.[0],
         autodetect_constructor_args: _data.autodetect_constructor_args,
@@ -226,6 +235,7 @@ export function prepareRequestBody(data: FormFields): FetchParams['body'] {
       _data.compiler && body.set('compiler_version', _data.compiler?.[0]);
       body.set('license_type', _data.license_type?.[0] ?? defaultLicenseType);
       body.set('contract_name', _data.name);
+      _data.file_path && body.set('file_path', _data.file_path);
       body.set('autodetect_constructor_args', String(Boolean(_data.autodetect_constructor_args)));
       body.set('constructor_args', _data.constructor_args);
       addFilesToFormData(body, _data.sources, 'files');
@@ -243,6 +253,8 @@ export function prepareRequestBody(data: FormFields): FetchParams['body'] {
       _data.compiler && body.set('compiler_version', _data.compiler?.[0]);
       _data.evm_version && body.set('evm_version', _data.evm_version?.[0]);
       body.set('license_type', _data.license_type?.[0] ?? defaultLicenseType);
+      body.set('contract_name', _data.name);
+      _data.file_path && body.set('file_path', _data.file_path);
       body.set('is_optimization_enabled', String(Boolean(_data.is_optimization_enabled)));
       _data.is_optimization_enabled && body.set('optimization_runs', _data.optimization_runs);
 
@@ -261,6 +273,7 @@ export function prepareRequestBody(data: FormFields): FetchParams['body'] {
         evm_version: _data.evm_version?.[0],
         source_code: _data.code,
         contract_name: _data.name,
+        file_path: _data.file_path || undefined,
         constructor_args: _data.constructor_args,
         license_type: _data.license_type?.[0] ?? defaultLicenseType,
       };
@@ -273,6 +286,8 @@ export function prepareRequestBody(data: FormFields): FetchParams['body'] {
       _data.compiler && body.set('compiler_version', _data.compiler?.[0]);
       _data.evm_version && body.set('evm_version', _data.evm_version?.[0]);
       body.set('license_type', _data.license_type?.[0] ?? defaultLicenseType);
+      body.set('contract_name', _data.name);
+      _data.file_path && body.set('file_path', _data.file_path);
       addFilesToFormData(body, _data.sources, 'files');
       addFilesToFormData(body, _data.interfaces, 'interfaces');
 
@@ -285,6 +300,8 @@ export function prepareRequestBody(data: FormFields): FetchParams['body'] {
       const body = new FormData();
       _data.compiler && body.set('compiler_version', _data.compiler?.[0]);
       body.set('license_type', _data.license_type?.[0] ?? defaultLicenseType);
+      body.set('contract_name', _data.name);
+      _data.file_path && body.set('file_path', _data.file_path);
       addFilesToFormData(body, _data.sources, 'files');
 
       return body;

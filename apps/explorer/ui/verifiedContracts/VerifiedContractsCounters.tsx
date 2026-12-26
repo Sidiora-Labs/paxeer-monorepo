@@ -6,7 +6,7 @@ import { route } from 'nextjs-routes';
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { useMultichainContext } from 'lib/contexts/multichain';
-import { VERIFIED_CONTRACTS_COUNTERS, VERIFIED_CONTRACTS_COUNTERS_MICROSERVICE } from 'stubs/contract';
+import { VERIFIED_CONTRACTS_COUNTERS } from 'stubs/contract';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { StatCard } from 'ui/shared/scan';
@@ -15,40 +15,28 @@ const VerifiedContractsCounters = () => {
   const multichainContext = useMultichainContext();
 
   const chainConfig = multichainContext?.chain.app_config || config;
-  const isStatsFeatureEnabled = chainConfig.features.stats.isEnabled && Boolean(chainConfig.apis.stats);
-
-  const countersStatsQuery = useApiQuery('stats:pages_contracts', {
-    queryOptions: {
-      enabled: isStatsFeatureEnabled,
-      placeholderData: isStatsFeatureEnabled ? VERIFIED_CONTRACTS_COUNTERS_MICROSERVICE : undefined,
-    },
-  });
 
   const countersApiQuery = useApiQuery('general:verified_contracts_counters', {
     queryOptions: {
-      enabled: !isStatsFeatureEnabled,
-      placeholderData: !isStatsFeatureEnabled ? VERIFIED_CONTRACTS_COUNTERS : undefined,
+      placeholderData: VERIFIED_CONTRACTS_COUNTERS,
     },
   });
 
-  if (!(isStatsFeatureEnabled ? countersStatsQuery.data : countersApiQuery.data)) {
+  if (!countersApiQuery.data) {
     return null;
   }
 
-  const isLoading = isStatsFeatureEnabled ? countersStatsQuery.isPlaceholderData : countersApiQuery.isPlaceholderData;
+  const isLoading = countersApiQuery.isPlaceholderData;
 
-  const contractsCount = isStatsFeatureEnabled ? countersStatsQuery.data?.total_contracts?.value : countersApiQuery.data?.smart_contracts;
-  const newContractsCount = isStatsFeatureEnabled ? countersStatsQuery.data?.new_contracts_24h?.value : countersApiQuery.data?.new_smart_contracts_24h;
-
-  const verifiedContractsCount = isStatsFeatureEnabled ?
-    countersStatsQuery.data?.total_verified_contracts?.value :
-    countersApiQuery.data?.verified_smart_contracts;
-  const newVerifiedContractsCount = isStatsFeatureEnabled ?
-    countersStatsQuery.data?.new_verified_contracts_24h?.value :
-    countersApiQuery.data?.new_verified_smart_contracts_24h;
+  const contractsCount = countersApiQuery.data.smart_contracts;
+  const newContractsCount = countersApiQuery.data.new_smart_contracts_24h;
+  const verifiedContractsCount = countersApiQuery.data.verified_smart_contracts;
+  const newVerifiedContractsCount = countersApiQuery.data.new_verified_smart_contracts_24h;
 
   const figure = (value: string | number | undefined) => (
-    <Skeleton loading={ isLoading } w="fit-content">{ value == null ? '–' : Number(value).toLocaleString() }</Skeleton>
+    <Skeleton loading={ isLoading } w={ isLoading ? '64px' : 'fit-content' } minH="24px" aria-hidden={ isLoading }>
+      { !isLoading && (value == null ? '–' : Number(value).toLocaleString()) }
+    </Skeleton>
   );
 
   const verifiedLabel = chainConfig.features.stats.isEnabled ? (

@@ -1,11 +1,14 @@
 import { Card } from '@chakra-ui/react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import React from 'react';
 
 import type { SocketMessage } from 'lib/socket/types';
 import type { Address } from 'types/api/address';
+import type { SmartContract } from 'types/api/contract';
 
+import type { ResourceError } from 'lib/api/resources';
 import { getResourceKey } from 'lib/api/useApiQuery';
 import delay from 'lib/delay';
 import useIsMobile from 'lib/hooks/useIsMobile';
@@ -23,12 +26,13 @@ import { CONTRACT_TAB_IDS } from './contract/utils';
 
 interface Props extends Pick<RoutedTabsProps, 'leftSlot' | 'leftSlotProps'> {
   addressData: Address | undefined;
+  mainContractQuery?: UseQueryResult<SmartContract, ResourceError>;
   isLoading?: boolean;
   hasMudTab?: boolean;
   inCard?: boolean;
 }
 
-const AddressContract = ({ addressData, isLoading = false, hasMudTab, inCard, ...rest }: Props) => {
+const AddressContract = ({ addressData, isLoading = false, hasMudTab, inCard, mainContractQuery, ...rest }: Props) => {
   const [ autoVerificationStatus, setAutoVerificationStatus ] = React.useState<TContractAutoVerificationStatus | null>(null);
 
   const router = useRouter();
@@ -46,6 +50,7 @@ const AddressContract = ({ addressData, isLoading = false, hasMudTab, inCard, ..
   const contractTabs = useContractTabs({
     addressData,
     isEnabled: Boolean(addressData?.hash) && !isLoading,
+    mainContractQuery,
     hasMudTab,
     channel,
   });

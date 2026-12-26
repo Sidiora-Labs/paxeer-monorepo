@@ -9,8 +9,12 @@ import type { ResourceError } from 'lib/api/resources';
 import useApiQuery from 'lib/api/useApiQuery';
 import throwOnAbsentParamError from 'lib/errors/throwOnAbsentParamError';
 import { Button } from 'toolkit/chakra/button';
+import { DialogContent, DialogRoot } from 'toolkit/chakra/dialog';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
+import { useDisclosure } from 'toolkit/hooks/useDisclosure';
+
+import DiagramViewer from './DiagramViewer';
 
 interface Props {
   addressHash: string;
@@ -70,15 +74,48 @@ const Sol2UmlDiagram = ({ addressHash }: Props) => {
     void refetch();
   }, [ refetch ]);
 
-  const imgUrl = `data:image/svg+xml;base64,${ umlQuery.data?.svg }`;
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const { open, onOpen, onClose } = useDisclosure();
+  const openRef = React.useRef(open);
+  const closingByHistory = React.useRef(false);
+  openRef.current = open;
 
-  const handleClick = React.useCallback(() => {
-    const image = new Image();
-    image.src = imgUrl;
+  const openViewer = React.useCallback(() => {
+    if (window.history.state?.diagramOpen !== true) {
+      window.history.pushState({ ...window.history.state, diagramOpen: true }, '');
+    }
+    onOpen();
+  }, [ onOpen ]);
 
-    const newWindow = window.open(imgUrl, '_blank', 'noopener,noreferrer');
-    newWindow?.document.write(image.outerHTML);
-  }, [ imgUrl ]);
+  React.useEffect(() => {
+    const handlePopState = (event: PopStateEvent) => {
+      if (!openRef.current && event.state?.diagramOpen !== true) return;
+      // Keep a same-URL viewer entry away from Next's route transition path.
+      event.stopImmediatePropagation();
+      closingByHistory.current = true;
+      if (event.state?.diagramOpen === true) onOpen();
+      else onClose();
+      window.setTimeout(() => {
+        closingByHistory.current = false;
+      }, 0);
+    };
+    window.addEventListener('popstate', handlePopState, true);
+    return () => window.removeEventListener('popstate', handlePopState, true);
+  }, [ onClose, onOpen ]);
+
+  const handleDialogChange = React.useCallback(({ open: nextOpen }: { open: boolean }) => {
+    if (nextOpen) return;
+    if (closingByHistory.current) return;
+    if (window.history.state?.diagramOpen === true) {
+      // Keep the dialog mounted until popstate restores the previous entry.
+      closingByHistory.current = true;
+      window.history.back();
+      return;
+    }
+    onClose();
+  }, [ onClose ]);
+
+  const getTrigger = React.useCallback(() => trigger.current, []);
 
   throwOnAbsentParamError(addressHash);
   if (contractQuery.isError || umlQuery.isError || (contractQuery.isSuccess && umlQuery.fetchStatus === 'idle' && !umlQuery.data?.svg)) {
@@ -98,33 +135,51 @@ const Sol2UmlDiagram = ({ addressHash }: Props) => {
     return <span>No data for visualization</span>;
   }
 
+  const imgUrl = `data:image/svg+xml;base64,${ umlQuery.data.svg }`;
+  const alt = `Contract ${ contractQuery.data.name } UML diagram`;
+
   return (
-    <Tooltip content="Click on image to zoom" positioning={{ placement: 'top' }}>
-      <chakra.button
-        type="button"
-        onClick={ handleClick }
-        maxW="100%"
-        p={ 0 }
-        bg="transparent"
-        cursor="pointer"
-        _focusVisible={{ outline: 'var(--chakra-border-widths-2) solid', outlineColor: 'focusRing', outlineOffset: 'var(--chakra-border-widths-2)' }}
-      >
-        <chakra.img
-          src={ imgUrl }
-          alt={ `Contract ${ contractQuery.data.name } UML diagram` }
-          width={ 800 }
-          height={ 600 }
-          loading="lazy"
-          decoding="async"
-          display="block"
+    <DialogRoot
+      size="full"
+      motionPreset="none"
+      open={ open }
+      onOpenChange={ handleDialogChange }
+      finalFocusEl={ getTrigger }
+      lazyMount
+      unmountOnExit
+    >
+      <Tooltip closeOnClick disableOnMobile content="Click on image to zoom" positioning={{ placement: 'top' }}>
+        <chakra.button
+          type="button"
+          ref={ trigger }
+          aria-haspopup="dialog"
+          onClick={ openViewer }
           maxW="100%"
-          h="auto"
-          aspectRatio="4 / 3"
-          objectFit="contain"
-          filter={{ _light: 'invert(0)', _dark: 'invert(1)' }}
-        />
-      </chakra.button>
-    </Tooltip>
+          p={ 0 }
+          bg="transparent"
+          cursor="pointer"
+          _focusVisible={{ outline: 'var(--chakra-border-widths-2) solid', outlineColor: 'focusRing', outlineOffset: 'var(--chakra-border-widths-2)' }}
+        >
+          <chakra.img
+            src={ imgUrl }
+            alt={ alt }
+            width={ 800 }
+            height={ 600 }
+            loading="lazy"
+            decoding="async"
+            display="block"
+            maxW="100%"
+            h="auto"
+            aspectRatio="4 / 3"
+            objectFit="contain"
+            filter={{ _light: 'invert(0)', _dark: 'invert(1)' }}
+          />
+        </chakra.button>
+      </Tooltip>
+      <DialogContent h="100dvh" p={{ base: 3, lg: 6 }}>
+        <DiagramViewer src={ imgUrl } alt={ alt }/>
+      </DialogContent>
+    </DialogRoot>
   );
 };
 

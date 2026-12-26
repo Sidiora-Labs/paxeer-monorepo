@@ -11,7 +11,6 @@ import { route } from 'nextjs-routes';
 
 import config from 'configs/app';
 import { useMultichainContext } from 'lib/contexts/multichain';
-import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import * as metadata from 'lib/metadata';
 import * as mixpanel from 'lib/mixpanel/index';
@@ -27,7 +26,6 @@ import ChartMenu from 'toolkit/components/charts/parts/ChartMenu';
 import { isBrowser } from 'toolkit/utils/isBrowser';
 import ChainSelect from 'ui/multichain/components/ChainSelect';
 import TextAd from 'ui/shared/ad/TextAd';
-import isCustomAppError from 'ui/shared/AppError/isCustomAppError';
 import { chartStyles, useChartsConfig } from 'ui/shared/chart/config';
 import useChartQuery from 'ui/shared/chart/useChartQuery';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
@@ -35,7 +33,7 @@ import IconSvg from 'ui/shared/IconSvg';
 import { ScanSectionTabs, TitleRow } from 'ui/shared/scan';
 import ChartFigures from 'ui/stats/ChartFigures';
 import { STATS_INTERVALS, STATS_RESOLUTIONS } from 'ui/stats/constants';
-import { EXPLORER_CHARTS } from 'ui/stats/explorerCharts';
+import { findExplorerChart } from 'ui/stats/explorerCharts';
 import { useExplorerChart } from 'ui/stats/ExplorerChartWidget';
 import useStatsService from 'ui/stats/useStatsService';
 
@@ -127,9 +125,9 @@ const Chart = () => {
   }, [ handleZoomReset, onResolutionChange ]);
 
   const hasStatsService = useStatsService();
-  const fallback = hasStatsService ? undefined : EXPLORER_CHARTS.find((chart) => chart.id === id);
+  const fallback = findExplorerChart(id, hasStatsService);
   const explorer = useExplorerChart(fallback, interval);
-  const service = useChartQuery(id, resolution, interval, !fallback);
+  const service = useChartQuery(id, resolution, interval, hasStatsService && !fallback);
   const { lineQuery } = service;
   const info = fallback ?? service.info;
   const items = fallback ? explorer.items : service.items;
@@ -172,12 +170,6 @@ const Chart = () => {
     } catch (error) {}
   }, [ info, id ]);
 
-  if (!fallback && lineQuery.isError) {
-    if (isCustomAppError(lineQuery.error)) {
-      throwOnResourceLoadError({ resource: 'stats:line', error: lineQuery.error, isError: true });
-    }
-  }
-
   const hasItems = Boolean(items?.length);
 
   const isInfoLoading = !info && isLoading;
@@ -204,6 +196,16 @@ const Chart = () => {
 
     return createListCollection<SelectOption>({ items });
   }, [ lineQuery.data?.info?.resolutions ]);
+
+  if (!fallback && isError) {
+    return (
+      <>
+        <TitleRow kind={ info?.title || 'Chart' } icon={ <IconSvg name="pie_chart" boxSize={ 6 }/> }/>
+        <Box role="alert" my={ 4 }>This chart is temporarily unavailable.</Box>
+        <Link href={ backLink }>Charts &amp; stats</Link>
+      </>
+    );
+  }
 
   return (
     <>
