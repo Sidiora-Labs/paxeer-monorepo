@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/feeds"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 )
 
@@ -25,10 +27,11 @@ type (
 // Markets serves the markets table, the platform totals and the markets
 // health route from schema perps.
 type Markets struct {
-	db    *sql.DB
-	now   func() time.Time
-	start time.Time
-	all   sharedList[MarketRecord]
+	Prices freshness.Source
+	db     *sql.DB
+	now    func() time.Time
+	start  time.Time
+	all    sharedList[MarketRecord]
 }
 
 // NewMarkets returns the markets routes reading db; now is the clock, time.Now
@@ -82,6 +85,11 @@ func (m *Markets) serveAll(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	records = slices.Clone(records)
+	prices := m.Prices.Read()
+	for i := range records {
+		records[i].Fields = prices[records[i].MarketID]
+	}
 	writeJSON(w, http.StatusOK, marketsBody{TS: m.now().UnixMilli(), Markets: records})
 }
 
@@ -97,6 +105,7 @@ func (m *Markets) serveOne(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Unknown symbol: "+symbol)
 		return
 	}
+	record.Fields = m.Prices.Read()[record.MarketID]
 	writeJSON(w, http.StatusOK, marketBody{TS: m.now().UnixMilli(), Market: record})
 }
 

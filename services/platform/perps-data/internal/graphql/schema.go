@@ -4,16 +4,23 @@ import (
 	"database/sql"
 
 	graphql "github.com/graph-gophers/graphql-go"
+
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 )
 
 type Resolver struct {
-	DB *sql.DB
+	Prices freshness.Source
+	DB     *sql.DB
 }
 
 type Query = Resolver
 
 func NewSchema(db *sql.DB) (*graphql.Schema, error) {
-	return graphql.ParseSchema(SDL, &Query{DB: db},
+	return NewSchemaWithPrices(db, nil)
+}
+
+func NewSchemaWithPrices(db *sql.DB, prices freshness.Source) (*graphql.Schema, error) {
+	return graphql.ParseSchema(SDL, &Query{DB: db, Prices: prices},
 		graphql.UseFieldResolvers(), graphql.UseStringDescriptions(), graphql.MaxDepth(10), graphql.MaxParallelism(20))
 }
 
@@ -41,6 +48,12 @@ type Market {
   latestPrice: LatestPrice
   poolState: PoolState
   fundingRate: FundingRate
+  "The price feed timestamp in Unix milliseconds is null when unknown."
+  price_time: Float
+  "True means the chain reports the price as stale, false means fresh, and null means unknown."
+  price_stale: Boolean
+  "The maximum price age set by the chain in milliseconds is null when unknown."
+  price_max_age_ms: Float
 }
 
 type MarginTier {

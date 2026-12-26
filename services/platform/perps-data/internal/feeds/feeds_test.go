@@ -639,7 +639,7 @@ func TestFeeds(t *testing.T) {
 		}
 		p := providers(t, db)
 		rec := decodeJSON[map[string]any](t, subscribe(t, p, "BTC@market"))
-		if len(rec) != 26 {
+		if len(rec) != 29 {
 			t.Fatalf("record has %d fields: %v", len(rec), rec)
 		}
 		next := float64(time.Now().UTC().Truncate(time.Hour).Add(time.Hour).UnixMilli())
@@ -649,7 +649,7 @@ func TestFeeds(t *testing.T) {
 			"last_updated": float64(time.Unix(1_700_000_005, 0).UnixMilli()), "perp_mark_price": 100.5, "perp_index_price": 100.0,
 			"perp_basis_bps": 50.0, "perp_funding_rate": "0.0000125", "perp_next_funding_ms": next, "perp_long_short_ratio": 3.0,
 			"perp_liq_volume_24h": 0.0, "perp_oi_contracts": 400.0 / 100.5, "perp_oi_usd": 400.0, "perp_volume_24h_contracts": 2.5,
-			"perp_volume_24h_usd": 250.0,
+			"perp_volume_24h_usd": 250.0, "price_time": nil, "price_stale": nil, "price_max_age_ms": nil,
 		}
 		if !reflect.DeepEqual(rec, want) {
 			t.Fatalf("record\n got %v\nwant %v", rec, want)

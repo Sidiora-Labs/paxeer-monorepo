@@ -21,6 +21,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types/bech32"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
 )
@@ -162,6 +163,7 @@ type topicMarkets struct {
 // the timed frames keep it current, and Held answers a subscribe snapshot
 // from it without IO. State is kept only for topics with a subscriber.
 type Providers struct {
+	Prices      freshness.Source
 	bookWake    chan struct{}
 	dirtyBodies map[string]bool
 	db          *sql.DB
@@ -220,6 +222,16 @@ func NewProviders(ctx context.Context, db *sql.DB, logger *slog.Logger, metrics 
 		}
 	}
 	return p, nil
+}
+
+// MarketIDs reads the same ordered listing used by market frames.
+func (p *Providers) MarketIDs() []string {
+	m := p.markets.Load()
+	ids := make([]string, len(m.order))
+	for i, sym := range m.order {
+		ids[i] = m.symbols[sym]
+	}
+	return ids
 }
 
 func (p *Providers) reloadMarkets(ctx context.Context) (resultErr error) {
@@ -533,11 +545,36 @@ func (p *Providers) Held(topic string) (json.RawMessage, bool) {
 		return nil, false
 	}
 	data, err := encode(topic, h)
+	if err == nil && p.Prices != nil && (topic == TopicMarketsAll || strings.HasSuffix(topic, "@"+kindMarket)) {
+		data, err = p.marketSnapshot(topic, data)
+	}
 	if err != nil {
 		p.logger.Error("feeds: held snapshot", slog.String(topicField, topic), slog.Any("err", err))
 		return nil, false
 	}
 	return data, true
+}
+
+// A subscription may reuse a body built before the last reading expired.
+// Refresh just the three fields without reloading the underlying market.
+func (p *Providers) marketSnapshot(topic string, data json.RawMessage) (json.RawMessage, error) {
+	prices := p.Prices.Read()
+	if topic == TopicMarketsAll {
+		var rows []records.MarketRecord
+		if err := json.Unmarshal(data, &rows); err != nil {
+			return nil, err
+		}
+		for i := range rows {
+			rows[i].Fields = prices[rows[i].MarketID]
+		}
+		return json.Marshal(rows)
+	}
+	var row records.MarketRecord
+	if err := json.Unmarshal(data, &row); err != nil {
+		return nil, err
+	}
+	row.Fields = prices[row.MarketID]
+	return json.Marshal(row)
 }
 
 // Snapshot reads the snapshot of topic from the database. A subscribed
@@ -1355,6 +1392,10 @@ func (p *Providers) records(ctx context.Context, syms []string) (result0 []recor
 		r.PerpMarkPrice, r.PerpIndexPrice, r.PerpBasisBps = s.MarkPrice, s.IndexPrice, s.BasisBps
 		r.PerpLongShortRatio, r.PerpLiqVolume24h = s.LongShortRatio, s.LiqVolume24h
 		r.PerpOIUSD, r.PerpVolume24hUSD = s.OpenInterest, s.Volume24h
+	}
+	sample := p.Prices.Read()
+	for i := range out {
+		out[i].Fields = sample[out[i].MarketID]
 	}
 	return out, nil
 }

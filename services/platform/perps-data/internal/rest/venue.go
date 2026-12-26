@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/feeds"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 )
 
@@ -52,8 +54,9 @@ func (s *sharedList[T]) read(ctx context.Context, load func(context.Context) ([]
 }
 
 type Venue struct {
-	db  *sql.DB
-	all sharedList[venueTickerEntry]
+	Prices freshness.Source
+	db     *sql.DB
+	all    sharedList[venueTickerEntry]
 }
 
 func NewVenue(db *sql.DB) (*Venue, error) {
@@ -231,6 +234,7 @@ type venueTicker struct {
 	LastFundingRate       *float64 `json:"last_funding_rate"`
 	OpenInterest          *float64 `json:"open_interest"`
 	Volume24h             float64  `json:"volume_24h"`
+	freshness.Fields
 }
 
 type venueTickerEntry struct {
@@ -249,6 +253,8 @@ type venueTickerEntry struct {
 	Low24h                *float64 `json:"24h_low"`
 	Amount24h             float64  `json:"24h_amount"`
 	Volume24h             float64  `json:"24h_volume"`
+	marketID              string
+	freshness.Fields
 }
 
 // venueTickersSQL reads, per market, the latest mark and index price, the
@@ -343,6 +349,7 @@ func (v *Venue) readTickers(ctx context.Context, symbol string) (result0 []venue
 		if amount == nil || volume == nil {
 			return nil, errors.New("rest: missing ticker volume")
 		}
+		entry.marketID = market
 		entry.Price24h = prices[market].MarkPrice
 		if at.Valid {
 			ms := at.Time.UnixMilli()
@@ -367,7 +374,7 @@ func (v *Venue) ticker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry := data[0]
-	body := venueTicker{Symbol: entry.PaxeerSymbol, IndexPrice: entry.IndexPrice, MarkPrice: entry.MarkPrice,
+	body := venueTicker{Fields: v.Prices.Read()[entry.marketID], Symbol: entry.PaxeerSymbol, IndexPrice: entry.IndexPrice, MarkPrice: entry.MarkPrice,
 		LastFundingRateHourly: entry.LastFundingRateHourly, LastFundingRate: entry.LastFundingRate,
 		OpenInterest: entry.OpenInterest, Volume24h: entry.Volume24h,
 		Price24h: entry.Price24h, UpdatedAt: entry.UpdatedAt}
@@ -381,6 +388,12 @@ func (v *Venue) tickers(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		venueUnavailable(w)
 		return
+	}
+	// Attach the current sample after the shared database cache.
+	data = slices.Clone(data)
+	prices := v.Prices.Read()
+	for i := range data {
+		data[i].Fields = prices[data[i].marketID]
 	}
 	writeJSON(w, http.StatusOK, venueResponse{Success: true, Data: data})
 }

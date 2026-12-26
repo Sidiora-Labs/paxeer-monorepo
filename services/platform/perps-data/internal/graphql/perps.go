@@ -126,21 +126,24 @@ func (p *Position) Market(ctx context.Context) (*Market, error) {
 }
 
 type Market struct {
-	MarketID     int32
-	Name         string
-	Symbol       string
-	OracleSymbol string
-	SzDecimals   *int32
-	PxDecimals   *int32
-	TickSize     *BigInt
-	LotSize      *BigInt
-	TierClass    *int32
-	OiCapUsd     *BigInt
-	MaxLeverage  BigDecimal
-	Enabled      bool
-	CreatedAt    *DateTime
-	states       *marketStateLoader
-	tiers        *marginTiers
+	PriceTime     *float64
+	PriceStale    *bool
+	PriceMaxAgeMs *float64
+	MarketID      int32
+	Name          string
+	Symbol        string
+	OracleSymbol  string
+	SzDecimals    *int32
+	PxDecimals    *int32
+	TickSize      *BigInt
+	LotSize       *BigInt
+	TierClass     *int32
+	OiCapUsd      *BigInt
+	MaxLeverage   BigDecimal
+	Enabled       bool
+	CreatedAt     *DateTime
+	states        *marketStateLoader
+	tiers         *marginTiers
 }
 
 type MarginTier struct {
@@ -161,10 +164,13 @@ func (r *Resolver) Subscription() *marketSubscriptions {
 	return &marketSubscriptions{Resolver: r}
 }
 
-type marketSubscriptionPosition struct{ subPosition }
+type marketSubscriptionPosition struct {
+	subPosition
+	resolver *Resolver
+}
 
 func (p *marketSubscriptionPosition) Market(ctx context.Context) (*Market, error) {
-	return (&Resolver{DB: p.db}).Market(ctx, struct{ MarketID int32 }{p.MarketID})
+	return p.resolver.Market(ctx, struct{ MarketID int32 }{p.MarketID})
 }
 
 func (r *marketSubscriptions) PositionChanged(ctx context.Context, args struct{ UserAddress string }) (<-chan []*marketSubscriptionPosition, error) {
@@ -185,7 +191,7 @@ func (r *marketSubscriptions) PositionChanged(ctx context.Context, args struct{ 
 				}
 				list := make([]*marketSubscriptionPosition, len(snapshot))
 				for i, position := range snapshot {
-					list[i] = &marketSubscriptionPosition{subPosition: *position}
+					list[i] = &marketSubscriptionPosition{subPosition: *position, resolver: r.Resolver}
 				}
 				select {
 				case <-ctx.Done():
@@ -996,6 +1002,15 @@ func marketDest(m *Market) []any {
 		&m.TickSize, &m.LotSize, &m.TierClass, &m.OiCapUsd, &m.MaxLeverage, &m.Enabled, &m.CreatedAt}
 }
 
+// GraphQL Int cannot represent Unix milliseconds.
+func milliseconds(ms *uint64) *float64 {
+	if ms == nil {
+		return nil
+	}
+	n := float64(*ms)
+	return &n
+}
+
 // withStates attaches one market state loader to every market of list.
 func (r *Resolver) withStates(list []*Market) []*Market {
 	ids := make([]int32, len(list))
@@ -1004,7 +1019,10 @@ func (r *Resolver) withStates(list []*Market) []*Market {
 	}
 	l := &marketStateLoader{r: r, ids: ids}
 	tiers := &marginTiers{r: r, ids: ids}
+	prices := r.Prices.Read()
 	for _, m := range list {
+		fields := prices[strconv.Itoa(int(m.MarketID))]
+		m.PriceTime, m.PriceStale, m.PriceMaxAgeMs = milliseconds(fields.PriceTime), fields.PriceStale, milliseconds(fields.PriceMaxAgeMs)
 		m.states = l
 		m.tiers = tiers
 	}

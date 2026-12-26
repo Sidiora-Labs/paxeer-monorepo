@@ -12,6 +12,8 @@ import (
 	"math"
 	"strconv"
 	"time"
+
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
 )
 
 // SpotTokenRank is the position of a spot token among the registered
@@ -92,6 +94,7 @@ type MarketRecord struct {
 	PerpOIUSD              float64  `json:"perp_oi_usd"`
 	PerpVolume24hContracts float64  `json:"perp_volume_24h_contracts"`
 	PerpVolume24hUSD       float64  `json:"perp_volume_24h_usd"`
+	freshness.Fields
 }
 
 // Totals is the platform totals object of /api/totals (Hyperpax:data_api.md:473),

@@ -20,7 +20,7 @@ var recordFields = []string{
 	"volume_7d", "volume_30d", "trades_count", "last_updated",
 	"perp_mark_price", "perp_index_price", "perp_basis_bps", "perp_funding_rate", "perp_next_funding_ms",
 	"perp_long_short_ratio", "perp_liq_volume_24h", "perp_oi_contracts", "perp_oi_usd",
-	"perp_volume_24h_contracts", "perp_volume_24h_usd",
+	"perp_volume_24h_contracts", "perp_volume_24h_usd", "price_time", "price_stale", "price_max_age_ms",
 }
 
 var seedSymbols = []string{
