@@ -47,7 +47,7 @@ an RPC block height does not make an Autobahn certificate a Tendermint commit.
 
 The public Ethereum JSON-RPC is at the root of the node URLs
 `https://api1.mainnet-beta.paxeer.network` through
-`https://api14.mainnet-beta.paxeer.network`, plus
+`https://api14.mainnet-beta.paxeer.network` (except `api7`), plus
 `https://api-mainnet-beta.paxeer.network`. Those EVM responses are not a
 replacement for the consensus provider contract. The Go client's `chainID`
 argument is the consensus header's chain identity, not the hexadecimal value

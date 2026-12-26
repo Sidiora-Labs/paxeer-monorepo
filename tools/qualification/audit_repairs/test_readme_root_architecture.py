@@ -86,6 +86,7 @@ def test_docs_root_architecture_embeds_kernel_in_chain_125():
 
 
 def test_docs_root_architecture_uses_root_node_rpc_hosts():
+    assert "api7.mainnet-beta.paxeer.network" not in PUBLIC_RPC
     quickstart = section("Quick start: connect to chain 125")
     for fact in (
         "Send HTTPS JSON-RPC requests to the root path without a route suffix.",
@@ -105,7 +106,7 @@ def test_docs_root_architecture_uses_root_node_rpc_hosts():
     assert '# Expected result: "0x7d"' in blocks[0]
     hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url) for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC)

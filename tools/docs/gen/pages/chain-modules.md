@@ -6,7 +6,7 @@ Paxeer mainnet-beta uses EVM chain ID `125` (`0x7d`). The LayerX kernel runs ins
 
 This page preserves the declaration inventory from `modules/<name>/types/*.go`: `Params` fields, `Msg*` request types and proposal type constants. Counts describe source declarations, including historical ones; they do not establish that an operation is available. Registration in `node/app.go`, each module's `RegisterServices`, and the activation gates in `node/upgrades.go` determine the served behavior. Parameter names below are JSON field names, not node configuration keys; Go types are local to the owning package (`sdk` is the repository's SDK).
 
-For client access, public JSON-RPC uses HTTPS at the root of `api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network`, or `api-mainnet-beta.paxeer.network`. Sub-chains are tenant domains in the shared database, described under [layerxchains](#layerxchains).
+For client access, public JSON-RPC uses HTTPS at the root of `api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network` (except `api7`), or `api-mainnet-beta.paxeer.network`. Sub-chains are tenant domains in the shared database, described under [layerxchains](#layerxchains).
 
 Related references: [system index](INDEX.md), [precompile declarations](precompiles.md), [kernel module declarations](kernel-modules.md) and [governance proposal declarations](governance.md). Those inventories also require registration and lifecycle checks before use.
 

@@ -78,7 +78,7 @@ def test_readme_two_domains_root_rpc_hosts_and_chain_id_example():
     urls = re.findall(r"`(https://[^`]+)`", PUBLIC_RPC)
     assert set(urls) == {
         "https://api-mainnet-beta.paxeer.network",
-        *(f"https://api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"https://api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     for url in urls:
         parsed = urlsplit(url)

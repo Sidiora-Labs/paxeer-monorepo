@@ -657,7 +657,7 @@ cat >"$work/hosts-rpc-good.env" <<'ENV'
 EDGE_HOST=up-edge
 ARCHIVE_HOST=up-archive
 VALIDATOR_HOSTS="up-validator-a up-validator-b"
-RPC_HOSTS="up-rpc-1 up-rpc-2 up-rpc-3 up-rpc-4 up-rpc-5 up-rpc-6 up-rpc-7 up-rpc-8 up-rpc-9 up-rpc-10 up-rpc-11 up-rpc-12 up-rpc-13 up-rpc-14 "
+RPC_HOSTS="up-rpc-1 up-rpc-2 up-rpc-3 up-rpc-4 up-rpc-5 up-rpc-6 up-rpc-8 up-rpc-9 up-rpc-10 up-rpc-11 up-rpc-12 up-rpc-13 up-rpc-14 "
 OLD_WALLET_HOST=up-old-wallet
 ENV
 
@@ -665,7 +665,7 @@ cat >"$work/hosts-rpc-bad.env" <<'ENV'
 EDGE_HOST=up-edge
 ARCHIVE_HOST=up-archive
 VALIDATOR_HOSTS="up-validator-a up-validator-b"
-RPC_HOSTS="up-rpc-1 up-rpc-2 up-rpc-3 up-rpc-4 up-rpc-5 up-rpc-6 up-rpc-7 up-rpc-8 up-rpc-9-fresh up-rpc-10-dead up-rpc-11 up-rpc-14 down-rpc-13"
+RPC_HOSTS="up-rpc-1 up-rpc-2 up-rpc-3 up-rpc-4 up-rpc-5 up-rpc-6 up-rpc-8 up-rpc-9-fresh up-rpc-10-dead up-rpc-11 up-rpc-14 down-rpc-13"
 OLD_WALLET_HOST=up-old-wallet
 ENV
 
@@ -673,11 +673,11 @@ cat >"$work/hosts-placement-bad.env" <<'ENV'
 EDGE_HOST=up-edge
 ARCHIVE_HOST=up-archive
 VALIDATOR_HOSTS="up-validator-a-node up-validator-b-web down-validator-c"
-RPC_HOSTS="up-validator-a-node up-rpc-2 up-rpc-3 up-rpc-4 up-rpc-5 up-rpc-6 up-rpc-7 up-rpc-8 up-rpc-9 up-rpc-10 up-rpc-11 up-rpc-12 up-rpc-13"
+RPC_HOSTS="up-validator-a-node up-rpc-2 up-rpc-3 up-rpc-4 up-rpc-5 up-rpc-6 up-rpc-8 up-rpc-9 up-rpc-10 up-rpc-11 up-rpc-12 up-rpc-13"
 OLD_WALLET_HOST=up-old-wallet
 ENV
 
-rpc_rest="up-rpc-2 up-rpc-3 up-rpc-4 up-rpc-5 up-rpc-6 up-rpc-7 up-rpc-8 up-rpc-9 up-rpc-10 up-rpc-11 up-rpc-12 up-rpc-13 up-rpc-14 "
+rpc_rest="up-rpc-2 up-rpc-3 up-rpc-4 up-rpc-5 up-rpc-6 up-rpc-8 up-rpc-9 up-rpc-10 up-rpc-11 up-rpc-12 up-rpc-13 up-rpc-14 "
 cat >"$work/hosts-placement-unretained.env" <<ENV
 EDGE_HOST=up-edge
 ARCHIVE_HOST=up-archive
@@ -1403,11 +1403,11 @@ expect check_live_rpc_nodes_passing "$work/hosts-rpc-good.env" 0 rpc-nodes -- \
 	"pass api14 head=26400000 lag=0 unit=active active=7200s" \
 	"check-live: all checks passed"
 
-if [ "$(grep -c ' curl$' "$CHECK_LIVE_TEST_CALLS")" -eq 14 ] && [ "$(grep -c 'systemctl' "$CHECK_LIVE_TEST_CALLS")" -eq 14 ] &&
-	[ "$(grep -c '^pass api' <<<"$(BRINGUP_HOSTS_FILE="$work/hosts-rpc-good.env" "$checker" rpc-nodes)")" -eq 14 ]; then
+if [ "$(grep -c ' curl$' "$CHECK_LIVE_TEST_CALLS")" -eq 13 ] && [ "$(grep -c 'systemctl' "$CHECK_LIVE_TEST_CALLS")" -eq 13 ] &&
+	[ "$(grep -c '^pass api' <<<"$(BRINGUP_HOSTS_FILE="$work/hosts-rpc-good.env" "$checker" rpc-nodes)")" -eq 13 ]; then
 	echo "ok   check_live_rpc_nodes_one_request_per_name_and_destination"
 else
-	echo "FAIL check_live_rpc_nodes_one_request_per_name_and_destination: want fourteen numbered node calls and fourteen pass lines"
+	echo "FAIL check_live_rpc_nodes_one_request_per_name_and_destination: want thirteen numbered node calls and thirteen pass lines"
 	cat "$CHECK_LIVE_TEST_CALLS"
 	failures=$((failures + 1))
 fi
@@ -1421,25 +1421,25 @@ expect check_live_rpc_nodes_failing "$work/hosts-rpc-bad.env" 1 rpc-nodes -- \
 	"fail api10 head=26400000 lag=0 unit=failed active=0s" \
 	"fail api12 head=26400000 lag=0 unit=unmapped active=none" \
 	"fail api14 head=26399989 lag=11 unit=active active=7200s" \
-	"fail RPC_HOSTS[12] ssh=255" \
+	"fail RPC_HOSTS[11] ssh=255" \
 	"fail api13 head=26400000 lag=0 unit=unmapped active=none" \
 	"check-live: 7 check(s) failed"
 unset CHECK_LIVE_TEST_LAG CHECK_LIVE_TEST_DOWN
 
 expect check_live_rpc_placement_passing "$work/hosts-rpc-good.env" 0 rpc-placement -- \
 	"pass api1 host=RPC_HOSTS[0] validator=no head=26400000 lag=0" \
-	"pass api14 host=RPC_HOSTS[13] validator=no head=26400000 lag=0" \
+	"pass api14 host=RPC_HOSTS[12] validator=no head=26400000 lag=0" \
 	"pass VALIDATOR_HOSTS[0] paxd=inactive listen=none" \
 	"pass VALIDATOR_HOSTS[1] paxd=inactive listen=none" \
 	"check-live: all checks passed"
 
-export CHECK_LIVE_TEST_LAG="api7:11" CHECK_LIVE_TEST_DNS="api1:up-validator-a-node api4:- api5:up-validator-b-web"
+export CHECK_LIVE_TEST_LAG="api8:11" CHECK_LIVE_TEST_DNS="api1:up-validator-a-node api4:- api5:up-validator-b-web"
 expect check_live_rpc_placement_failing "$work/hosts-placement-bad.env" 1 rpc-placement -- \
 	"fail api1 host=RPC_HOSTS[0] validator=yes head=26400000 lag=0" \
 	"pass api2 host=RPC_HOSTS[1] validator=no head=26400000 lag=0" \
 	"fail api4 host=none validator=no head=26400000 lag=0" \
 	"fail api5 host=VALIDATOR_HOSTS[1] validator=yes head=26400000 lag=0" \
-	"fail api7 host=RPC_HOSTS[6] validator=no head=26399989 lag=11" \
+	"fail api8 host=RPC_HOSTS[6] validator=no head=26399989 lag=11" \
 	"fail api14 host=none validator=no head=26400000 lag=0" \
 	"fail VALIDATOR_HOSTS[0] paxd=active listen=none" \
 	"fail VALIDATOR_HOSTS[1] paxd=inactive listen=80,443" \

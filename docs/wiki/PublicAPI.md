@@ -2,7 +2,7 @@
 
 Payments on Paxeer X Network use the public node JSON-RPC at the root path of
 `https://api-mainnet-beta.paxeer.network` or `api1` through
-`api14.mainnet-beta.paxeer.network`, EVM chain ID `125` (`0x7d`). A payment
+`api14.mainnet-beta.paxeer.network` (except `api7`), EVM chain ID `125` (`0x7d`). A payment
 is a locally signed EVM transaction to a native precompile; it is final once
 its block is committed. Mainnet-beta uses real value and there is no public
 faucet; funding follows the operator's approved allocation process.

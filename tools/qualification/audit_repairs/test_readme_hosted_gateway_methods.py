@@ -83,6 +83,7 @@ def test_readme_one_paxd_network_with_embedded_kernel_and_block_finality():
 
 
 def test_readme_chain_125_probe_and_api1_through_api14_use_root_json_rpc():
+    assert "api7.mainnet-beta.paxeer.network" not in PUBLIC_RPC
     quickstart = section("Quick start: connect to chain 125")
     for fact in (
         "Use `api1` through `api14.mainnet-beta.paxeer.network` or",
@@ -106,7 +107,7 @@ def test_readme_chain_125_probe_and_api1_through_api14_use_root_json_rpc():
         "jsonrpc": "2.0", "id": 1, "method": "eth_chainId", "params": []
     }
     assert '# Expected result: "0x7d"' in blocks[0]
-    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)}
+    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7}
     hosts.add("api-mainnet-beta.paxeer.network")
     urls = [urlsplit(url) for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC)]
     rpc_urls = [url for url in urls if url.hostname in hosts]

@@ -94,7 +94,7 @@ def test_021_root_rpc_hosts_and_chain_probe():
     ]
     assert {url.hostname for url in public_urls} == {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     for url in public_urls:
         assert url.scheme == "https" and url.path in ("", "/")

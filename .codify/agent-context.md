@@ -18,7 +18,7 @@ against the chain's transaction store.
 
 Public JSON-RPC uses the root path of `https://api-mainnet-beta.paxeer.network`
 and `https://api1.mainnet-beta.paxeer.network` through
-`https://api14.mainnet-beta.paxeer.network`; see the
+`https://api14.mainnet-beta.paxeer.network` (except `api7`); see the
 [public RPC reference](../docs/site/docs/reference/public-rpc.md).
 Hosted gateway `px_` methods are declared in the
 [gateway OpenRPC contract](../services/platform/hosted/gateway/openrpc.json).

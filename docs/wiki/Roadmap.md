@@ -157,7 +157,7 @@ Verify the deployed ABI, interface, authority and chain evidence before
 using a reference program.
 
 Public JSON-RPC uses the root URL of nodes `api1.mainnet-beta.paxeer.network`
-through `api14.mainnet-beta.paxeer.network`, or
+through `api14.mainnet-beta.paxeer.network` (except `api7`), or
 `api-mainnet-beta.paxeer.network`, for example
 `https://api1.mainnet-beta.paxeer.network`. See [Public RPC](PublicRpc.md)
 and [SDK terminal verification](SdkTerminalVerification.md).

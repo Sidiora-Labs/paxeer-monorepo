@@ -76,6 +76,7 @@ def test_doc_01_integrated_paxd_network_and_block_finality():
 
 
 def test_doc_01_root_rpc_hosts_and_chain_probe():
+    assert "api7.mainnet-beta.paxeer.network" not in PUBLIC_RPC
     quickstart = section("Quick start: connect to chain 125")
     assert "Send HTTPS JSON-RPC requests to the root path without a route suffix" in quickstart
     assert "api1.mainnet-beta.paxeer.network" in PUBLIC_RPC
@@ -83,7 +84,7 @@ def test_doc_01_root_rpc_hosts_and_chain_probe():
     urls = re.findall(r"https://[^\s`]+", PUBLIC_RPC)
     assert {urlsplit(url).hostname for url in urls} >= {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     for url in urls:
         parsed = urlsplit(url)

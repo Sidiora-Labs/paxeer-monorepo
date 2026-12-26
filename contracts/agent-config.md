@@ -3,7 +3,7 @@
 Agent services connect to the merged Paxeer network, with mainnet-beta EVM chain
 ID **125** (`0x7d`). Use a node's HTTPS root, for example
 `https://api1.mainnet-beta.paxeer.network/`. Numbered public nodes run from
-`api1` through `api14`, with `api-mainnet-beta.paxeer.network` also available.
+`api1` through `api14` (except `api7`), with `api-mainnet-beta.paxeer.network` also available.
 Hosted gateway methods have a distinct [OpenRPC contract](../services/platform/hosted/gateway/openrpc.json).
 `node.hyperpaxeer.com` is the library mirror, never a node connection setting.
 Tenants identify domains in storage on this one network.

@@ -15,7 +15,7 @@ can precede consensus commitment; a receipt is final once its block is committed
 There is no separate LayerX interface or sequencer service in the merged network.
 
 Public node JSON-RPC uses the root path on `https://api1.mainnet-beta.paxeer.network`
-through `https://api14.mainnet-beta.paxeer.network` and
+through `https://api14.mainnet-beta.paxeer.network` (except `api7`) and
 `https://api-mainnet-beta.paxeer.network`. The node registers HTTP namespaces
 `debug`, `echo`, `eth`, `net`, `pax`, `pax2`, `px`, `txpool` and `web3` in
 [`rpc/server.go`](../../rpc/server.go); method availability depends on configuration.

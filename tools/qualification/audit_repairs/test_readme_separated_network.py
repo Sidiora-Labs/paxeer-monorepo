@@ -67,7 +67,7 @@ def test_readme_separated_network_integrated_paxd():
 def test_readme_separated_network_root_rpc_and_chain_probe():
     quickstart = section("Quick start: connect to chain 125")
     assert "Send HTTPS JSON-RPC requests to the root path without a route suffix." in quickstart
-    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)}
+    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7}
     hosts.add("api-mainnet-beta.paxeer.network")
     urls = re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC)
     public_urls = [

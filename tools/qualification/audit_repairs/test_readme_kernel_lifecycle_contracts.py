@@ -112,7 +112,7 @@ def test_public_rpc_numbered_hosts_use_root_and_probe_chain_125():
         assert fact in public_rpc, fact
     hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url)

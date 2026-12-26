@@ -17,7 +17,7 @@ Paxeer uses EVM chain ID **125** (`0x7d`).
 The LayerX kernel runs inside every `paxd` node, executes each transaction when it arrives, assigns the next position in one global sequence, returns a signed execution receipt and builds each block; validators check that block and commit it. A receipt is final once its block is committed.
 ABCI is an internal application boundary. Public JSON-RPC requests go to a node's
 root URL, for example `https://api1.mainnet-beta.paxeer.network/`; the public node
-names are `api1` through `api14.mainnet-beta.paxeer.network` and
+names are `api1` through `api14.mainnet-beta.paxeer.network` (except `api7`) and
 `api-mainnet-beta.paxeer.network`. These public URLs do not expose ABCI Go methods.
 
 The upstream lifecycle and transport terminology retained below is protocol

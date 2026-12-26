@@ -98,7 +98,7 @@ def test_051_root_rpc_hosts_and_chain_probe_match_node_transport():
     assert '# Expected result: "0x7d"' in blocks[0]
     assert hex(125) == "0x7d"
     urls = re.findall(r"https?://[^\s`<>)]+", RPC_REFERENCE)
-    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)}
+    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7}
     for url in urls:
         parsed = urlsplit(url)
         if parsed.hostname and parsed.hostname.endswith("mainnet-beta.paxeer.network"):

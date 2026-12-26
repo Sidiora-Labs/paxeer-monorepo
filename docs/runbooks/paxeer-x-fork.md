@@ -10,7 +10,7 @@ and builds each block; validators check and commit it. A transaction receipt is 
 when its block is committed. Sub-chains are tenant domains in the database and require no additional
 node infrastructure. Use the public node JSON-RPC at the root HTTPS path:
 `https://api1.mainnet-beta.paxeer.network` through
-`https://api14.mainnet-beta.paxeer.network`, or
+`https://api14.mainnet-beta.paxeer.network` (except `api7`), or
 `https://api-mainnet-beta.paxeer.network`. Compare heights across nodes before
 selecting a reference. `node.hyperpaxeer.com` is only the hpx library mirror, not an RPC endpoint.
 The `px` namespace is served at the node root from node state; only

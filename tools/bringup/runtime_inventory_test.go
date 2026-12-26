@@ -410,7 +410,7 @@ func TestCABundleConsistency(t *testing.T) {
 
 func TestRPCRoster(t *testing.T) {
 	inventory := runtimePublicInventory(t)
-	if len(inventory.Nodes) != 14 || len(inventory.Endpoints()) != 15 || inventory.Canonical != "https://api-mainnet-beta.paxeer.network" {
+	if len(inventory.Nodes) != 13 || len(inventory.Endpoints()) != 14 || inventory.Canonical != "https://api-mainnet-beta.paxeer.network" {
 		t.Fatalf("wrong public roster %+v", inventory)
 	}
 	wire, err := runtimeInventoryInspect(t, []string{"rpc-names", "../../docs/readme/PUBLIC-RPC.md"}, nil)
@@ -418,15 +418,16 @@ func TestRPCRoster(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := strings.Fields(wire)
+	wanted := []int{1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14}
+	if len(names) != len(wanted) {
+		t.Fatalf("wrong CLI roster: %v", names)
+	}
 	for n, name := range names {
-		if name != fmt.Sprintf("api%d.mainnet-beta.paxeer.network", n+1) {
+		if name != fmt.Sprintf("api%d.mainnet-beta.paxeer.network", wanted[n]) {
 			t.Fatalf("wrong node %q", name)
 		}
 	}
-	if len(names) != 14 {
-		t.Fatalf("wrong CLI roster: %v", names)
-	}
-	if err := inventory.ValidatePool([]string{inventory.Canonical, inventory.Nodes[13]}); err != nil {
+	if err := inventory.ValidatePool([]string{inventory.Canonical, inventory.Nodes[12]}); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{"https://api15.mainnet-beta.paxeer.network", "https://api16.mainnet-beta.paxeer.network", inventory.Canonical + "/rpc"} {
@@ -445,7 +446,7 @@ func TestRPCRoster(t *testing.T) {
 
 func TestGasRPCRoute(t *testing.T) {
 	inventory := runtimePublicInventory(t)
-	config := map[string]any{"chain_id": 125, "token": "0x21f7b20a555199fa73A238B1a91FD0f549068fEe", "endpoints": []string{inventory.Canonical, inventory.Nodes[0], inventory.Nodes[13]}}
+	config := map[string]any{"chain_id": 125, "token": "0x21f7b20a555199fa73A238B1a91FD0f549068fEe", "endpoints": []string{inventory.Canonical, inventory.Nodes[0], inventory.Nodes[12]}}
 	raw, err := json.Marshal(config)
 	if err != nil {
 		t.Fatal(err)

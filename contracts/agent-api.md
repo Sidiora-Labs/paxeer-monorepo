@@ -8,7 +8,7 @@ chain ID is **125** (`0x7d`). Sub-chains are tenant domains in the database,
 rather than separately provisioned chains.
 
 Public node JSON-RPC uses HTTPS at the root path of
-`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network`,
+`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network` (except `api7`),
 and `api-mainnet-beta.paxeer.network`. The [node RPC server](../rpc/server.go)
 registers Ethereum-compatible namespaces and `px` state methods; exposure
 follows the configured namespace list. Its `test` API requires

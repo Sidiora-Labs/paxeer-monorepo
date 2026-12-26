@@ -135,7 +135,7 @@ send `RequestFinalizeBlock` to an application server.
 
 For Paxeer mainnet-beta, the public EVM JSON-RPC uses HTTPS at the root path of
 `api1.mainnet-beta.paxeer.network` through
-`api14.mainnet-beta.paxeer.network`, and
+`api14.mainnet-beta.paxeer.network` (except `api7`), and
 `api-mainnet-beta.paxeer.network`, with chain ID 125 (`0x7d`). For example, the
 HTTP endpoint is `https://api1.mainnet-beta.paxeer.network`.
 The node namespaces are `debug`, `echo`, `eth`, `net`, `pax`, `test`, and `txpool`.

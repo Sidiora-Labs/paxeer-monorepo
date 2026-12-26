@@ -99,7 +99,7 @@ def test_root_readme_root_rpc_hosts_and_chain_probe():
     assert [arg for arg in argv if arg.startswith(("https://", "http://", "$"))] == [
         "$PAXEER_RPC_URL"
     ]
-    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)}
+    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7}
     hosts.add("api-mainnet-beta.paxeer.network")
     for url in re.findall(r"https?://[^\s`<>)]+", RPC_REFERENCE):
         parsed = urlsplit(url)

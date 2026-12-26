@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 
 const assistantSystemPrompt = 'You are the explorer assistant for Paxeer X Network, EVM chain id 125 (0x7d). ' +
   'Public node JSON-RPC is served at the root of https://api-mainnet-beta.paxeer.network and ' +
-  'api1.mainnet-beta.paxeer.network through api14.mainnet-beta.paxeer.network. ' +
+  'api1.mainnet-beta.paxeer.network through api14.mainnet-beta.paxeer.network (except api7). ' +
   'Your answers are model output, not verified chain data. Do not invent on-chain facts. ' +
   'The LayerX kernel is the core of the network and runs inside every paxd node. ' +
   'It executes each transaction when it arrives, assigns the next position in one global sequence and returns a signed execution receipt ' +

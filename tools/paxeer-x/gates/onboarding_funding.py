@@ -24,7 +24,7 @@ def bank_send_contract(root):
 def public_roots(text):
     urls = re.findall(r"`((?:https|wss)://[^`]+)`", text)
     expected_hosts = {"api-mainnet-beta.paxeer.network"} | {
-        "api" + str(number) + ".mainnet-beta.paxeer.network" for number in range(1, 15)
+        "api" + str(number) + ".mainnet-beta.paxeer.network" for number in range(1, 15) if number != 7
     }
     roots = set()
     for value in urls:

@@ -62,19 +62,19 @@ def test_manifest_parses_as_yaml(documents):
     )
 
 
-def test_rpc_urls_are_the_first_eight_public_node_roots(documents):
+def test_rpc_urls_are_the_eight_shipped_public_node_roots(documents):
     environment = gateway_environment(documents)
     urls = json.loads(environment["LAYERX_GATEWAY_PAXEER_RPC_URLS"]["value"])
     assert isinstance(urls, list)
     assert len(urls) == 8
     assert all(
         isinstance(url, str)
-        and re.fullmatch(r"https://api[1-8]\.mainnet-beta\.paxeer\.network/", url)
+        and re.fullmatch(r"https://api[1-689]\.mainnet-beta\.paxeer\.network/", url)
         for url in urls
     )
     assert urls == [
         f"https://api{number}.mainnet-beta.paxeer.network/"
-        for number in range(1, 9)
+        for number in (1, 2, 3, 4, 5, 6, 9, 8)
     ]
 
 

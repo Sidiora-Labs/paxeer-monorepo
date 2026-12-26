@@ -102,7 +102,7 @@ def test_integrated_architecture_public_rpc_example_uses_chain_125_at_the_node_r
             assert parsed.scheme == "https" and parsed.path in ("", "/")
             assert parsed.hostname in {
                 "api-mainnet-beta.paxeer.network",
-                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
             }
     assert 'if path == "" {\n\t\treturn r.URL.Path == "/"' in source("rpc/rpcstack.go")
 

@@ -69,13 +69,14 @@ def test_034_one_chain_125_embeds_kernel_in_paxd():
 
 
 def test_034_public_root_hosts_and_chain_probe():
+    assert "api7.mainnet-beta.paxeer.network" not in PUBLIC_RPC
     quickstart = section("Quick start: connect to chain 125")
     assert "Send HTTPS JSON-RPC requests to the root path without a route suffix" in quickstart
     assert "api1.mainnet-beta.paxeer.network" in PUBLIC_RPC
     assert "api14.mainnet-beta.paxeer.network" in PUBLIC_RPC
     allowed = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     public_urls = [
         urlsplit(url)

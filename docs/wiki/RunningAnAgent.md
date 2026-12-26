@@ -25,7 +25,7 @@ First distinguish the transports involved:
 
 | Transport | Endpoint and purpose |
 | --- | --- |
-| Public node JSON-RPC | Root HTTPS URL on `api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network`, or `api-mainnet-beta.paxeer.network`; EVM reads and signed transaction submission on chain `125` |
+| Public node JSON-RPC | Root HTTPS URL on `api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network` (except `api7`), or `api-mainnet-beta.paxeer.network`; EVM reads and signed transaction submission on chain `125` |
 | Hosted gateway | Operator-provided HTTPS origin; hosted methods and authenticated agent envelopes, as declared in [the gateway contract](../../services/platform/hosted/gateway/openrpc.json) |
 | MCP | Local stdio, or the protected Unix listener declared by the binding; the client forwards tool calls to the authenticated daemon transport |
 | Agent program reads | The binding's loopback `agent.endpoint` and protected bearer; this is not the public node URL |

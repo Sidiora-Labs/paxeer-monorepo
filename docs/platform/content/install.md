@@ -27,7 +27,7 @@ use `layerx --help` for the current command catalogue.
 | Environment | Endpoint and purpose | Money |
 | --- | --- | --- |
 | Local emulator | Loopback development service, default port 9402 and network ID 402 | Disposable local balances |
-| Mainnet-beta node | `https://api-mainnet-beta.paxeer.network/` or `https://api1.mainnet-beta.paxeer.network/` through `https://api14.mainnet-beta.paxeer.network/` | Real value, chain ID 125 |
+| Mainnet-beta node | `https://api-mainnet-beta.paxeer.network/` or `https://api1.mainnet-beta.paxeer.network/` through `https://api14.mainnet-beta.paxeer.network/` (except `api7`) | Real value, chain ID 125 |
 | Hosted application services | Operator-provided authenticated origins for human payments, agent tools, or settlement | Determined by the configured network |
 
 Public node JSON-RPC uses the root path. Hosted gateway `px_*` methods are

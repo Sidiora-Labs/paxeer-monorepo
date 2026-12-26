@@ -11,7 +11,7 @@ commands require a configured SDK node connection.
 
 The public EVM JSON-RPC is available at the root of
 `https://api1.mainnet-beta.paxeer.network` through
-`https://api14.mainnet-beta.paxeer.network` and
+`https://api14.mainnet-beta.paxeer.network` (except `api7`) and
 `https://api-mainnet-beta.paxeer.network`. These nodes serve EVM chain ID `125`
 (`0x7d`). SDK CLI, gRPC and REST queries below use the node's corresponding SDK
 services; do not assume the public EVM endpoint also exposes them. A local node

@@ -87,7 +87,7 @@ def test_doc_1_root_rpc_hosts_and_chain_125_example():
         assert url.scheme == "https" and url.path in ("", "/")
         assert url.hostname in {
             "api-mainnet-beta.paxeer.network",
-            *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+            *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
         }
         assert not url.query and not url.fragment
     blocks = re.findall(r"```sh\n(.*?)\n```", quickstart, re.S)

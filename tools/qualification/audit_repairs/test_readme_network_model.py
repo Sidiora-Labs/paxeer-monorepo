@@ -81,6 +81,7 @@ def test_readme_describes_one_block_proposing_paxd_network():
 
 
 def test_readme_links_root_rpc_contract_and_chain_125_probe():
+    assert "api7.mainnet-beta.paxeer.network" not in PUBLIC_RPC
     quickstart = section("Quick start: connect to chain 125")
     assert "Use `api1` through `api14.mainnet-beta.paxeer.network` or" in PUBLIC_RPC
     assert "`api-mainnet-beta.paxeer.network`, all at the root path." in PUBLIC_RPC
@@ -92,7 +93,7 @@ def test_readme_links_root_rpc_contract_and_chain_125_probe():
     assert "<td>EVM chain ID</td><td>125 / <code>0x7d</code>" in contract
     assert "Set `PAXEER_RPC_URL` to a node root URL" in quickstart
     endpoints = {
-        f"https://api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)
+        f"https://api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7
     }
     contract_urls = re.findall(r"`(https://[^`]+)`", PUBLIC_RPC)
     assert endpoints <= set(contract_urls)

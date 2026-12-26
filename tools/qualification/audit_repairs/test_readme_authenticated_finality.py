@@ -88,7 +88,7 @@ def test_f042_chain_probe_and_numbered_hosts_use_root_json_rpc():
     assert "`node.hyperpaxeer.com` is only the hpx library mirror" in RPC_REFERENCE
     allowed = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = re.findall(r"https://api[^\s`\")]+", RPC_REFERENCE)
     assert urls

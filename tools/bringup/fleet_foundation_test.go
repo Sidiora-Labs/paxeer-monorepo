@@ -756,7 +756,7 @@ func TestEdgeAggregateRoutes(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if len(inventory.Nodes) != 14 {
+	if len(inventory.Nodes) != 13 {
 		t.Fatal("approved node inventory drift")
 	}
 	pool := filepath.Join(t.TempDir(), "pool")

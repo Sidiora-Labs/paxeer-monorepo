@@ -116,7 +116,7 @@
     "services/agent/crates/layerx-agentd/src/budget/hold.rs": "c3baa87c48bba75b6632242f29710eec41ed51befdfb29a4c85e1cdae3065e31",
     "services/agent/crates/layerx-agentd/src/budget/mod.rs": "f0ad0e7236fbb85d4a9d6032da010327872bdf80d6c5471660fdbf74c6b90692",
     "services/agent/crates/layerx-agentd/src/budget/reserve.rs": "b176c5e7948c974e8e6ce82381ec1b2a3b2116026a33784346f2d463fcda2b98",
-    "services/agent/crates/layerx-agentd/src/config.rs": "7df8e9251b2a6532d44214fb94a9dfc443daf59e3f3ea4889d691a57014e7e0d",
+    "services/agent/crates/layerx-agentd/src/config.rs": "96d2bbbfcd4b5bb10d8a470a45fda984e56901607cba40b7ce2697313658d20c",
     "services/agent/crates/layerx-agentd/src/events/outbound.rs": "f189b6403986c105d1d04d5846300e3cf9d888f0bbddd81d0118aca99e8d6890",
     "services/agent/crates/layerx-agentd/src/finality.rs": "35587f974de9e4feb90edc650974dcb748a25bf91a652a426905ba3a6aac9284",
     "services/agent/crates/layerx-agentd/src/human.rs": "831bb5b1073d12aaafc866839ba48067d901ba8187eb156df3c7ae312cd1340b",

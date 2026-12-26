@@ -83,7 +83,7 @@ def test_root_rpc_hosts_and_chain_125_probe():
     assert "`node.hyperpaxeer.com` is only the hpx library mirror, never a JSON-RPC endpoint" in PUBLIC_RPC
     hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url) for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC)

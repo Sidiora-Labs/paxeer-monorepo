@@ -558,7 +558,7 @@ def test_f021_native_funding_uses_retained_bank_send_and_public_root_roster():
     owner = module("onboarding_funding")
     inventory = (ROOT / owner.INVENTORY).read_text()
     roots = owner.public_roots(inventory)
-    assert len(roots) == 30
+    assert len(roots) == 28
     assert "https://api14.mainnet-beta.paxeer.network" in roots
     assert "wss://api-mainnet-beta.paxeer.network" in roots
     assert owner.bank_send_contract(ROOT) == {

@@ -60,7 +60,7 @@ def test_readme_split_execution_one_embedded_paxd_network():
         assert fact in overview, fact
     for fact in (
         "`api2.mainnet-beta.paxeer.network` is the archive node and keeps\nfull history",
-        "the other thirteen numbered nodes prune",
+        "the other twelve numbered nodes prune",
         "Historical queries\ndepend on the node's retained state and receipt availability",
         "Error `-32000` alone does not identify a retention limit",
     ):
@@ -113,7 +113,7 @@ def test_readme_split_execution_root_json_rpc_chain_probe():
             assert parsed.path in ("", "/")
             assert parsed.hostname in {
                 "api-mainnet-beta.paxeer.network",
-                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+                *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
             }
     assert 'if path == "" {\n\t\treturn r.URL.Path == "/"' in source("rpc/rpcstack.go")
 

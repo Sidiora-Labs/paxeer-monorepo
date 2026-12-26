@@ -95,6 +95,7 @@ def test_single_paxd_network_embeds_kernel_and_commits_receipts():
 
 
 def test_public_rpc_range_and_chain_probe_use_https_root_urls():
+    assert "api7.mainnet-beta.paxeer.network" not in RPC_REFERENCE
     quickstart = section("Quick start: connect to chain 125")
     assert "Send HTTPS JSON-RPC requests to the root path without a route suffix." in quickstart
     assert "root path without a route suffix" in quickstart
@@ -104,7 +105,7 @@ def test_public_rpc_range_and_chain_probe_use_https_root_urls():
     )
     assert match is not None
     assert tuple(map(int, match.groups())) == (1, 14)
-    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)}
+    hosts = {f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7}
     hosts.add("api-mainnet-beta.paxeer.network")
     urls = re.findall(r"https?://[^\s`<>)]+", RPC_REFERENCE)
     public_urls = [urlsplit(url) for url in urls if urlsplit(url).hostname in hosts]

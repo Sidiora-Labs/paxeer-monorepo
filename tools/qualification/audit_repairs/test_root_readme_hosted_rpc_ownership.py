@@ -85,7 +85,7 @@ def test_f048_root_rpc_hosts_and_chain_probe_are_concrete():
     assert "api14.mainnet-beta.paxeer.network" in PUBLIC_RPC
     allowed_hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url) for url in re.findall(r"https?://[^\s`<>)]+", PUBLIC_RPC)

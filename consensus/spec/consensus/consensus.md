@@ -8,7 +8,7 @@ receipt is final once its block is committed. The consensus protocols below are
 node implementation modes, not separate execution and settlement networks.
 
 Public EVM JSON-RPC uses the root path of the numbered hosts
-`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network`,
+`api1.mainnet-beta.paxeer.network` through `api14.mainnet-beta.paxeer.network` (except `api7`),
 and `api-mainnet-beta.paxeer.network`. ABCI is an
 [in-process application API](../abci/client-server.md); it is not that public
 JSON-RPC interface.

@@ -84,7 +84,7 @@ def test_readme_network_doc_chain_125_root_json_rpc_contract():
         assert fact in quickstart, fact
     allowed_hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = re.findall(r"https://api[^\s`'\"<>)]*", PUBLIC_RPC)
     assert urls

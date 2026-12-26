@@ -108,7 +108,7 @@ def test_051_chain_125_and_root_jsonrpc_hosts():
         assert fact in public_rpc, fact
     hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url)

@@ -125,7 +125,7 @@ def test_doc_index_7_chain_125_root_rpc_and_gateway_contract():
     assert '# Expected result: "0x7d"' in blocks[0]
     allowed_hosts = {
         "api-mainnet-beta.paxeer.network",
-        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15)),
+        *(f"api{i}.mainnet-beta.paxeer.network" for i in range(1, 15) if i != 7),
     }
     urls = [
         urlsplit(url) for url in re.findall(r"https?://[^\s`<>)]+", RPC_REFERENCE)
