@@ -1420,6 +1420,10 @@ config :indexer, Indexer.Fetcher.OnDemand.CoinBalance,
   threshold: ConfigHelper.parse_time_env_var("COIN_BALANCE_ON_DEMAND_FETCHER_THRESHOLD", "1h"),
   fallback_threshold_in_blocks: 500
 
+config :explorer, Explorer.Chain.Fetcher.ContractCodeSweep,
+  enabled: ConfigHelper.parse_bool_env_var("CONTRACT_CODE_SWEEP_ENABLED"),
+  addresses_per_minute: ConfigHelper.parse_integer_env_var("CONTRACT_CODE_SWEEP_ADDRESSES_PER_MINUTE", 60)
+
 config :indexer, Indexer.Fetcher.OnDemand.ContractCode,
   threshold: ConfigHelper.parse_time_env_var("CONTRACT_CODE_ON_DEMAND_FETCHER_THRESHOLD", "5s")
 

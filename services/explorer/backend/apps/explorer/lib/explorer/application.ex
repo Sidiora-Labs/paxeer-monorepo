@@ -162,6 +162,7 @@ defmodule Explorer.Application do
         configure(Explorer.SmartContract.CertifiedSmartContractCataloger),
         configure(MinMissingBlockNumber),
         configure(Explorer.Chain.Fetcher.CheckBytecodeMatchingOnDemand),
+        configure_mode_dependent_process(Explorer.Chain.Fetcher.ContractCodeSweep, :indexer),
         configure(Explorer.Chain.Fetcher.FetchValidatorInfoOnDemand),
         configure(Explorer.TokenInstanceOwnerAddressMigration.Supervisor),
         configure_sc_microservice(Explorer.Chain.Fetcher.LookUpSmartContractSourcesOnDemand),
