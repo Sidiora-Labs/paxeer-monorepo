@@ -35,7 +35,7 @@ import ChartFigures from 'ui/stats/ChartFigures';
 import { STATS_INTERVALS, STATS_RESOLUTIONS } from 'ui/stats/constants';
 import { findExplorerChart } from 'ui/stats/explorerCharts';
 import { useExplorerChart } from 'ui/stats/ExplorerChartWidget';
-import useStatsService from 'ui/stats/useStatsService';
+import useStatsService, { isPaxscanStats } from 'ui/stats/useStatsService';
 
 const intervalTabs = Object.entries(STATS_INTERVALS).map(([ id, range ]) => ({ id, title: range.shortTitle }));
 
@@ -125,7 +125,7 @@ const Chart = () => {
   }, [ handleZoomReset, onResolutionChange ]);
 
   const hasStatsService = useStatsService();
-  const fallback = findExplorerChart(id, hasStatsService);
+  const fallback = findExplorerChart(id, hasStatsService, isPaxscanStats);
   const explorer = useExplorerChart(fallback, interval);
   const service = useChartQuery(id, resolution, interval, hasStatsService && !fallback);
   const { lineQuery } = service;

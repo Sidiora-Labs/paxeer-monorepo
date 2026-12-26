@@ -115,7 +115,7 @@ export default function useNavItems(): ReturnType {
        isActive: pathname === '/verified-contracts',
      };
     const nameLookup = config.features.nameServices.isEnabled ? {
-      text: 'Name services lookup',
+      text: 'Names',
       nextRoute: { pathname: '/name-services' as const },
       icon: 'navigation/name_services',
       isActive: pathname.startsWith('/name-services'),

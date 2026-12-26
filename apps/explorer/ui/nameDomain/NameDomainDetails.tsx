@@ -1,4 +1,4 @@
-import { Flex } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import React from 'react';
 
@@ -8,6 +8,7 @@ import { route } from 'nextjs-routes';
 
 import config from 'configs/app';
 import type { ResourceError } from 'lib/api/resources';
+import dayjs from 'lib/date/dayjs';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
@@ -29,12 +30,21 @@ interface Props {
 const NameDomainDetails = ({ query }: Props) => {
   const isLoading = query.isPlaceholderData;
 
+  const native = query.data?.protocol?.id === 'pax';
   const otherAddresses = Object.entries(query.data?.other_addresses ?? {});
 
   return (
     <>
       <NameDomainDetailsAlert data={ query.data }/>
       <DetailedInfo.Container>
+        { native && (
+          <>
+            <DetailedInfo.ItemLabel>Resolved address</DetailedInfo.ItemLabel>
+            <DetailedInfo.ItemValue>
+              { query.data?.resolved_address ? <AddressEntity address={ query.data.resolved_address }/> : 'Not set' }
+            </DetailedInfo.ItemValue>
+          </>
+        ) }
         { query.data?.registration_date && (
           <>
             <DetailedInfo.ItemLabel
@@ -44,7 +54,8 @@ const NameDomainDetails = ({ query }: Props) => {
               Registration date
             </DetailedInfo.ItemLabel>
             <DetailedInfo.ItemValue>
-              <DetailedInfoTimestamp timestamp={ query.data.registration_date } isLoading={ isLoading }/>
+              { native ? dayjs(query.data.registration_date).utc().format('MMM DD YYYY HH:mm:ss [UTC]') :
+                <DetailedInfoTimestamp timestamp={ query.data.registration_date } isLoading={ isLoading }/> }
             </DetailedInfo.ItemValue>
           </>
         ) }
@@ -59,10 +70,11 @@ const NameDomainDetails = ({ query }: Props) => {
               Expiration date
             </DetailedInfo.ItemLabel>
             <DetailedInfo.ItemValue>
-              <DetailedInfoTimestamp timestamp={ query.data?.expiry_date } isLoading={ isLoading } noRelativeTime/>
+              { native ? dayjs(query.data.expiry_date).utc().format('MMM DD YYYY HH:mm:ss [UTC]') :
+                <DetailedInfoTimestamp timestamp={ query.data.expiry_date } isLoading={ isLoading } noRelativeTime/> }
               <TextSeparator/>
               <Skeleton loading={ isLoading } color="text.secondary" display="inline">
-                <NameDomainExpiryStatus date={ query.data?.expiry_date }/>
+                { native ? 'Active' : <NameDomainExpiryStatus date={ query.data.expiry_date }/> }
               </Skeleton>
             </DetailedInfo.ItemValue>
           </>
@@ -183,6 +195,16 @@ const NameDomainDetails = ({ query }: Props) => {
         ) }
 
         { query.data?.tokens.map((token) => {
+          if (native) {
+            return (
+              <React.Fragment key={ token.id }>
+                <DetailedInfo.ItemLabel>Token ID</DetailedInfo.ItemLabel>
+                <DetailedInfo.ItemValue>
+                  <Box overflowWrap="anywhere">{ token.id }</Box>
+                </DetailedInfo.ItemValue>
+              </React.Fragment>
+            );
+          }
           const isProtocolBaseChain = stripTrailingSlash(query.data.protocol?.deployment_blockscout_base_url ?? '') === config.app.baseUrl;
           const entityProps = {
             link: { external: !isProtocolBaseChain ? true : false },

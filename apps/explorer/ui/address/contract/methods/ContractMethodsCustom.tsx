@@ -1,6 +1,7 @@
 import { Flex } from '@chakra-ui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
+import type { Channel } from 'phoenix';
 import React from 'react';
 
 import type { SmartContract } from 'types/api/contract';
@@ -24,16 +25,20 @@ import { formatAbi } from './utils';
 
 interface Props {
   isLoading?: boolean;
+  addressHash?: string;
+  isChangedBytecode?: boolean;
+  deployedBytecode?: string | null;
+  channel?: Channel;
 }
 
-const ContractMethodsCustom = ({ isLoading: isLoadingProp }: Props) => {
+const ContractMethodsCustom = ({ isLoading: isLoadingProp, addressHash: addressHashProp, isChangedBytecode, deployedBytecode, channel }: Props) => {
 
   const modal = useDisclosure();
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const tab = getQueryParamString(router.query.tab);
-  const addressHash = getQueryParamString(router.query.hash);
+  const addressHash = addressHashProp || getQueryParamString(router.query.hash);
 
   const isAuth = useIsAuth();
 
@@ -78,6 +83,10 @@ const ContractMethodsCustom = ({ isLoading: isLoadingProp }: Props) => {
           <ContractMethodsAlerts
             isCustomAbi
             isLoading={ isLoading }
+            addressHash={ addressHash }
+            isChangedBytecode={ isChangedBytecode }
+            deployedBytecode={ deployedBytecode }
+            channel={ channel }
           />
           <RawDataSnippet
             data={ JSON.stringify(abi) }

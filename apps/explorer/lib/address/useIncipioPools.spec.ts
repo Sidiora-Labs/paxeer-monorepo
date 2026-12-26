@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, renderHook } from 'vitest/lib';
+import { act, cleanup, renderHook } from 'vitest/lib';
 
 const visible = (value: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, value });
 
@@ -16,6 +16,7 @@ describe('incipio pool browser loader', () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.resetModules();
@@ -59,6 +60,28 @@ describe('incipio pool browser loader', () => {
       await Promise.resolve();
     });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one refresh until the last subscriber leaves and can restart', async() => {
+    const useIncipioPools = (await import('./useIncipioPools')).default;
+    const first = renderHook(useIncipioPools);
+    const second = renderHook(useIncipioPools);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    first.unmount();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    second.unmount();
+    await vi.advanceTimersByTimeAsync(120_000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const next = renderHook(useIncipioPools);
+    next.unmount();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    renderHook(useIncipioPools);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('retries a non-ok response', async() => {

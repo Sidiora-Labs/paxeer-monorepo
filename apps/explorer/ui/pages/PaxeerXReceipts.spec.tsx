@@ -35,27 +35,6 @@ const mockItems = (payload: Array<PaxeerXArchiveReceiptsItem>) => {
   );
 };
 
-async function receipts_page_shows_archive_rows_without_rung() {
-  mockItems([ second ]);
-
-  const { container } = render(<PaxeerXReceipts/>);
-
-  await waitFor(() => {
-    expect(Array.from(container.querySelectorAll('[data-receipt]')).map((row) => row.getAttribute('data-receipt')))
-      .toEqual([ second.id ]);
-  });
-
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Kernel receipts (archive)');
-  expect(container.querySelector('[data-archive-notice]')?.textContent).toContain('frozen archive');
-  expect(fetchMock.mock.calls.some(([ url ]) => String(url).includes('/api/v2/paxeer-x/archive/receipts'))).toBe(true);
-  expect(Array.from(container.querySelectorAll('[data-label="paxeer-x-receipts"] th')).map((header) => header.textContent))
-    .toEqual([ 'Receipt ID', 'Account', 'Block' ]);
-  expect(container.querySelectorAll('[data-receipt] td')).toHaveLength(3);
-  expect(container.querySelectorAll(`a[href="/tx/${ second.transaction_hash }"]`)).toHaveLength(2);
-  expect(container.querySelector('[data-rung]')).toBeNull();
-  expect(screen.queryByText('Settlement')).toBeNull();
-}
-
 describe('PaxeerXReceipts', () => {
   beforeEach(() => {
     routerState.pathname = '/paxeer-x/receipts';
@@ -64,7 +43,26 @@ describe('PaxeerXReceipts', () => {
     mockItems(items);
   });
 
-  it('receipts_page_shows_archive_rows_without_rung', receipts_page_shows_archive_rows_without_rung);
+  it('receipts_page_shows_archive_rows_without_rung', async() => {
+    mockItems([ second ]);
+
+    const { container } = render(<PaxeerXReceipts/>);
+
+    await waitFor(() => {
+      expect(Array.from(container.querySelectorAll('[data-receipt]')).map((row) => row.getAttribute('data-receipt')))
+        .toEqual([ second.id ]);
+    });
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Kernel receipts (archive)');
+    expect(container.querySelector('[data-archive-notice]')?.textContent).toContain('frozen archive');
+    expect(fetchMock.mock.calls.some(([ url ]) => String(url).includes('/api/v2/paxeer-x/archive/receipts'))).toBe(true);
+    expect(Array.from(container.querySelectorAll('[data-label="paxeer-x-receipts"] th')).map((header) => header.textContent))
+      .toEqual([ 'Receipt ID', 'Account', 'Block' ]);
+    expect(container.querySelectorAll('[data-receipt] td')).toHaveLength(3);
+    expect(container.querySelectorAll(`a[href="/tx/${ second.transaction_hash }"]`)).toHaveLength(2);
+    expect(container.querySelector('[data-rung]')).toBeNull();
+    expect(screen.queryByText('Settlement')).toBeNull();
+  });
 
   it('heads the page with the kernel receipts title', async() => {
     render(<PaxeerXReceipts/>);
@@ -74,7 +72,7 @@ describe('PaxeerXReceipts', () => {
     });
   });
 
-  it('counts the receipts in the head of the scan table card and notes the page', async() => {
+  it('counts the receipts in the head of the scan table card and notes the order', async() => {
     const { container } = render(<PaxeerXReceipts/>);
 
     await waitFor(() => {
@@ -82,7 +80,7 @@ describe('PaxeerXReceipts', () => {
         .toBe('A total of 2 kernel receipts found');
     });
     expect(container.querySelector('[data-scan-table-card] [data-note]')?.textContent)
-      .toBe('Showing page 1 of the receipts the node returns, newest first');
+      .toBe('Receipts are shown newest first.');
   });
 
   it('renders the receipts the node returns as rows of the card', async() => {

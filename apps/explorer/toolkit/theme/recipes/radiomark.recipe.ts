@@ -1,5 +1,7 @@
 import { defineRecipe } from '@chakra-ui/react';
 
+import { checkedControl } from './checkedControl';
+
 export const recipe = defineRecipe({
   base: {
     display: 'inline-flex',
@@ -7,7 +9,6 @@ export const recipe = defineRecipe({
     justifyContent: 'center',
     flexShrink: 0,
     verticalAlign: 'top',
-    color: 'white',
     borderWidth: 'var(--chakra-border-widths-2)',
     borderColor: 'transparent',
     borderRadius: 'full',
@@ -16,9 +17,10 @@ export const recipe = defineRecipe({
       outlineColor: 'colorPalette.focusRing',
       outlineOffset: 'var(--chakra-spacing-0\\.5)',
     },
+    _readOnly: { opacity: 'control.muted' },
     _disabled: {
       cursor: 'disabled',
-      opacity: 'control.disabled',
+      opacity: 'control.muted',
     },
 
     '& .dot': {
@@ -38,33 +40,10 @@ export const recipe = defineRecipe({
         _hover: {
           borderColor: 'radio.control.border.hover',
         },
-        _checked: {
-          bg: 'selected.option.bg',
-          color: 'white',
-          borderColor: 'selected.option.bg',
-          _hover: {
-            bg: 'hover',
-            borderColor: 'hover',
-          },
-        },
+        _checked: checkedControl,
         _invalid: {
           bg: 'red.500',
           borderColor: 'red.500',
-        },
-        _readOnly: {
-          borderColor: 'radio.control.border.readOnly',
-          _hover: {
-            borderColor: 'radio.control.border.readOnly',
-          },
-          _checked: {
-            bg: 'radio.control.border.readOnly',
-            _hover: {
-              bg: 'radio.control.border.readOnly',
-            },
-            '& .dot': {
-              bg: 'gray.500',
-            },
-          },
         },
       },
     },

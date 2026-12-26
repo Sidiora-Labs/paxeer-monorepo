@@ -6,6 +6,7 @@ import type * as bens from '@blockscout/bens-types';
 
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
+import useIsMobile from 'lib/hooks/useIsMobile';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { ENS_DOMAIN_EVENT } from 'stubs/ENS';
 import DataListDisplay from 'ui/shared/DataListDisplay';
@@ -23,6 +24,7 @@ interface Props {
 
 const NameDomainHistory = ({ domain }: Props) => {
   const router = useRouter();
+  const isMobile = useIsMobile();
   const domainName = getQueryParamString(router.query.name);
   const protocolId = getQueryParamString(router.query.protocol_id) || availableProtocols[0];
 
@@ -48,28 +50,27 @@ const NameDomainHistory = ({ domain }: Props) => {
     }
   }, [ isPlaceholderData ]);
 
-  const content = (
-    <>
-      <Box hideFrom="lg">
-        { data?.items.map((item, index) => (
-          <NameDomainHistoryListItem
-            key={ index }
-            event={ item }
-            domain={ domain }
-            isLoading={ isPlaceholderData }
-          />
-        )) }
-      </Box>
-      <Box hideBelow="lg">
-        <NameDomainHistoryTable
-          history={ data }
+  const content = isMobile ? (
+    <Box>
+      { data?.items.map((item, index) => (
+        <NameDomainHistoryListItem
+          key={ index }
+          event={ item }
           domain={ domain }
           isLoading={ isPlaceholderData }
-          sort={ sort }
-          onSortToggle={ handleSortToggle }
         />
-      </Box>
-    </>
+      )) }
+    </Box>
+  ) : (
+    <Box>
+      <NameDomainHistoryTable
+        history={ data }
+        domain={ domain }
+        isLoading={ isPlaceholderData }
+        sort={ sort }
+        onSortToggle={ handleSortToggle }
+      />
+    </Box>
   );
 
   return (

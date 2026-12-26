@@ -15,9 +15,12 @@ import { TXS_STATS, TXS_STATS_MICROSERVICE } from 'stubs/tx';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { thinsp } from 'toolkit/utils/htmlEntities';
+import HistoryStart from 'ui/shared/HistoryStart';
 import type { ScanStatDelta } from 'ui/shared/scan';
 import { ScanStatCard } from 'ui/shared/scan';
 import calculateUsdValue from 'ui/shared/value/calculateUsdValue';
+import { DAILY_TRANSACTIONS } from 'ui/stats/explorerCharts';
+import { isPaxscanStats } from 'ui/stats/useStatsService';
 
 interface Props extends BoxProps {}
 
@@ -75,7 +78,7 @@ const TxsStats = (props: Props) => {
   const multichainContext = useMultichainContext();
 
   const chainConfig = multichainContext?.chain.app_config || config;
-  const isStatsFeatureEnabled = chainConfig.features.stats.isEnabled && Boolean(chainConfig.apis.stats);
+  const isStatsFeatureEnabled = !isPaxscanStats && chainConfig.features.stats.isEnabled && Boolean(chainConfig.apis.stats);
   const rollupFeature = chainConfig.features.rollup;
   const isOptimisticRollup = rollupFeature.isEnabled && rollupFeature.type === 'optimistic';
   const isArbitrumRollup = rollupFeature.isEnabled && rollupFeature.type === 'arbitrum';
@@ -137,6 +140,8 @@ const TxsStats = (props: Props) => {
     } :
     undefined;
 
+  const feeLabel = isPaxscanStats ? 'Total EVM transaction fee' : 'Total transaction fee';
+  const averageFeeLabel = isPaxscanStats ? 'Avg. EVM transaction fee' : 'Avg. transaction fee';
   const items = [
     txCount24h != null ? {
       label: `${ txsStatsQuery.data?.transactions_24h?.title ?
@@ -145,7 +150,7 @@ const TxsStats = (props: Props) => {
       value: formatTransactionCount(txCount24h),
       delta: toShareDelta(txCount24h, totalTransactions ?? statsQuery.data?.total_transactions, 'up'),
       hint: 'The last day\'s transactions as a share of every transaction the chain has recorded',
-      href: chartRoute('newTxns'),
+      href: chartRoute(isPaxscanStats ? DAILY_TRANSACTIONS.id : 'newTxns'),
     } : null,
     pendingTxns != null ? {
       label: `${ txsStatsQuery.data?.pending_transactions_30m?.title ?
@@ -159,7 +164,7 @@ const TxsStats = (props: Props) => {
     txFeeSum24h != null && Number.isFinite(txFeeSum24h) ? {
       label: `${ txsStatsQuery.data?.transactions_fee_24h?.title ?
         getStatsLabelFromTitle(txsStatsQuery.data.transactions_fee_24h.title) :
-        'Total transaction fee' } (24h)`,
+        feeLabel } (24h)`,
       value: formatTransactionFee(txFeeSum24h, chainConfig.chain.currency),
       delta: coinPriceDelta,
       hint: coinPriceHint,
@@ -168,7 +173,7 @@ const TxsStats = (props: Props) => {
     txFeeAvg ? {
       label: `${ txsStatsQuery.data?.average_transactions_fee_24h?.title ?
         getStatsLabelFromTitle(txsStatsQuery.data.average_transactions_fee_24h.title) :
-        'Avg. transaction fee' } (24h)`,
+        averageFeeLabel } (24h)`,
       value: txFeeAvg.usdStr ? `$${ txFeeAvg.usdStr }` : `${ txFeeAvg.valueStr }${ thinsp }${ chainConfig.chain.currency.symbol }`,
       delta: coinPriceDelta,
       hint: coinPriceHint,
@@ -179,6 +184,7 @@ const TxsStats = (props: Props) => {
   const counters = [
     {
       label: 'Total transactions',
+      historical: totalTransactions != null,
       value: formatTransactionCount(totalTransactions),
     },
     {
@@ -187,6 +193,7 @@ const TxsStats = (props: Props) => {
     },
     {
       label: 'Total price updates',
+      historical: txsStatsApiQuery.data.total_price_updates_count != null,
       value: formatTransactionCount(txsStatsApiQuery.data.total_price_updates_count),
     },
     operationalTxns24hArbitrum ? {
@@ -242,10 +249,11 @@ const TxsStats = (props: Props) => {
         }) }
       </Box>
       <Flex gap={ 4 } rowGap={ 1 } wrap="wrap" mt={ 3 } color="text.muted" fontSize="12.5px">
-        { counters.map(({ label, value }) => (
-          <Flex key={ label } data-scan-stat={ label } gap={ 1 }>
+        { counters.map(({ label, value, historical }) => (
+          <Flex key={ label } data-scan-stat={ label } gap={ 1 } wrap={ historical && config.chain.historyStart ? 'wrap' : undefined }>
             { label }:
             <Skeleton loading={ isLoading } data-value color="text.primary">{ isLoading ? '—' : value }</Skeleton>
+            { !isLoading && historical && <HistoryStart/> }
           </Flex>
         )) }
       </Flex>

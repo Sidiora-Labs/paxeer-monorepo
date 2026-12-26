@@ -1,4 +1,4 @@
-import { Flex } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -37,7 +37,18 @@ const NameDomain = () => {
     },
     queryOptions: {
       placeholderData: ENS_DOMAIN,
+      gcTime: 0,
     },
+  });
+
+  // The chain can be behind the browser clock. Check activity at the indexed block
+  // before displaying records past their nominal expiry.
+  const detail = infoQuery.data;
+  const verifyExpiry = !infoQuery.isPlaceholderData && detail?.protocol?.id === 'pax' &&
+    Boolean(detail.expiry_date && Date.parse(detail.expiry_date) <= Date.now());
+  const activity = useApiQuery('bens:domains_lookup', {
+    queryParams: { name: domainName, only_active: true, protocols: [ 'pax' ] },
+    queryOptions: { enabled: verifyExpiry, gcTime: 0 },
   });
 
   const tabs: Array<TabItemRegular> = [
@@ -45,13 +56,28 @@ const NameDomain = () => {
     { id: 'history', title: 'History', component: <NameDomainHistory domain={ infoQuery.data }/> },
   ];
 
-  if (infoQuery.isError) {
+  if (infoQuery.isError || (verifyExpiry && activity.isError && activity.error.status !== 404)) {
     return (
       <>
-        <PageTitle title="Name details" secondRow={ domainName }/>
+        <PageTitle title="Name details" secondRow={ <Box overflowWrap="anywhere">{ domainName }</Box> }/>
         <p role="alert">{ getErrorObjStatusCode(infoQuery.error) === 404 ? 'Name not found.' : 'Name service is temporarily unavailable.' }</p>
       </>
     );
+  }
+
+  if (verifyExpiry) {
+    const current = activity.data?.items.find(item => item.id === detail?.id);
+    if (activity.isPending || activity.isFetching) {
+      return <PageTitle title="Name details" secondRow="Checking activity..."/>;
+    }
+    if (!current || current.owner?.hash !== detail?.owner?.hash || current.registration_date !== detail?.registration_date) {
+      return (
+        <>
+          <PageTitle title="Name details" secondRow={ <Box overflowWrap="anywhere">{ domainName }</Box> }/>
+          <p role="status">{ current ? 'Registration changed. Refresh to see current records.' : 'Expired' }</p>
+        </>
+      );
+    }
   }
 
   const isLoading = infoQuery.isPlaceholderData;
@@ -65,11 +91,12 @@ const NameDomain = () => {
       flexWrap={{ base: 'wrap', lg: 'nowrap' }}
     >
       <EnsEntity
-        domain={ domainName }
+        domain={ isLoading ? domainName : infoQuery.data?.name ?? domainName }
         protocol={ infoQuery.data?.protocol }
         isLoading={ isLoading }
         noLink
-        maxW={{ lg: infoQuery.data?.resolved_address ? 'var(--chakra-spacing-75)' : 'max-content' }}
+        minW={ 0 }
+        maxW={{ base: '100%', lg: infoQuery.data?.resolved_address ? 'var(--chakra-spacing-75)' : 'max-content' }}
         variant="subheading"
       />
       { infoQuery.data?.resolved_address && (

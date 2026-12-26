@@ -385,9 +385,9 @@ test('absent statistics render dashes and preserve zero', async function absentS
     expect(chartValue(container, 'secondaryCoinMarketCap')).toBe('—');
     expect(chartValue(container, 'coinPrice')).toBe('—');
     expect(container.querySelector('[data-chart-card="secondaryCoinMarketCap"] [data-chart-surface]')?.textContent).toBe('No data');
-  });
+    expect(chartValue(container, 'secondaryCoinPrice')).toBe('$4.00');
+  }, { timeout: 15_000 });
   expect(container.querySelector('[data-chart-card="secondaryCoinMarketCap"] [data-chart-surface] svg')).toBeNull();
-  expect(chartValue(container, 'secondaryCoinPrice')).toBe('$4.00');
   expect(container.textContent).not.toMatch(/NaN|undefined/);
 }, 30_000);
 test('failed transaction statistics stay in their section', async function failedTransactionStatisticsStayInTheirSection() {

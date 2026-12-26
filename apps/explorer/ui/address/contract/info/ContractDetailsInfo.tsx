@@ -23,9 +23,10 @@ interface Props {
   data: SmartContract;
   isLoading: boolean;
   addressData: Address;
+  isRetired?: boolean;
 }
 
-const ContractDetailsInfo = ({ data, isLoading, addressData }: Props) => {
+const ContractDetailsInfo = ({ data, isLoading, addressData, isRetired = false }: Props) => {
   const multichainContext = useMultichainContext();
 
   const contractNameWithCertifiedIcon = data ? (
@@ -81,7 +82,7 @@ const ContractDetailsInfo = ({ data, isLoading, addressData }: Props) => {
           isLoading={ isLoading }
         />
       ) }
-      { addressData.implementations && addressData.implementations.length > 0 && multichainContext && !isLoading && (
+      { !isRetired && addressData.implementations && addressData.implementations.length > 0 && multichainContext && !isLoading && (
         <ContractDetailsInfoImplementations
           implementations={ addressData.implementations }
           proxyType={ addressData.proxy_type }

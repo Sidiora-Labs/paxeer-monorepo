@@ -15,6 +15,7 @@ import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
+import HistoryStart from 'ui/shared/HistoryStart';
 import IconSvg from 'ui/shared/IconSvg';
 import NativeTokenIcon from 'ui/shared/NativeTokenIcon';
 
@@ -167,8 +168,13 @@ const Summary = (props: Figures) => {
                 <chakra.span color="text.muted"> ({ tps } TPS)</chakra.span>
               </Tooltip>
             ) }
-            { evmTransactions && <chakra.span display="block" color="text.muted" fontSize="sm">EVM transactions { evmTransactions }</chakra.span> }
-            { priceSubmissions && <chakra.span display="block" color="text.muted" fontSize="sm">Price submissions { priceSubmissions }</chakra.span> }
+            { transactions && <HistoryStart inline/> }
+            { evmTransactions && (
+              <chakra.span display="block" color="text.muted" fontSize="sm">EVM transactions { evmTransactions }<HistoryStart inline/></chakra.span>
+            ) }
+            { priceSubmissions && (
+              <chakra.span display="block" color="text.muted" fontSize="sm">Price submissions { priceSubmissions }<HistoryStart inline/></chakra.span>
+            ) }
           </Metric>
           <Metric label="Latest block" icon={ <IconSvg name="clock" boxSize="28px"/> } loading={ loading }>
             <LatestHeight/>
@@ -191,6 +197,7 @@ const Summary = (props: Figures) => {
               { loading && <Box h="16px" w="64px"/> }
               { !loading && (href && value ? <Link href={ href } data-touch-inline>{ value }</Link> : value ?? '—') }
             </Skeleton>
+            { !loading && value && id === 'wallet_addresses' && <HistoryStart/> }
             { fallback && gasPrice && id === 'gas_tracker' && <FallbackRpcIcon/> }
           </Flex>
         )) }

@@ -38,9 +38,13 @@ const json = (payload: unknown) => ({
   headers: { 'Content-Type': 'application/json' },
 });
 
-const answer = (address: unknown, withUnifiedAccount: boolean) => {
+const answer = (address: unknown, withUnifiedAccount: boolean, balances?: Promise<void>) => {
   fetchMock.mockResponse((request) => {
     const { pathname } = new URL(request.url);
+
+    if (balances && pathname.endsWith('/tokens')) {
+      return balances.then(() => json({ items: [], next_page_params: null }));
+    }
 
     if (pathname === `/api/v2/addresses/${ HASH }`) {
       return Promise.resolve(json(address));
@@ -106,6 +110,7 @@ describe('AddressDetails', () => {
     const { container } = render(<Harness/>);
     await waitFor(() => expect(cardTitles(container)).toContain('Paxeer X account'));
     expect(container.querySelector('[data-address-details]')?.textContent).not.toContain('Widgets');
+    expect(container.querySelector('[data-address-details]')?.textContent).not.toContain('Source code');
     expect(container.querySelector('[data-address-card="More Info"]')?.textContent).toContain('Transactions sentLatest—First—');
   });
 
@@ -132,6 +137,28 @@ describe('AddressDetails', () => {
     });
 
     expect(container.querySelector('[data-unified-account-link]')).toBeNull();
+  });
+
+  it('uses a stable abbreviation for unnamed implementations beside the copy button', async() => {
+    const implementation = addressMock.contract.hash;
+    answer({ ...addressMock.contract, implementations: [ { address_hash: implementation, name: null } ] }, false);
+
+    const { container } = render(<Harness/>);
+    await waitFor(() => {
+      expect(container.querySelector('[data-address-details]')?.textContent)
+        .toContain(`${ implementation.slice(0, 12) }...${ implementation.slice(-4) }`);
+    });
+  });
+
+  it('shows source verification alongside unified contract identities', async() => {
+    answer({ ...addressMock.contract, is_verified: true }, true);
+
+    const { container } = render(<Harness/>);
+
+    await waitFor(() => expect(cardTitles(container)).toContain('Paxeer X account'));
+    const card = container.querySelector('[data-address-card="Paxeer X account"]');
+    expect(card?.textContent).toContain('Source codeVerified');
+    expect(card?.textContent).not.toContain('Account type');
   });
 
   it('counts transactions and transfers in Analytics and keeps the funding source in More Info', async() => {
@@ -240,5 +267,21 @@ describe('AddressDetails', () => {
       const overview = container.querySelector('[data-address-balances]') as HTMLElement;
       expect(overview.textContent).toContain('Token holdings');
     });
+  });
+
+  it('reserves the mobile selector space while token balances load', async() => {
+    const balances = Promise.withResolvers<void>();
+    answer(addressMock.eoa, false, balances.promise);
+
+    const { container } = render(<Harness/>);
+    try {
+      await waitFor(() => {
+        const placeholder = container.querySelector('[data-address-balances] [data-loading="true"]');
+        const slot = placeholder?.parentElement?.parentElement;
+        expect(slot && getComputedStyle(slot).minHeight).toBe('48px');
+      });
+    } finally {
+      balances.resolve();
+    }
   });
 });

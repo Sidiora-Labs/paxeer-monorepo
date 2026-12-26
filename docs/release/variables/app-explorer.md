@@ -50,6 +50,7 @@ Helm releases and resolving their Vault references.
 | `NEXT_PUBLIC_API_HOST` | Explorer backend host, without scheme; required for single-chain API configuration. | None | No | `apps/explorer/configs/app/apis.ts`; `apps/explorer/deploy/tools/sitemap-generator/next-sitemap.config.js` |
 | `NEXT_PUBLIC_APP_HOST` | Explorer frontend host used for canonical URLs, server fetching and metadata. | None | No | `apps/explorer/configs/app/app.ts`; `apps/explorer/deploy/scripts/og_image_generator.js`; `apps/explorer/deploy/tools/sitemap-generator/next-sitemap.config.js`; `apps/explorer/instrumentation.node.ts` |
 | `NEXT_PUBLIC_NETWORK_ID` | Positive EVM chain identifier; required in single-chain mode; Paxeer mainnet-beta uses 125. | None | No | `apps/explorer/configs/app/chain.ts`; `apps/explorer/nextjs/getServerSideProps/handlers.ts` |
+| `NEXT_PUBLIC_HISTORY_START` | Optional first indexed block date in UTC (`YYYY-MM-DD`, e.g. `2026-09-27`). Labels cumulative indexed counts. Unset when history is complete. | None | No | `apps/explorer/configs/app/chain.ts` |
 | `NEXT_PUBLIC_NETWORK_NAME` | Displayed chain name, metadata title and generated image label. | None | No | `apps/explorer/configs/app/chain.ts`; `apps/explorer/deploy/scripts/og_image_generator.js`; `apps/explorer/nextjs/getServerSideProps/handlers.ts` |
 | `VAULT_TOKEN` | Authenticates Vault resolution of review deployment secret references; also read by deploy/values/review-l2/values.yaml.gotmpl. | None | Yes; server/deployment only | `apps/explorer/deploy/values/review/values.yaml.gotmpl` |
 

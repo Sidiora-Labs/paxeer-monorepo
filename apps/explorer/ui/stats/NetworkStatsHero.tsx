@@ -8,7 +8,7 @@ import { formatCount } from 'lib/formatMarket';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import { ScanStatCard } from 'ui/shared/scan';
 
-import useStatsService from './useStatsService';
+import useStatsService, { isPaxscanStats } from './useStatsService';
 
 export function getNetworkCounter(counters: Array<stats.Counter> | undefined, label: string): string | undefined {
   const counter = counters?.find((item) => item.title.toLowerCase() === label.toLowerCase());
@@ -19,8 +19,8 @@ export function getNetworkCounter(counters: Array<stats.Counter> | undefined, la
 }
 
 const NetworkStatsHero = () => {
-  const hasStatsService = useStatsService();
-  const counters = useApiQuery('stats:counters', { queryOptions: { enabled: hasStatsService } });
+  const hasStatsService = useStatsService() && !isPaxscanStats;
+  const counters = useApiQuery('stats:counters', { queryOptions: { enabled: hasStatsService, ...(isPaxscanStats && { throwOnError: false }) } });
   const stats = useApiQuery('general:stats', { queryOptions: { refetchOnMount: false } });
 
   const data = stats.data;
@@ -34,13 +34,13 @@ const NetworkStatsHero = () => {
       value: blockTime !== undefined && Number.isFinite(blockTime) ? `${ blockTime }s` : undefined,
       isLoading: stats.isPending,
     },
-    { label: 'Total transactions', value: formatCount(data?.total_transactions), isLoading: stats.isPending },
-    { label: 'EVM transactions', value: formatCount(data?.total_evm_transactions), isLoading: false },
-    { label: 'Price submissions', value: formatCount(data?.total_price_submissions), isLoading: false },
+    { label: 'Total transactions', historical: true, value: formatCount(data?.total_transactions), isLoading: stats.isPending },
+    { label: 'EVM transactions', historical: true, value: formatCount(data?.total_evm_transactions), isLoading: false },
+    { label: 'Price submissions', historical: true, value: formatCount(data?.total_price_submissions), isLoading: false },
     { label: 'Transactions today', value: formatCount(data?.transactions_today), isLoading: stats.isPending },
     { label: 'EVM transactions today', value: formatCount(data?.evm_transactions_today), isLoading: false },
     { label: 'Price submissions today', value: formatCount(data?.price_submissions_today), isLoading: false },
-    { label: 'Wallet addresses', value: formatCount(data?.total_addresses), isLoading: stats.isPending },
+    { label: 'Wallet addresses', historical: true, value: formatCount(data?.total_addresses), isLoading: stats.isPending },
     {
       label: 'EVM transactions per second',
       value: getNetworkCounter(serviceCounters, 'Transactions per second'),

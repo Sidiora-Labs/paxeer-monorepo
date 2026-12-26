@@ -107,7 +107,7 @@ const PublicTagsSubmitForm = ({ config, userInfo, onSubmitResult }: Props) => {
           templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr)) 136px' }}
         >
           <GridItem colSpan={{ base: 1, lg: 3 }}>
-            <Heading level="2" fontSize="15px" fontWeight="semibold">
+            <Heading level="2" textStyle={ undefined } fontSize="15px" fontWeight="semibold">
               Company info
             </Heading>
           </GridItem>
@@ -120,7 +120,7 @@ const PublicTagsSubmitForm = ({ config, userInfo, onSubmitResult }: Props) => {
           { !isMobile && <div/> }
 
           <GridItem colSpan={{ base: 1, lg: 3 }} mt={ 1 } pt={ 4 } borderTopWidth="1px" borderColor="hairline">
-            <Heading level="2" fontSize="15px" fontWeight="semibold" display="flex" alignItems="center" columnGap={ 1 }>
+            <Heading level="2" textStyle={ undefined } fontSize="15px" fontWeight="semibold" display="flex" alignItems="center" columnGap={ 1 }>
               Public tags/labels
               <Hint label="Submit a public tag proposal for our moderation team to review"/>
             </Heading>

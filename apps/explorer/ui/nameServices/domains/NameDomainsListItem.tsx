@@ -23,9 +23,9 @@ const NameDomainsListItem = ({
   protocol,
 }: Props) => {
   return (
-    <ListItemMobileGrid.Container gridTemplateColumns="fit-content(45%) minmax(0, 1fr)">
+    <ListItemMobileGrid.Container gridTemplateColumns="fit-content(35%) minmax(0, 1fr)">
       <ListItemMobileGrid.Label isLoading={ isLoading }>Domain</ListItemMobileGrid.Label>
-      <ListItemMobileGrid.Value>
+      <ListItemMobileGrid.Value css={{ '& [data-entity-link]': { marginBlock: 0 } }}>
         <EnsEntity domain={ name } protocol={ protocol } isLoading={ isLoading } fontWeight="medium"/>
       </ListItemMobileGrid.Value>
 
@@ -56,7 +56,7 @@ const NameDomainsListItem = ({
           <ListItemMobileGrid.Value>
             <Skeleton loading={ isLoading } whiteSpace="pre-wrap">
               <Time timestamp={ expiryDate } display="block"/>
-              <NameDomainExpiryStatus date={ expiryDate }/>
+              { protocol?.id !== 'pax' && <NameDomainExpiryStatus date={ expiryDate }/> }
             </Skeleton>
           </ListItemMobileGrid.Value>
         </>

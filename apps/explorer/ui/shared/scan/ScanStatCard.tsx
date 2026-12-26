@@ -5,6 +5,7 @@ import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Stat } from 'toolkit/chakra/stat';
 import { Hint } from 'toolkit/components/Hint/Hint';
 import { getStatValueStyles, useStatValue } from 'toolkit/utils/statValue';
+import HistoryStart from 'ui/shared/HistoryStart';
 
 export type ScanStatDeltaDirection = 'up' | 'down';
 
@@ -16,6 +17,7 @@ export interface ScanStatDelta {
 export interface ScanStatCardProps {
   label: string;
   value: React.ReactNode;
+  historical?: boolean;
   secondary?: React.ReactNode;
   delta?: ScanStatDelta;
   hint?: string;
@@ -24,7 +26,7 @@ export interface ScanStatCardProps {
   className?: string;
 }
 
-const ScanStatCard = ({ label, value, secondary, delta, hint, icon, isLoading, className }: ScanStatCardProps) => {
+const ScanStatCard = ({ label, value, historical, secondary, delta, hint, icon, isLoading, className }: ScanStatCardProps) => {
   const valueText = typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
   const { ref, characters } = useStatValue(value);
 
@@ -69,6 +71,7 @@ const ScanStatCard = ({ label, value, secondary, delta, hint, icon, isLoading, c
         ) }
         { delta && <chakra.span data-delta={ delta.direction }>({ delta.value })</chakra.span> }
       </Stat.ValueText>
+      { historical && !isLoading && <HistoryStart/> }
     </Stat.Root>
   );
 };

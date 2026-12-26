@@ -35,6 +35,7 @@ const rpcUrls = (() => {
 
 const chain = Object.freeze({
   id: getEnvValue('NEXT_PUBLIC_NETWORK_ID'),
+  historyStart: getEnvValue('NEXT_PUBLIC_HISTORY_START'),
   name: getEnvValue('NEXT_PUBLIC_NETWORK_NAME'),
   shortName: getEnvValue('NEXT_PUBLIC_NETWORK_SHORT_NAME'),
   currency: {

@@ -114,7 +114,7 @@ const NameDomainsActionBar = ({
                           borderRadius="sm"
                           mr={ 2 }
                           alt={ `${ protocol.title } protocol icon` }
-                          fallback={ <IconSvg name="ENS"/> }
+                          fallback={ <IconSvg name="navigation/name_services"/> }
                         />
                         <span>{ protocol.short_name }</span>
                         <chakra.span color="text.secondary" whiteSpace="pre"> { topLevelDomains }</chakra.span>

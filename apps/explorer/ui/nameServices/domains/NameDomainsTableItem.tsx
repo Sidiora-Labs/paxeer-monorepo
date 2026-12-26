@@ -36,7 +36,8 @@ const NameDomainsTableItem = ({
         <TimeWithTooltip
           timestamp={ expiryDate }
           isLoading={ isLoading }
-          color={ expiryDate && dayjs(expiryDate).diff(dayjs(), 'day') < 30 ? 'text.error' : 'inherit' }
+          timeFormat={ protocol?.id === 'pax' ? 'absolute' : undefined }
+          color={ protocol?.id !== 'pax' && expiryDate && dayjs(expiryDate).diff(dayjs(), 'day') < 30 ? 'text.error' : 'inherit' }
         />
       </TableCell>
     </TableRow>

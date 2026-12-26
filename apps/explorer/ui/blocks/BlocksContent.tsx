@@ -75,7 +75,8 @@ const BlocksContent = ({ type, query, enableSocket = true, top, isInsideTableCar
 
   return (
     <Box data-list-page aria-busy={ query.isPlaceholderData }>
-      <TableCard summary={ summary } note={ notes[type ?? 'block'] } pagination={ pagination } pageSize={ pageSize }>
+      <TableCard historical={ !main && !query.isPlaceholderData && rows.length > 0 }
+        summary={ summary } note={ notes[type ?? 'block'] } pagination={ pagination } pageSize={ pageSize }>
         { content }
       </TableCard>
       <Box mt={ 4 }><Footnote>Blocks record transactions in the order they are added to the blockchain.</Footnote></Box>

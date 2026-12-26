@@ -63,6 +63,7 @@ const Tokens = ({
   return (
     <Box data-list-page>
       <TableCard
+        historical={ !isPlaceholderData && !hasActiveFilters }
         summary={ isPlaceholderData ? 'Loading tokens…' : title }
         note={ !isPlaceholderData && note }
         actions={ actions }

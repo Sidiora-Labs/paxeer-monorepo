@@ -12,12 +12,14 @@ import { ScanStatCard } from 'ui/shared/scan';
 
 import { formatCounterUnits, formatCounterValue } from './counterFormatting';
 import { explorerNumber } from './explorerCharts';
+import { isPaxscanStats } from './useStatsService';
 
 interface Counter {
   label: string;
   value: string | number | null | undefined;
   units?: string;
   format?: typeof formatCount;
+  historical?: boolean;
   uncounted?: boolean;
 }
 
@@ -39,6 +41,7 @@ function CounterGroup({ source, counters, isError, isPending }: {
             value={ counter.uncounted || formatted === undefined ?
               <chakra.span color="text.muted">{ counter.uncounted ? 'Not counted yet' : '—' }</chakra.span> :
               `${ formatted }${ formatCounterUnits(counter.units) }` }
+            historical={ counter.historical && !counter.uncounted && formatted !== undefined }
             isLoading={ isPending }
           />
         );
@@ -47,7 +50,7 @@ function CounterGroup({ source, counters, isError, isPending }: {
   );
 }
 
-export default function ExplorerNumberWidgetsList() {
+export default function ExplorerNumberWidgetsList({ children }: React.PropsWithChildren) {
   const context = useMultichainContext();
   const currency = (context?.chain.app_config || config).chain.currency;
   const stats = useApiQuery('general:stats');
@@ -73,6 +76,7 @@ export default function ExplorerNumberWidgetsList() {
   const networkCounters: Array<Counter> = [
     {
       label: 'Total gas used',
+      historical: true,
       value: data?.total_gas_used,
       uncounted: BigNumber(data?.total_gas_used ?? '').lt(data?.gas_used_today ?? ''),
     },
@@ -90,21 +94,27 @@ export default function ExplorerNumberWidgetsList() {
   const transactionCounters: Array<Counter> = [
     { label: 'Transactions (24h)', value: txs?.transactions_count_24h, format: formatCount },
     { label: 'Pending transactions', value: txs?.pending_transactions_count, format: formatCount },
-    { label: 'Total transaction fees (24h)', value: fee(txs?.transaction_fees_sum_24h), units: currency.symbol },
-    { label: 'Average transaction fee (24h)', value: fee(txs?.transaction_fees_avg_24h), units: currency.symbol },
+    {
+      label: isPaxscanStats ? 'Total EVM transaction fees (24h)' : 'Total transaction fees (24h)',
+      value: fee(txs?.transaction_fees_sum_24h), units: currency.symbol,
+    },
+    {
+      label: isPaxscanStats ? 'Average EVM transaction fee (24h)' : 'Average transaction fee (24h)',
+      value: fee(txs?.transaction_fees_avg_24h), units: currency.symbol,
+    },
     { label: 'Price updates (24h)', value: txs?.price_updates_count_24h, format: formatCount },
-    { label: 'Total price updates', value: txs?.total_price_updates_count, format: formatCount },
+    { label: 'Total price updates', historical: true, value: txs?.total_price_updates_count, format: formatCount },
   ];
 
   // Reserve the fallback total only when the hero cannot supply it.
   if (!stats.isPending && !formatCount(data?.total_transactions)) {
-    transactionCounters.unshift({ label: 'Total transactions', value: txs?.total_transactions_count, format: formatCount });
+    transactionCounters.unshift({ label: 'Total transactions', historical: true, value: txs?.total_transactions_count, format: formatCount });
   }
 
   return (
     <Grid
       data-stats-number-widgets
-      css={{ '& [data-scan-stat] [data-label]': { lineClamp: { base: 3, lg: 2 } } }}
+      gridAutoRows={ children ? '1fr' : undefined }
       gridTemplateColumns={{ base: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }}
       gap={{ base: 2, lg: 3 }}
     >
@@ -112,6 +122,7 @@ export default function ExplorerNumberWidgetsList() {
       <CounterGroup source="transactions" counters={ transactionCounters } isPending={ waiting }/>
       <CounterGroup source="markets" counters={ [ { label: 'Price feed markets', value: markets.data?.items?.length } ] }
         isError={ markets.isError } isPending={ markets.isPending }/>
+      { children }
     </Grid>
   );
 }

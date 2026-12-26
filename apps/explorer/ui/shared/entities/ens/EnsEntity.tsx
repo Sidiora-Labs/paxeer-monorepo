@@ -35,7 +35,11 @@ const Link = chakra((props: LinkProps) => {
 type IconProps = Pick<EntityProps, 'protocol'> & EntityBase.IconBaseProps;
 
 const Icon = (props: IconProps) => {
-  const icon = <EntityBase.Icon { ...props } name={ 'name' in props ? props.name : 'ENS' }/>;
+  const icon = <EntityBase.Icon { ...props } name={ 'name' in props ? props.name : 'navigation/name_services' }/>;
+
+  if (props.protocol?.id === 'pax') {
+    return <EntityBase.Icon { ...props } name="navigation/name_services" hint={ props.protocol.title }/>;
+  }
 
   if (props.protocol) {
     const styles = getIconProps(props);
@@ -111,6 +115,14 @@ const Icon = (props: IconProps) => {
 type ContentProps = Omit<EntityBase.ContentBaseProps, 'text'> & Pick<EntityProps, 'domain'>;
 
 const Content = chakra((props: ContentProps) => {
+  if (props.domain.toLowerCase().endsWith('.pax')) {
+    return (
+      <Skeleton loading={ props.isLoading } overflowWrap="anywhere" whiteSpace="normal" minW={ 0 } data-entity-content>
+        { props.domain }
+      </Skeleton>
+    );
+  }
+
   return (
     <EntityBase.Content
       { ...props }

@@ -1,5 +1,7 @@
 import { defineSlotRecipe } from '@chakra-ui/react';
 
+import { checkedControl } from './checkedControl';
+
 export const recipe = defineSlotRecipe({
   slots: [ 'root', 'label', 'indicator', 'control', 'thumb' ],
   className: 'chakra-switch',
@@ -57,8 +59,9 @@ export const recipe = defineSlotRecipe({
       position: 'relative',
       width: 'var(--switch-width)',
       height: 'var(--switch-height)',
+      _readOnly: { opacity: 'control.muted' },
       _disabled: {
-        opacity: 'control.disabled',
+        opacity: 'control.muted',
         cursor: 'not-allowed',
       },
       _invalid: {
@@ -90,22 +93,14 @@ export const recipe = defineSlotRecipe({
           borderRadius: 'full',
           bg: 'switch.primary.bg',
           focusVisibleRing: 'outside',
-          _checked: {
-            bg: 'selected.option.bg',
-            _hover: {
-              bg: 'hover',
-            },
-          },
+          _checked: checkedControl,
         },
         thumb: {
-          bg: 'white',
+          bg: 'control.mark',
           width: 'var(--switch-height)',
           height: 'var(--switch-height)',
           scale: '0.8',
           boxShadow: 'sm',
-          _checked: {
-            bg: 'white',
-          },
         },
       },
     },

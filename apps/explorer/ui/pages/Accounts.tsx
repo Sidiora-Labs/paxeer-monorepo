@@ -98,7 +98,8 @@ const Accounts = () => {
       <TitleRow kind="Top Accounts" icon={ <IconSvg name="profile" boxSize={ 6 }/> }/>
       <TextAd/>
       { isError ? <DataFetchAlert/> : (
-        <TableCard summary={ isPlaceholderData ? 'Loading accounts…' : title } note={ !isPlaceholderData && note }
+        <TableCard historical={ !isPlaceholderData && !isError }
+          summary={ isPlaceholderData ? 'Loading accounts…' : title } note={ !isPlaceholderData && note }
           actions={ items.length ? actions : undefined } pagination={ pager } pageSize={ pageSize }>
           { items.length ? (
             <AddressesTable items={ items } totalSupply={ totalSupply } pageStartIndex={ pageStartIndex } isLoading={ isPlaceholderData }/>

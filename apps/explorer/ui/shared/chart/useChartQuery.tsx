@@ -7,6 +7,7 @@ import useApiQuery from 'lib/api/useApiQuery';
 import { useAppContext } from 'lib/contexts/app';
 import { STATS_INTERVALS } from 'ui/stats/constants';
 import { getStatsChartTitle } from 'ui/stats/statsServiceLabels';
+import { isPaxscanStats } from 'ui/stats/useStatsService';
 
 import { formatDate } from './utils';
 
@@ -26,7 +27,8 @@ export default function useChartQuery(id: string, resolution: Resolution, interv
       resolution,
     },
     queryOptions: {
-      enabled: enabled,
+      enabled,
+      ...(isPaxscanStats && { throwOnError: false }),
       refetchOnMount: false,
       placeholderData: {
         info: {
@@ -42,11 +44,28 @@ export default function useChartQuery(id: string, resolution: Resolution, interv
   });
 
   const details = lineQuery.isPlaceholderData ? apiData : lineQuery.data?.info ?? apiData;
-  const info = React.useMemo(() => details && details.id === id ? { ...details, title: getStatsChartTitle(details) } : undefined, [ details, id ]);
+  const utilization = isPaxscanStats && id === 'networkUtilization';
+  const info = React.useMemo(() => details && details.id === id ? {
+    ...details,
+    title: getStatsChartTitle(details),
+    ...(utilization && { units: '%' }),
+  } : undefined, [ details, id, utilization ]);
 
-  const items = React.useMemo(() => lineQuery.data?.chart?.filter(item => item.value != null && item.value !== '').map((item) => {
-    return { date: new Date(item.date), date_to: new Date(item.date_to), value: Number(item.value), isApproximate: item.is_approximate };
-  }), [ lineQuery.data?.chart ]);
+  const items = React.useMemo(() => {
+    const points = lineQuery.data?.chart?.filter(item => item.value != null && item.value !== '').map(item => ({
+      date: new Date(item.date),
+      date_to: new Date(item.date_to),
+      value: Number(item.value) * (utilization ? 100 : 1),
+      isApproximate: item.is_approximate,
+    }));
+    if (!isPaxscanStats) return points;
+
+    // Some responses include history outside the requested range.
+    const from = startDate ? Date.parse(startDate) : -Infinity;
+    const to = endDate ? Date.parse(endDate) : Infinity;
+    return points?.filter(item => item.date.getTime() >= from && item.date.getTime() <= to && Number.isFinite(item.value))
+      .sort((a, b) => a.date.getTime() - b.date.getTime());
+  }, [ lineQuery.data?.chart, startDate, endDate, utilization ]);
 
   return {
     items,

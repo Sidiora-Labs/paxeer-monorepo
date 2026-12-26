@@ -54,10 +54,9 @@ const CopyToClipboard = (props: Props) => {
         boxShadow: 'inset 0 0 0 var(--chakra-border-widths-2) var(--chakra-colors-focus-ring)',
       }}
       variant="icon_secondary"
-      size="2xs"
       { ...rest }
     >
-      <IconSvg name={ iconName }/>
+      <IconSvg name={ iconName } boxSize={ boxSize }/>
     </IconButton>
   );
 

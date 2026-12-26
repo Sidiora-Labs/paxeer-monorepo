@@ -67,6 +67,7 @@ const VerifiedContracts = () => {
       <TextAd/>
       <VerifiedContractsCounters/>
       <TableCard
+        historical={ !isPlaceholderData && !isError && !filtered }
         summary={ isPlaceholderData ? 'Loading verified contracts…' : summary }
         actions={ <>{ typeFilter }{ sortButton }{ filterInput }</> }
         pagination={ pager }

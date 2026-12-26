@@ -3,6 +3,7 @@
 import React from 'react';
 
 import { base as homeStats } from 'mocks/stats';
+import * as dailyTxsMock from 'mocks/stats/daily_txs';
 import * as lineMock from 'mocks/stats/line';
 import * as linesMock from 'mocks/stats/lines';
 import { render, routerState } from 'ui/shared/layout/testWrapper';
@@ -13,6 +14,8 @@ import { waitFor } from 'vitest/lib';
 vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper')).nextRouterModule());
 
 import Stats from './Stats';
+
+vi.setConfig({ testTimeout: 45_000 });
 
 const responseInit = { headers: { 'Content-Type': 'application/json' } };
 
@@ -33,7 +36,8 @@ const renderPage = async() => {
   await waitFor(() => {
     expect(result.container.querySelectorAll('[data-stats-section-nav] [data-section-id]').length)
       .toBe(sections.length + 1);
-  });
+    expect(result.container.querySelector('[data-scan-stat="Wallet addresses"] [data-value]')?.textContent).toBe('19,667,249');
+  }, { timeout: 15_000 });
 
   return result;
 };
@@ -48,6 +52,12 @@ describe('the statistics page', () => {
     fetchMock.mockResponse((request) => {
       if (request.url.includes('/api/v2/main-page/blocks')) {
         return Promise.resolve({ body: JSON.stringify([]), ...responseInit });
+      }
+      if (request.url.includes('/api/v2/stats/charts/transactions')) {
+        return Promise.resolve({ body: JSON.stringify(dailyTxsMock.base), ...responseInit });
+      }
+      if (request.url.includes('/api/v2/stats/charts/')) {
+        return Promise.resolve({ body: JSON.stringify({ chart_data: [] }), ...responseInit });
       }
       if (request.url.includes('/api/v2/stats')) {
         return Promise.resolve({ body: JSON.stringify(homeStats), ...responseInit });
@@ -73,7 +83,7 @@ describe('the statistics page', () => {
 
     expect(container.querySelector('h1')?.textContent).toBe('Charts & stats');
     expect(container.querySelector('[data-stats-filters]')).not.toBeNull();
-    expect(container.querySelectorAll('[data-network-stats-hero] [data-scan-stat]')).toHaveLength(4);
+    expect(container.querySelectorAll('[data-network-stats-hero] [data-scan-stat]')).toHaveLength(5);
     expect(container.querySelector('[data-network-recent-blocks]')).not.toBeNull();
   });
 

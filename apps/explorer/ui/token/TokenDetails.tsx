@@ -147,7 +147,7 @@ const TokenDetails = ({ tokenQuery, verifiedInfoQuery }: Props) => {
       { addressHash && (
         <SummaryItem label={ decimals ? `Token contract (with ${ decimals } decimals)` : 'Token contract' }>
           <Flex alignItems="center" minW={ 0 } data-token-contract>
-            <AddressEntity address={{ hash: addressHash }} isLoading={ tokenQuery.isPlaceholderData } noCopy/>
+            <AddressEntity address={{ hash: addressHash }} isLoading={ tokenQuery.isPlaceholderData } truncation="constant_long" noCopy/>
             <CopyToClipboard text={ addressHash } isLoading={ tokenQuery.isPlaceholderData }/>
           </Flex>
         </SummaryItem>

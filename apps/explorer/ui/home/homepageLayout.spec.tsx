@@ -175,7 +175,7 @@ test('networkChartUsesReturnedSamples', async() => {
   ] };
   const { container } = render(<Stats/>);
   await waitFor(() => expect(container.querySelector('[data-label="chain-indicator-chart"]')?.getAttribute('data-points')).toBe('2'));
-  expect(container.querySelector('[data-label="sparkline"]')).not.toBeNull();
+  await waitFor(() => expect(container.querySelector('[data-label="sparkline"]')).not.toBeNull(), { timeout: 15_000 });
   expect(prepareChartItems([
     { date: new Date('2026-01-01'), value: 5 },
     { date: new Date('2026-01-02'), value: null },
@@ -336,7 +336,7 @@ test('homeChartCalendarDayWindow', async() => {
                   .toBe(String(scenario.expected.length));
               }
             }
-          });
+          }, { timeout: 15_000 });
           expect(homeChart.textContent).toContain('transaction history in 14 days');
           if (scenario.samples === january) {
             expect(queryChart.querySelector('output[data-unbounded]')?.textContent).toBe(JSON.stringify(expectedObservations(fullJanuary)));

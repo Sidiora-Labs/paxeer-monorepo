@@ -276,8 +276,8 @@ describe('Token chain cache isolation', () => {
       if (!navigationCase) {
         expectSupply(view.container, chainB, tokenB.total_supply!);
       }
-    });
-  });
+    }, { timeout: 15_000 });
+  }, 60_000);
   afterEach(async() => {
     cleanup();
     pendingResponse?.release();

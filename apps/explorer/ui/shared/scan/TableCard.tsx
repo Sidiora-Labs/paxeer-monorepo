@@ -15,6 +15,7 @@ const Card = chakra(ScanTableCard);
 
 export interface TableCardProps {
   summary: React.ReactNode;
+  historical?: boolean;
   note?: React.ReactNode;
   actions?: React.ReactNode;
   pagination?: ScanPaginationProps;
@@ -22,7 +23,7 @@ export interface TableCardProps {
   children: React.ReactNode;
 }
 
-export default function TableCard({ summary, note, actions, pagination, pageSize, children }: TableCardProps) {
+export default function TableCard({ summary, historical, note, actions, pagination, pageSize, children }: TableCardProps) {
   const controls = actions && (
     <>
       <Flex hideBelow="md" gap={ 2 }>{ actions }</Flex>
@@ -44,6 +45,7 @@ export default function TableCard({ summary, note, actions, pagination, pageSize
       <Card
         css={{ '& [role=region] thead, & [role=region] thead tr, & [role=region] thead tr > th': { bg: 'bg.surface' } }}
         title={ summary }
+        historical={ historical }
         note={ note }
         actions={ controls }
         pagination={ pagination?.isVisible && <ScanPagination { ...pagination }/> }

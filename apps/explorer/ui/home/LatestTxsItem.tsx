@@ -152,8 +152,20 @@ const LatestTxsItem = ({ tx, isLoading, home }: Props) => {
     return (
       <HomeRow transaction={ tx.hash } isLoading={ isLoading }>
         <Box gridArea="primary">{ primary }</Box>
-        <Box gridArea="details" data-label="tx-parties">{ parties }</Box>
-        <Flex direction="column" gridArea="value" alignItems="flex-end" data-label="tx-value">{ value }</Flex>
+        <Box
+          gridArea="details"
+          data-label="tx-parties"
+          css={{
+            '& [data-entity-kind="address"]': { minWidth: 0 },
+            '& [data-entity-content]': { truncate: true },
+            '@container (max-width: 300px)': {
+              '& [data-entity-kind="address"]:has(> img)': { gap: '2px', px: '2px' },
+            },
+          }}
+        >
+          { parties }
+        </Box>
+        <Flex direction="column" gridArea="value" alignItems="flex-end" minW="max-content" data-label="tx-value">{ value }</Flex>
       </HomeRow>
     );
   }

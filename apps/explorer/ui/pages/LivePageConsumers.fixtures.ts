@@ -8,6 +8,7 @@ import { base as stats } from 'mocks/stats';
 import { tokenCounters, tokenInfo } from 'mocks/tokens/tokenInfo';
 
 export const addressDetailFixtures = new Map<string, unknown>([
+  [ '/explorer/node-api/incipio-pools', { pools: [], complete: true } ],
   [ '/api/v2/stats', stats ],
   [ `/api/v2/addresses/${ addressMock.hash }`, addressMock.contract ],
   [ `/api/v2/addresses/${ addressMock.hash }/counters`, forContract ],

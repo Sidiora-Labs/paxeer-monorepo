@@ -7,6 +7,7 @@ import type { SmartContract } from 'types/api/contract';
 import type { ClusterChainConfig } from 'types/multichain';
 
 import config from 'configs/app';
+import getCheckedSummedAddress from 'lib/address/getCheckedSummedAddress';
 import type { ResourceError } from 'lib/api/resources';
 import useApiQuery from 'lib/api/useApiQuery';
 import * as stubs from 'stubs/contract';
@@ -17,8 +18,7 @@ import ContractMethodsMudSystem from 'ui/address/contract/methods/ContractMethod
 import ContractMethodsProxy from 'ui/address/contract/methods/ContractMethodsProxy';
 import ContractMethodsRegular from 'ui/address/contract/methods/ContractMethodsRegular';
 
-import type { CONTRACT_MAIN_TAB_IDS } from './utils';
-import { CONTRACT_DETAILS_TAB_IDS } from './utils';
+import { type CONTRACT_MAIN_TAB_IDS, CONTRACT_DETAILS_TAB_IDS } from './utils';
 
 interface ContractTab {
   id: typeof CONTRACT_MAIN_TAB_IDS[number] | Array<typeof CONTRACT_MAIN_TAB_IDS[number]>;
@@ -44,9 +44,9 @@ interface Props {
 
 export default function useContractTabs({ addressData, isEnabled, mainContractQuery, hasMudTab, channel, chain }: Props): ReturnType {
   const ownContractQuery = useApiQuery('general:contract', {
-    pathParams: { hash: addressData?.hash },
+    pathParams: { hash: addressData?.hash && getCheckedSummedAddress(addressData.hash) },
     queryOptions: {
-      enabled: !mainContractQuery && isEnabled && addressData?.is_contract,
+      enabled: Boolean(!mainContractQuery && isEnabled && addressData?.is_contract),
       refetchOnMount: false,
       placeholderData: addressData?.is_verified ? stubs.CONTRACT_CODE_VERIFIED : stubs.CONTRACT_CODE_UNVERIFIED,
     },
@@ -83,6 +83,14 @@ export default function useContractTabs({ addressData, isEnabled, mainContractQu
       };
     }
 
+    const contract = contractQuery.isPlaceholderData ? undefined : contractQuery.data;
+    const methodProps = {
+      addressHash: addressData.hash,
+      deployedBytecode: contract?.deployed_bytecode,
+      isChangedBytecode: Boolean(contract?.is_changed_bytecode),
+      channel,
+    };
+
     return {
       tabs: [
         addressData && {
@@ -94,7 +102,13 @@ export default function useContractTabs({ addressData, isEnabled, mainContractQu
         contractQuery.data?.abi && {
           id: [ 'read_write_contract' as const, 'read_contract' as const, 'write_contract' as const ],
           title: 'Read/Write contract',
-          component: <ContractMethodsRegular abi={ contractQuery.data.abi } isLoading={ contractQuery.isPlaceholderData }/>,
+          component: (
+            <ContractMethodsRegular
+              abi={ contractQuery.data.abi }
+              isLoading={ contractQuery.isPlaceholderData }
+              { ...methodProps }
+            />
+          ),
         },
         verifiedImplementations.length > 0 && {
           id: [ 'read_write_proxy' as const, 'read_proxy' as const, 'write_proxy' as const ],
@@ -105,13 +119,19 @@ export default function useContractTabs({ addressData, isEnabled, mainContractQu
               isLoading={ contractQuery.isPlaceholderData }
               proxyType={ addressData?.proxy_type }
               conflictingImplementations={ contractQuery.data?.conflicting_implementations ?? undefined }
+              { ...methodProps }
             />
           ),
         },
         config.features.account.isEnabled && {
           id: [ 'read_write_custom_methods' as const, 'read_custom_methods' as const, 'write_custom_methods' as const ],
           title: 'Custom ABI',
-          component: <ContractMethodsCustom isLoading={ contractQuery.isPlaceholderData }/>,
+          component: (
+            <ContractMethodsCustom
+              isLoading={ contractQuery.isPlaceholderData }
+              { ...methodProps }
+            />
+          ),
         },
         hasMudTab && {
           id: 'mud_system' as const,

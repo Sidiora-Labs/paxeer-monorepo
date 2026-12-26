@@ -11,6 +11,7 @@ import useIncipioPools from 'lib/address/useIncipioPools';
 import { useAddressHighlightContext } from 'lib/contexts/addressHighlight';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { useSettingsContext } from 'lib/contexts/settings';
+import { legacyNamesEnabled } from 'lib/search/paxNames';
 import { Image } from 'toolkit/chakra/image';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
@@ -165,7 +166,7 @@ const Content = chakra((props: ContentProps) => {
 
     return getTagName(tagData, props.address.hash);
   })();
-  const nameText = nameTag || props.address.ens_domain_name || props.address.name;
+  const nameText = nameTag || (legacyNamesEnabled && props.address.ens_domain_name) || props.address.name;
   const registryEntry = getRegistryLabel(props.address, props.chain, props.noRegistryLabel);
   const displayedName = (isProductEntry(registryEntry) ? registryEntry?.name : undefined) || nameText || registryEntry?.name;
 

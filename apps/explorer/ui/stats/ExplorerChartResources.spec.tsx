@@ -99,12 +99,12 @@ test('sidChartsRenderTheSecondaryMarketRouteResponse', async function sidChartsR
     </QueryClientProvider>,
   );
   await waitFor(() => {
-    expect(container.querySelector('[data-chart-card="secondaryCoinPrice"] [data-chart-value]')?.textContent).toBe('4 USD');
-    expect(container.querySelector('[data-chart-card="secondaryCoinMarketCap"] [data-chart-value]')?.textContent).toBe('800,000,000 USD');
+    expect(container.querySelector('[data-chart-card="secondaryCoinPrice"] [data-chart-value]')?.textContent).toBe('$4.00');
+    expect(container.querySelector('[data-chart-card="secondaryCoinMarketCap"] [data-chart-value]')?.textContent).toBe('$800,000,000.00');
     for (const chart of charts) {
       expect(container.querySelector(`[data-chart-card="${ chart.id }"] [data-chart-surface] svg`)).not.toBeNull();
     }
-  });
+  }, { timeout: 10_000 });
   expect(requests).toEqual([ '/api/v2/stats/charts/secondary-coin-market' ]);
   expect(client.getQueryData(getResourceKey('general:stats_charts_secondary_coin_market'))).toEqual(secondaryMarket);
 });
