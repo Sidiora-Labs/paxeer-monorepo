@@ -94,6 +94,7 @@ defmodule Explorer.Chain.Log do
     ContractMethod,
     Hash,
     Log,
+    Precompiles,
     SignatureDecoder,
     SignatureStandards,
     TokenTransfer,
@@ -192,20 +193,27 @@ defmodule Explorer.Chain.Log do
         full_abi,
         events_acc \\ %{}
       ) do
-    with true <- full_abi not in [nil, []],
-         {:ok, selector, mapping} <- find_and_decode(full_abi, log, transaction.hash) do
-      identifier = Base.encode16(selector.method_id, case: :lower)
-      {{:ok, identifier, function_call(selector.function, mapping), mapping}, events_acc}
-    else
+    case local_event(log, full_abi, transaction.hash) do
+      {:ok, selector, mapping} ->
+        {decoded_event(selector, mapping), events_acc}
+
       _ ->
         decode_fallback(
           log,
           transaction.hash,
           db_options,
-          skip_sig_provider?,
+          skip_sig_provider? or not is_nil(Precompiles.name(log.address_hash)),
           decoding_from_list?,
           events_acc
         )
+    end
+  end
+
+  defp local_event(log, full_abi, hash) do
+    case Precompiles.event(log) do
+      {selector, mapping} -> {:ok, selector, mapping}
+      nil when full_abi not in [nil, []] -> find_and_decode(full_abi, log, hash)
+      nil -> nil
     end
   end
 
@@ -252,11 +260,13 @@ defmodule Explorer.Chain.Log do
 
   defp inferred_event(nil), do: {:error, :could_not_decode}
 
-  defp inferred_event({selector, mapping}) do
+  defp inferred_event({selector, mapping}), do: {:error, :contract_not_verified, [decoded_event(selector, mapping)]}
+
+  defp decoded_event(selector, mapping) do
     id = Base.encode16(binary_part(selector.method_id, 0, 4), case: :lower)
     mapping = alter_mapping_names(mapping)
     text = function_call(selector.function, mapping)
-    {:error, :contract_not_verified, [{:ok, id, text, mapping}]}
+    {:ok, id, text, mapping}
   end
 
   @spec find_and_decode([map()], __MODULE__.t(), Hash.t()) ::

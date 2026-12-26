@@ -5,7 +5,7 @@ defmodule BlockScoutWeb.API.V2.Helper do
   use Utils.CompileTimeEnvHelper, chain_type: [:explorer, :chain_type]
 
   alias Ecto.Association.NotLoaded
-  alias Explorer.Chain.{Address, Address.Reputation, SmartContract}
+  alias Explorer.Chain.{Address, Address.Reputation, Precompiles, SmartContract}
   alias Explorer.Chain.SmartContract.Proxy
   alias Explorer.Chain.Transaction.History.TransactionStats
 
@@ -111,7 +111,7 @@ defmodule BlockScoutWeb.API.V2.Helper do
     %{
       "hash" => Address.checksum(address_hash),
       "is_contract" => false,
-      "name" => nil,
+      "name" => Precompiles.name(address_hash),
       "is_scam" => false,
       "reputation" => "ok",
       "proxy_type" => nil,
@@ -163,6 +163,7 @@ defmodule BlockScoutWeb.API.V2.Helper do
     end
   end
 
+  def address_name(%Address{hash: hash}), do: Precompiles.name(hash)
   def address_name(_), do: nil
 
   def address_marked_as_scam?(%Address{scam_badge: %Ecto.Association.NotLoaded{}}) do

@@ -82,6 +82,121 @@ defmodule Explorer.Chain.SignatureDecoderTest do
     value
   end
 
+  defp native_address(id) do
+    {:ok, hash} = Hash.Address.cast(<<id::160>>)
+    %Address{hash: hash, smart_contract: nil}
+  end
+
+  def observe_native_query(_, _, _, {pid, ref}) do
+    if pid == self(), do: send(pid, ref)
+  end
+
+  @tag :native
+  test "a list of native calls decodes tuples and fixed bytes without any database lookup" do
+    address = native_address(0x1015)
+    cloid = <<0xCA7321861BB44830F7E33DDBBD66EF8E::128>>
+
+    order =
+      <<0x07A59FAA::32, 12::256, 0::256, 0::256, 3::256, 900_000_000_000_000_000_000::256,
+        2_000_000_000_000_000_000::256, 397_840_000_000_000_000::256, 0::256, 0::256, 450_000_000::256, 0::256, 0::256,
+        437_630_000_000_000_000::256, 0::256, cloid::binary, 0::128>>
+
+    cancel = <<0x51BA46E1::32, 0::256, 0xB002000000000802::128, 0::128>>
+    calls = [tx(order, address), tx(cancel, address)] |> List.duplicate(25) |> List.flatten()
+    ref = make_ref()
+    events = [[:explorer, :repo, :query], [:explorer, :repo, :replica1, :query]]
+    :ok = :telemetry.attach_many(ref, events, &__MODULE__.observe_native_query/4, {self(), ref})
+    on_exit(fn -> :telemetry.detach(ref) end)
+
+    results = Transaction.decode_transactions(calls, true, api?: true)
+    refute_received ^ref
+    assert [placed, cancelled | _] = results
+    assert {:ok, "07a59faa", "placeOrder(" <> _, [{"p", _, params}]} = placed
+    assert elem(params, 0) == 12
+    assert elem(params, 14) == cloid
+
+    assert {:ok, "51ba46e1", "cancelByCloid(uint256 marketId, bytes16 cloid)",
+            [_, {"cloid", "bytes16", <<0xB002000000000802::128>>}]} = cancelled
+
+    assert results == [placed, cancelled] |> List.duplicate(25) |> List.flatten()
+  end
+
+  @tag :native
+  test "native selectors use the destination even with no code or unloaded associations" do
+    address = native_address(0x1015)
+    data = <<0x514FCAC7::32, 0x46125::256>>
+    transaction = tx(data, address)
+    assert {:ok, "514fcac7", "cancelOrder(uint256 orderId)", [{"orderId", "uint256", 287_013}]} = decode(transaction)
+    assert Transaction.get_method_name(transaction) == "CancelOrder"
+    assert decode(transaction) == decode(%{transaction | to_address: %Ecto.Association.NotLoaded{}})
+    assert decode(transaction) == decode(%{transaction | to_address: nil})
+    assert decode(tx(data, native_address(0x1017))) == nil
+
+    assert Transaction.decode_transactions(
+             [tx(data, %{native_address(0x1234) | contract_code: %Data{bytes: <<1>>}})],
+             true,
+             []
+           ) == [nil]
+  end
+
+  @tag :native
+  test "native destinations reserve unknown, standard and malformed calls without provider requests", %{bypass: b} do
+    parent = self()
+
+    Bypass.stub(b, "GET", @path, fn conn ->
+      send(parent, :requested)
+      respond(conn, [])
+    end)
+
+    address = %{native_address(0x1015) | contract_code: %Data{bytes: <<1>>}}
+
+    for data <- [@transfer, @unknown, <<0x514FCAC7::32, 1::256, 0>>, <<1, 2>>] do
+      transaction = tx(data, address)
+      assert decode(transaction) == nil
+      assert Transaction.method_name(transaction, nil) == nil
+      assert Transaction.get_method_name(transaction) == nil
+    end
+
+    refute_received :requested
+  end
+
+  @tag :native
+  test "historical native functions require an exact payload at their original address" do
+    data = ABI.encode("depositMargin(bytes32)", [<<42::256>>])
+
+    assert {:ok, _, "depositMargin(bytes32 account)", [{"account", "bytes32", <<42::256>>}]} =
+             decode(tx(data, native_address(0x1015)))
+
+    assert decode(tx(data <> <<0>>, native_address(0x1015))) == nil
+    assert decode(tx(data, native_address(0x1017))) == nil
+  end
+
+  @tag :native
+  test "native logs use the emitting address for current and historical events" do
+    address = native_address(0x1015)
+    transaction = tx(<<>>, native_address(0x1017))
+
+    current =
+      log(
+        "OrderPlaced(uint256,address,uint256,uint8,bool,uint256,uint256)",
+        [3, 4, 5],
+        <<1::256, 1::256, 2::256, 3::256>>
+      )
+
+    old = log("OrderCancelRequested(bytes32,bytes32,address,uint64)", [6, 7, 8], <<9::256>>)
+
+    for {event, name} <- [{current, "OrderPlaced"}, {old, "OrderCancelRequested"}] do
+      assert {{:ok, _, text, mapping}, %{}} =
+               Log.decode(%{event | address_hash: address.hash}, transaction, [], false, true, [])
+
+      assert String.starts_with?(text, name <> "(")
+      assert length(mapping) >= 4
+
+      assert {{:error, :could_not_decode}, _} =
+               Log.decode(%{event | address_hash: transaction.to_address_hash}, transaction, [], true, true, [])
+    end
+  end
+
   test "colliding transfer signatures cannot override standards or malformed standard input", %{
     bypass: b
   } do

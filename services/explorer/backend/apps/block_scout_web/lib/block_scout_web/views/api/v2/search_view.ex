@@ -4,7 +4,7 @@ defmodule BlockScoutWeb.API.V2.SearchView do
 
   alias BlockScoutWeb.{BlockView, Endpoint}
   alias Explorer.Chain
-  alias Explorer.Chain.{Address, Beacon.Blob, Block, Hash, Transaction, UserOperation}
+  alias Explorer.Chain.{Address, Beacon.Blob, Block, Hash, Precompiles, Transaction, UserOperation}
   alias Explorer.Chain.PaxeerX.PriceUpdate
   alias Plug.Conn.Query
 
@@ -70,7 +70,7 @@ defmodule BlockScoutWeb.API.V2.SearchView do
       when address_or_contract_or_label in ["address", "label", "ens_domain"] do
     %{
       "type" => search_result.type,
-      "name" => search_result.name,
+      "name" => address_name(search_result),
       "address_hash" => search_result.address_hash,
       "url" => search_result.address_hash && address_path(Endpoint, :show, search_result.address_hash),
       "is_smart_contract_verified" => search_result.verified,
@@ -164,6 +164,12 @@ defmodule BlockScoutWeb.API.V2.SearchView do
       "priority" => search_result.priority
     }
   end
+
+  defp address_name(%{type: "address", name: nil, address_hash: hash}) do
+    hash |> Chain.string_to_address_hash_or_nil() |> Precompiles.name()
+  end
+
+  defp address_name(result), do: result.name
 
   defp hash_to_string(%Hash{} = hash), do: to_string(hash)
 

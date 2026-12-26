@@ -351,6 +351,7 @@ defmodule Explorer.Chain.Transaction do
     Hash,
     InternalTransaction,
     MethodIdentifier,
+    Precompiles,
     SignatureDecoder,
     SignatureStandards,
     SmartContract.Proxy,
@@ -837,60 +838,84 @@ defmodule Explorer.Chain.Transaction do
         smart_contract_full_abi_map \\ %{}
       )
 
+  def decoded_input_data(transaction, skip?, options, methods, abis) do
+    if native_call?(transaction) do
+      decode_native_call(transaction)
+    else
+      decode_contract_input(transaction, skip?, options, methods, abis)
+    end
+  end
+
+  defp native_call?(%__MODULE__{} = transaction), do: not is_nil(Precompiles.name(destination(transaction)))
+  defp native_call?(_), do: false
+
+  defp decode_native_call(%{input: %{bytes: data}} = tx) do
+    case Precompiles.call(destination(tx), data) do
+      nil ->
+        {:error, :could_not_decode}
+
+      result ->
+        {selector, values} = alter_inputs_names(result)
+        decoded_call(selector, values, tx.hash)
+    end
+  end
+
+  defp decode_native_call(_), do: {:error, :no_input_data}
+
   # skip decoding if there is no to_address
-  def decoded_input_data(
-        %__MODULE__{to_address: nil},
-        _,
-        _,
-        _,
-        _
-      ),
-      do: {:error, :no_to_address}
+  defp decode_contract_input(
+         %__MODULE__{to_address: nil},
+         _,
+         _,
+         _,
+         _
+       ),
+       do: {:error, :no_to_address}
 
   # skip decoding if transaction is not loaded
-  def decoded_input_data(%NotLoaded{}, _, _, _, _),
+  defp decode_contract_input(%NotLoaded{}, _, _, _, _),
     do: {:error, :not_loaded}
 
   if @chain_identity == {:optimism, :celo} do
     # Celo's Epoch logs does not have an associated transaction and linked to
     # the block instead, so we discard these token transfers for transaction
     # decoding
-    def decoded_input_data(nil, _, _, _, _),
+    defp decode_contract_input(nil, _, _, _, _),
       do: {:error, :celo_epoch_log}
   end
 
   # skip decoding if input is empty
-  def decoded_input_data(
-        %__MODULE__{input: %{bytes: bytes}},
-        _,
-        _,
-        _,
-        _
-      )
-      when bytes in [nil, <<>>] do
+  defp decode_contract_input(
+         %__MODULE__{input: %{bytes: bytes}},
+         _,
+         _,
+         _,
+         _
+       )
+       when bytes in [nil, <<>>] do
     {:error, :no_input_data}
   end
 
   # skip decoding if to_address is not a contract unless DECODE_NOT_A_CONTRACT_CALLS is set
   if not @decode_not_a_contract_calls do
-    def decoded_input_data(
-          %__MODULE__{to_address: %{contract_code: nil}},
-          _,
-          _,
-          _,
-          _
-        ),
-        do: {:error, :not_a_contract_call}
+    defp decode_contract_input(
+           %__MODULE__{to_address: %{contract_code: nil}},
+           _,
+           _,
+           _,
+           _
+         ),
+         do: {:error, :not_a_contract_call}
   end
 
-  def decoded_input_data(
-        %__MODULE__{to_address: address, input: %{bytes: data}, hash: hash} = transaction,
-        skip_sig_provider?,
-        options,
-        methods_map,
-        smart_contract_full_abi_map
-      )
-      when is_struct(address, NotLoaded) or is_map_key(address, :smart_contract) do
+  defp decode_contract_input(
+         %__MODULE__{to_address: address, input: %{bytes: data}, hash: hash} = transaction,
+         skip_sig_provider?,
+         options,
+         methods_map,
+         smart_contract_full_abi_map
+       )
+       when is_struct(address, NotLoaded) or is_map_key(address, :smart_contract) do
     full_abi =
       case address do
         %{smart_contract: %{} = contract} when not is_struct(contract, NotLoaded) ->
@@ -915,14 +940,14 @@ defmodule Explorer.Chain.Transaction do
     end
   end
 
-  def decoded_input_data(
-        %__MODULE__{to_address: %{metadata: _, ens_domain_name: _}},
-        _,
-        _,
-        _,
-        _
-      ),
-      do: {:error, :no_to_address}
+  defp decode_contract_input(
+         %__MODULE__{to_address: %{metadata: _, ens_domain_name: _}},
+         _,
+         _,
+         _,
+         _
+       ),
+       do: {:error, :no_to_address}
 
   defp do_decoded_input_data(_, abi, _) when abi in [nil, []], do: {:error, :no_matching_function}
 
@@ -1051,12 +1076,19 @@ defmodule Explorer.Chain.Transaction do
       case decoded_input_data(
              %__MODULE__{
                to_address: %NotLoaded{},
+               to_address_hash: destination(transaction),
                input: transaction.input,
                hash: transaction.hash
              },
              true,
-             []
+             token_types: %{}
            ) do
+        {:ok, _, decoded_func, _} ->
+          parse_method_name(decoded_func)
+
+        {:error, :could_not_decode} ->
+          nil
+
         {:error, :contract_not_verified, [{:ok, _method_id, decoded_func, _}]} ->
           parse_method_name(decoded_func)
 
@@ -1070,7 +1102,7 @@ defmodule Explorer.Chain.Transaction do
     end
   end
 
-  def get_method_name(_), do: "Transfer"
+  def get_method_name(transaction), do: if(native_call?(transaction), do: nil, else: "Transfer")
 
   def parse_method_name(method_desc, need_upcase \\ true) do
     method_desc
@@ -2252,13 +2284,14 @@ defmodule Explorer.Chain.Transaction do
   """
   @spec decode_transactions([__MODULE__.t()], boolean(), Keyword.t()) :: [nil | {:ok, String.t(), String.t(), map()}]
   def decode_transactions(transactions, skip_sig_provider?, opts) do
-    smart_contract_full_abi_map = combine_smart_contract_full_abi_map(transactions)
-    opts = Keyword.put(opts, :token_types, token_types(transactions))
+    contracts = Enum.reject(transactions, &native_call?/1)
+    smart_contract_full_abi_map = combine_smart_contract_full_abi_map(contracts)
+    opts = Keyword.put(opts, :token_types, token_types(contracts))
     skip_sig_provider? = skip_sig_provider? or not match?([_], transactions)
 
     # first we assemble an empty methods map, so that decoded_input_data will skip ContractMethod.t() lookup and decoding
     empty_methods_map =
-      transactions
+      contracts
       |> Enum.flat_map(fn
         %{input: %{bytes: <<method_id::binary-size(4), _::binary>>}} ->
           {:ok, method_id} = MethodIdentifier.cast(method_id)
@@ -2283,8 +2316,8 @@ defmodule Explorer.Chain.Transaction do
     methods_map =
       decoded_transactions
       |> Enum.flat_map(fn
-        {nil, %{input: %{bytes: <<method_id::binary-size(4), _::binary>>}}} ->
-          if SignatureStandards.function(method_id), do: [], else: [method_id]
+        {nil, %{input: %{bytes: <<method_id::binary-size(4), _::binary>>}} = tx} ->
+          if native_call?(tx) || SignatureStandards.function(method_id), do: [], else: [method_id]
 
         _ ->
           []
@@ -2388,11 +2421,11 @@ defmodule Explorer.Chain.Transaction do
   end
 
   def method_name(
-        %__MODULE__{to_address: to_address, input: %{bytes: <<method_id::binary-size(4), _::binary>>}},
+        %__MODULE__{to_address: to_address, input: %{bytes: <<method_id::binary-size(4), _::binary>>}} = tx,
         _,
         skip_sc_check?
       ) do
-    if skip_sc_check? || Address.smart_contract?(to_address) do
+    if not native_call?(tx) and (skip_sc_check? || Address.smart_contract?(to_address)) do
       {:ok, method_id} = MethodIdentifier.cast(method_id)
       method_id |> to_string()
     else
