@@ -93,8 +93,7 @@ export const ContractMethodResultWalletClientDumb = ({ data, onSettle, txInfo }:
       return <>Your wallet sent a different transaction. This call did not run. { txLink }</>;
     }
 
-    const differentHash = receipt?.transactionHash && receipt.transactionHash.toLowerCase() !== submittedHash?.toLowerCase();
-    if (receipt?.reason === 'replacementWithoutReceipt' || (differentHash && !receipt?.reason)) {
+    if (receipt?.reason === 'replacementWithoutReceipt') {
       return <>Your wallet replaced this transaction. Check your wallet to see whether the call ran before you send it again. { txLink }</>;
     }
 

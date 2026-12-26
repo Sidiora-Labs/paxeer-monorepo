@@ -4,6 +4,10 @@ import { waitForTransactionReceipt } from 'viem/actions';
 
 let waitId = 0;
 
+function isHash(value: unknown): value is Hash {
+  return typeof value === 'string' && /^0x[0-9a-fA-F]{64}$/.test(value);
+}
+
 export default async function waitForWriteReceipt(client: PublicClient, hash: Hash, signal: AbortSignal) {
   let reason: ReplacementReason | undefined;
   let original: { from: Address; nonce: number } | undefined;
@@ -12,7 +16,10 @@ export default async function waitForWriteReceipt(client: PublicClient, hash: Ha
   let nextCheck = Date.now() + 3_000;
   let misses = 0;
   let stopped = signal.aborted;
+  // The first receipt probe swallows errors. Keep a bad answer fatal for this attempt.
+  let invalidReceipt: InvalidReceipt | undefined;
   const checkActive = () => {
+    if (invalidReceipt) throw invalidReceipt;
     if (stopped) throw new Error('Receipt check stopped.');
   };
   let unwatch: (() => void) | undefined;
@@ -56,7 +63,18 @@ export default async function waitForWriteReceipt(client: PublicClient, hash: Ha
     async getTransactionReceipt({ hash: id }: { hash: Hash }) {
       checkActive();
       try {
-        return await client.getTransactionReceipt({ hash: id });
+        const receipt = await client.getTransactionReceipt({ hash: id });
+        if (
+          !isHash(receipt.transactionHash) ||
+          receipt.transactionHash.toLowerCase() !== id.toLowerCase() ||
+          typeof receipt.blockNumber !== 'bigint' ||
+          receipt.blockNumber < BigInt(0) ||
+          !isHash(receipt.blockHash)
+        ) {
+          invalidReceipt = new InvalidReceipt('Invalid transaction receipt.');
+          throw invalidReceipt;
+        }
+        return receipt;
       } catch (error) {
         // A replacement may predate the first observed block. Require repeated
         // missing receipts paired with an advanced mined nonce, even on lagging nodes.
@@ -90,7 +108,7 @@ export default async function waitForWriteReceipt(client: PublicClient, hash: Ha
       hash,
       pollingInterval: 1_000,
       retryCount: 2,
-      retryDelay: 1_000,
+      retryDelay: ({ error }) => error instanceof InvalidReceipt ? 0 : 1_000,
       onReplaced: (replacement) => {
         reason = replacement.reason;
       },
@@ -106,3 +124,5 @@ export default async function waitForWriteReceipt(client: PublicClient, hash: Ha
 }
 
 class ReplacementWithoutReceipt extends Error {}
+
+class InvalidReceipt extends Error {}

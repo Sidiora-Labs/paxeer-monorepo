@@ -6,7 +6,7 @@ import type { Hash, PublicClient } from 'viem';
 import { createPublicClient, custom, numberToHex } from 'viem';
 
 import { render } from 'ui/shared/layout/testWrapper';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import ContractMethodResultWalletClient from './ContractMethodResultWalletClient';
 
@@ -25,8 +25,9 @@ vi.mock('configs/app/features/blockchainInteraction', async(importOriginal) => (
 }));
 vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper')).nextRouterModule());
 
-const hash: Hash = `0x${ '1'.repeat(64) }`;
+const hash: Hash = `0x${ 'a1'.repeat(32) }`;
 const otherHash: Hash = `0x${ '2'.repeat(64) }`;
+const thirdHash: Hash = `0x${ 'c'.repeat(64) }`;
 const from = `0x${ 'a'.repeat(40) }`;
 const original = { hash, from, to: `0x${ 'b'.repeat(40) }`, input: '0x1234', value: '0x0', nonce: '0x7', gasPrice: '0x1' };
 const repriced = { ...original, hash: otherHash, gasPrice: '0x2' };
@@ -40,9 +41,10 @@ const replacedText = 'Your wallet sent a different transaction. This call did no
 const uncertainReplacementText = 'Your wallet replaced this transaction. Check your wallet to see whether the call ran before you send it again.';
 const unknownText = 'Transaction is not confirmed yet.';
 
-const receipt = (transactionHash: Hash, status = '0x1') => ({ transactionHash, status, blockNumber: '0x10', logs: [] });
+const blockHash: Hash = `0x${ '3'.repeat(64) }`;
+const receipt = (transactionHash: Hash, status = '0x1') => ({ transactionHash, status, blockNumber: '0x10', blockHash, logs: [] });
 
-type Receipt = ReturnType<typeof receipt> | null;
+type Receipt = { transactionHash?: Hash; blockNumber?: string | null; blockHash?: Hash; status: string } | null;
 interface Network {
   head: number;
   transaction: () => typeof original | null | Promise<typeof original>;
@@ -137,13 +139,91 @@ test.each([
   expect(onSettle).toHaveBeenCalledOnce();
 });
 
-test.each([ true, false ])('a foreign receipt without a reason is uncertain (injected %s)', async(injected) => {
-  wallet.injected = injected;
+describe.each([ true, false ])('injected %s', (injected) => {
+  beforeEach(() => {
+    wallet.injected = injected;
+  });
+
+  test.each([
+    { name: 'a foreign receipt without a reason', bad: receipt(otherHash) },
+    { name: 'a receipt without a transaction hash', bad: { ...receipt(hash), transactionHash: undefined } },
+    { name: 'a receipt without a block number', bad: { ...receipt(hash), blockNumber: undefined } },
+  ])('$name is inconclusive until checked again', async({ bad }) => {
+    const { rpc } = network();
+    const read = vi.fn().mockReturnValueOnce(bad).mockReturnValue(receipt(hash));
+    rpc.receipt = read;
+    const { onSettle } = show();
+    await advance();
+    check(unknownText, hash);
+    expect(read).toHaveBeenCalledOnce();
+    expect(onSettle).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await advance();
+    check(confirmedText, hash);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(onSettle).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    { name: 'a fee change with an unrelated receipt', tx: repriced, wrongHash: thirdHash, text: confirmedText },
+    { name: 'a cancellation with the original receipt', tx: cancelled, wrongHash: hash, text: cancelledText },
+  ])('$name is inconclusive until checked again', async({ tx, wrongHash, text }) => {
+    const { rpc } = network();
+    rpc.block = () => [ tx ];
+    rpc.receipt = (id) => id === otherHash ? receipt(wrongHash) : null;
+    const { onSettle } = show();
+    await advance();
+    check(unknownText, hash);
+    expect(onSettle).toHaveBeenCalledOnce();
+
+    rpc.receipt = (id) => id === otherHash ? receipt(otherHash) : null;
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await advance();
+    check(text, otherHash);
+    expect(onSettle).toHaveBeenCalledOnce();
+  });
+});
+
+test.each([
+  { name: 'short transaction hash', bad: { transactionHash: '0x1234' } },
+  { name: 'non-hex transaction hash', bad: { transactionHash: `0x${ 'z'.repeat(64) }` } },
+  { name: 'null block number', bad: { blockNumber: null } },
+  { name: 'negative block number', bad: { blockNumber: '-1' } },
+  { name: 'missing block hash', bad: { blockHash: undefined } },
+  { name: 'short block hash', bad: { blockHash: `0x${ '1'.repeat(63) }` } },
+  { name: 'non-hex block hash', bad: { blockHash: `0x${ 'z'.repeat(64) }` } },
+] as const)('a receipt with a $name is inconclusive', async({ bad }) => {
   const { rpc } = network();
-  rpc.receipt = () => receipt(otherHash);
+  rpc.receipt = () => ({ ...receipt(hash), ...bad });
   const { onSettle } = show();
   await advance();
-  check(uncertainReplacementText, otherHash);
+  check(unknownText, hash);
+  expect(onSettle).toHaveBeenCalledOnce();
+});
+
+test('the requested hash in another case is valid at block zero', async() => {
+  const { rpc } = network();
+  const upperHash: Hash = `0x${ 'A1'.repeat(32) }`;
+  rpc.receipt = () => ({ ...receipt(upperHash), blockNumber: '0x0' });
+  const { onSettle } = show();
+  await advance();
+  check(confirmedText, upperHash);
+  expect(onSettle).toHaveBeenCalledOnce();
+});
+
+test('a failed cancellation check cannot affect a later original receipt', async() => {
+  const { rpc } = network();
+  rpc.block = () => [ cancelled ];
+  rpc.receipt = (id) => id === otherHash ? { ...receipt(otherHash), blockHash: undefined } : null;
+  const { onSettle } = show();
+  await advance();
+  check(unknownText, hash);
+  expect(onSettle).toHaveBeenCalledOnce();
+  rpc.receipt = () => receipt(hash, '0x0');
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+  await advance();
+  check(revertedText, hash);
   expect(onSettle).toHaveBeenCalledOnce();
 });
 
