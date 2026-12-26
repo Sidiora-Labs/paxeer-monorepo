@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	inventory "github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l16"
 	sharedprocess "github.com/Sidiora-Technologies/KindleLaunch/shared/process"
 )
 
@@ -18,7 +19,7 @@ func TestJobLoopBacksOffOnFailure(t *testing.T) {
 	// The fee-ownership job is paced at 30 s.
 	var mu sync.Mutex
 	first := map[string]time.Duration{}
-	jobs := &App{journeys: &pnlJourneys{}, tracker: sharedprocess.NewTracker(), logger: discard,
+	jobs := &App{journeys: &pnlJourneys{live: &inventory.LiveTransferWorker{}}, tracker: sharedprocess.NewTracker(), logger: discard,
 		backgroundJobWait: func(job string, delay time.Duration) <-chan time.Time {
 			mu.Lock()
 			defer mu.Unlock()
