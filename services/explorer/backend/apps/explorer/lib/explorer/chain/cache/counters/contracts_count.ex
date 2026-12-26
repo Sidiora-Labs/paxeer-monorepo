@@ -100,7 +100,7 @@ defmodule Explorer.Chain.Cache.Counters.ContractsCount do
     query =
       from(address in Address,
         select: address,
-        where: not is_nil(address.contract_code)
+        where: fragment("octet_length(?) > 1", address.contract_code)
       )
 
     query

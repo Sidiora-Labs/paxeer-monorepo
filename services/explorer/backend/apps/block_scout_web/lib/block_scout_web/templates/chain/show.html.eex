@@ -72,7 +72,11 @@
                     <%= gettext "Daily Transactions" %>
                 </span>
                 <span class="dashboard-banner-chart-legend-value" data-selector="tx_per_day">
-                    <% num_of_transactions = BlockScoutWeb.Cldr.Number.to_string!(Enum.at(@transaction_stats, 0).number_of_transactions, format: "#,###") %>
+                    <% num_of_transactions =
+                      case Enum.at(@transaction_stats, 0).number_of_transactions do
+                        nil -> "-"
+                        value -> BlockScoutWeb.Cldr.Number.to_string!(value, format: "#,###")
+                      end %>
                     <%= num_of_transactions %>
                     <% gas_used = Enum.at(@transaction_stats, 0).gas_used %>
                     <%= if gas_used && gas_used > 0 do %>

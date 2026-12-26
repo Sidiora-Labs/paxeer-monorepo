@@ -2,8 +2,7 @@ defmodule Explorer.Chain.Transaction.History.HistorianTest do
   use Explorer.DataCase, async: false
 
   alias Explorer.Chain.PaxeerX.PriceFeed
-  alias Explorer.Chain.Transaction.History.Historian
-  alias Explorer.Chain.Transaction.History.TransactionStats
+  alias Explorer.Chain.Transaction.History.{Historian, TransactionStats, TransactionStatsBackfill}
 
   import Ecto.Query, only: [from: 2]
 
@@ -75,15 +74,33 @@ defmodule Explorer.Chain.Transaction.History.HistorianTest do
 
       expected = [
         %{date: ~D[1970-01-04], number_of_transactions: 0, gas_used: 0, total_fee: 0},
-        %{date: ~D[1970-01-03], gas_used: total_gas_used_01_03, number_of_transactions: 2, total_fee: total_fee_01_03}
+        %{
+          date: ~D[1970-01-03],
+          gas_used: total_gas_used_01_03,
+          number_of_transactions: 2,
+          price_submissions_count: 0,
+          total_fee: total_fee_01_03
+        }
       ]
 
       assert {:ok, ^expected} = Historian.compile_records(2)
 
       expected = [
         %{date: ~D[1970-01-04], number_of_transactions: 0, gas_used: 0, total_fee: 0},
-        %{date: ~D[1970-01-03], gas_used: total_gas_used_01_03, number_of_transactions: 2, total_fee: total_fee_01_03},
-        %{date: ~D[1970-01-02], gas_used: transaction_1.gas_used, number_of_transactions: 1, total_fee: total_fee_01_02}
+        %{
+          date: ~D[1970-01-03],
+          gas_used: total_gas_used_01_03,
+          number_of_transactions: 2,
+          price_submissions_count: 0,
+          total_fee: total_fee_01_03
+        },
+        %{
+          date: ~D[1970-01-02],
+          gas_used: transaction_1.gas_used,
+          number_of_transactions: 1,
+          price_submissions_count: 0,
+          total_fee: total_fee_01_02
+        }
       ]
 
       assert {:ok, ^expected} = Historian.compile_records(3)
@@ -101,11 +118,57 @@ defmodule Explorer.Chain.Transaction.History.HistorianTest do
 
       expected = [
         %{date: ~D[1970-01-04], number_of_transactions: 0, gas_used: 0, total_fee: 0},
-        %{date: ~D[1970-01-03], gas_used: transaction.gas_used, number_of_transactions: 3, total_fee: total_fee}
+        %{
+          date: ~D[1970-01-03],
+          gas_used: transaction.gas_used,
+          number_of_transactions: 3,
+          price_submissions_count: 2,
+          total_fee: total_fee
+        }
       ]
 
       assert {:ok, ^expected} = Historian.compile_records(2)
     end
+  end
+
+  test "retention leaves the original total recoverable across historian restarts" do
+    block = insert(:block, timestamp: ~U[1970-01-02 12:00:00Z])
+    insert(:transaction) |> with_block(block)
+
+    assert {:ok, 2} =
+             PriceFeed.replace_block_updates(block, [submission(0, observations: []), submission(1, observations: [])])
+
+    assert {:ok, [_, _, day]} = Historian.compile_records(3)
+    assert %{number_of_transactions: 3, price_submissions_count: 2} = day
+    Repo.insert_all(TransactionStats, [Map.delete(day, :price_submissions_count)])
+    assert 2 = PriceFeed.delete_expired_updates(1, 10)
+    assert PriceFeed.total_update_count() == 2
+    assert {:ok, records} = Historian.compile_records(3)
+    Historian.save_records(records)
+    assert :more = TransactionStatsBackfill.step()
+    assert :done = TransactionStatsBackfill.step()
+    Historian.save_records(records)
+    assert %{number_of_transactions: 3, price_submissions_count: 2} = Repo.get_by!(TransactionStats, date: day.date)
+  end
+
+  test "an EVM-only day stays unknown and the cursor advances to the next older day" do
+    older = insert(:block, timestamp: ~U[1970-01-01 01:00:00Z])
+    recent = insert(:block, timestamp: ~U[1970-01-02 01:00:00Z])
+    insert(:transaction) |> with_block(older)
+    insert(:transaction) |> with_block(recent)
+    assert {:ok, 1} = PriceFeed.replace_block_updates(recent, [submission(0)])
+
+    Repo.insert_all(TransactionStats, [
+      %{date: ~D[1970-01-02], number_of_transactions: 1},
+      %{date: ~D[1970-01-01], number_of_transactions: 4}
+    ])
+
+    assert :more = TransactionStatsBackfill.step()
+    assert is_nil(Repo.get_by!(TransactionStats, date: ~D[1970-01-02]).price_submissions_count)
+    assert is_nil(Repo.get_by!(TransactionStats, date: ~D[1970-01-01]).price_submissions_count)
+    assert :more = TransactionStatsBackfill.step()
+    assert Repo.get_by!(TransactionStats, date: ~D[1970-01-01]).price_submissions_count == 3
+    assert :done = TransactionStatsBackfill.step()
   end
 
   describe "save_records/1" do
