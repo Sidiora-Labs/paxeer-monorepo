@@ -43,6 +43,7 @@ export interface SearchResultToken {
 }
 
 type SearchResultEnsInfo = {
+  active?: boolean;
   address_hash: string;
   expiry_date?: string;
   name: string;
@@ -78,6 +79,7 @@ export interface SearchResultMetadataTag extends SearchResultAddressData {
 export interface SearchResultDomain extends Omit<SearchResultAddressData, 'address_hash'> {
   type: 'ens_domain';
   ens_info: {
+    active?: boolean;
     address_hash: string | null;
     expiry_date?: string;
     name: string;

@@ -2,6 +2,7 @@
 
 import React from 'react';
 
+import { ADDRESS_REGISTRY } from 'lib/address/registry';
 import { watchlistName } from 'mocks/address/tag';
 import * as txMock from 'mocks/txs/tx';
 import { render } from 'ui/shared/layout/testWrapper';
@@ -37,4 +38,24 @@ it('lets both home address labels shrink while keeping the full names and fee', 
   expect(container.querySelector('[data-label="tx-value"]')?.textContent).toContain('Fee');
   expect(container.textContent).toContain('Pending');
   expect(container.textContent).toContain(watchlistName.display_name);
+});
+
+it.each([
+  ADDRESS_REGISTRY.find(entry => entry.name === 'Paxeer Xtrades Exchange')!,
+  ADDRESS_REGISTRY.reduce((longest, entry) => entry.name.length > longest.name.length ? entry : longest),
+])('reserves a whole fee column beside the truncated $name badge', ({ address, name }) => {
+  const party = { ...txMock.base.from, hash: address, is_contract: false, name: null };
+  const tx = { ...txMock.base, from: party, to: party, fee: { ...txMock.base.fee, value: '123450000000000000' } };
+  const { container } = render(<LatestTxsItem home tx={ tx }/>);
+  const row = container.querySelector('[data-latest-tx]')!;
+  const labels = row.querySelectorAll('[data-label="tx-parties"] [data-entity-content]');
+  expect(labels).toHaveLength(2);
+  for (const label of labels) {
+    expect(label.getAttribute('title')).toBe(name);
+    expect(label.textContent).toBe(name);
+    expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
+    expect(getComputedStyle(label).overflow).toBe('hidden');
+  }
+  expect(getComputedStyle(row).gridTemplateColumns).toMatch(/minmax\(0, 1fr\) max-content$/);
+  expect(row.querySelector('[data-label="tx-value"]')?.textContent).toContain('Fee 0.12345');
 });

@@ -6,9 +6,9 @@ import type { SearchResultCluster } from 'types/api/search';
 
 import { toBech32Address } from 'lib/address/bech32';
 import { isEvmAddress } from 'lib/address/isEvmAddress';
-import highlightText from 'lib/highlightText';
 import ClusterIcon from 'ui/shared/ClusterIcon';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
+import HighlightedText from 'ui/shared/search/HighlightedText';
 
 import { resultLayout } from './resultLayout';
 
@@ -33,7 +33,7 @@ const SearchBarSuggestCluster = ({ data, searchTerm, addressFormat }: ItemsProps
       whiteSpace="nowrap"
       textOverflow="ellipsis"
     >
-      <span dangerouslySetInnerHTML={{ __html: highlightText(displayName, searchTermForHighlight) }}/>
+      <span><HighlightedText text={ displayName } searchTerm={ searchTermForHighlight }/></span>
     </Text>
   );
 

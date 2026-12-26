@@ -8,9 +8,16 @@ import type { TokenInfo } from 'types/api/token';
 import type { ResourcePayload } from 'lib/api/resources';
 import { getResourceKey } from 'lib/api/useApiQuery';
 import { render } from 'ui/shared/layout/testWrapper';
-import { afterEach, expect, test } from 'vitest';
+import TopBarStats from 'ui/snippets/topBar/TopBarStats';
+import { afterEach, expect, test, vi } from 'vitest';
+import { waitFor } from 'vitest/lib';
 
+import { createMarketQueryClient, marketStats } from './marketData.test-utils';
 import TickerStrip from './TickerStrip';
+
+vi.hoisted(() => {
+  window.__envs = { ...window.__envs, NEXT_PUBLIC_NETWORK_SECONDARY_COIN_SYMBOL: 'SID' };
+});
 
 const clients = new Set<QueryClient>();
 
@@ -134,4 +141,20 @@ test('ticker keeps small prices and rounds ordinary prices half up', function ti
     const container = renderTicker([ createToken(rate) ]);
     expect(container.querySelector('[data-price]')?.textContent).toBe(expected);
   }
+});
+
+test('SID tracks the header snapshot through refreshes while other tokens keep their rates', async() => {
+  const client = createMarketQueryClient({ stats: { ...marketStats, secondary_coin_price: '0.385785' } });
+  clients.add(client);
+  const sid = { ...createToken('0.385934', '8.25'), symbol: 'SID', name: 'Sidiora' };
+  const other = { ...createToken('1.25'), address_hash: '0x0000000000000000000000000000000000000002' };
+  client.setQueryData(getResourceKey('general:tokens'), { items: [ sid, other ], next_page_params: null });
+  const { container } = render(<QueryClientProvider client={ client }><TopBarStats/><TickerStrip/></QueryClientProvider>);
+  const prices = () => Array.from(container.querySelectorAll('[aria-label="SID market price"] [data-price], [data-ticker-token] [data-price]'),
+    element => element.textContent);
+  expect(prices()).toEqual([ '$0.385785', '$0.385785', '$1.25' ]);
+  client.setQueryData(getResourceKey('general:stats'), { ...marketStats, secondary_coin_price: '0.42' });
+  await waitFor(() => expect(prices()).toEqual([ '$0.42', '$0.42', '$1.25' ]));
+  client.setQueryData(getResourceKey('general:stats'), { ...marketStats, secondary_coin_price: null });
+  await waitFor(() => expect(prices()).toEqual([ '—', '—', '$1.25' ]));
 });

@@ -14,3 +14,13 @@ export interface EnsLookupSorting {
 }
 
 export type EnsDomainLookupFiltersOptions = Array<'resolved_to' | 'owned_by' | 'with_inactive'>;
+
+// Optional on older name indexes and non-native protocols.
+declare module '@blockscout/bens-types' {
+  interface Domain {
+    active?: boolean;
+  }
+  interface DetailedDomain {
+    active?: boolean;
+  }
+}

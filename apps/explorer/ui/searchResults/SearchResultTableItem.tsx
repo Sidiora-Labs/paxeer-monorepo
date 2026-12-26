@@ -1,6 +1,5 @@
 import { chakra, Text, Flex, Box } from '@chakra-ui/react';
 import React from 'react';
-import xss from 'xss';
 
 import type { SearchResultItem } from 'types/client/search';
 import type { AddressFormat } from 'types/views/address';
@@ -8,10 +7,7 @@ import type { AddressFormat } from 'types/views/address';
 import { route } from 'nextjs-routes';
 
 import { toBech32Address } from 'lib/address/bech32';
-import { getRegistryEntry, isRegistryName } from 'lib/address/registry';
-import dayjs from 'lib/date/dayjs';
 import { formatPrice } from 'lib/formatMarket';
-import highlightText from 'lib/highlightText';
 import * as mixpanel from 'lib/mixpanel/index';
 import { saveToRecentKeywords } from 'lib/recentSearchKeywords';
 import { Badge } from 'toolkit/chakra/badge';
@@ -28,6 +24,7 @@ import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import * as AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import * as BlobEntity from 'ui/shared/entities/blob/BlobEntity';
 import * as BlockEntity from 'ui/shared/entities/block/BlockEntity';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import * as EnsEntity from 'ui/shared/entities/ens/EnsEntity';
 import * as OperationEntity from 'ui/shared/entities/operation/OperationEntity';
 import * as TokenEntity from 'ui/shared/entities/token/TokenEntity';
@@ -36,11 +33,15 @@ import * as UserOpEntity from 'ui/shared/entities/userOp/UserOpEntity';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 import IconSvg from 'ui/shared/IconSvg';
 import { AddressCell, ScanPreviewButton } from 'ui/shared/scan';
+import HighlightedText from 'ui/shared/search/HighlightedText';
 import type { SearchResultAppItem } from 'ui/shared/search/utils';
 import { getItemCategory, searchItemTitles } from 'ui/shared/search/utils';
 import TacOperationStatus from 'ui/shared/statusTag/TacOperationStatus';
 import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 
+import getAddressName from './getAddressName';
+import getDomainStatus from './getDomainStatus';
+import SearchResultAddressName from './SearchResultAddressName';
 import SearchResultEntityTag from './SearchResultEntityTag';
 
 interface Props {
@@ -109,8 +110,9 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                     overflow="hidden"
                     textOverflow="ellipsis"
                     whiteSpace="nowrap"
-                    dangerouslySetInnerHTML={{ __html: highlightText(name, searchTerm) }}
-                  />
+                  >
+                    <HighlightedText text={ name } searchTerm={ searchTerm }/>
+                  </Skeleton>
                 </Link>
                 { data.launched_on_incipio && <Badge ml={ 1 } flexShrink={ 0 } colorPalette="green">incipio</Badge> }
                 { data.certified && <ContractCertifiedLabel iconSize={ 4 } boxSize={ 4 } ml={ 1 }/> }
@@ -139,9 +141,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
       case 'contract':
       case 'address': {
         const shouldHighlightHash = ADDRESS_REGEXP.test(searchTerm);
-        const registryEntry = getRegistryEntry(data.address_hash, data.type === 'contract' || data.is_smart_contract_address);
-        const addressName = (data.name && !isRegistryName(registryEntry, data.name) ? data.name : undefined) ||
-          (data.ens_info?.name && !isRegistryName(registryEntry, data.ens_info.name) ? data.ens_info.name : undefined);
+        const addressName = getAddressName(data, searchTerm);
         const address = {
           hash: data.address_hash,
           filecoin: {
@@ -153,7 +153,6 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
           implementations: null,
           ens_domain_name: null,
         };
-        const expiresText = data.ens_info?.expiry_date ? ` (expires ${ dayjs(data.ens_info.expiry_date).fromNow() })` : '';
         const hash = addressFormat === 'bech32' ? toBech32Address(data.address_hash) : data.address_hash;
 
         return (
@@ -183,15 +182,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                     whiteSpace="nowrap"
                     textOverflow="ellipsis"
                   >
-                    <span dangerouslySetInnerHTML={{ __html: shouldHighlightHash ? xss(addressName) : highlightText(addressName, searchTerm) }}/>
-                    { data.ens_info && (
-                      data.ens_info.names_count > 1 ? (
-                        <chakra.span color="text.secondary">
-                          { data.ens_info.names_count > 39 ? '40+' : `+${ data.ens_info.names_count - 1 }` }
-                        </chakra.span>
-                      ) :
-                        <chakra.span color="text.secondary">{ expiresText }</chakra.span>
-                    ) }
+                    <SearchResultAddressName name={ addressName } searchTerm={ shouldHighlightHash ? '' : searchTerm }/>
                   </Text>
                   { data.certified && <ContractCertifiedLabel iconSize={ 4 } boxSize={ 4 } mx={ 1 }/> }
                 </Flex>
@@ -220,7 +211,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                   loading={ isLoading }
                   onClick={ handleLinkClick }
                 >
-                  <span dangerouslySetInnerHTML={{ __html: highlightText(data.name, searchTerm) }}/>
+                  <span><HighlightedText text={ data.name } searchTerm={ searchTerm }/></span>
                 </Link>
               </Flex>
             </TableCell>
@@ -245,7 +236,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
       }
 
       case 'app': {
-        const title = <span dangerouslySetInnerHTML={{ __html: highlightText(data.app.title, searchTerm) }}/>;
+        const title = <span><HighlightedText text={ data.app.title } searchTerm={ searchTerm }/></span>;
         return (
           <>
             <TableCell>
@@ -505,8 +496,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
       }
 
       case 'ens_domain': {
-        const expiry = data.ens_info.expiry_date ? ` expires ${ dayjs(data.ens_info.expiry_date).fromNow() }` : '';
-        const expiresText = data.ens_info.protocol?.id === 'pax' ? 'Active' : expiry;
+        const expiresText = getDomainStatus(data.ens_info);
 
         return (
           <>
@@ -516,7 +506,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                 <Link
                   href={ data.address_hash && data.ens_info.protocol?.id !== 'pax' ?
                     route({ pathname: '/address/[hash]', query: { hash: data.address_hash } }) :
-                    route({ pathname: '/name-services/domains/[name]', query: { name: data.ens_info.name } })
+                    route({ pathname: '/name-services/domains/[name]', query: { name: encodeURIComponent(data.ens_info.name) } })
                   }
                   fontWeight="bold"
                   wordBreak="break-all"
@@ -524,13 +514,9 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                   onClick={ handleLinkClick }
                   overflow="hidden"
                 >
-                  <Skeleton
-                    loading={ isLoading }
-                    dangerouslySetInnerHTML={{ __html: highlightText(data.ens_info.name, searchTerm) }}
-                    whiteSpace="normal" overflowWrap="anywhere"
-                    overflow="hidden"
-                    textOverflow="ellipsis"
-                  />
+                  <Skeleton loading={ isLoading } whiteSpace="normal" overflowWrap="anywhere" overflow="hidden">
+                    <DomainName name={ data.ens_info.name } highlight={ searchTerm }/>
+                  </Skeleton>
                 </Link>
               </EnsEntity.Container>
             </TableCell>
@@ -540,7 +526,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
               ) }
             </TableCell>
             <TableCell>
-              { data.ens_info.names_count > 1 ?
+              { data.ens_info.active !== false && data.ens_info.names_count > 1 ?
                 <chakra.span color="text.secondary"> ({ data.ens_info.names_count > 39 ? '40+' : `+${ data.ens_info.names_count - 1 }` })</chakra.span> :
                 <chakra.span color="text.secondary">{ expiresText }</chakra.span> }
             </TableCell>

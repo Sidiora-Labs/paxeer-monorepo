@@ -11,11 +11,13 @@ import useIncipioPools from 'lib/address/useIncipioPools';
 import { useAddressHighlightContext } from 'lib/contexts/addressHighlight';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { useSettingsContext } from 'lib/contexts/settings';
+import { isolatedName } from 'lib/search/displayName';
 import { legacyNamesEnabled } from 'lib/search/paxNames';
 import { Image } from 'toolkit/chakra/image';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import * as EntityBase from 'ui/shared/entities/base/components';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import { getTagName } from 'ui/shared/EntityTags/utils';
 import getChainTooltipText from 'ui/shared/externalChains/getChainTooltipText';
 import type { IconName } from 'ui/shared/IconSvg';
@@ -154,7 +156,8 @@ const Icon = (props: IconProps) => {
   );
 };
 
-export type ContentProps = Omit<EntityBase.ContentBaseProps, 'text'> & Pick<EntityProps, 'address' | 'noRegistryLabel' | 'chain'> & { altHash?: string };
+export type ContentProps = Omit<EntityBase.ContentBaseProps, 'text'> & Pick<EntityProps, 'address' | 'noRegistryLabel' | 'chain' | 'truncateName'> &
+  { altHash?: string };
 
 const Content = chakra((props: ContentProps) => {
   const displayedAddress = getDisplayedAddress(props.address, props.altHash);
@@ -166,9 +169,10 @@ const Content = chakra((props: ContentProps) => {
 
     return getTagName(tagData, props.address.hash);
   })();
-  const nameText = nameTag || (legacyNamesEnabled && props.address.ens_domain_name) || props.address.name;
   const registryEntry = getRegistryLabel(props.address, props.chain, props.noRegistryLabel);
-  const displayedName = (isProductEntry(registryEntry) ? registryEntry?.name : undefined) || nameText || registryEntry?.name;
+  const preferredName = (isProductEntry(registryEntry) ? registryEntry?.name : undefined) || nameTag;
+  const domain = !preferredName && legacyNamesEnabled && props.address.ens_domain_name;
+  const displayedName = preferredName || domain || props.address.name || registryEntry?.name;
 
   const isProxy = props.address.implementations && props.address.implementations.length > 0 && props.address.proxy_type !== 'eip7702';
 
@@ -179,9 +183,11 @@ const Content = chakra((props: ContentProps) => {
   if (displayedName) {
     const styles = getContentProps(props.variant);
 
+    const name = domain ? <DomainName name={ domain }/> : displayedName;
+    const title = domain ? isolatedName(domain) : displayedName;
     const label = (
       <VStack gap={ 0 } py={ 1 } color="inherit">
-        <Box fontWeight="semibold" whiteSpace="pre-wrap" wordBreak="break-word">{ displayedName }</Box>
+        <Box fontWeight="semibold" whiteSpace="pre-wrap" wordBreak="break-word">{ name }</Box>
         <Box whiteSpace="pre-wrap" wordBreak="break-word">
           { displayedAddress }
         </Box>
@@ -198,14 +204,15 @@ const Content = chakra((props: ContentProps) => {
       >
         <Skeleton
           loading={ props.isLoading }
-          overflow={ registryEntry ? 'visible' : 'hidden' }
-          textOverflow={ registryEntry ? 'clip' : 'ellipsis' }
+          title={ props.truncateName ? title : undefined }
+          overflow={ registryEntry && !props.truncateName ? 'visible' : 'hidden' }
+          textOverflow={ registryEntry && !props.truncateName ? 'clip' : 'ellipsis' }
           whiteSpace="nowrap"
           fontWeight={ registryEntry ? 'semibold' : undefined }
           data-entity-content
           { ...styles }
         >
-          { displayedName }
+          { name }
         </Skeleton>
       </Tooltip>
     );
@@ -276,6 +283,7 @@ export interface EntityProps extends EntityBase.EntityBaseProps {
   noHighlight?: boolean;
   noAltHash?: boolean;
   noRegistryLabel?: boolean;
+  truncateName?: boolean;
 }
 
 const AddressEntity = (props: EntityProps) => {

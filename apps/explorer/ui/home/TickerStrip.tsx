@@ -4,6 +4,7 @@ import React from 'react';
 
 import { route } from 'nextjs-routes';
 
+import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { formatPrice } from 'lib/formatMarket';
 import { Link } from 'toolkit/chakra/link';
@@ -16,6 +17,11 @@ const TickerStrip = () => {
   const { data, isError, isPlaceholderData, isPending } = useApiQuery('general:tokens', {
     queryOptions: { refetchOnMount: false },
   });
+  // The header and home stats already fetch and refresh this snapshot.
+  const { data: secondaryPrice } = useApiQuery('general:stats', {
+    queryOptions: { enabled: false, select: stats => stats.secondary_coin_price },
+  });
+  const secondary = config.chain.secondaryCoin.symbol;
   const tokens = data?.items?.filter((token) => token.exchange_rate != null) ?? [];
 
   const isLoading = isPending || isPlaceholderData;
@@ -43,7 +49,7 @@ const TickerStrip = () => {
     >
       { isLoading && <Skeleton loading h="var(--chakra-line-heights-small)" w="full"/> }
       { !isLoading && tokens.map((token) => {
-        const price = formatPrice(token.exchange_rate);
+        const price = formatPrice(secondary && token.symbol === secondary ? secondaryPrice : token.exchange_rate);
         const change = getTokenChange(token);
         let changeColor = 'text.muted';
         if (change && !change.isZero()) {

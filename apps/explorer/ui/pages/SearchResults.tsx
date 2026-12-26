@@ -9,7 +9,8 @@ import type { SearchResultItem } from 'types/client/search';
 import config from 'configs/app';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import removeQueryParam from 'lib/router/removeQueryParam';
-import { withoutUnverifiedNames } from 'lib/search/paxNames';
+import { isPaxName } from 'lib/search/displayName';
+import { paxNames, withoutUnverifiedNames } from 'lib/search/paxNames';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import * as regexp from 'toolkit/utils/regexp';
 import useMarketplaceApps from 'ui/marketplace/useMarketplaceApps';
@@ -17,6 +18,7 @@ import SearchResultsInput from 'ui/searchResults/SearchResultsInput';
 import SearchResultsTable from 'ui/searchResults/SearchResultsTable';
 import AppErrorBoundary from 'ui/shared/AppError/AppErrorBoundary';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import IconSvg from 'ui/shared/IconSvg';
 import * as Layout from 'ui/shared/layout/components';
 import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
@@ -218,7 +220,11 @@ const SearchResultsPageContent = () => {
 
   const pageContent = !showContent || !isInitialContentReady ? <ContentLoader/> : (
     <Stack gap={ 4 } minW={ 0 }>
-      <TitleRow kind="Search results" subject={ debouncedSearchTerm } icon={ <IconSvg name="search" boxSize={ 6 }/> }/>
+      <TitleRow
+        kind="Search results"
+        subject={ paxNames && isPaxName(debouncedSearchTerm) ? <DomainName name={ debouncedSearchTerm }/> : debouncedSearchTerm }
+        icon={ <IconSvg name="search" boxSize={ 6 }/> }
+      />
       { isError ? <DataFetchAlert/> : content }
       <Footnote>Search results are grouped by the kind of entry that matches your query.</Footnote>
     </Stack>

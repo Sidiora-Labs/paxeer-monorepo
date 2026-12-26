@@ -74,7 +74,7 @@ const SearchBarSuggestItem = ({ data, isMobile, searchTerm, onClick, addressForm
         if (data.address_hash && data.ens_info.protocol?.id !== 'pax') {
           return route({ pathname: '/address/[hash]', query: { hash: data.address_hash } });
         }
-        return route({ pathname: '/name-services/domains/[name]', query: { name: data.ens_info.name } });
+        return route({ pathname: '/name-services/domains/[name]', query: { name: encodeURIComponent(data.ens_info.name) } });
       }
       case 'cluster': {
         return route({ pathname: '/address/[hash]', query: { hash: data.address_hash } });

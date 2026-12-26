@@ -25,6 +25,7 @@ import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import { SECOND } from 'toolkit/utils/consts';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import EnsEntity from 'ui/shared/entities/ens/EnsEntity';
 import TokenEntity from 'ui/shared/entities/token/TokenEntity';
 import ChainIcon from 'ui/shared/externalChains/ChainIcon';
@@ -118,7 +119,7 @@ const TxInterpretationElementByType = (
           </chakra.span>
         );
       }
-      return <chakra.span color="text.secondary" whiteSpace="pre">{ value + ' ' }</chakra.span>;
+      return <chakra.span color="text.secondary" whiteSpace="pre"><DomainName name={ value }/>{ ' ' }</chakra.span>;
     }
     case 'currency': {
       let numberString = '';

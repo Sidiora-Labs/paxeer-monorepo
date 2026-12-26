@@ -2,6 +2,7 @@ import React from 'react';
 
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
+import { isPaxName } from 'lib/search/displayName';
 
 import useAccount from './useAccount';
 
@@ -21,15 +22,17 @@ export default function useAccountWithDomain(isEnabled: boolean) {
     },
     queryOptions: {
       enabled: isQueryEnabled,
-      refetchOnMount: false,
+      gcTime: 0,
     },
   });
 
+  const record = isQueryEnabled ? domainQuery.data?.domain : undefined;
+  const domain = record && (!isPaxName(record.name) || record.active === true) ? record.name : undefined;
   return React.useMemo(() => {
     return {
       address: isEnabled ? address : undefined,
-      domain: domainQuery.data?.domain?.name,
+      domain,
       isLoading: (isQueryEnabled && domainQuery.isLoading) || isConnecting,
     };
-  }, [ address, domainQuery.data?.domain?.name, domainQuery.isLoading, isEnabled, isQueryEnabled, isConnecting ]);
+  }, [ address, domain, domainQuery.isLoading, isEnabled, isQueryEnabled, isConnecting ]);
 }

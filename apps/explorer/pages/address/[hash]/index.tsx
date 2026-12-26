@@ -12,6 +12,7 @@ import fetchApi from 'nextjs/utils/fetchApi';
 import config from 'configs/app';
 import { getResourceKey } from 'lib/api/useApiQuery';
 import getQueryParamString from 'lib/router/getQueryParamString';
+import { legacyNamesEnabled } from 'lib/search/paxNames';
 import { ADDRESS_REGEXP } from 'toolkit/utils/regexp';
 import MultichainAddress from 'ui/multichain/address/MultichainAddress';
 import Address from 'ui/pages/Address';
@@ -44,7 +45,7 @@ export const getServerSideProps: GetServerSideProps<PageProps> = async(ctx) => {
       const client = new QueryClient();
       client.setQueryData(getResourceKey('general:address', { pathParams: { hash } }), address);
       if (config.meta.og.enhancedDataEnabled && detectBotRequest(ctx.req)?.type === 'social_preview') {
-        props.apiData = address.ens_domain_name ? { domain_name: address.ens_domain_name } : null;
+        props.apiData = legacyNamesEnabled && address.ens_domain_name ? { domain_name: address.ens_domain_name } : null;
       }
       return { props: { ...props, snapshot: dehydrate(client) } };
     }

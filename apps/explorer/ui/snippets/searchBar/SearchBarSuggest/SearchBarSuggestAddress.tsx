@@ -1,4 +1,4 @@
-import { chakra, Box, Text, Flex, Grid } from '@chakra-ui/react';
+import { Box, Text, Flex, Grid } from '@chakra-ui/react';
 import React from 'react';
 
 import type { ItemsProps } from './types';
@@ -7,10 +7,11 @@ import type * as multichain from 'types/client/multichainAggregator';
 
 import { toBech32Address } from 'lib/address/bech32';
 import { getRegistryEntry } from 'lib/address/registry';
-import dayjs from 'lib/date/dayjs';
-import highlightText from 'lib/highlightText';
 import * as contract from 'lib/multichain/contract';
 import { ADDRESS_REGEXP } from 'toolkit/utils/regexp';
+import type { AddressName } from 'ui/searchResults/getAddressName';
+import getAddressName from 'ui/searchResults/getAddressName';
+import SearchResultAddressName from 'ui/searchResults/SearchResultAddressName';
 import SearchResultEntityTag from 'ui/searchResults/SearchResultEntityTag';
 import ContractCertifiedLabel from 'ui/shared/ContractCertifiedLabel';
 import * as AddressEntity from 'ui/shared/entities/address/AddressEntity';
@@ -51,16 +52,16 @@ const SearchBarSuggestAddress = ({ data, searchTerm, addressFormat }: Props) => 
       }}
     />
   );
-  const addressName = (() => {
+  const addressName: AddressName | undefined = (() => {
     if ('chain_infos' in data) {
-      return contract.getName(data);
+      const text = contract.getName(data);
+      return text ? { text } : undefined;
     }
-    return data.name || data.ens_info?.name;
+    return getAddressName(data, searchTerm);
   })();
-  const expiresText = 'ens_info' in data && data.ens_info?.expiry_date ? ` (expires ${ dayjs(data.ens_info.expiry_date).fromNow() })` : '';
-  const registryEntry = getRegistryEntry(data.address_hash, isContract);
+  const registryEntry = !addressName?.domain && getRegistryEntry(data.address_hash, isContract);
   const registryAddress = {
-    hash: data.address_hash, is_contract: isContract, name: addressName || null,
+    hash: data.address_hash, is_contract: isContract, name: addressName?.text || null,
     is_verified: isVerified, ens_domain_name: null, implementations: null,
   };
 
@@ -72,12 +73,7 @@ const SearchBarSuggestAddress = ({ data, searchTerm, addressFormat }: Props) => 
         whiteSpace="nowrap"
         textOverflow="ellipsis"
       >
-        <chakra.span fontWeight="medium" dangerouslySetInnerHTML={{ __html: highlightText(addressName, searchTerm) }}/>
-        { 'ens_info' in data && data.ens_info && (
-          data.ens_info.names_count > 1 ?
-            <span> ({ data.ens_info.names_count > 39 ? '40+' : `+${ data.ens_info.names_count - 1 }` })</span> :
-            <span>{ expiresText }</span>
-        ) }
+        <SearchResultAddressName name={ addressName } searchTerm={ searchTerm } suggestion/>
       </Text>
       { 'certified' in data && data.certified && <ContractCertifiedLabel boxSize={ 4 } iconSize={ 4 } ml={ 1 } flexShrink={ 0 }/> }
     </Flex>

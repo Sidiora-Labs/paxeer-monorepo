@@ -2,11 +2,11 @@ import React from 'react';
 
 import type { AddressMetadataTagApi } from 'types/api/addressMetadata';
 
-import highlightText from 'lib/highlightText';
 import type { TagProps } from 'toolkit/chakra/tag';
 import { Tag } from 'toolkit/chakra/tag';
 import EntityTagIcon from 'ui/shared/EntityTags/EntityTagIcon';
 import { getTagName } from 'ui/shared/EntityTags/utils';
+import HighlightedText from 'ui/shared/search/HighlightedText';
 
 interface Props extends TagProps {
   metadata: AddressMetadataTagApi;
@@ -22,7 +22,7 @@ const SearchResultEntityTag = ({ metadata, searchTerm, addressHash, ...rest }: P
       { ...rest }
       startElement={ <EntityTagIcon data={ metadata } noColors/> }
     >
-      <span dangerouslySetInnerHTML={{ __html: highlightText(name, searchTerm) }}/>
+      <span><HighlightedText text={ name } searchTerm={ searchTerm }/></span>
     </Tag>
   );
 };

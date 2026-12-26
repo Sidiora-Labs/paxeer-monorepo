@@ -1,6 +1,5 @@
 import { chakra, Flex, Grid, Box, Text } from '@chakra-ui/react';
 import React from 'react';
-import xss from 'xss';
 
 import type { SearchResultItem } from 'types/client/search';
 import type { AddressFormat } from 'types/views/address';
@@ -8,9 +7,7 @@ import type { AddressFormat } from 'types/views/address';
 import { route } from 'nextjs-routes';
 
 import { toBech32Address } from 'lib/address/bech32';
-import dayjs from 'lib/date/dayjs';
 import { formatPrice } from 'lib/formatMarket';
-import highlightText from 'lib/highlightText';
 import * as mixpanel from 'lib/mixpanel/index';
 import { saveToRecentKeywords } from 'lib/recentSearchKeywords';
 import { Badge } from 'toolkit/chakra/badge';
@@ -25,6 +22,7 @@ import ContractCertifiedLabel from 'ui/shared/ContractCertifiedLabel';
 import * as AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import * as BlobEntity from 'ui/shared/entities/blob/BlobEntity';
 import * as BlockEntity from 'ui/shared/entities/block/BlockEntity';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import * as EnsEntity from 'ui/shared/entities/ens/EnsEntity';
 import * as OperationEntity from 'ui/shared/entities/operation/OperationEntity';
 import * as TokenEntity from 'ui/shared/entities/token/TokenEntity';
@@ -33,11 +31,15 @@ import * as UserOpEntity from 'ui/shared/entities/userOp/UserOpEntity';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 import IconSvg from 'ui/shared/IconSvg';
 import ListItemMobile from 'ui/shared/ListItemMobile/ListItemMobile';
+import HighlightedText from 'ui/shared/search/HighlightedText';
 import type { SearchResultAppItem } from 'ui/shared/search/utils';
 import { getItemCategory, searchItemTitles } from 'ui/shared/search/utils';
 import TacOperationStatus from 'ui/shared/statusTag/TacOperationStatus';
 import Time from 'ui/shared/time/Time';
 
+import getAddressName from './getAddressName';
+import getDomainStatus from './getDomainStatus';
+import SearchResultAddressName from './SearchResultAddressName';
 import SearchResultEntityTag from './SearchResultEntityTag';
 
 interface Props {
@@ -96,11 +98,12 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
             >
               <Skeleton
                 loading={ isLoading }
-                dangerouslySetInnerHTML={{ __html: highlightText(name, searchTerm) }}
                 whiteSpace="nowrap"
                 overflow="hidden"
                 textOverflow="ellipsis"
-              />
+              >
+                <HighlightedText text={ name } searchTerm={ searchTerm }/>
+              </Skeleton>
             </Link>
             { data.launched_on_incipio && <Badge ml={ 1 } flexShrink={ 0 } colorPalette="green">incipio</Badge> }
             { data.certified && <ContractCertifiedLabel iconSize={ 4 } boxSize={ 4 } ml={ 1 }/> }
@@ -158,14 +161,14 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
               loading={ isLoading }
               onClick={ handleLinkClick }
             >
-              <span dangerouslySetInnerHTML={{ __html: highlightText(data.name, searchTerm) }}/>
+              <span><HighlightedText text={ data.name } searchTerm={ searchTerm }/></span>
             </Link>
           </Flex>
         );
       }
 
       case 'app': {
-        const title = <span dangerouslySetInnerHTML={{ __html: highlightText(data.app.title, searchTerm) }}/>;
+        const title = <span><HighlightedText text={ data.app.title } searchTerm={ searchTerm }/></span>;
         return (
           <Flex alignItems="center">
             <Image
@@ -354,7 +357,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
               css={{ '--touch-line-size': '1lh' }}
               href={ data.address_hash && data.ens_info.protocol?.id !== 'pax' ?
                 route({ pathname: '/address/[hash]', query: { hash: data.address_hash } }) :
-                route({ pathname: '/name-services/domains/[name]', query: { name: data.ens_info.name } })
+                route({ pathname: '/name-services/domains/[name]', query: { name: encodeURIComponent(data.ens_info.name) } })
               }
               fontWeight="bold"
               wordBreak="break-all"
@@ -362,12 +365,9 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
               onClick={ handleLinkClick }
               overflow="hidden"
             >
-              <Box
-                dangerouslySetInnerHTML={{ __html: highlightText(data.ens_info.name, searchTerm) }}
-                whiteSpace="normal" overflowWrap="anywhere"
-                overflow="hidden"
-                textOverflow="ellipsis"
-              />
+              <Box whiteSpace="normal" overflowWrap="anywhere" overflow="hidden">
+                <DomainName name={ data.ens_info.name } highlight={ searchTerm }/>
+              </Box>
             </Link>
           </EnsEntity.Container>
         );
@@ -461,8 +461,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
       case 'contract':
       case 'address': {
         const shouldHighlightHash = ADDRESS_REGEXP.test(searchTerm);
-        const addressName = data.name || data.ens_info?.name;
-        const expiresText = data.ens_info?.expiry_date ? ` (expires ${ dayjs(data.ens_info.expiry_date).fromNow() })` : '';
+        const addressName = getAddressName(data, searchTerm);
 
         return (addressName || data.type === 'metadata_tag') ? (
           <Flex alignItems="center" gap={ 2 } justifyContent="space-between" flexWrap="wrap">
@@ -473,12 +472,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
                   whiteSpace="nowrap"
                   textOverflow="ellipsis"
                 >
-                  <span dangerouslySetInnerHTML={{ __html: shouldHighlightHash ? xss(addressName) : highlightText(addressName, searchTerm) }}/>
-                  { data.ens_info && (
-                    data.ens_info.names_count > 1 ?
-                      <chakra.span color="text.secondary"> ({ data.ens_info.names_count > 39 ? '40+' : `+${ data.ens_info.names_count - 1 }` })</chakra.span> :
-                      <chakra.span color="text.secondary">{ expiresText }</chakra.span>
-                  ) }
+                  <SearchResultAddressName name={ addressName } searchTerm={ shouldHighlightHash ? '' : searchTerm }/>
                 </Text>
                 { data.certified && <ContractCertifiedLabel iconSize={ 4 } boxSize={ 4 } ml={ 1 }/> }
               </Flex>
@@ -491,8 +485,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
           null;
       }
       case 'ens_domain': {
-        const expiry = data.ens_info.expiry_date ? ` expires ${ dayjs(data.ens_info.expiry_date).fromNow() }` : '';
-        const expiresText = data.ens_info.protocol?.id === 'pax' ? 'Active' : expiry;
+        const expiresText = getDomainStatus(data.ens_info);
         const hash = data.filecoin_robust_address || (addressFormat === 'bech32' && data.address_hash ? toBech32Address(data.address_hash) : data.address_hash);
 
         return (
@@ -503,7 +496,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
               </Box>
             ) }
             {
-              data.ens_info.names_count > 1 ?
+              data.ens_info.active !== false && data.ens_info.names_count > 1 ?
                 <chakra.span color="text.secondary"> ({ data.ens_info.names_count > 39 ? '40+' : `+${ data.ens_info.names_count - 1 }` })</chakra.span> :
                 <chakra.span color="text.secondary">{ expiresText }</chakra.span>
             }

@@ -6,6 +6,7 @@ import shortenString from 'lib/shortenString';
 import type { ButtonProps } from 'toolkit/chakra/button';
 import { Button } from 'toolkit/chakra/button';
 import { Tooltip } from 'toolkit/chakra/tooltip';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 
 import UserIdenticon from '../UserIdenticon';
 
@@ -27,7 +28,7 @@ const UserWalletButton = ({ size, variant, isPending, isAutoConnectDisabled, add
       return 'Connect';
     }
 
-    const text = domain || shortenString(address);
+    const text = domain ? <DomainName name={ domain }/> : shortenString(address);
 
     return (
       <HStack gap={ 2 }>

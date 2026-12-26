@@ -5,6 +5,8 @@ import type { Route } from 'nextjs-routes';
 
 import config from 'configs/app';
 import getNetworkTitle from 'lib/networks/getNetworkTitle';
+import { isolatedName } from 'lib/search/displayName';
+import { paxNames } from 'lib/search/paxNames';
 import { currencyUnits } from 'lib/units';
 
 import compileValue from './compileValue';
@@ -25,6 +27,14 @@ export default function generate<Pathname extends Route['pathname']>(route: Rout
     network_gwei: currencyUnits.gwei,
     id_cap: idCap,
   };
+
+  for (const key of [ 'name', 'domain_name', 'hash', 'q' ] as const) {
+    const values: Record<string, unknown> = params;
+    const value = values[key];
+    if (typeof value === 'string' && (paxNames || key === 'domain_name' || route.pathname === '/name-services/domains/[name]')) {
+      values[key] = isolatedName(value);
+    }
+  }
 
   const title = route.pathname === '/search-results' && !('q' in params && String(params.q ?? '').trim()) ?
     `${ config.chain.name } search results` :

@@ -24,6 +24,7 @@ import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
 import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import TokenEntity from 'ui/shared/entities/token/TokenEntity';
 import TxEntity from 'ui/shared/entities/tx/TxEntity';
 import EntityTag from 'ui/shared/EntityTags/EntityTag';
@@ -63,6 +64,7 @@ const DetailsCard = ({ title, children }: CardProps) => (
 
 interface Props {
   addressQuery: AddressQuery;
+  domainExpired?: boolean;
   countersQuery: AddressCountersQuery;
   nameTags?: Array<Tag>;
   verifiedTwin?: string;
@@ -70,7 +72,7 @@ interface Props {
   isLoading?: boolean;
 }
 
-const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, verifiedTwin, hideProxy }: Props) => {
+const AddressDetails = ({ addressQuery, domainExpired, countersQuery, isLoading, nameTags, verifiedTwin, hideProxy }: Props) => {
   const router = useRouter();
 
   const addressHash = getQueryParamString(router.query.hash);
@@ -153,7 +155,11 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags, veri
   const moreInfoCard = (
     <DetailsCard title="More Info">
       { data.name && <SummaryItem label={ data.is_contract ? 'Contract name' : 'Name tag' }>{ data.name }</SummaryItem> }
-      { addressQuery.data?.ens_domain_name && <SummaryItem label="Domain">{ addressQuery.data.ens_domain_name }</SummaryItem> }
+      { addressQuery.data?.ens_domain_name && (
+        <SummaryItem label="Domain">
+          <DomainName name={ addressQuery.data.ens_domain_name }/>{ domainExpired && ' Expired' }
+        </SummaryItem>
+      ) }
       { !isLoading && Boolean(nameTags?.length) && (
         <SummaryItem label="Name tags">
           <Flex wrap="wrap" gap={ 1 }>

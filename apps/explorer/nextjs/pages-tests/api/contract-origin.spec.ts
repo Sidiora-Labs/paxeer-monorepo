@@ -1,7 +1,6 @@
 import { getIncipioPoolsServerState } from 'lib/address/incipioPools';
+import handler from 'pages/api/contract-origin';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import handler from './contract-origin';
 
 const address = '0x0000000000000000000000000000000000000aBc';
 const normalized = address.toLowerCase();

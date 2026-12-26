@@ -23,7 +23,7 @@ export default function useNameSearch(term: string, enabled = true) {
     if (!enabled || !paxNames || !query.isSuccess || query.isFetching) {
       return [];
     }
-    return matchNames(query.data.items, value).map(nameResult);
+    return matchNames(query.data.items, value).filter(item => item.active !== false).map(nameResult);
   }, [ enabled, query.isSuccess, query.isFetching, query.data, value ]);
 
   return {

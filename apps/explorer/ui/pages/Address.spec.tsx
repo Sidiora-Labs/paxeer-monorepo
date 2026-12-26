@@ -85,6 +85,8 @@ describe('AddressPageContent', () => {
     expect(heading).toBe('Contract');
     expect(container.querySelector('[data-title-row]')?.textContent).toContain(HASH);
     expect(heading.endsWith('details')).toBe(false);
+    expect(container.querySelector('[aria-label="Address domains"], a[href*="/name-services/domains/"]')).toBeNull();
+    expect(fetchMock.mock.calls.some(([ url ]) => /\/api\/v1\/(?:125\/)?(?:domains|addresses)/.test(String(url)))).toBe(false);
   });
 
   it('puts the icon action row beneath the title', async() => {

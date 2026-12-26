@@ -5,6 +5,7 @@ import { useMarketplaceContext } from 'lib/contexts/marketplace';
 import shortenString from 'lib/shortenString';
 import useAccountWithDomain from 'lib/web3/useAccountWithDomain';
 import { Button, type ButtonProps } from 'toolkit/chakra/button';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import IconSvg from 'ui/shared/IconSvg';
 
 import UserIdenticon from '../../UserIdenticon';
@@ -32,7 +33,7 @@ const UserProfileButton = ({ selected, email, ...rest }: Props) => {
             textOverflow="ellipsis"
             whiteSpace="nowrap"
           >
-            { accountWithDomain.domain || shortenString(accountWithDomain.address) }
+            { accountWithDomain.domain ? <DomainName name={ accountWithDomain.domain }/> : shortenString(accountWithDomain.address) }
           </Box>
         </HStack>
       ) : (

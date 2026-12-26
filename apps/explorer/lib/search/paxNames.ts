@@ -30,6 +30,7 @@ export function nameResult(domain: Domain): SearchResultDomain {
     is_smart_contract_address: false,
     is_smart_contract_verified: false,
     ens_info: {
+      active: domain.active,
       name: domain.name,
       address_hash: hash,
       names_count: 1,

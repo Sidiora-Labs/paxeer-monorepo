@@ -321,6 +321,10 @@ const ETHERSCAN_URLS = [
     destination: '/stats',
   },
   {
+    source: '/stats/newTxns',
+    destination: '/stats/dailyTransactions',
+  },
+  {
     source: '/nft-latest-mints',
     destination: '/advanced-filter?transaction_types=ERC-1155%2CERC-721&methods=0xa0712d68&methods_names=mint',
   },

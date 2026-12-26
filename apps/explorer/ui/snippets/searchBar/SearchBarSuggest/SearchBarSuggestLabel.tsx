@@ -5,9 +5,9 @@ import type { ItemsProps } from './types';
 import type { SearchResultLabel } from 'types/api/search';
 
 import { toBech32Address } from 'lib/address/bech32';
-import highlightText from 'lib/highlightText';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 import IconSvg from 'ui/shared/IconSvg';
+import HighlightedText from 'ui/shared/search/HighlightedText';
 
 import { resultLayout } from './resultLayout';
 
@@ -22,7 +22,7 @@ const SearchBarSuggestLabel = ({ data, searchTerm, addressFormat }: ItemsProps<S
       whiteSpace="nowrap"
       textOverflow="ellipsis"
     >
-      <span dangerouslySetInnerHTML={{ __html: highlightText(data.name, searchTerm) }}/>
+      <span><HighlightedText text={ data.name } searchTerm={ searchTerm }/></span>
     </Text>
   );
 

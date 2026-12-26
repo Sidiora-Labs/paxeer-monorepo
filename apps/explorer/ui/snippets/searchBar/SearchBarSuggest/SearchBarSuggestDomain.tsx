@@ -6,8 +6,8 @@ import type { SearchResultDomain } from 'types/api/search';
 import type * as multichain from 'types/client/multichainAggregator';
 
 import { toBech32Address } from 'lib/address/bech32';
-import dayjs from 'lib/date/dayjs';
-import highlightText from 'lib/highlightText';
+import getDomainStatus from 'ui/searchResults/getDomainStatus';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import * as EnsEntity from 'ui/shared/entities/ens/EnsEntity';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 import IconSvg from 'ui/shared/IconSvg';
@@ -30,7 +30,7 @@ const SearchBarSuggestDomain = ({ data, searchTerm, addressFormat }: ItemsProps<
       whiteSpace="normal" overflowWrap="anywhere"
       textOverflow="ellipsis"
     >
-      <span dangerouslySetInnerHTML={{ __html: highlightText(data.ens_info.name, searchTerm) }}/>
+      <DomainName name={ data.ens_info.name } highlight={ searchTerm }/>
     </Text>
   );
 
@@ -56,12 +56,11 @@ const SearchBarSuggestDomain = ({ data, searchTerm, addressFormat }: ItemsProps<
 
   const namesCount = 'names_count' in data.ens_info ? data.ens_info.names_count : 0;
 
-  const expiry = data.ens_info.expiry_date ? ` expires ${ dayjs(data.ens_info.expiry_date).fromNow() }` : '';
-  const expiresText = data.ens_info.protocol?.id === 'pax' ? 'Active' : expiry;
+  const expiresText = getDomainStatus(data.ens_info);
   const ensNamesCount = namesCount > 39 ? '40+' : `+${ namesCount - 1 }`;
   const additionalInfo = (
     <Text color="text.secondary" textAlign="inherit">
-      { namesCount > 1 ? ensNamesCount : expiresText }
+      { namesCount > 1 && !('active' in data.ens_info && data.ens_info.active === false) ? ensNamesCount : expiresText }
     </Text>
   );
 

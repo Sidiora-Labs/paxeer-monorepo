@@ -3,6 +3,7 @@ import React from 'react';
 import type * as bens from '@blockscout/bens-types';
 
 import dayjs from 'lib/date/dayjs';
+import useDomainActivity from 'lib/search/useDomainActivity';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import EnsEntity from 'ui/shared/entities/ens/EnsEntity';
@@ -12,19 +13,24 @@ type Props = bens.Domain & {
   isLoading?: boolean;
 };
 
-const NameDomainsTableItem = ({
-  isLoading,
-  name,
-  resolved_address: resolvedAddress,
-  registration_date: registrationDate,
-  expiry_date: expiryDate,
-  protocol,
-}: Props) => {
+const NameDomainsTableItem = (props: Props) => {
+  const {
+    isLoading,
+    name,
+    resolved_address: resolvedAddress,
+    registration_date: registrationDate,
+    expiry_date: expiryDate,
+    protocol,
+  } = props;
+  const activity = useDomainActivity(isLoading ? undefined : props);
 
   return (
     <TableRow>
       <TableCell verticalAlign="middle">
-        <EnsEntity domain={ name } protocol={ protocol } isLoading={ isLoading } fontWeight="semibold"/>
+        { activity.unavailable || activity.changed ? 'Name activity unavailable' : (
+          <EnsEntity domain={ name } protocol={ protocol } expired={ activity.active === false }
+            isLoading={ isLoading || activity.pending } fontWeight="semibold"/>
+        ) }
       </TableCell>
       <TableCell verticalAlign="middle">
         { resolvedAddress && <AddressEntity address={ resolvedAddress } isLoading={ isLoading } fontWeight="medium"/> }

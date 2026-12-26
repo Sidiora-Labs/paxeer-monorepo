@@ -1,7 +1,6 @@
 import { getIncipioPoolsServerState, removeIncipioPoolLabels } from 'lib/address/incipioPools';
+import handler from 'pages/api/incipio-pools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import handler from './incipio-pools';
 
 const pool = '0x0000000000000000000000000000000000000c11';
 const token = '0x0000000000000000000000000000000000000d11';

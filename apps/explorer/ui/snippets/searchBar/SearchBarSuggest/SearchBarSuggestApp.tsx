@@ -6,10 +6,10 @@ import type { MarketplaceApp } from 'types/client/marketplace';
 
 import { route } from 'nextjs-routes';
 
-import highlightText from 'lib/highlightText';
 import { useColorModeValue } from 'toolkit/chakra/color-mode';
 import { Image } from 'toolkit/chakra/image';
 import IconSvg from 'ui/shared/IconSvg';
+import HighlightedText from 'ui/shared/search/HighlightedText';
 
 import { resultLayout } from './resultLayout';
 import SearchBarSuggestItemLink from './SearchBarSuggestItemLink';
@@ -36,7 +36,7 @@ const SearchBarSuggestApp = ({ data, searchTerm, onClick }: Props) => {
       <Flex alignItems="center" gap={ 2 } minW={ 0 }>
         { logo }
         <Text fontWeight="bold" overflow="hidden" whiteSpace="nowrap" textOverflow="ellipsis">
-          <span dangerouslySetInnerHTML={{ __html: highlightText(data.title, searchTerm) }}/>
+          <span><HighlightedText text={ data.title } searchTerm={ searchTerm }/></span>
         </Text>
         { data.external && <IconSvg aria-hidden={ true } name="link_external" color="icon.secondary" boxSize={ 3 } flexShrink={ 0 }/> }
       </Flex>

@@ -10,6 +10,7 @@ import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import getErrorObjStatusCode from 'lib/errors/getErrorObjStatusCode';
 import getQueryParamString from 'lib/router/getQueryParamString';
+import useDomainActivity from 'lib/search/useDomainActivity';
 import { ENS_DOMAIN } from 'stubs/ENS';
 import { Link } from 'toolkit/chakra/link';
 import { Tooltip } from 'toolkit/chakra/tooltip';
@@ -18,6 +19,7 @@ import NameDomainDetails from 'ui/nameDomain/NameDomainDetails';
 import NameDomainHistory from 'ui/nameDomain/NameDomainHistory';
 import TextAd from 'ui/shared/ad/TextAd';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import EnsEntity from 'ui/shared/entities/ens/EnsEntity';
 import IconSvg from 'ui/shared/IconSvg';
 import PageTitle from 'ui/shared/Page/PageTitle';
@@ -41,43 +43,34 @@ const NameDomain = () => {
     },
   });
 
-  // The chain can be behind the browser clock. Check activity at the indexed block
-  // before displaying records past their nominal expiry.
-  const detail = infoQuery.data;
-  const verifyExpiry = !infoQuery.isPlaceholderData && detail?.protocol?.id === 'pax' &&
-    Boolean(detail.expiry_date && Date.parse(detail.expiry_date) <= Date.now());
-  const activity = useApiQuery('bens:domains_lookup', {
-    queryParams: { name: domainName, only_active: true, protocols: [ 'pax' ] },
-    queryOptions: { enabled: verifyExpiry, gcTime: 0 },
-  });
+  const detail = infoQuery.isPlaceholderData ? undefined : infoQuery.data;
+  const activity = useDomainActivity(detail);
+  const title = <PageTitle title="Name details" secondRow={ <Box overflowWrap="anywhere"><DomainName name={ detail?.name ?? domainName }/></Box> }/>;
 
   const tabs: Array<TabItemRegular> = [
     { id: 'details', title: 'Details', component: <NameDomainDetails query={ infoQuery }/> },
     { id: 'history', title: 'History', component: <NameDomainHistory domain={ infoQuery.data }/> },
   ];
 
-  if (infoQuery.isError || (verifyExpiry && activity.isError && activity.error.status !== 404)) {
+  if (infoQuery.isError || activity.unavailable) {
     return (
       <>
-        <PageTitle title="Name details" secondRow={ <Box overflowWrap="anywhere">{ domainName }</Box> }/>
+        { title }
         <p role="alert">{ getErrorObjStatusCode(infoQuery.error) === 404 ? 'Name not found.' : 'Name service is temporarily unavailable.' }</p>
       </>
     );
   }
 
-  if (verifyExpiry) {
-    const current = activity.data?.items.find(item => item.id === detail?.id);
-    if (activity.isPending || activity.isFetching) {
-      return <PageTitle title="Name details" secondRow="Checking activity..."/>;
-    }
-    if (!current || current.owner?.hash !== detail?.owner?.hash || current.registration_date !== detail?.registration_date) {
-      return (
-        <>
-          <PageTitle title="Name details" secondRow={ <Box overflowWrap="anywhere">{ domainName }</Box> }/>
-          <p role="status">{ current ? 'Registration changed. Refresh to see current records.' : 'Expired' }</p>
-        </>
-      );
-    }
+  if (activity.pending) {
+    return <PageTitle title="Name details" secondRow="Checking activity..."/>;
+  }
+  if (activity.changed || activity.active === false) {
+    return (
+      <>
+        { title }
+        <p role="status">{ activity.changed ? 'Registration changed. Refresh to see current records.' : 'Expired' }</p>
+      </>
+    );
   }
 
   const isLoading = infoQuery.isPlaceholderData;

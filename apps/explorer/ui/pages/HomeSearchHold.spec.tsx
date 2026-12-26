@@ -74,6 +74,13 @@ describe('Home search hold', () => {
     return () => container.querySelector('[data-label="home-lists"]');
   }
 
+  it('uses quick search without contacting the names index when names are off', async() => {
+    startSearch();
+    const urls = () => fetchMock.mock.calls.map(([ input ]) => input instanceof Request ? input.url : String(input));
+    await waitFor(() => expect(urls().some(url => url.includes('/api/v2/search/quick'))).toBe(true));
+    expect(urls().filter(url => /\/api\/v1\/(?:125\/)?(?:domains|addresses|protocols)/.test(url))).toEqual([]);
+  });
+
   it('holds the lower home content while a search is pending and releases it with the answer', async() => {
     let answer: () => void = () => {};
     const answered = new Promise<void>(resolve => {

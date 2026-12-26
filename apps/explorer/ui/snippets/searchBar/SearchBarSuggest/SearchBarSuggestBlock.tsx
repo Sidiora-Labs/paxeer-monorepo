@@ -5,10 +5,10 @@ import type { ItemsProps } from './types';
 import type * as multichain from 'types/client/multichainAggregator';
 import type { SearchResultBlock } from 'types/client/search';
 
-import highlightText from 'lib/highlightText';
 import { Tag } from 'toolkit/chakra/tag';
 import * as BlockEntity from 'ui/shared/entities/block/BlockEntity';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
+import HighlightedText from 'ui/shared/search/HighlightedText';
 import Time from 'ui/shared/time/Time';
 
 import { resultLayout } from './resultLayout';
@@ -45,7 +45,7 @@ const SearchBarSuggestBlock = ({ data, searchTerm, chainInfo }: ItemsProps<Searc
       whiteSpace="nowrap"
       textOverflow="ellipsis"
     >
-      <span dangerouslySetInnerHTML={{ __html: highlightText(data.block_number.toString(), searchTerm) }}/>
+      <span><HighlightedText text={ data.block_number.toString() } searchTerm={ searchTerm }/></span>
     </Text>
   );
   const hash = data.block_hash && !isFutureBlock ? (

@@ -3,6 +3,7 @@ import React from 'react';
 import type * as bens from '@blockscout/bens-types';
 
 import dayjs from 'lib/date/dayjs';
+import useDomainActivity from 'lib/search/useDomainActivity';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import NameDomainExpiryStatus from 'ui/nameDomain/NameDomainExpiryStatus';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
@@ -14,19 +15,24 @@ interface Props extends bens.Domain {
   isLoading: boolean;
 }
 
-const NameDomainsListItem = ({
-  name,
-  isLoading,
-  resolved_address: resolvedAddress,
-  registration_date: registrationDate,
-  expiry_date: expiryDate,
-  protocol,
-}: Props) => {
+const NameDomainsListItem = (props: Props) => {
+  const {
+    name,
+    isLoading,
+    resolved_address: resolvedAddress,
+    registration_date: registrationDate,
+    expiry_date: expiryDate,
+    protocol,
+  } = props;
+  const activity = useDomainActivity(isLoading ? undefined : props);
   return (
     <ListItemMobileGrid.Container gridTemplateColumns="fit-content(35%) minmax(0, 1fr)">
       <ListItemMobileGrid.Label isLoading={ isLoading }>Domain</ListItemMobileGrid.Label>
       <ListItemMobileGrid.Value css={{ '& [data-entity-link]': { marginBlock: 0 } }}>
-        <EnsEntity domain={ name } protocol={ protocol } isLoading={ isLoading } fontWeight="medium"/>
+        { activity.unavailable || activity.changed ? 'Name activity unavailable' : (
+          <EnsEntity domain={ name } protocol={ protocol } expired={ activity.active === false }
+            isLoading={ isLoading || activity.pending } fontWeight="medium"/>
+        ) }
       </ListItemMobileGrid.Value>
 
       { resolvedAddress && (

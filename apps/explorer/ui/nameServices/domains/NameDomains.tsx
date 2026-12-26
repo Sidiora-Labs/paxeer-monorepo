@@ -108,8 +108,12 @@ const NameDomains = () => {
   const { isPlaceholderData: isLoading, onFilterChange, onSortingChange } = query;
   const missing = query.error?.status === 404 && Boolean(debouncedSearchTerm);
   const page = missing ? undefined : query.data;
-  const data = page && !isLoading && !isAddressSearch && isNameFragment(debouncedSearchTerm) ?
+  const filtered = page && !isLoading && !isAddressSearch && isNameFragment(debouncedSearchTerm) ?
     { ...page, items: matchNames(page.items, debouncedSearchTerm) } : page;
+  const data = filtered && !filterValue.includes('with_inactive') ? {
+    ...filtered,
+    items: filtered.items.map(item => ({ ...item, active: item.active ?? true })),
+  } : filtered;
   const isError = query.isError && !missing;
 
   const handleSortChange = React.useCallback((value: Sort) => {

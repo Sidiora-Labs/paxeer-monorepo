@@ -71,7 +71,7 @@ const LatestTxsItem = ({ tx, isLoading, home }: Props) => {
   if (priceUpdate) {
     recipient = <Link data-touch-inline href={ route({ pathname: '/feed' }) } loading={ isLoading } textStyle="small" whiteSpace="nowrap">Price feed</Link>;
   } else if (dataTo) {
-    recipient = <AddressEntity address={ dataTo } isLoading={ isLoading } noIcon truncation="constant"/>;
+    recipient = <AddressEntity address={ dataTo } isLoading={ isLoading } noIcon truncation="constant" truncateName={ home }/>;
   }
 
   const additionalTags = (
@@ -123,7 +123,8 @@ const LatestTxsItem = ({ tx, isLoading, home }: Props) => {
     <>
       <Flex alignItems="center" columnGap={ 1 } minW={ 0 }>
         <Text textStyle="small" color="text.muted">From</Text>
-        <AddressEntity address={ home ? { hash: tx.from.hash } : tx.from } isLoading={ isLoading } noIcon truncation="constant"/>
+        <AddressEntity address={ home ? { hash: tx.from.hash } : tx.from } isLoading={ isLoading }
+          noIcon truncation="constant" truncateName={ home }/>
       </Flex>
       <Flex alignItems="center" columnGap={ 1 } minW={ 0 }>
         <Text textStyle="small" color="text.muted">To</Text>
@@ -156,7 +157,7 @@ const LatestTxsItem = ({ tx, isLoading, home }: Props) => {
           gridArea="details"
           data-label="tx-parties"
           css={{
-            '& [data-entity-kind="address"]': { minWidth: 0 },
+            '& [data-entity-kind="address"]': { minWidth: 0, overflowX: 'clip' },
             '& [data-entity-content]': { truncate: true },
             '@container (max-width: 300px)': {
               '& [data-entity-kind="address"]:has(> img)': { gap: '2px', px: '2px' },

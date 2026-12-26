@@ -3,9 +3,12 @@ import React from 'react';
 
 import useIsMobile from 'lib/hooks/useIsMobile';
 import { clearRecentSearchKeywords, getRecentSearchKeywords, removeRecentSearchKeyword } from 'lib/recentSearchKeywords';
+import { isPaxName, isolatedName } from 'lib/search/displayName';
+import { paxNames } from 'lib/search/paxNames';
 import { Button } from 'toolkit/chakra/button';
 import { ClearButton } from 'toolkit/components/buttons/ClearButton';
 import TextAd from 'ui/shared/ad/TextAd';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 
 type Props = {
@@ -95,17 +98,19 @@ const SearchBarRecentKeywords = ({ onClick, onClear }: Props) => {
               justifyContent="flex-start"
               px={ 0 }
               fontWeight="normal"
-              aria-label={ kw }
+              aria-label={ paxNames ? isolatedName(kw) : kw }
             >
-              { kw.startsWith('0x') ? (
+              { !(paxNames && isPaxName(kw)) && kw.startsWith('0x') ? (
                 <Box overflow="hidden" whiteSpace="nowrap" fontFamily="mono" fontVariantNumeric="tabular-nums">
                   <HashStringShortenDynamic hash={ kw } noTooltip/>
                 </Box>
-              ) :
-                <Text overflow="hidden" whiteSpace="nowrap" textOverflow="ellipsis">{ kw }</Text>
-              }
+              ) : (
+                <Text overflow="hidden" whiteSpace="nowrap" textOverflow="ellipsis">
+                  { paxNames && isPaxName(kw) ? <DomainName name={ kw }/> : kw }
+                </Text>
+              ) }
             </Button>
-            <ClearButton color="text.secondary" aria-label={ `Remove ${ kw }` } onClick={ removeKeyword(kw) }/>
+            <ClearButton color="text.secondary" aria-label={ `Remove ${ paxNames ? isolatedName(kw) : kw }` } onClick={ removeKeyword(kw) }/>
           </Flex>
         )) }
       </Flex>

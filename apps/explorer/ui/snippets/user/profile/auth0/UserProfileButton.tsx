@@ -11,6 +11,7 @@ import useWeb3AccountWithDomain from 'lib/web3/useAccountWithDomain';
 import type { ButtonProps } from 'toolkit/chakra/button';
 import { Button } from 'toolkit/chakra/button';
 import { Tooltip } from 'toolkit/chakra/tooltip';
+import DomainName from 'ui/shared/entities/ens/DomainName';
 import IconSvg from 'ui/shared/IconSvg';
 
 import UserIdenticon from '../../UserIdenticon';
@@ -57,7 +58,7 @@ const UserProfileButton = ({ profileQuery, size, variant, onClick, isPending, ..
             textOverflow="ellipsis"
             whiteSpace="nowrap"
           >
-            { web3AccountWithDomain.domain || shortenString(web3AccountWithDomain.address) }
+            { web3AccountWithDomain.domain ? <DomainName name={ web3AccountWithDomain.domain }/> : shortenString(web3AccountWithDomain.address) }
           </Box>
         </HStack>
       );

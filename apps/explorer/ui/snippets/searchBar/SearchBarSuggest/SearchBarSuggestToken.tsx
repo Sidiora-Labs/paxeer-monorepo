@@ -8,12 +8,12 @@ import type * as multichain from 'types/client/multichainAggregator';
 
 import { toBech32Address } from 'lib/address/bech32';
 import { formatPrice } from 'lib/formatMarket';
-import highlightText from 'lib/highlightText';
 import * as contract from 'lib/multichain/contract';
 import ContractCertifiedLabel from 'ui/shared/ContractCertifiedLabel';
 import * as TokenEntity from 'ui/shared/entities/token/TokenEntity';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 import IconSvg from 'ui/shared/IconSvg';
+import HighlightedText from 'ui/shared/search/HighlightedText';
 
 import { resultLayout } from './resultLayout';
 
@@ -42,9 +42,9 @@ const SearchBarSuggestToken = ({ data, searchTerm, addressFormat, chainInfo }: I
       whiteSpace="normal"
       overflowWrap="anywhere"
     >
-      <span
-        dangerouslySetInnerHTML={{ __html: highlightText(data.name + (data.symbol ? ` (${ data.symbol })` : ''), searchTerm) }}
-      />
+      <span>
+        <HighlightedText text={ data.name + (data.symbol ? ` (${ data.symbol })` : '') } searchTerm={ searchTerm }/>
+      </span>
     </Text>
   );
 

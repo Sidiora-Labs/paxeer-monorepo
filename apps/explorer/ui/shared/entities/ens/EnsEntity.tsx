@@ -13,13 +13,14 @@ import * as EntityBase from 'ui/shared/entities/base/components';
 import IconSvg from 'ui/shared/IconSvg';
 
 import { distributeEntityProps, getIconProps } from '../base/utils';
+import DomainName from './DomainName';
 
 type LinkProps = EntityBase.LinkBaseProps & Pick<EntityProps, 'domain' | 'protocol'>;
 
 const Link = chakra((props: LinkProps) => {
   const defaultHref = route({
     pathname: '/name-services/domains/[name]',
-    query: { name: props.domain, protocol_id: props.protocol?.id },
+    query: { name: encodeURIComponent(props.domain), protocol_id: props.protocol?.id },
   });
 
   return (
@@ -118,7 +119,7 @@ const Content = chakra((props: ContentProps) => {
   if (props.domain.toLowerCase().endsWith('.pax')) {
     return (
       <Skeleton loading={ props.isLoading } overflowWrap="anywhere" whiteSpace="normal" minW={ 0 } data-entity-content>
-        { props.domain }
+        <DomainName name={ props.domain }/>
       </Skeleton>
     );
   }
@@ -147,17 +148,20 @@ const Container = EntityBase.Container;
 
 export interface EntityProps extends EntityBase.EntityBaseProps {
   domain: string;
+  expired?: boolean;
   protocol?: bens.ProtocolInfo | null;
 }
 
 const EnsEntity = (props: EntityProps) => {
-  const partsProps = distributeEntityProps(props);
+  const { expired, ...rest } = props;
+  const partsProps = distributeEntityProps(rest);
   const content = <Content { ...partsProps.content }/>;
 
   return (
     <Container { ...partsProps.container }>
       <Icon { ...partsProps.icon }/>
       { props.noLink ? content : <Link { ...partsProps.link }>{ content }</Link> }
+      { expired && <chakra.span ml={ 1 } color="text.error" flexShrink={ 0 }>Expired</chakra.span> }
       <Copy { ...partsProps.copy }/>
     </Container>
   );

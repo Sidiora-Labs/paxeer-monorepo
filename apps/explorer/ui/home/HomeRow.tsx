@@ -28,13 +28,15 @@ const HomeRow = ({ block, transaction, isLoading, children }: Props) => (
     minH="81px"
     fontSize="14px"
     lineHeight="21px"
-    templateColumns="48px minmax(0, 1fr) fit-content(40%)"
+    templateColumns={ transaction ? '48px minmax(0, 1fr) max-content' : '48px minmax(0, 1fr) fit-content(40%)' }
     templateAreas={ transaction ? '"tile primary primary" "details details value"' : '"tile primary value" ". details details"' }
     _notLast={{ borderBottomWidth: '1px', borderColor: 'border.divider' }}
     css={{
       '@container (min-width: 560px)': {
         paddingBlock: '3px',
-        gridTemplateColumns: '48px minmax(182px, 27%) minmax(0, 1fr) fit-content(26%)',
+        gridTemplateColumns: transaction ?
+          '48px minmax(182px, 27%) minmax(0, 1fr) max-content' :
+          '48px minmax(182px, 27%) minmax(0, 1fr) fit-content(26%)',
         gridTemplateAreas: '"tile primary details value"',
       },
       '& > *': { minWidth: 0 },

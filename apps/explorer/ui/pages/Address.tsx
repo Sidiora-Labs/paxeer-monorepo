@@ -22,6 +22,7 @@ import getNetworkValidationActionText from 'lib/networks/getNetworkValidationAct
 import getQueryParamString from 'lib/router/getQueryParamString';
 import useEtherscanRedirects from 'lib/router/useEtherscanRedirects';
 import { paxNames, legacyNamesEnabled } from 'lib/search/paxNames';
+import useDomainActivity from 'lib/search/useDomainActivity';
 import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 import useFetchXStarScore from 'lib/xStarScore/useFetchXStarScore';
@@ -95,7 +96,7 @@ const AddressPageContent = () => {
 
   const hash = getQueryParamString(router.query.hash);
 
-  const checkDomainName = useCheckDomainNameParam(hash);
+  const { isLoading: checkDomainName, resolved } = useCheckDomainNameParam(hash);
   const checkAddressFormat = useCheckAddressFormat(hash);
 
   useEtherscanRedirects();
@@ -112,11 +113,15 @@ const AddressPageContent = () => {
   const confirmed = primary?.protocol?.id === 'pax' && primary.resolved_address?.hash.toLowerCase() === hash.toLowerCase() ?
     primary : undefined;
 
+  const activity = useDomainActivity(confirmed);
+  const alias = useDomainActivity(resolved);
+  const showAlias = resolved && alias.active === false && resolved.name !== confirmed?.name;
+
   // The general address response may still have the previous holder's name.
   const addressQuery = React.useMemo(() => account.data && !legacyNamesEnabled ? {
     ...account,
-    data: { ...account.data, ens_domain_name: confirmed?.name ?? null },
-  } : account, [ account, confirmed ]);
+    data: { ...account.data, ens_domain_name: activity.active === undefined ? null : confirmed?.name ?? null },
+  } : account, [ account, confirmed, activity.active ]);
   const { addressData, contractQuery, twin, hideProxy } = useContractPage(
     hash, getQueryParamString(router.query.tab), areQueriesEnabled, addressQuery.isPlaceholderData ? undefined : addressQuery.data,
   );
@@ -660,7 +665,7 @@ const AddressPageContent = () => {
         <ChipsRow actions={ actions }>
           { twin && !isLoading && <Badge colorPalette="green">Verified by code match</Badge> }
           { !hideProxy && addressQuery.data?.is_verified && !isLoading && <Badge colorPalette="green">Verified</Badge> }
-          { (addressEnsDomainsQuery.isError || (reverse.isError && reverse.error.status !== 404)) && (
+          { (activity.unavailable || alias.unavailable || addressEnsDomainsQuery.isError || (reverse.isError && reverse.error.status !== 404)) && (
             <Box role="status">Name service unavailable.</Box>
           ) }
           { addressQuery.data?.name && !isLoading &&
@@ -670,9 +675,15 @@ const AddressPageContent = () => {
             <EnsEntity
               domain={ addressQuery.data?.ens_domain_name }
               protocol={ addressMainDomain?.protocol }
+              expired={ activity.active === false }
               variant="subheading"
               maxW="var(--chakra-spacing-75)"
             />
+          ) }
+          { showAlias && (
+            <Box role="status" maxW="100%">
+              <EnsEntity domain={ resolved.name } protocol={ resolved.protocol } expired/>
+            </Box>
           ) }
           { !isLoading && nameServicesFeature.isEnabled && nameServicesFeature.ens.isEnabled &&
             <AddressEnsDomains query={ addressEnsDomainsQuery } addressHash={ hash } mainDomainName={ addressQuery.data?.ens_domain_name }/> }
@@ -689,6 +700,7 @@ const AddressPageContent = () => {
       { config.features.metasuites.isEnabled && <Box display="none" id="meta-suites__address" data-ready={ !isLoading }/> }
       <AddressDetails
         addressQuery={ addressQuery }
+        domainExpired={ activity.active === false }
         verifiedTwin={ twin }
         hideProxy={ hideProxy }
         countersQuery={ countersQuery }
