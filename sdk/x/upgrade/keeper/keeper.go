@@ -113,6 +113,10 @@ func (k Keeper) SetModuleVersionMap(ctx sdk.Context, vm module.VersionMap) {
 	}
 }
 
+func (k Keeper) HasModuleVersion(ctx sdk.Context, name string) bool {
+	return ctx.KVStore(k.storeKey).Has(append([]byte{types.VersionMapByte}, name...))
+}
+
 // GetModuleVersionMap returns a map of key module name and value module consensus version
 // as defined in ADR-041.
 func (k Keeper) GetModuleVersionMap(ctx sdk.Context) module.VersionMap {

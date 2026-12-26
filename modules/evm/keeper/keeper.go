@@ -14,6 +14,7 @@ import (
 	abci "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/abci/types"
 	tmtypes "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/types"
 	ibctransferkeeper "github.com/Sidiora-Labs/Paxeer-X-Network/interchain/modules/apps/transfer/keeper"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/sdk/store/gaskv"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/sdk/store/mem"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/sdk/store/prefix"
@@ -331,6 +332,9 @@ func (k *Keeper) customPrecompileActivationLookup(ctx sdk.Context) func(common.A
 		if appliedAbove[i] {
 			// The plan is applied above the block's height.
 			return false
+		}
+		if addr == names.Contract && entries[i].Upgrade == names.NamesUpgrade && len(entries[i].Modules[addr]) == 1 && entries[i].Modules[addr][0] == names.ModuleName {
+			return k.upgradeKeeper.HasModuleVersion(ctx, names.ModuleName)
 		}
 		if !loaded {
 			versions, loaded = k.upgradeKeeper.GetModuleVersionMap(ctx), true

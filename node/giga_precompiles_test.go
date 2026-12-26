@@ -6,6 +6,7 @@ import (
 	"time"
 
 	evmkeeper "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/keeper"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/sdk/crypto/keys/secp256k1"
 	"github.com/ethereum/go-ethereum/core/vm"
 
@@ -51,6 +52,11 @@ func TestGigaCustomPrecompilesSwitchAtHeight(t *testing.T) {
 							}
 						}
 					}
+				}
+				// Genesis includes names. On the historical path the future
+				// merge version withholds every latest contract until height 10.
+				if mergedGenesis || height >= 10 {
+					want[names.Contract] = gigaprecompiles.FailFastSingleton
 				}
 				require.Equal(t, want, w.App.gigaCustomPrecompiles(ctx), "height %d", height)
 				for addr := range mergePrecompileGate().Modules {
