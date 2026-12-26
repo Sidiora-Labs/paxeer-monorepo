@@ -5,14 +5,27 @@ import (
 
 	evmkeeper "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/keeper"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/types"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names"
 	sdk "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types"
 	testkeeper "github.com/Sidiora-Labs/Paxeer-X-Network/tests/testutil/keeper"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 )
 
-func TestPruneZeroStorageSlots(t *testing.T) {
+// The pruning tests need an empty slot range for their exact batch counts
+// and checkpoints. Check and clear only the names slots seeded at genesis.
+func newPruningFixture(t *testing.T) (*evmkeeper.Keeper, sdk.Context) {
+	t.Helper()
 	k, ctx := testkeeper.MockEVMKeeper(t)
+	names.Defaults().Write(func(key, value common.Hash) {
+		require.Equal(t, value, k.GetState(ctx, names.Contract, key))
+		k.SetState(ctx, names.Contract, key, common.Hash{})
+	})
+	return k, ctx
+}
+
+func TestPruneZeroStorageSlots(t *testing.T) {
+	k, ctx := newPruningFixture(t)
 
 	addr1 := common.HexToAddress("0x0100000000000000000000000000000000000000")
 	addr2 := common.HexToAddress("0x0200000000000000000000000000000000000000")
@@ -65,7 +78,7 @@ func TestPruneZeroStorageSlots(t *testing.T) {
 // Without the fix (val := iterator.Value()) this test fails: the live slot is
 // wrongly pruned and the dead slot is wrongly kept.
 func TestPruneZeroStorageSlots_DecidesDeletionFromRoutedGet(t *testing.T) {
-	k, ctx := testkeeper.MockEVMKeeper(t)
+	k, ctx := newPruningFixture(t)
 
 	// liveAddr/liveSlot: authoritative Get is non-zero, but the iterator
 	// surfaces it as zero. It must survive (deleting it would lose live state).
