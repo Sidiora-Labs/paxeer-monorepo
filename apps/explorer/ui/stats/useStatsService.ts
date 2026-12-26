@@ -10,3 +10,6 @@ export default function useStatsService(chainProp?: ExternalChainExtended): bool
 
   return 'stats' in apis && Boolean(apis.stats);
 }
+
+export const isPaxscanStats = config.chain.id === '125' && Boolean(config.apis.stats) &&
+  !config.features.multichain.isEnabled && !config.features.rollup.isEnabled;

@@ -27,7 +27,7 @@ interface Props {
 const DomainsGrid = ({ data }: { data: Array<bens.Domain> }) => {
   return (
     <Grid
-      templateColumns={{ base: `repeat(${ clamp(data.length, 1, 2) }, 1fr)`, lg: `repeat(${ clamp(data.length, 1, 3) }, 1fr)` }}
+      templateColumns={{ base: `repeat(${ clamp(data.length, 1, 2) }, minmax(0, 1fr))`, lg: `repeat(${ clamp(data.length, 1, 3) }, minmax(0, 1fr))` }}
       columnGap={ 8 }
       rowGap={ 4 }
       mt={ 2 }
@@ -96,36 +96,36 @@ const AddressEnsDomains = ({ query, addressHash, mainDomainName }: Props) => {
               flexShrink={ 0 }
               columnGap={ 1 }
             >
-              <IconSvg name="ENS" boxSize={ 5 }/>
-              <chakra.span hideBelow="xl">{ totalRecords } Domain{ data.items.length > 1 ? 's' : '' }</chakra.span>
+              <IconSvg name="navigation/name_services" boxSize={ 5 }/>
+              <chakra.span hideBelow="xl">{ totalRecords } Name{ data.items.length > 1 ? 's' : '' }</chakra.span>
               <chakra.span hideFrom="xl">{ totalRecords }</chakra.span>
             </Button>
           </PopoverTrigger>
         </div>
       </Tooltip>
-      <PopoverContent w={{ lg: '500px' }}>
+      <PopoverContent maxW="calc(100vw - 24px)" w={{ lg: '500px' }}>
         <PopoverBody textStyle="sm" display="flex" flexDir="column" rowGap={ 5 } alignItems="flex-start">
           { mainDomain && (
             <Box w="100%">
               <chakra.span color="text.secondary" textStyle="xs">Primary*</chakra.span>
               <Flex alignItems="center" textStyle="md" mt={ 2 }>
                 <EnsEntity domain={ mainDomain.name } protocol={ mainDomain.protocol } fontWeight={ 600 } noCopy/>
-                { mainDomain.expiry_date &&
+                { mainDomain.protocol?.id !== 'pax' && mainDomain.expiry_date &&
                     <chakra.span color="text.secondary" whiteSpace="pre"> (expires { dayjs(mainDomain.expiry_date).fromNow() })</chakra.span> }
               </Flex>
             </Box>
           ) }
           { ownedDomains.length > 0 && (
-            <div>
+            <Box w="100%">
               <chakra.span color="text.secondary" textStyle="xs">Owned by this address</chakra.span>
               <DomainsGrid data={ ownedDomains }/>
-            </div>
+            </Box>
           ) }
           { resolvedDomains.length > 0 && (
-            <div>
+            <Box w="100%">
               <chakra.span color="text.secondary" textStyle="xs">Resolved to this address</chakra.span>
               <DomainsGrid data={ resolvedDomains }/>
-            </div>
+            </Box>
           ) }
           { (ownedDomains.length > 9 || resolvedDomains.length > 9) && (
             <Link

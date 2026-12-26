@@ -10,14 +10,15 @@ import { ScanStatCard } from 'ui/shared/scan';
 
 import { formatCounterUnits, formatCounterValue } from './counterFormatting';
 import ExplorerNumberWidgetsList from './ExplorerNumberWidgetsList';
-import { getStatsCounterTitle } from './statsServiceLabels';
-import useStatsService from './useStatsService';
+import { getStatsCounterTitle, isHistoryCounter, selectServiceCounters } from './statsServiceLabels';
+import useStatsService, { isPaxscanStats } from './useStatsService';
 
 export { formatCounterUnits, formatCounterValue } from './counterFormatting';
 
 export type CounterValueSemantics = 'absolute' | 'change';
 
 interface Props {
+  counters?: Array<stats.Counter>;
   counterSemantics?: Readonly<Record<string, CounterValueSemantics>>;
 }
 
@@ -71,6 +72,7 @@ const ServiceNumberWidgetsList = ({ counterSemantics }: Props) => {
               key={ counter.id + (isPlaceholderData ? index : '') }
               label={ getStatsCounterTitle(counter) }
               value={ direction ? <chakra.span data-delta={ direction }>{ text }</chakra.span> : text }
+              historical={ isHistoryCounter(counter.id) }
               hint={ counter.description }
               isLoading={ isPlaceholderData }
             />
@@ -83,6 +85,21 @@ const ServiceNumberWidgetsList = ({ counterSemantics }: Props) => {
 
 const NumberWidgetsList = (props: Props) => {
   const hasStatsService = useStatsService();
+  if (isPaxscanStats) {
+    return (
+      <ExplorerNumberWidgetsList>
+        { selectServiceCounters(props.counters).map(counter => (
+          <ScanStatCard
+            key={ counter.id }
+            label={ getStatsCounterTitle(counter) }
+            value={ Number(counter.value).toLocaleString() }
+            historical={ isHistoryCounter(counter.id) }
+            hint={ counter.description }
+          />
+        )) }
+      </ExplorerNumberWidgetsList>
+    );
+  }
   return hasStatsService ? <ServiceNumberWidgetsList { ...props }/> : <ExplorerNumberWidgetsList/>;
 };
 

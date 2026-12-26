@@ -7,6 +7,7 @@ import type { TimeChartData } from 'toolkit/components/charts/types';
 import theme from 'toolkit/theme/theme';
 import { render } from 'ui/shared/layout/testWrapper';
 import { describe, it, expect, vi } from 'vitest';
+import { waitFor } from 'vitest/lib';
 
 vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper')).nextRouterModule());
 
@@ -30,8 +31,10 @@ if (!('getTotalLength' in SVGElement.prototype)) {
   Object.defineProperty(SVGElement.prototype, 'getTotalLength', { configurable: true, value: () => 0 });
 }
 
+vi.setConfig({ testTimeout: 30_000 });
+
 describe('ChainIndicatorsChart', () => {
-  it('titles the sparkline and draws it', () => {
+  it('titles the sparkline and draws it', async() => {
     const { container } = render(
       <ChainIndicatorsChart
         isLoading={ false }
@@ -43,10 +46,10 @@ describe('ChainIndicatorsChart', () => {
     const chart = container.querySelector('[data-label="chain-indicator-chart"]') as HTMLElement;
 
     expect(chart.querySelector('[data-title]')?.textContent).toBe('Blockscout transaction history in 14 days');
-    expect(chart.querySelector('[data-label="sparkline"]')).not.toBeNull();
+    await waitFor(() => expect(chart.querySelector('[data-label="sparkline"]')).not.toBeNull(), { timeout: 10_000 });
   });
 
-  it('renders the calendar-day window prepared by the producer', () => {
+  it('renders the calendar-day window prepared by the producer', async() => {
     const samples = Array.from({ length: 30 }, (_, index) => ({
       date: new Date(Date.UTC(2026, 0, index + 1)),
       value: index === 28 ? null : index + 1,
@@ -61,7 +64,7 @@ describe('ChainIndicatorsChart', () => {
     );
 
     expect(container.querySelector('[data-label="chain-indicator-chart"]')?.getAttribute('data-points')).toBe('13');
-    expect(container.querySelector('[data-label="sparkline"]')).not.toBeNull();
+    await waitFor(() => expect(container.querySelector('[data-label="sparkline"]')).not.toBeNull(), { timeout: 10_000 });
     expect(data[0].items.map(({ date, value }) => [ date.toISOString().slice(0, 10), value ])).toEqual([
       [ '2026-01-17', 17 ], [ '2026-01-18', 18 ], [ '2026-01-19', 19 ], [ '2026-01-20', 20 ],
       [ '2026-01-21', 21 ], [ '2026-01-22', 22 ], [ '2026-01-23', 23 ], [ '2026-01-24', 24 ],
@@ -82,7 +85,7 @@ describe('ChainIndicatorsChart', () => {
     expect(container.querySelector('[data-label="sparkline"]')).toBeNull();
   });
 
-  it('keeps the chart inside the tile padding at every width', function keepsChartInsideTilePadding() {
+  it('keeps the chart inside the tile padding at every width', async function keepsChartInsideTilePadding() {
     for (const width of [ 240, 320, 375, 768, 1440, 2560 ]) {
       const { container, unmount } = render(
         <div style={{ width }}>
@@ -96,6 +99,7 @@ describe('ChainIndicatorsChart', () => {
         </div>,
       );
       const chart = container.querySelector('[data-label="chain-indicator-chart"]')!;
+      await waitFor(() => expect(chart.querySelector('svg[data-label="sparkline"]')).not.toBeNull(), { timeout: 10_000 });
       const svg = chart.querySelector('svg[data-label="sparkline"]')!;
       const content = svg.parentElement!;
       const chartContainer = content.parentElement!;

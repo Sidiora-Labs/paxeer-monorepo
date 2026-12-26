@@ -12,7 +12,9 @@ let allowNavigation = () => true;
 
 vi.mock('next/router', () => ({
   useRouter: () => ({
-    beforePopState: (guard: () => boolean) => { allowNavigation = guard; },
+    beforePopState: (guard: () => boolean) => {
+      allowNavigation = guard;
+    },
   }),
 }));
 
@@ -21,6 +23,19 @@ vi.mock('lib/api/useApiQuery', () => ({
     data: resource === 'general:contract' ? { name: 'Vault' } : { svg: btoa('<svg/>') },
   }),
 }));
+
+it('opens the full-screen diagram without a backdrop that can intercept the next click', async() => {
+  const original = window.history.state;
+  const { getByRole, findByRole, unmount } = render(<Sol2UmlDiagram addressHash="0x1"/>);
+  try {
+    fireEvent.click(getByRole('button', { name: /UML diagram/ }));
+    await findByRole('dialog');
+    expect(document.querySelector('[data-scope="dialog"][data-part="backdrop"]')).toBeNull();
+  } finally {
+    unmount();
+    window.history.replaceState(original, '');
+  }
+});
 
 it('keeps viewer history out of the page router and releases it when closed', () => {
   const { getByRole, unmount } = render(<Sol2UmlDiagram addressHash="0x1"/>);

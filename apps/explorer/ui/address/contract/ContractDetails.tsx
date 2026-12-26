@@ -17,6 +17,7 @@ import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 
 import ContractDetailsAlerts from './alerts/ContractDetailsAlerts';
+import useRetiredContract from './alerts/useRetiredContract';
 import ContractSourceAddressSelector from './ContractSourceAddressSelector';
 import ContractDetailsInfo from './info/ContractDetailsInfo';
 import ContractDetailsInfoCreator from './info/ContractDetailsInfoCreator';
@@ -36,6 +37,14 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
   const router = useRouter();
   const sourceAddress = getQueryParamString(router.query.source_address);
   const multichainContext = useMultichainContext();
+  const mainContract = mainContractQuery.isPlaceholderData ? undefined : mainContractQuery.data;
+  const retiredContract = useRetiredContract({
+    addressHash: addressData.hash,
+    deployedBytecode: mainContract?.deployed_bytecode,
+    isChangedBytecode: Boolean(mainContract?.is_changed_bytecode),
+    channel,
+  });
+  const { isRetired } = retiredContract;
 
   const sourceItems: Array<AddressImplementation> = React.useMemo(() => {
     const currentAddressDefaultName = addressData?.proxy_type === 'eip7702' ? 'Current address' : 'Current contract';
@@ -50,13 +59,12 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
     ];
   }, [ addressData ]);
 
-  const [ selectedItem, setSelectedItem ] = React.useState<AddressImplementation | undefined>(undefined);
-
-  React.useEffect(() => {
-    if (!mainContractQuery.isPlaceholderData) {
-      setSelectedItem(sourceItems.find((item) => item.address_hash === sourceAddress) || sourceItems[0]);
-    }
-  }, [ mainContractQuery.isPlaceholderData, sourceAddress, sourceItems ]);
+  const [ selection, setSelection ] = React.useState<{ contract: string; source: string; selected: string }>();
+  const selectedHash = selection?.contract === addressData.hash && selection.source === sourceAddress ? selection.selected : sourceAddress;
+  const selectedItem = sourceItems.find((item) => item.address_hash.toLowerCase() === selectedHash.toLowerCase()) || sourceItems[0];
+  const handleItemSelect = React.useCallback((item: AddressImplementation) => {
+    setSelection({ contract: addressData.hash, source: sourceAddress, selected: item.address_hash });
+  }, [ addressData.hash, sourceAddress ]);
 
   const contractQuery = useApiQuery('general:contract', {
     pathParams: { hash: selectedItem?.address_hash },
@@ -68,7 +76,10 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
   });
   const { data, isPlaceholderData, isError } = selectedItem?.address_hash !== addressData.hash ? contractQuery : mainContractQuery;
 
-  const tabs = useContractDetailsTabs({ data, isLoading: isPlaceholderData, addressData, sourceAddress: selectedItem?.address_hash });
+  // Keep the skeleton until the notice and implementation rows above the source are settled.
+  const isMainLoading = mainContractQuery.isPlaceholderData || retiredContract.isLoading;
+  const isLoading = isPlaceholderData || retiredContract.isLoading;
+  const tabs = useContractDetailsTabs({ data, isLoading, isRetired, addressData, sourceAddress: selectedItem?.address_hash });
 
   if (isError) {
     return <DataFetchAlert/>;
@@ -76,11 +87,11 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
 
   const addressSelector = sourceItems.length > 1 && selectedItem ? (
     <ContractSourceAddressSelector
-      isLoading={ mainContractQuery.isPlaceholderData }
+      isLoading={ isMainLoading }
       label="Source code"
       items={ sourceItems }
       selectedItem={ selectedItem }
-      onItemSelect={ setSelectedItem }
+      onItemSelect={ handleItemSelect }
       mr={{ lg: 8 }}
     />
   ) : null;
@@ -89,15 +100,17 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
     <>
       <ContractDetailsAlerts
         data={ mainContractQuery.data }
-        isLoading={ mainContractQuery.isPlaceholderData }
+        isLoading={ isMainLoading }
         addressData={ addressData }
         channel={ channel }
+        isRetired={ isRetired }
       />
       { mainContractQuery.data?.is_verified && (
         <ContractDetailsInfo
           data={ mainContractQuery.data }
-          isLoading={ mainContractQuery.isPlaceholderData }
+          isLoading={ isMainLoading }
           addressData={ addressData }
+          isRetired={ isRetired }
         />
       ) }
       { !mainContractQuery.data?.is_verified && multichainContext && (
@@ -107,10 +120,10 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
               addressHash={ addressData.creator_address_hash }
               txHash={ addressData.creation_transaction_hash }
               creationStatus={ addressData.creation_status }
-              isLoading={ mainContractQuery.isPlaceholderData }
+              isLoading={ isMainLoading }
             />
           ) }
-          { addressData.implementations && addressData.implementations.length > 0 && !mainContractQuery.isPlaceholderData && (
+          { !isRetired && addressData.implementations && addressData.implementations.length > 0 && !isMainLoading && (
             <ContractDetailsInfoImplementations
               implementations={ addressData.implementations }
               proxyType={ addressData.proxy_type }
@@ -120,7 +133,7 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
       ) }
       <RoutedTabs
         tabs={ tabs }
-        isLoading={ isPlaceholderData }
+        isLoading={ isLoading }
         variant="segmented"
         size="sm"
         leftSlot={ addressSelector }

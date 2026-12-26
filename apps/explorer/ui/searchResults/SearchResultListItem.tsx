@@ -352,7 +352,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
             <Link
               data-touch-inline
               css={{ '--touch-line-size': '1lh' }}
-              href={ data.address_hash ?
+              href={ data.address_hash && data.ens_info.protocol?.id !== 'pax' ?
                 route({ pathname: '/address/[hash]', query: { hash: data.address_hash } }) :
                 route({ pathname: '/name-services/domains/[name]', query: { name: data.ens_info.name } })
               }
@@ -364,7 +364,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
             >
               <Box
                 dangerouslySetInnerHTML={{ __html: highlightText(data.ens_info.name, searchTerm) }}
-                whiteSpace="nowrap"
+                whiteSpace="normal" overflowWrap="anywhere"
                 overflow="hidden"
                 textOverflow="ellipsis"
               />
@@ -491,7 +491,8 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
           null;
       }
       case 'ens_domain': {
-        const expiresText = data.ens_info?.expiry_date ? ` expires ${ dayjs(data.ens_info.expiry_date).fromNow() }` : '';
+        const expiry = data.ens_info.expiry_date ? ` expires ${ dayjs(data.ens_info.expiry_date).fromNow() }` : '';
+        const expiresText = data.ens_info.protocol?.id === 'pax' ? 'Active' : expiry;
         const hash = data.filecoin_robust_address || (addressFormat === 'bech32' && data.address_hash ? toBech32Address(data.address_hash) : data.address_hash);
 
         return (

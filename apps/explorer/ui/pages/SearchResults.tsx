@@ -9,6 +9,7 @@ import type { SearchResultItem } from 'types/client/search';
 import config from 'configs/app';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import removeQueryParam from 'lib/router/removeQueryParam';
+import { withoutUnverifiedNames } from 'lib/search/paxNames';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import * as regexp from 'toolkit/utils/regexp';
 import useMarketplaceApps from 'ui/marketplace/useMarketplaceApps';
@@ -26,6 +27,7 @@ import HeaderAlert from 'ui/snippets/header/HeaderAlert';
 import HeaderDesktop from 'ui/snippets/header/HeaderDesktop';
 import HeaderMobile from 'ui/snippets/header/HeaderMobile';
 import SearchBarSuggestBlockCountdown from 'ui/snippets/searchBar/SearchBarSuggest/SearchBarSuggestBlockCountdown';
+import useNameSearch from 'ui/snippets/searchBar/useNameSearch';
 import useSearchQuery from 'ui/snippets/searchBar/useSearchQuery';
 
 const nameServicesFeature = config.features.nameServices;
@@ -45,6 +47,7 @@ const SearchResultsPageContent = () => {
   const { data, isError, isPlaceholderData, pagination } = query;
   const [ showContent, setShowContent ] = React.useState(!withRedirectCheck);
 
+  const names = useNameSearch(debouncedSearchTerm, pagination.page === 1);
   const marketplaceApps = useMarketplaceApps(debouncedSearchTerm);
 
   const handleNavigateToResults = React.useCallback((searchTerm: string) => {
@@ -115,7 +118,7 @@ const SearchResultsPageContent = () => {
   const isInitialContentReady = useInitialLoadingReady(isLoading);
 
   const displayedItems: Array<SearchResultItem | SearchResultAppItem> = React.useMemo(() => {
-    const apiData = (data?.items || []).filter((item) => {
+    const apiData = withoutUnverifiedNames(data?.items || []).filter((item) => {
       if (!SEARCH_RESULT_TYPES[item.type]) {
         return false;
       }
@@ -157,9 +160,11 @@ const SearchResultsPageContent = () => {
         zetaChainCCTXQuery.data ?
           zetaChainCCTXQuery.data.items.map((item) => ({ type: 'zetaChainCCTX' as const, cctx: item })) : []),
       futureBlockItem,
+      ...names.items,
       ...apiData,
     ].filter(Boolean);
   }, [
+    names.items,
     data?.items,
     data?.next_page_params,
     isPlaceholderData,
@@ -173,21 +178,33 @@ const SearchResultsPageContent = () => {
   const fallback = regexp.BLOCK_HEIGHT.test(debouncedSearchTerm) ? <SearchBarSuggestBlockCountdown blockHeight={ debouncedSearchTerm }/> :
     'Check the spelling or try a different address, transaction hash, block or token.';
 
-  const content = !hasQuery ? (
-    <EmptyState title="Start a search" description="Enter an address, transaction hash, block or token in the search bar."/>
-  ) : displayedItems.length ? (
-    <SearchResultsTable
-      key={ debouncedSearchTerm }
-      items={ displayedItems }
-      searchTerm={ debouncedSearchTerm }
-      pagination={ pagination }
-      isLoading={ isLoading }
-    />
-  ) : (
-    <TableCard summary="Found 0 matching results" pagination={ pagination.isVisible ? pagination : undefined }>
-      <EmptyState description={ externalSearchItem ? <ExternalSearchItem item={ externalSearchItem }/> : fallback }/>
-    </TableCard>
-  );
+  const content = (() => {
+    if (!hasQuery) {
+      return <EmptyState title="Start a search" description="Enter an address, transaction hash, block or token in the search bar."/>;
+    }
+    if (displayedItems.length) {
+      return (
+        <SearchResultsTable
+          key={ debouncedSearchTerm }
+          items={ displayedItems }
+          searchTerm={ debouncedSearchTerm }
+          pagination={ pagination }
+          isLoading={ isLoading }
+        />
+      );
+    }
+    if (names.loading) {
+      return <ContentLoader text="Searching names..."/>;
+    }
+    if (names.unavailable) {
+      return <p role="alert">Name service is temporarily unavailable.</p>;
+    }
+    return (
+      <TableCard summary="Found 0 matching results" pagination={ pagination.isVisible ? pagination : undefined }>
+        <EmptyState description={ externalSearchItem ? <ExternalSearchItem item={ externalSearchItem }/> : fallback }/>
+      </TableCard>
+    );
+  })();
 
   const renderSearchBar = React.useCallback(() => {
     return (

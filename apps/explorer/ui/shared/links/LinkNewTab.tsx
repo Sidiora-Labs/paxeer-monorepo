@@ -26,7 +26,7 @@ const LinkNewTab = ({ className, label, href }: Props) => {
         borderRadius={ 0 }
       >
         <Link href={ href } external noIcon>
-          <IconSvg name="open-link"/>
+          <IconSvg name="open-link" boxSize={ 5 }/>
         </Link>
       </IconButton>
     </Tooltip>

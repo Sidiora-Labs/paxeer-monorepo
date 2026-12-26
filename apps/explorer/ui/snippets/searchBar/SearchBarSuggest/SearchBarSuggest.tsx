@@ -12,6 +12,7 @@ import type { ResourceError } from 'lib/api/resources';
 import { useSettingsContext } from 'lib/contexts/settings';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import type { ExternalSearchItem as ExternalSearchItemType } from 'lib/search/externalSearch';
+import { paxNames, withoutUnverifiedNames } from 'lib/search/paxNames';
 import { Button } from 'toolkit/chakra/button';
 import AdaptiveTabs from 'toolkit/components/AdaptiveTabs/AdaptiveTabs';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
@@ -23,6 +24,7 @@ import type { ApiCategory, Category, ItemsCategoriesMap } from 'ui/shared/search
 import { getItemCategory, searchCategories } from 'ui/shared/search/utils';
 
 import type { Filter } from '../SearchFilter';
+import useNameSearch from '../useNameSearch';
 import type { useSearchAssistant } from '../useSearchQuery';
 import SearchBarSuggestApp from './SearchBarSuggestApp';
 import SearchBarSuggestBlockCountdown from './SearchBarSuggestBlockCountdown';
@@ -33,7 +35,7 @@ const FILTER_LABELS: Partial<Record<Filter, string>> = { metadata_tag: 'NAME TAG
 const TABS_HEIGHT = 52;
 const PROMPT_ORDER: Array<Category> = [ 'transaction', 'address', 'block', 'token', 'app' ];
 const PROMPT_CATEGORY: Partial<Record<Category, ApiCategory>> = {
-  nft: 'token', confidential_token: 'token', public_tag: 'address', domain: 'address', cluster: 'address',
+  nft: 'token', confidential_token: 'token', public_tag: 'address', cluster: 'address',
   user_operation: 'transaction', tac_operation: 'transaction',
 };
 const PROMPT_LABELS: Partial<Record<Category, string>> = {
@@ -55,6 +57,7 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
 
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
   const marketplaceApps = useMarketplaceApps(searchTerm);
+  const names = useNameSearch(searchTerm, filter === 'all' && (!category || category === 'domain'));
   const settingsContext = useSettingsContext();
 
   const categoriesRefs = React.useRef(new Map<Category, HTMLParagraphElement>());
@@ -112,7 +115,8 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
 
     const map: Partial<ItemsCategoriesMap> = {};
 
-    query.data?.forEach(item => {
+    const items = [ ...names.items, ...withoutUnverifiedNames(query.data ?? []) ];
+    items.forEach(item => {
       const itemCategory = getItemCategory(item) as ApiCategory;
       if (filter === 'metadata_tag' && item.type !== 'metadata_tag') return;
       if (filter === 'address' && item.type !== 'address' && item.type !== 'contract') return;
@@ -147,7 +151,7 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
     }
 
     return map;
-  }, [ query.data, marketplaceApps.displayedApps, searchTerm, zetaChainCCTXQuery.data?.items, category, filter ]);
+  }, [ names.items, query.data, marketplaceApps.displayedApps, searchTerm, zetaChainCCTXQuery.data?.items, category, filter ]);
 
   React.useEffect(() => {
     const resultCategories = visibleCategories.filter(cat => itemsGroups[cat.id]);
@@ -198,6 +202,12 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
     const resultCategories = visibleCategories.filter(cat => itemsGroups[cat.id]);
 
     if (resultCategories.length === 0 && !externalSearchItem) {
+      if (names.loading) {
+        return <ContentLoader text="Searching names..."/>;
+      }
+      if (names.unavailable) {
+        return <Text>Name service is temporarily unavailable.</Text>;
+      }
       if (filter === 'all' && regexp.BLOCK_HEIGHT.test(searchTerm)) {
         return (
           <SearchBarSuggestBlockCountdown
@@ -208,7 +218,7 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
         );
       }
 
-      return showAssistant ? null : <Text>No results found.</Text>;
+      return showAssistant && !paxNames ? null : <Text>No results found.</Text>;
     }
 
     return (
@@ -325,6 +335,7 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
             w="100%"
             justifyContent="flex-start"
             whiteSpace="normal"
+            overflowWrap="anywhere"
             height="auto"
             minH={ 11 }
             px={ 0 }

@@ -12,6 +12,7 @@ import fetchApi from 'nextjs/utils/fetchApi';
 import config from 'configs/app';
 import MultichainStats from 'ui/multichain/stats/MultichainStats';
 import Stats from 'ui/pages/Stats';
+import { isPaxscanStats } from 'ui/stats/useStatsService';
 
 export function StatsPageContent() {
   return (
@@ -42,7 +43,9 @@ export const getServerSideProps: GetServerSideProps<Props> = async(ctx) => {
   }
 
   const client = new QueryClient();
-  await Promise.all(([ 'stats:lines', 'stats:counters', 'general:stats', 'general:homepage_blocks' ] as const).map(async(resource) => {
+  const resources = isPaxscanStats ? [ 'general:stats', 'general:homepage_blocks' ] as const :
+    [ 'stats:lines', 'stats:counters', 'general:stats', 'general:homepage_blocks' ] as const;
+  await Promise.all(resources.map(async(resource) => {
     const data = await fetchApi({ resource });
     if (data !== undefined) {
       client.setQueryData([ resource ], data);

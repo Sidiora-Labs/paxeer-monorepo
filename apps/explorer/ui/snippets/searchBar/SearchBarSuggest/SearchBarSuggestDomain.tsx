@@ -27,7 +27,7 @@ const SearchBarSuggestDomain = ({ data, searchTerm, addressFormat }: ItemsProps<
     <Text
       fontWeight="bold"
       overflow="hidden"
-      whiteSpace="nowrap"
+      whiteSpace="normal" overflowWrap="anywhere"
       textOverflow="ellipsis"
     >
       <span dangerouslySetInnerHTML={{ __html: highlightText(data.ens_info.name, searchTerm) }}/>
@@ -56,7 +56,8 @@ const SearchBarSuggestDomain = ({ data, searchTerm, addressFormat }: ItemsProps<
 
   const namesCount = 'names_count' in data.ens_info ? data.ens_info.names_count : 0;
 
-  const expiresText = data.ens_info?.expiry_date ? ` expires ${ dayjs(data.ens_info.expiry_date).fromNow() }` : '';
+  const expiry = data.ens_info.expiry_date ? ` expires ${ dayjs(data.ens_info.expiry_date).fromNow() }` : '';
+  const expiresText = data.ens_info.protocol?.id === 'pax' ? 'Active' : expiry;
   const ensNamesCount = namesCount > 39 ? '40+' : `+${ namesCount - 1 }`;
   const additionalInfo = (
     <Text color="text.secondary" textAlign="inherit">

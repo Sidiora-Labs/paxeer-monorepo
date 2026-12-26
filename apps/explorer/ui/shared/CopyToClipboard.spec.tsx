@@ -41,6 +41,18 @@ describe('CopyToClipboard', () => {
     expect(button?.querySelector('use')?.getAttribute('href')?.endsWith('#copy')).toBe(true);
   });
 
+  it('keeps a compact copy icon at the requested size inside the touch target', () => {
+    const { container } = render(
+      <Provider>
+        <CopyToClipboard text="0x01" boxSize={ 4 }/>
+      </Provider>,
+    );
+
+    const icon = window.getComputedStyle(container.querySelector('[aria-label="copy"] svg')!);
+    expect(icon.width).toBe('var(--chakra-sizes-4)');
+    expect(icon.height).toBe('var(--chakra-sizes-4)');
+  });
+
   it('carries the link icon when it copies a link', () => {
     const { container } = render(
       <Provider>

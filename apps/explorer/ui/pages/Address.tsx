@@ -21,11 +21,11 @@ import useIsSafeAddress from 'lib/hooks/useIsSafeAddress';
 import getNetworkValidationActionText from 'lib/networks/getNetworkValidationActionText';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import useEtherscanRedirects from 'lib/router/useEtherscanRedirects';
+import { paxNames, legacyNamesEnabled } from 'lib/search/paxNames';
 import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 import useFetchXStarScore from 'lib/xStarScore/useFetchXStarScore';
 import { ADDRESS_TABS_COUNTERS } from 'stubs/address';
-import { CONTRACT_CODE_UNVERIFIED } from 'stubs/contract';
 import { USER_OPS_ACCOUNT } from 'stubs/userOps';
 import { Badge } from 'toolkit/chakra/badge';
 import { Button } from 'toolkit/chakra/button';
@@ -54,7 +54,8 @@ import AddressTxs, { ADDRESS_TXS_TAB_IDS } from 'ui/address/AddressTxs';
 import AddressUserOps from 'ui/address/AddressUserOps';
 import AddressWithdrawals from 'ui/address/AddressWithdrawals';
 import AddressClusters from 'ui/address/clusters/AddressClusters';
-import { CONTRACT_TAB_IDS, getVerifiedTwin } from 'ui/address/contract/utils';
+import useContractPage from 'ui/address/contract/useContractPage';
+import { CONTRACT_TAB_IDS } from 'ui/address/contract/utils';
 import AddressAlerts from 'ui/address/details/AddressAlerts';
 import AddressFavoriteButton from 'ui/address/details/AddressFavoriteButton';
 import AddressQrCode from 'ui/address/details/AddressQrCode';
@@ -100,17 +101,25 @@ const AddressPageContent = () => {
   useEtherscanRedirects();
 
   const areQueriesEnabled = !checkDomainName && !checkAddressFormat;
-  const addressQuery = useAddressQuery({ hash, isEnabled: areQueriesEnabled });
-  const contractQuery = useApiQuery('general:contract', {
-    pathParams: { hash: addressQuery.data?.hash },
-    queryOptions: {
-      enabled: areQueriesEnabled && !addressQuery.isPlaceholderData && Boolean(addressQuery.data?.is_contract && !addressQuery.data.is_verified),
-      retry: false,
-      placeholderData: CONTRACT_CODE_UNVERIFIED,
-      refetchOnMount: false,
-    },
+  const account = useAddressQuery({ hash, isEnabled: areQueriesEnabled });
+  const namesEnabled = Boolean(hash) && areQueriesEnabled && nameServicesFeature.isEnabled && nameServicesFeature.ens.isEnabled;
+  const reverse = useApiQuery('bens:address_domain', {
+    pathParams: { address: hash },
+    queryParams: { protocols: [ 'pax' ] },
+    queryOptions: { enabled: namesEnabled && paxNames, gcTime: 0 },
   });
-  const twin = !addressQuery.data?.is_verified && getVerifiedTwin(contractQuery.data);
+  const primary = reverse.isSuccess && !reverse.isFetching ? reverse.data.domain : undefined;
+  const confirmed = primary?.protocol?.id === 'pax' && primary.resolved_address?.hash.toLowerCase() === hash.toLowerCase() ?
+    primary : undefined;
+
+  // The general address response may still have the previous holder's name.
+  const addressQuery = React.useMemo(() => account.data && !legacyNamesEnabled ? {
+    ...account,
+    data: { ...account.data, ens_domain_name: confirmed?.name ?? null },
+  } : account, [ account, confirmed ]);
+  const { addressData, contractQuery, twin, hideProxy } = useContractPage(
+    hash, getQueryParamString(router.query.tab), areQueriesEnabled, addressQuery.isPlaceholderData ? undefined : addressQuery.data,
+  );
   useIncipioPools();
   const registryEntry = getRegistryEntry(hash, Boolean(addressQuery.data?.is_contract));
   const poolLabel = getIncipioPoolLabel(hash);
@@ -171,12 +180,13 @@ const AddressPageContent = () => {
       order: 'ASC',
     },
     queryOptions: {
-      enabled: Boolean(hash) && nameServicesFeature.isEnabled && nameServicesFeature.ens.isEnabled,
+      enabled: namesEnabled,
+      gcTime: 0,
     },
   });
-  const addressMainDomain = !addressQuery.isPlaceholderData ?
+  const addressMainDomain = confirmed ?? (!addressQuery.isPlaceholderData ?
     addressEnsDomainsQuery.data?.items.find((domain) => domain.name === addressQuery.data?.ens_domain_name) :
-    undefined;
+    undefined);
 
   const addressClustersQuery = useAddressClusters(hash, areQueriesEnabled);
 
@@ -275,7 +285,7 @@ const AddressPageContent = () => {
         title: () => {
           const tabName = addressQuery.data.proxy_type === 'eip7702' ? 'Code' : 'Contract';
 
-          if (addressQuery.data.is_verified || twin) {
+          if (!hideProxy && (addressQuery.data.is_verified || twin)) {
             return (
               <>
                 <span>{ tabName }</span>
@@ -289,8 +299,8 @@ const AddressPageContent = () => {
         component: (
           <AddressContract
             inCard
-            addressData={ addressQuery.data }
-            mainContractQuery={ addressQuery.data?.is_verified ? undefined : contractQuery }
+            addressData={ addressData }
+            mainContractQuery={ contractQuery }
             isLoading={ isTabsLoading }
             hasMudTab={ Boolean(config.features.mudFramework.isEnabled && mudTablesCountQuery.data && mudTablesCountQuery.data > 0) }
           />
@@ -378,8 +388,10 @@ const AddressPageContent = () => {
     ].filter(Boolean);
   }, [
     addressQuery,
+    addressData,
     contractQuery,
     twin,
+    hideProxy,
     addressTabsCountersQuery.data,
     counters,
     userOpsAccountQuery.data,
@@ -466,10 +478,10 @@ const AddressPageContent = () => {
       config.features.validators.isEnabled && addressQuery.data?.has_validated_blocks ?
         { slug: 'validator', name: 'Validator', tagType: 'custom' as const, ordinal: PREDEFINED_TAG_PRIORITY } :
         undefined,
-      addressQuery.data?.implementations?.length && addressQuery.data?.proxy_type !== 'eip7702' ?
+      addressData?.implementations?.length && addressData?.proxy_type !== 'eip7702' ?
         { slug: 'proxy', name: 'Proxy', tagType: 'custom' as const, ordinal: PREDEFINED_TAG_PRIORITY } :
         undefined,
-      addressQuery.data?.implementations?.length && addressQuery.data?.proxy_type === 'eip7702' ?
+      addressData?.implementations?.length && addressData?.proxy_type === 'eip7702' ?
         { slug: 'eip7702', name: 'EOA+code', tagType: 'custom' as const, ordinal: PREDEFINED_TAG_PRIORITY } :
         undefined,
       addressQuery.data?.token ? { slug: 'token', name: 'Token', tagType: 'custom' as const, ordinal: PREDEFINED_TAG_PRIORITY } : undefined,
@@ -517,6 +529,7 @@ const AddressPageContent = () => {
     hash,
     registryEntry,
     registryTag,
+    addressData,
     isSafeAddress,
     userOpsAccountQuery.data,
     mudTablesCountQuery.data,
@@ -532,7 +545,6 @@ const AddressPageContent = () => {
       isLoading={
         isLoading ||
         (config.features.userOps.isEnabled && userOpsAccountQuery.isPlaceholderData) ||
-        (config.features.addressMetadata.isEnabled && addressMetadataQuery.isPending) ||
         (addressProfileAPIFeature.isEnabled && userPropfileApiQuery.isPending) ||
         (xScoreFeature.isEnabled && xStarQuery.isPlaceholderData)
       }
@@ -587,8 +599,6 @@ const AddressPageContent = () => {
             <AddressMultichainInfoButton loading={ isLoading } addressData={ addressQuery.data }/>
             { !isLoading && addressQuery.data?.is_contract && addressQuery.data?.is_verified && config.UI.views.address.solidityscanEnabled &&
               <SolidityscanReport hash={ hash }/> }
-            { !isLoading && nameServicesFeature.isEnabled && nameServicesFeature.ens.isEnabled &&
-              <AddressEnsDomains query={ addressEnsDomainsQuery } addressHash={ hash } mainDomainName={ addressQuery.data?.ens_domain_name }/> }
             { !isLoading && nameServicesFeature.isEnabled && nameServicesFeature.clusters.isEnabled &&
               <AddressClusters query={ addressClustersQuery } addressHash={ hash }/> }
             <NetworkExplorers type="address" pathParam={ hash }/>
@@ -615,7 +625,14 @@ const AddressPageContent = () => {
           iconWidth={ registryEntry ? 'auto' : undefined }
           icon={ registryEntry ? (
             <Box bg="#0E1A17" borderRadius="10px" px="14px" py="8px" h="56px" display="flex" alignItems="center">
-              <Image src={ registryEntry.logo.full ?? registryEntry.logo.mark } alt={ `${ registryEntry.entity } logo` } h="40px" w="auto" maxW="none"/>
+              <Image
+                src={ registryEntry.logo.full ?? registryEntry.logo.mark }
+                alt={ `${ registryEntry.entity } logo` }
+                h="40px"
+                w={ registryEntry.logo.full ? 'auto' : '40px' }
+                objectFit="contain"
+                maxW="none"
+              />
             </Box>
           ) : <AddressIdenticon size={ 28 } hash={ checkSummedHash }/> }
           subject={ (
@@ -641,20 +658,24 @@ const AddressPageContent = () => {
       </Box>
       <Box my={ 4 }>
         <ChipsRow actions={ actions }>
-          { addressQuery.data?.is_verified && !isLoading && <Badge colorPalette="green">Verified</Badge> }
           { twin && !isLoading && <Badge colorPalette="green">Verified by code match</Badge> }
-          { addressEnsDomainsQuery.isError && <Box role="status">Name service unavailable.</Box> }
+          { !hideProxy && addressQuery.data?.is_verified && !isLoading && <Badge colorPalette="green">Verified</Badge> }
+          { (addressEnsDomainsQuery.isError || (reverse.isError && reverse.error.status !== 404)) && (
+            <Box role="status">Name service unavailable.</Box>
+          ) }
           { addressQuery.data?.name && !isLoading &&
             (!registryEntry || !isRegistryName(registryEntry, addressQuery.data.name)) &&
             <Badge maxW="100%">{ addressQuery.data.name }</Badge> }
           { addressQuery.data?.ens_domain_name && (
             <EnsEntity
               domain={ addressQuery.data?.ens_domain_name }
-              protocol={ !addressEnsDomainsQuery.isPending ? addressMainDomain?.protocol : null }
+              protocol={ addressMainDomain?.protocol }
               variant="subheading"
               maxW="var(--chakra-spacing-75)"
             />
           ) }
+          { !isLoading && nameServicesFeature.isEnabled && nameServicesFeature.ens.isEnabled &&
+            <AddressEnsDomains query={ addressEnsDomainsQuery } addressHash={ hash } mainDomainName={ addressQuery.data?.ens_domain_name }/> }
           { poolLabel && (
             <Link href={ `https://launchpad.paxeer.app/coin/${ poolLabel.tokenAddress }` } external>
               View on incipio
@@ -667,8 +688,9 @@ const AddressPageContent = () => {
         <AddressAlerts tags={ addressMetadataQuery.data?.addresses?.[hash.toLowerCase()]?.tags }/> }
       { config.features.metasuites.isEnabled && <Box display="none" id="meta-suites__address" data-ready={ !isLoading }/> }
       <AddressDetails
-        verifiedTwin={ twin || undefined }
         addressQuery={ addressQuery }
+        verifiedTwin={ twin }
+        hideProxy={ hideProxy }
         countersQuery={ countersQuery }
         isLoading={ isLoading }
         nameTags={ tags.filter(tag => [ 'name', 'private_tag', 'watchlist' ].includes(tag.tagType)) }

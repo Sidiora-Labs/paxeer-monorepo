@@ -7,7 +7,9 @@ import type { EnsDomainLookupFiltersOptions, EnsLookupSorting } from 'types/api/
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import useDebounce from 'lib/hooks/useDebounce';
+import useIsMobile from 'lib/hooks/useIsMobile';
 import getQueryParamString from 'lib/router/getQueryParamString';
+import { isNameFragment, matchNames } from 'lib/search/paxNames';
 import { ENS_DOMAIN } from 'stubs/ENS';
 import { generateListStub } from 'stubs/utils';
 import { ADDRESS_REGEXP } from 'toolkit/utils/regexp';
@@ -27,6 +29,7 @@ const availableProtocols = feature.isEnabled && feature.ens.isEnabled ? feature.
 
 const NameDomains = () => {
   const router = useRouter();
+  const isMobile = useIsMobile();
 
   const q = getQueryParamString(router.query.name) || getQueryParamString(router.query.address);
   const ownedBy = getQueryParamString(router.query.owned_by);
@@ -48,9 +51,10 @@ const NameDomains = () => {
     return [];
   })();
 
+  const defaultAddressFilters = ADDRESS_REGEXP.test(q) && !ownedBy && !resolvedTo;
   const initialFilters: EnsDomainLookupFiltersOptions = [
-    ownedBy === 'true' ? 'owned_by' as const : undefined,
-    resolvedTo === 'true' ? 'resolved_to' as const : undefined,
+    defaultAddressFilters || ownedBy === 'true' ? 'owned_by' as const : undefined,
+    defaultAddressFilters || resolvedTo === 'true' ? 'resolved_to' as const : undefined,
     onlyActive === 'false' ? 'with_inactive' as const : undefined,
   ].filter(Boolean);
   const initialSort = getSortValueFromQuery<Sort>(router.query, SORT_OPTIONS);
@@ -60,7 +64,7 @@ const NameDomains = () => {
   const [ sort, setSort ] = React.useState<Sort>(initialSort ?? 'default');
   const [ protocolsFilter, setProtocolsFilter ] = React.useState<Array<string>>(protocols);
 
-  const debouncedSearchTerm = useDebounce(searchTerm, 300);
+  const debouncedSearchTerm = useDebounce(searchTerm.trim(), 300);
   const isAddressSearch = React.useMemo(() => ADDRESS_REGEXP.test(debouncedSearchTerm), [ debouncedSearchTerm ]);
   const sortParams = getSortParamsFromValue<Sort, EnsLookupSorting['sort'], EnsLookupSorting['order']>(sort);
 
@@ -76,85 +80,77 @@ const NameDomains = () => {
     sorting: sortParams,
     options: {
       enabled: isAddressSearch,
-      placeholderData: generateListStub<'bens:addresses_lookup'>(ENS_DOMAIN, 50, { next_page_params: undefined }),
+      staleTime: 0,
+      gcTime: 0,
+      placeholderData: generateListStub<'bens:addresses_lookup'>(ENS_DOMAIN, 3, { next_page_params: undefined }),
     },
   });
 
   const domainsLookupQuery = useQueryWithPages({
     resourceName: 'bens:domains_lookup',
     filters: {
-      name: debouncedSearchTerm,
+      name: isNameFragment(debouncedSearchTerm) ? '' : debouncedSearchTerm,
       only_active: !filterValue.includes('with_inactive'),
       protocols: protocolsFilter.length > 0 ? protocolsFilter : availableProtocols,
     },
     sorting: sortParams,
     options: {
       enabled: !isAddressSearch,
-      placeholderData: generateListStub<'bens:domains_lookup'>(ENS_DOMAIN, 50, { next_page_params: undefined }),
+      staleTime: 0,
+      gcTime: 0,
+      placeholderData: generateListStub<'bens:domains_lookup'>(ENS_DOMAIN, 3, { next_page_params: undefined }),
     },
   });
 
   const protocolsQuery = useApiQuery('bens:protocols');
 
   const query = isAddressSearch ? addressesLookupQuery : domainsLookupQuery;
-  const { data, isError, isPlaceholderData: isLoading, onFilterChange, onSortingChange } = query;
+  const { isPlaceholderData: isLoading, onFilterChange, onSortingChange } = query;
+  const missing = query.error?.status === 404 && Boolean(debouncedSearchTerm);
+  const page = missing ? undefined : query.data;
+  const data = page && !isLoading && !isAddressSearch && isNameFragment(debouncedSearchTerm) ?
+    { ...page, items: matchNames(page.items, debouncedSearchTerm) } : page;
+  const isError = query.isError && !missing;
 
-  React.useEffect(() => {
-    const hasInactiveFilter = filterValue.some((value) => value === 'with_inactive');
-    if (isAddressSearch) {
-      setFilterValue([ 'owned_by' as const, 'resolved_to' as const, hasInactiveFilter ? 'with_inactive' as const : undefined ].filter(Boolean));
-      onFilterChange<'bens:addresses_lookup'>({
-        address: debouncedSearchTerm,
-        resolved_to: true,
-        owned_by: true,
-        only_active: !hasInactiveFilter,
-        protocols: protocolsFilter,
-      });
-    } else {
-      setFilterValue([ hasInactiveFilter ? 'with_inactive' as const : undefined ].filter(Boolean));
-      onFilterChange<'bens:domains_lookup'>({
-        name: debouncedSearchTerm,
-        only_active: !hasInactiveFilter,
-        protocols: protocolsFilter,
-      });
-    }
-  // should run only the type of search changes
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ isAddressSearch ]);
+  const handleSortChange = React.useCallback((value: Sort) => {
+    setSort(value);
+    onSortingChange(getSortParamsFromValue(value));
+  }, [ onSortingChange ]);
 
   const handleSortToggle = React.useCallback((field: SortField) => {
-    if (isLoading) {
-      return;
+    if (!isLoading && field) {
+      handleSortChange(getNextSortValue(field)(sort));
     }
-
-    if (field) {
-      setSort((prevValue) => {
-        const nextSortValue = getNextSortValue(field)(prevValue);
-        onSortingChange(getSortParamsFromValue(nextSortValue));
-        return nextSortValue;
-      });
-    }
-  }, [ isLoading, onSortingChange ]);
+  }, [ isLoading, sort, handleSortChange ]);
 
   const handleSearchTermChange = React.useCallback((value: string) => {
     setSearchTerm(value);
-    const isAddressSearch = ADDRESS_REGEXP.test(value);
-    if (isAddressSearch) {
-      onFilterChange<'bens:addresses_lookup'>({
-        address: value,
-        resolved_to: filterValue.includes('resolved_to'),
-        owned_by: filterValue.includes('owned_by'),
-        only_active: !filterValue.includes('with_inactive'),
+    const address = ADDRESS_REGEXP.test(value.trim());
+    const inactive = filterValue.includes('with_inactive');
+    if (address) {
+      const owned = !isAddressSearch || filterValue.includes('owned_by');
+      const resolved = !isAddressSearch || filterValue.includes('resolved_to');
+      if (!isAddressSearch) {
+        setFilterValue(inactive ? [ 'owned_by', 'resolved_to', 'with_inactive' ] : [ 'owned_by', 'resolved_to' ]);
+      }
+      addressesLookupQuery.onFilterChange({
+        address: value.trim(),
+        resolved_to: resolved,
+        owned_by: owned,
+        only_active: !inactive,
         protocols: protocolsFilter,
       });
     } else {
-      onFilterChange<'bens:domains_lookup'>({
-        name: value,
-        only_active: !filterValue.includes('with_inactive'),
+      if (isAddressSearch) {
+        setFilterValue(inactive ? [ 'with_inactive' ] : []);
+      }
+      domainsLookupQuery.onFilterChange({
+        name: value.trim(),
+        only_active: !inactive,
         protocols: protocolsFilter,
       });
     }
-  }, [ onFilterChange, filterValue, protocolsFilter ]);
+  }, [ addressesLookupQuery, domainsLookupQuery, filterValue, isAddressSearch, protocolsFilter ]);
 
   const handleFilterValueChange = React.useCallback((value: EnsDomainLookupFiltersOptions) => {
     setFilterValue(value);
@@ -201,26 +197,25 @@ const NameDomains = () => {
   const hasActiveFilters = Boolean(debouncedSearchTerm) || filterValue.length > 0 ||
     (protocolsQuery.data && availableProtocols.length > 1 ? protocolsFilter.length > 0 : false);
 
-  const content = (
-    <>
-      <Box hideFrom="lg">
-        { data?.items.map((item, index) => (
-          <NameDomainsListItem
-            key={ item.id + (isLoading ? index : '') }
-            { ...item }
-            isLoading={ isLoading }
-          />
-        )) }
-      </Box>
-      <Box hideBelow="lg">
-        <NameDomainsTable
-          data={ data }
+  const content = isMobile ? (
+    <Box>
+      { data?.items.map((item, index) => (
+        <NameDomainsListItem
+          key={ item.id + (isLoading ? index : '') }
+          { ...item }
           isLoading={ isLoading }
-          sort={ sort }
-          onSortToggle={ handleSortToggle }
         />
-      </Box>
-    </>
+      )) }
+    </Box>
+  ) : (
+    <Box>
+      <NameDomainsTable
+        data={ data }
+        isLoading={ isLoading }
+        sort={ sort }
+        onSortToggle={ handleSortToggle }
+      />
+    </Box>
   );
 
   const protocolsData = React.useMemo(() => {
@@ -238,7 +233,7 @@ const NameDomains = () => {
       protocolsFilterValue={ protocolsFilter }
       onProtocolsFilterChange={ handleProtocolsFilterChange }
       sort={ sort }
-      onSortChange={ setSort }
+      onSortChange={ handleSortChange }
       isAddressSearch={ isAddressSearch }
       pagination={ query.pagination }
     />
@@ -255,7 +250,7 @@ const NameDomains = () => {
       emptyText="There are no name domains."
       hasActiveFilters={ hasActiveFilters }
       emptyStateProps={{
-        term: 'name domain',
+        term: 'name',
       }}
       actionBar={ actionBar }
     >

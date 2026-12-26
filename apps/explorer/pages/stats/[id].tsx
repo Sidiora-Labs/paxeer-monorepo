@@ -13,8 +13,9 @@ import config from 'configs/app';
 import { MultichainProvider } from 'lib/contexts/multichain';
 import dayjs from 'lib/date/dayjs';
 import getQueryParamString from 'lib/router/getQueryParamString';
-import { findExplorerChart } from 'ui/stats/explorerCharts';
-import { getStatsChartTitle } from 'ui/stats/statsServiceLabels';
+import { findExplorerChart, hasDailyEvm } from 'ui/stats/explorerCharts';
+import { getStatsChartTitle, showServiceLine } from 'ui/stats/statsServiceLabels';
+import { isPaxscanStats } from 'ui/stats/useStatsService';
 
 const Chart = dynamic(() => import('ui/pages/Chart'), { ssr: false });
 
@@ -41,7 +42,11 @@ export const getServerSideProps: GetServerSideProps<Props<typeof pathname>> = as
 
   if ('props' in baseResponse) {
     const id = getQueryParamString(ctx.query.id);
-    const chart = findExplorerChart(id, Boolean(config.apis.stats));
+    const chart = findExplorerChart(id, Boolean(config.apis.stats), isPaxscanStats);
+    if (isPaxscanStats && !chart) {
+      const history = id === 'newTxns' ? await fetchApi({ resource: 'general:stats_charts_txs' }) : undefined;
+      if (!showServiceLine(id, hasDailyEvm(history))) return { notFound: true };
+    }
     if (!config.apis.stats && !config.features.multichain.isEnabled && !chart) {
       return { notFound: true };
     }

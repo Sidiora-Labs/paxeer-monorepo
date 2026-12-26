@@ -15,6 +15,7 @@ import { getResourceKey } from 'lib/api/useApiQuery';
 import GasTracker from 'ui/pages/GasTracker';
 import { formatDate } from 'ui/shared/chart/utils';
 import { STATS_INTERVALS } from 'ui/stats/constants';
+import { isPaxscanStats } from 'ui/stats/useStatsService';
 
 type Props = BaseProps & { dehydratedState?: DehydratedState };
 
@@ -37,14 +38,15 @@ export const getServerSideProps: GetServerSideProps<Props> = async(ctx) => {
   }
 
   const client = new QueryClient();
-  const resources = [ 'general:stats', ...(config.features.stats.isEnabled && config.apis.stats ? [ 'stats:lines' ] as const : []) ] as const;
+  const prefetchService = !isPaxscanStats && config.features.stats.isEnabled && config.apis.stats;
+  const resources = [ 'general:stats', ...(prefetchService ? [ 'stats:lines' ] as const : []) ] as const;
   await Promise.all(resources.map(async(resource) => {
     const data = await fetchApi({ resource });
     if (data !== undefined) {
       client.setQueryData([ resource ], data);
     }
   }));
-  if (config.features.stats.isEnabled && config.apis.stats) {
+  if (prefetchService) {
     const pathParams = { id: 'averageGasPrice' };
     const queryParams = {
       from: STATS_INTERVALS.oneMonth.start ? formatDate(STATS_INTERVALS.oneMonth.start) : undefined,

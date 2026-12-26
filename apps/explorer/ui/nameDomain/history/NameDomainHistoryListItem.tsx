@@ -19,7 +19,8 @@ interface Props {
 }
 
 const NameDomainHistoryListItem = ({ isLoading, domain, event }: Props) => {
-  const isProtocolBaseChain = stripTrailingSlash(domain?.protocol?.deployment_blockscout_base_url ?? '') === config.app.baseUrl;
+  const baseUrl = domain?.protocol?.deployment_blockscout_base_url;
+  const isProtocolBaseChain = !baseUrl || domain?.protocol?.id === 'pax' || stripTrailingSlash(baseUrl) === config.app.baseUrl;
   const txEntityProps = {
     link: { external: !isProtocolBaseChain ? true : false },
     href: !isProtocolBaseChain ? (

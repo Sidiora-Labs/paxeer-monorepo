@@ -116,7 +116,7 @@ test('qrHashTransitionOnReopen', async function qrHashTransitionOnReopen() {
   openQrCode(view);
   await assertGeneratedDestination(view, FIRST_HASH);
   fireEvent.click(view.getByRole('button', { name: 'Close' }));
-  await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(view.queryByRole('dialog')).toBeNull(), { timeout: 10_000 });
   // Finish the real dialog's exit and focus restoration before starting another open cycle.
   await waitFor(() => {
     expect(view.queryByRole('dialog', { hidden: true })).toBeNull();

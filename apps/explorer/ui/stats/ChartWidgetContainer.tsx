@@ -15,7 +15,7 @@ type Props = {
   title: string;
   description: string;
   interval: StatsIntervalIds;
-  onLoadingError: () => void;
+  onLoadingError: (id: string) => void;
   isPlaceholderData: boolean;
   className?: string;
   href?: Route;
@@ -37,14 +37,14 @@ const ChartWidgetContainer = ({
   className,
   href,
 }: Props) => {
-  const { items, lineQuery } = useChartQuery(id, Resolution.DAY, interval, !isPlaceholderData);
+  const { items, info, lineQuery } = useChartQuery(id, Resolution.DAY, interval, !isPlaceholderData);
   useEffect(() => {
     if (lineQuery.isError) {
-      onLoadingError();
+      onLoadingError(id);
     }
-  }, [ lineQuery.isError, onLoadingError ]);
+  }, [ id, lineQuery.isError, onLoadingError ]);
 
-  const units = lineQuery.data?.info?.units;
+  const units = info?.units ?? lineQuery.data?.info?.units;
   const lastItem = items?.[items.length - 1];
   const currentValue = lastItem && Number.isFinite(lastItem.value) ? formatChartValue(lastItem.value, units) : undefined;
 

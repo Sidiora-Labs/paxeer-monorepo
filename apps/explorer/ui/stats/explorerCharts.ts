@@ -1,5 +1,6 @@
 import type { LineChartSection, LineChartInfo } from '@blockscout/stats-types';
 import { Resolution } from '@blockscout/stats-types';
+import type { ChartTransactionResponse } from 'types/api/charts';
 
 import type { GeneralApiChartResourceName, GeneralApiMiscResourcePayload } from 'lib/api/services/general/misc';
 
@@ -46,9 +47,14 @@ export const EXPLORER_CHARTS: Array<ExplorerChart> = [
 // The statistics service uses newTxns for its EVM-only series.
 export const DAILY_TRANSACTIONS = { ...EXPLORER_CHARTS[0], id: 'dailyTransactions' };
 
-export function findExplorerChart(id: string, hasStatsService: boolean) {
+export function hasDailyEvm(history?: ChartTransactionResponse) {
+  return history?.chart_data?.some(row => row.evm_transactions_count != null) ?? false;
+}
+
+export function findExplorerChart(id: string, hasStatsService: boolean, includeMarkets = false) {
   if (id === DAILY_TRANSACTIONS.id) return DAILY_TRANSACTIONS;
-  return EXPLORER_CHARTS.find(chart => chart.id === id && (!hasStatsService || chart.field === 'evm_transactions_count' ||
+  return EXPLORER_CHARTS.find(chart => chart.id === id && (!hasStatsService ||
+    (includeMarkets && chart.resource !== 'general:stats_charts_txs') || chart.field === 'evm_transactions_count' ||
     chart.field === 'price_submissions_count'));
 }
 

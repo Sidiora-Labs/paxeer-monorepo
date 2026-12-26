@@ -14,6 +14,7 @@ import AddressCsvExportLink from 'ui/address/AddressCsvExportLink';
 import { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import DataListDisplay from 'ui/shared/DataListDisplay';
+import HistoryStart from 'ui/shared/HistoryStart';
 import ListPage from 'ui/shared/Page/ListPage';
 import Pagination from 'ui/shared/pagination/Pagination';
 import { EmptyState, Footnote, TableCard, formatScanTableCount } from 'ui/shared/scan';
@@ -118,6 +119,7 @@ const TxsContent = ({
     return (
       <>
         <TableCard
+          historical={ socketType === 'txs_validated' && !isPlaceholderData && !isError && !pagination.hasNextPage && pagination.page === 1 }
           summary={ (
             <>
               { summary }
@@ -265,7 +267,7 @@ const TxsContent = ({
     >
       { content && (isInsideTableCard ? content : (
         <ListPage
-          title={ countLine }
+          title={ <>{ countLine }{ socketType === 'txs_validated' && Boolean(items?.length) && !isPlaceholderData && <HistoryStart inline/> }</> }
           note={ note }
           actions={ isMobile ? null : csvExportLink }
           pagination={ paginationNode }

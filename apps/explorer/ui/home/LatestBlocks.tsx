@@ -4,8 +4,9 @@ import { upperFirst } from 'es-toolkit';
 import React from 'react';
 
 import type { SocketMessage } from 'lib/socket/types';
-import type { Block } from 'types/api/block';
+import type { Block, BlocksResponse } from 'types/api/block';
 
+import useApiFetch from 'lib/api/useApiFetch';
 import useApiQuery, { getResourceKey } from 'lib/api/useApiQuery';
 import dayjs from 'lib/date/dayjs';
 import getNetworkUtilizationParams from 'lib/networks/getNetworkUtilizationParams';
@@ -21,6 +22,7 @@ import { nbsp } from 'toolkit/utils/htmlEntities';
 import { getNetworkUtilizationColor } from 'ui/blocks/networkUtilizationColors';
 import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
 
+import consecutiveBlocks from './consecutiveBlocks';
 import LatestBlocksDegraded from './fallbacks/LatestBlocksDegraded';
 import { useHomeRpcDataContext } from './fallbacks/rpcDataContext';
 import { HomeEmpty } from './HomeRow';
@@ -28,6 +30,16 @@ import HomeTableSection from './HomeTableSection';
 import LatestBlocksItem from './LatestBlocksItem';
 
 const blocksMaxCount = 6;
+
+function headHeight(data: unknown) {
+  return (data as Array<Block> | undefined)?.[0]?.height ?? -1;
+}
+
+function mergeBlocks(previous: Array<Block>, incoming: Array<Block>) {
+  const byHeight = new Map(previous.map(block => [ block.height, block ]));
+  incoming.forEach(block => byHeight.set(block.height, block));
+  return Array.from(byHeight.values()).sort((a, b) => b.height - a.height).slice(0, blocksMaxCount + 1);
+}
 
 function getBlockDurations(blocks: Array<Block>): Array<number | undefined> {
   return blocks.map((block, index) => {
@@ -47,6 +59,8 @@ const LatestBlocks = () => {
   const { data, isPlaceholderData, isError } = useApiQuery('general:homepage_blocks', {
     queryOptions: {
       placeholderData: Array(blocksMaxCount).fill(BLOCK),
+      // A reconnect can also refetch the snapshot after newer socket rows have arrived.
+      structuralSharing: (previous, incoming) => headHeight(previous) > headHeight(incoming) ? previous : incoming,
     },
   });
 
@@ -61,38 +75,9 @@ const LatestBlocks = () => {
   const rpcDataContext = useHomeRpcDataContext();
   const isRpcData = rpcDataContext.isEnabled && !rpcDataContext.isLoading && !rpcDataContext.isError && rpcDataContext.subscriptions.includes('latest-blocks');
 
-  // A block arrives before its price updates are indexed and is sent again once they are stored,
-  // with transactions_count and price_update_count updated; the second message replaces the row.
+  // Later messages for the same height include the indexed price updates.
   const handleFlush = React.useCallback((blocks: Array<Block>) => {
-    queryClient.setQueryData(getResourceKey('general:homepage_blocks'), (prevData: Array<Block> | undefined) => {
-      const nextData = prevData ? [ ...prevData ] : [];
-      let changed = false;
-
-      blocks.forEach((block) => {
-        const index = nextData.findIndex((item) => item.height === block.height);
-
-        if (index === -1) {
-          nextData.push(block);
-          changed = true;
-          return;
-        }
-
-        const current = nextData[index];
-        if (
-          current.transactions_count !== block.transactions_count ||
-          current.price_update_count !== block.price_update_count
-        ) {
-          nextData[index] = block;
-          changed = true;
-        }
-      });
-
-      if (!changed) {
-        return prevData;
-      }
-
-      return nextData.sort((b1, b2) => b2.height - b1.height).slice(0, blocksMaxCount + 1);
-    });
+    queryClient.setQueryData(getResourceKey('general:homepage_blocks'), (previous: Array<Block> = []) => mergeBlocks(previous, blocks));
   }, [ queryClient ]);
 
   const { push: pushBlock, hoverProps } = useSocketBuffer<Block>({
@@ -107,7 +92,7 @@ const LatestBlocks = () => {
 
   const channel = useSocketChannel({
     topic: 'blocks:new_block',
-    isDisabled: isPlaceholderData || isError,
+    isDisabled: isPlaceholderData || (isError && !data?.length),
   });
   useSocketMessage({
     channel,
@@ -115,7 +100,30 @@ const LatestBlocks = () => {
     handler: handleNewBlockMessage,
   });
 
-  const dataToShow = React.useMemo(() => data?.slice(0, blocksMaxCount) ?? [], [ data ]);
+  const rows = data?.slice(0, blocksMaxCount) ?? [];
+  const dataToShow = isPlaceholderData ? rows : consecutiveBlocks(rows);
+  const missingHeight = dataToShow.length < rows.length ? rows[0].height - dataToShow.length : undefined;
+  const requestedHeight = React.useRef(-1);
+  const apiFetch = useApiFetch();
+
+  React.useEffect(() => {
+    if (missingHeight === undefined || missingHeight <= requestedHeight.current) {
+      return;
+    }
+
+    // Ask once even if the indexer is missing this height too. Live rows win over a late answer.
+    requestedHeight.current = missingHeight;
+    apiFetch<'general:blocks', BlocksResponse>('general:blocks', { queryParams: { type: 'block' } })
+      .then(response => {
+        if (!('items' in response)) {
+          return;
+        }
+        queryClient.setQueryData(getResourceKey('general:homepage_blocks'), (current: Array<Block> | undefined) =>
+          current && mergeBlocks(response.items.filter(block => block.height <= missingHeight), current));
+      })
+      .catch(() => undefined);
+  }, [ apiFetch, missingHeight, queryClient ]);
+
   const durations = React.useMemo(() => isPlaceholderData ? [] : getBlockDurations(data?.slice(0, blocksMaxCount + 1) ?? []), [ data, isPlaceholderData ]);
 
   const utilization = statsQueryResult.data?.network_utilization_percentage;
@@ -145,7 +153,7 @@ const LatestBlocks = () => {
   );
 
   const content = (() => {
-    if (isError) {
+    if (isError && !dataToShow.length) {
       return <LatestBlocksDegraded maxNum={ blocksMaxCount }/>;
     }
 
@@ -154,7 +162,7 @@ const LatestBlocks = () => {
     }
 
     return (
-      <Box data-label="latest-blocks-rows" { ...hoverProps }>
+      <Box data-label="latest-blocks-rows" display="grid" gridTemplateRows={ `repeat(${ blocksMaxCount }, 1fr)` } { ...hoverProps }>
         { dataToShow.map((block, index) => (
           <LatestBlocksItem
             key={ String(block.height) + (isPlaceholderData ? String(index) : '') }
