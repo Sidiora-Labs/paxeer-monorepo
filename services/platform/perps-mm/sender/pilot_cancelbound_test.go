@@ -188,6 +188,7 @@ func cancelBoundRow(t *testing.T, row string) {
 	calls := r.since(at)
 	cancels := joinSent(calls, "cancel")
 	hashes := map[uint64]string{}
+	placements := map[uint64]map[string]bool{}
 	safe := len(old) == 6 && phase["send_ms"] <= step["step_ms"]
 	var primary, secondary time.Time
 	for _, k := range r.since(0) {
@@ -197,8 +198,14 @@ func cancelBoundRow(t *testing.T, row string) {
 		if h := hashes[k.Nonce]; h != "" && h != k.Hash {
 			safe = false
 		}
-		if k.Kind == "place" && hashes[k.Nonce] != "" {
-			safe = false
+		if k.Kind == "place" {
+			if placements[k.Nonce] == nil {
+				placements[k.Nonce] = map[string]bool{}
+			}
+			if placements[k.Nonce][k.Node] {
+				safe = false
+			}
+			placements[k.Nonce][k.Node] = true
 		}
 		hashes[k.Nonce] = k.Hash
 		if k.Kind == "cancel" {
