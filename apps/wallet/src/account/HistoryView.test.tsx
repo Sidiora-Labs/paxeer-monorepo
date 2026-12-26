@@ -51,8 +51,8 @@ describe('HistoryView', () => {
     expect(mounted.all('[data-item]').map((item) => item.getAttribute('data-side'))).toEqual([
       null,
     ]);
-    expect(mounted.text('[data-item="5"]')).toContain('Received 0x3333...3333');
-    expect(mounted.text('[data-item="5"]')).toContain('+5000 0x3333...3333');
+    expect(mounted.text('[data-item="5"]')).toContain('Received 0x3333…3333');
+    expect(mounted.text('[data-item="5"]')).toContain('+5000 0x3333…3333');
     expect(mounted.text('[data-item="5"]')).toContain('erc20 transfer');
     expect(mounted.text('[data-item="5"]')).not.toMatch(/Paxeer|LayerX/);
     expect(mounted.query('[data-item="5"] button')?.textContent).toBe('Status');

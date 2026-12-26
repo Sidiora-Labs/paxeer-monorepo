@@ -11,10 +11,15 @@ afterEach(() => {
 });
 
 function https_project_and_social_sites_open_in_a_separate_context() {
-  const opened = vi.spyOn(window, 'open');
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
   for (const url of ['https://project.example/about', 'https://twitter.com/paxeer']) {
+    expect(validatedExternalUrl(url)).toBeNull();
+    expect(openExternalUrl(url)).toBe(false);
+  }
+  expect(opened).not.toHaveBeenCalled();
+  for (const url of ['https://paxscan.io/about', 'https://x.com/paxeer']) {
     expect(validatedExternalUrl(url)?.href).toBe(url);
-    openExternalUrl(url);
+    expect(openExternalUrl(url)).toBe(true);
     expect(opened).toHaveBeenLastCalledWith(url, '_blank', 'noopener,noreferrer');
   }
 }
@@ -39,19 +44,19 @@ function malformed_and_non_https_destinations_are_unavailable() {
   expect(opened).not.toHaveBeenCalled();
 }
 
-function name_website_opens_when_its_shell_domain_is_configured() {
+function name_website_requires_configuration_and_an_allowed_origin() {
   const previous = process.env.NEXT_PUBLIC_PNS_SHELL_DOMAIN;
-  const opened = vi.spyOn(window, 'open');
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
   try {
     delete process.env.NEXT_PUBLIC_PNS_SHELL_DOMAIN;
     expect(websiteUrl('alice')).toBeNull();
-    expect(opened).not.toHaveBeenCalled();
     process.env.NEXT_PUBLIC_PNS_SHELL_DOMAIN = 'sites.example';
     const website = websiteUrl('alice');
-    expect(website).not.toBeNull();
+    expect(website).toBe('https://alice.pax.sites.example/');
     if (!website) throw new Error('Configured names have a website URL');
-    openExternalUrl(website);
-    expect(opened).toHaveBeenCalledExactlyOnceWith(website, '_blank', 'noopener,noreferrer');
+    expect(validatedExternalUrl(website)).toBeNull();
+    expect(openExternalUrl(website)).toBe(false);
+    expect(opened).not.toHaveBeenCalled();
   } finally {
     if (previous === undefined) delete process.env.NEXT_PUBLIC_PNS_SHELL_DOMAIN;
     else process.env.NEXT_PUBLIC_PNS_SHELL_DOMAIN = previous;
@@ -59,7 +64,7 @@ function name_website_opens_when_its_shell_domain_is_configured() {
 }
 
 function explorer_navigation_uses_network_metadata_for_every_resource() {
-  const opened = vi.spyOn(window, 'open');
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
   const network = virtualNetwork(125000009, 'Ninth chain');
   for (const path of ['/tx/0x1234', '/address/0x1234', '/token/0x1234']) {
     openExplorerPath(path);
@@ -83,7 +88,7 @@ function explorer_navigation_uses_network_metadata_for_every_resource() {
 }
 
 function explorer_navigation_rejects_missing_bases_and_network_escape_paths() {
-  const opened = vi.spyOn(window, 'open');
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
   const network = virtualNetwork(125000009, 'Ninth chain');
   for (const path of [
     'tx/0x1234',
@@ -128,8 +133,8 @@ test(
   malformed_and_non_https_destinations_are_unavailable
 );
 test(
-  name_website_opens_when_its_shell_domain_is_configured.name,
-  name_website_opens_when_its_shell_domain_is_configured
+  name_website_requires_configuration_and_an_allowed_origin.name,
+  name_website_requires_configuration_and_an_allowed_origin
 );
 test(
   explorer_navigation_uses_network_metadata_for_every_resource.name,

@@ -20,7 +20,13 @@ beforeAll(async () => {
     configFile: false,
     root: process.cwd(),
     logLevel: 'error',
-    resolve: { alias: { '@': path.resolve('src') }, dedupe: ['react', 'react-dom'] },
+    resolve: {
+      alias: {
+        '@': path.resolve('src'),
+        '@sidioralabs/paxeer-wallet-core': path.resolve('../../sdk/wallet-core/src'),
+      },
+      dedupe: ['react', 'react-dom'],
+    },
     define: {
       'process.env.NODE_ENV': JSON.stringify('production'),
       'process.env': JSON.stringify(
@@ -354,6 +360,10 @@ async function address_pill_copies_with_a_check_for_1200_ms_and_no_toast() {
 
 async function clipboard_refusal_does_not_announce_a_copy() {
   const page = await render('copies', 'dark', 'ios', 390, 1, '/clipboard-denied');
+  // The header blocks writeText, but Chromium still permits the legacy copy fallback.
+  await page.evaluate(() => {
+    document.execCommand = () => false;
+  });
   await page.getByRole('button', { name: 'Copy address', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('#copy-outcome')?.textContent === '0:1');
   await page.getByRole('button', { name: 'Copy hash', exact: true }).click();
