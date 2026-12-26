@@ -34,7 +34,13 @@ export function useExplorerChart(chart: ExplorerChart | undefined, interval: Sta
 export default function ExplorerChartWidget({ chart, interval, href }: { chart: ExplorerChart; interval: StatsIntervalIds; href?: Route }) {
   const { query, items, latest } = useExplorerChart(chart, interval);
 
-  const format = { closing_price: formatPrice, market_cap: formatMoney, transactions_count: formatChartValue }[chart.field];
+  const format = {
+    closing_price: formatPrice,
+    market_cap: formatMoney,
+    transactions_count: formatChartValue,
+    evm_transactions_count: formatChartValue,
+    price_submissions_count: formatChartValue,
+  }[chart.field];
 
   return (
     <ChartWidgetPanel

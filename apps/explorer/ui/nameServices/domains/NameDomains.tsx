@@ -244,6 +244,10 @@ const NameDomains = () => {
     />
   );
 
+  if (isError) {
+    return <p role="alert">Name service is temporarily unavailable.</p>;
+  }
+
   return (
     <DataListDisplay
       isError={ isError }

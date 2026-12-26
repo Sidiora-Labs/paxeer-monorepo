@@ -323,7 +323,7 @@ test('homeChartCalendarDayWindow', async() => {
           const queryChart = within(container).getByRole('region', { name: 'Query to chart' });
           const homeChart = container.querySelector('[data-label="home-stats-history"]')!;
           await waitFor(() => {
-            expect(requests).toContain(statsEnabled ? '/api/v1/pages/main' : '/api/v2/stats/charts/transactions');
+            expect(requests).toContain('/api/v2/stats/charts/transactions');
             expect(queryChart.querySelector('output[data-window]')?.textContent)
               .toBe(JSON.stringify(expectedObservations(scenario.expected)));
             for (const chart of [ homeChart, queryChart ]) {
@@ -341,7 +341,7 @@ test('homeChartCalendarDayWindow', async() => {
           if (scenario.samples === january) {
             expect(queryChart.querySelector('output[data-unbounded]')?.textContent).toBe(JSON.stringify(expectedObservations(fullJanuary)));
           }
-          expect(requests).not.toContain(statsEnabled ? '/api/v2/stats/charts/transactions' : '/api/v1/pages/main');
+          expect(requests).not.toContain('/api/v1/pages/main');
         } finally {
           unmount();
         }

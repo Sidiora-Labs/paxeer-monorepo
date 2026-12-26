@@ -8,9 +8,9 @@ import { STATS_COUNTER } from 'stubs/stats';
 import type { ScanStatDeltaDirection } from 'ui/shared/scan';
 import { ScanStatCard } from 'ui/shared/scan';
 
-import DataFetchAlert from '../shared/DataFetchAlert';
 import { formatCounterUnits, formatCounterValue } from './counterFormatting';
 import ExplorerNumberWidgetsList from './ExplorerNumberWidgetsList';
+import { getStatsCounterTitle } from './statsServiceLabels';
 import useStatsService from './useStatsService';
 
 export { formatCounterUnits, formatCounterValue } from './counterFormatting';
@@ -46,7 +46,7 @@ const ServiceNumberWidgetsList = ({ counterSemantics }: Props) => {
   });
 
   if (isError) {
-    return <DataFetchAlert/>;
+    return null;
   }
 
   return (
@@ -60,13 +60,16 @@ const ServiceNumberWidgetsList = ({ counterSemantics }: Props) => {
     >
       {
         data?.counters?.map((counter, index) => {
+          if (counter.value == null || counter.value.trim() === '') {
+            return null;
+          }
           const direction = getCounterDeltaDirection(counter, counterSemantics?.[counter.id]);
           const text = `${ formatCounterValue(counter.value) }${ formatCounterUnits(counter.units) }`;
 
           return (
             <ScanStatCard
               key={ counter.id + (isPlaceholderData ? index : '') }
-              label={ counter.title }
+              label={ getStatsCounterTitle(counter) }
               value={ direction ? <chakra.span data-delta={ direction }>{ text }</chakra.span> : text }
               hint={ counter.description }
               isLoading={ isPlaceholderData }

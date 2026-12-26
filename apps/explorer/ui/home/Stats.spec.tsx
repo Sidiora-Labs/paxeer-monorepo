@@ -9,7 +9,7 @@ import * as blockMock from 'mocks/blocks/block';
 import * as dailyTxsMock from 'mocks/stats/daily_txs';
 import * as statsMock from 'mocks/stats/index';
 import { render, routerState } from 'ui/shared/layout/testWrapper';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest';
 import { screen } from 'vitest/lib';
 import { createTestSocket } from 'vitest/utils/socketServer';
 
@@ -56,7 +56,7 @@ if (!('getTotalLength' in SVGElement.prototype)) {
   Object.defineProperty(SVGElement.prototype, 'getTotalLength', { configurable: true, value: () => 0 });
 }
 
-const mockHomeApi = () => {
+const mockHomeApi = (stats = statsMock.base) => {
   fetchMock.mockResponse((request) => {
     const body = (() => {
       if (request.url.includes('/api/v2/main-page/blocks')) {
@@ -68,7 +68,7 @@ const mockHomeApi = () => {
       }
 
       if (request.url.includes('/api/v2/stats')) {
-        return statsMock.base;
+        return stats;
       }
 
       return {};
@@ -112,16 +112,46 @@ describe('Stats', () => {
     expect(container.querySelector('[data-stat="gas_tracker"] [data-value]')?.textContent).toBe('23.75 Gwei');
   });
 
-  it('pairs the transaction total with the 24-hour rate and height with average time', async() => {
+  it('pairs the transaction total with the UTC day rate and height with average time', async() => {
+    vi.useFakeTimers({ toFake: [ 'Date' ] });
+    vi.setSystemTime(new Date('2026-01-01T12:00:00Z'));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { container } = render(<Stats/>);
 
     await screen.findByText('82,258,122');
 
     expect(screen.getByText('Transactions')).toBeTruthy();
-    expect(container.textContent).toContain('(0.3 TPS)');
+    expect(container.textContent).toContain('(0.6 TPS)');
     expect(container.querySelector('[data-stat="total_txs"] [data-value]')?.textContent).toBe('82,258,122');
     expect(screen.getByText('Latest block')).toBeTruthy();
     expect(container.querySelector('[data-stat="average_block_time"] [data-value]')?.textContent).toBe('6.2s');
+  });
+
+  it.each([
+    [ '12:00:00', '2026-01-01T18:00:00Z', '26815', '(0.6 TPS)' ],
+    [ '23:59:50', '2026-01-02T00:00:10Z', '26815', undefined ],
+    [ '23:59:50', '2026-01-02T12:00:00Z', '26815', undefined ],
+    [ '00:00:30', '2026-01-01T00:02:00Z', '30', undefined ],
+    [ '00:01:00', '2026-01-01T00:01:00Z', '60', '(1.0 TPS)' ],
+    [ '12:00:00', '2026-01-01T12:00:00Z', null, undefined ],
+  ] as const)('uses the %s UTC answer at %s with count %s', async(received, drawn, count, expected) => {
+    vi.useFakeTimers({ toFake: [ 'Date' ] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.setSystemTime(new Date(`2026-01-01T${ received }Z`));
+    mockHomeApi({ ...statsMock.base, transactions_today: count });
+    const { container, rerender } = render(<Stats/>);
+    expect(container.textContent).not.toContain('TPS');
+    await screen.findByText('82,258,122');
+    if (received === '23:59:50') expect(container.textContent).toContain('(0.3 TPS)');
+
+    vi.setSystemTime(new Date(drawn));
+    rerender(<Stats/>);
+    if (expected) expect(container.textContent).toContain(expected);
+    else expect(container.textContent).not.toContain('TPS');
   });
 
   it('keeps API totals and history unchanged while the latest block list flushes', async() => {
