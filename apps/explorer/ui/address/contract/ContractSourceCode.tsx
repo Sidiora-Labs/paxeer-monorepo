@@ -5,6 +5,7 @@ import type { SmartContract } from 'types/api/contract';
 
 import { route } from 'nextjs/routes';
 
+import config from 'configs/app';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import formatLanguageName from 'lib/contracts/formatLanguageName';
 import { Link } from 'toolkit/chakra/link';
@@ -71,7 +72,8 @@ export const ContractSourceCode = ({ data, isLoading, sourceAddress }: Props) =>
     <ContractExternalLibraries data={ data.external_libraries } isLoading={ isLoading }/> :
     null;
 
-  const diagramLink = data?.can_be_visualized_via_sol2uml ? (
+  const canVisualize = (multichainContext?.chain.app_config || config).features.sol2uml.isEnabled;
+  const diagramLink = canVisualize && data?.can_be_visualized_via_sol2uml ? (
     <Tooltip content="Visualize contract code using Sol2Uml JS library">
       <Link
         href={ route({ pathname: '/visualize/sol2uml', query: { address: sourceAddress } }, multichainContext) }

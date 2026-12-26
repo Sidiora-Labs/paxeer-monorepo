@@ -115,6 +115,7 @@ const ContractVerificationForm = ({ method: methodFromQuery, config, hash }: Pro
   const methodValue = method?.[0];
   const licenseType = watch('license_type');
   const content = methods[methodValue] || null;
+  const canSubmit = content && ![ 'solidity-hardhat', 'solidity-foundry', 'sourcify' ].includes(methodValue);
 
   useUpdateEffect(() => {
     if (methodValue) {
@@ -154,13 +155,15 @@ const ContractVerificationForm = ({ method: methodFromQuery, config, hash }: Pro
           <ContractVerificationFieldLicenseType/>
           <ContractVerificationFieldMethod methods={ config.verification_options }/>
         </Grid>
-        { content }
+        { config.verification_options.length === 0 ? (
+          <Alert status="warning" mt={ 4 }>No verification methods are available right now. Please try again later.</Alert>
+        ) : content }
         { verified && <Alert status="success" mt={ 4 }>Contract is successfully verified.</Alert> }
         { !verified && formState.isSubmitting && <Alert status="info" mt={ 4 }>Verification in progress…</Alert> }
         { !verified && formState.errors.root?.message && (
           <Alert status="error" mt={ 4 } overflowWrap="anywhere" whiteSpace="pre-wrap">{ formState.errors.root.message }</Alert>
         ) }
-        { Boolean(method) && methodValue !== 'solidity-hardhat' && methodValue !== 'solidity-foundry' && methodValue !== 'sourcify' && (
+        { config.verification_options.length > 0 && canSubmit && (
           <Button
             size="md"
             type="submit"

@@ -1,11 +1,12 @@
 import React from 'react';
 
-import type { LineChart, Resolution } from '@blockscout/stats-types';
+import type { Resolution } from '@blockscout/stats-types';
 import type { StatsIntervalIds } from 'types/client/stats';
 
 import useApiQuery from 'lib/api/useApiQuery';
 import { useAppContext } from 'lib/contexts/app';
 import { STATS_INTERVALS } from 'ui/stats/constants';
+import { getStatsChartTitle } from 'ui/stats/statsServiceLabels';
 
 import { formatDate } from './utils';
 
@@ -16,8 +17,6 @@ export default function useChartQuery(id: string, resolution: Resolution, interv
 
   const endDate = selectedInterval.start ? formatDate(new Date()) : undefined;
   const startDate = selectedInterval.start ? formatDate(selectedInterval.start) : undefined;
-
-  const [ info, setInfo ] = React.useState<LineChart['info']>(apiData || undefined);
 
   const lineQuery = useApiQuery('stats:line', {
     pathParams: { id },
@@ -42,14 +41,10 @@ export default function useChartQuery(id: string, resolution: Resolution, interv
     },
   });
 
-  React.useEffect(() => {
-    if (!info && lineQuery.data?.info && !lineQuery.isPlaceholderData) {
-      // save info to keep title and description when change query params
-      setInfo(lineQuery.data?.info);
-    }
-  }, [ info, lineQuery.data?.info, lineQuery.isPlaceholderData ]);
+  const details = lineQuery.isPlaceholderData ? apiData : lineQuery.data?.info ?? apiData;
+  const info = React.useMemo(() => details && details.id === id ? { ...details, title: getStatsChartTitle(details) } : undefined, [ details, id ]);
 
-  const items = React.useMemo(() => lineQuery.data?.chart?.map((item) => {
+  const items = React.useMemo(() => lineQuery.data?.chart?.filter(item => item.value != null && item.value !== '').map((item) => {
     return { date: new Date(item.date), date_to: new Date(item.date_to), value: Number(item.value), isApproximate: item.is_approximate };
   }), [ lineQuery.data?.chart ]);
 

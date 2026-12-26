@@ -7,6 +7,8 @@ import { Link } from 'toolkit/chakra/link';
 import ContractVerificationMethod from '../ContractVerificationMethod';
 import ContractVerificationFieldCompiler from '../fields/ContractVerificationFieldCompiler';
 import ContractVerificationFieldEvmVersion from '../fields/ContractVerificationFieldEvmVersion';
+import ContractVerificationFieldFilePath from '../fields/ContractVerificationFieldFilePath';
+import ContractVerificationFieldName from '../fields/ContractVerificationFieldName';
 import ContractVerificationFieldSources from '../fields/ContractVerificationFieldSources';
 import VerificationHeading from '../VerificationHeading';
 
@@ -29,6 +31,8 @@ const ContractVerificationVyperMultiPartFile = ({ config }: { config: SmartContr
       <ContractVerificationFieldCompiler config={ config } isVyper/>
       <ContractVerificationFieldEvmVersion isVyper config={ config }/>
       <VerificationHeading>Sources</VerificationHeading>
+      <ContractVerificationFieldName hint="Enter the name of the deployed contract in the source files."/>
+      <ContractVerificationFieldFilePath/>
       <ContractVerificationFieldSources
         name="sources"
         fileTypes={ MAIN_SOURCES_TYPES }

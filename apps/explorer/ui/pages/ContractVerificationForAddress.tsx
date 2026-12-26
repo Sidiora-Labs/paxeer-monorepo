@@ -51,7 +51,7 @@ const ContractVerificationForAddress = () => {
 
   const content = (() => {
     if (configQuery.isError || !hash || contractQuery.isError) {
-      return <DataFetchAlert/>;
+      return <DataFetchAlert description="The contract verification service is unavailable. Please try again later."/>;
     }
 
     if (configQuery.isPending || contractQuery.isPending || isVerifiedContract) {

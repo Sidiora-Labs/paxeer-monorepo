@@ -1,4 +1,4 @@
-import { Grid } from '@chakra-ui/react';
+import { Box, Grid } from '@chakra-ui/react';
 import React from 'react';
 
 import type * as stats from '@blockscout/stats-types';
@@ -12,7 +12,7 @@ import useStatsService from './useStatsService';
 
 export function getNetworkCounter(counters: Array<stats.Counter> | undefined, label: string): string | undefined {
   const counter = counters?.find((item) => item.title.toLowerCase() === label.toLowerCase());
-  if (!counter || counter.value.trim() === '' || !Number.isFinite(Number(counter.value))) {
+  if (!counter || counter.value == null || counter.value.trim() === '' || !Number.isFinite(Number(counter.value))) {
     return undefined;
   }
   return Number(counter.value).toLocaleString(undefined, { maximumFractionDigits: 3 });
@@ -34,12 +34,15 @@ const NetworkStatsHero = () => {
       value: blockTime !== undefined && Number.isFinite(blockTime) ? `${ blockTime }s` : undefined,
       isLoading: stats.isPending,
     },
-    hasStatsService ?
-      { label: 'Transactions (24h)', value: formatCount(data?.transactions_today), isLoading: stats.isPending } :
-      { label: 'Total transactions', value: formatCount(data?.total_transactions), isLoading: stats.isPending },
+    { label: 'Total transactions', value: formatCount(data?.total_transactions), isLoading: stats.isPending },
+    { label: 'EVM transactions', value: formatCount(data?.total_evm_transactions), isLoading: false },
+    { label: 'Price submissions', value: formatCount(data?.total_price_submissions), isLoading: false },
+    { label: 'Transactions today', value: hasStatsService ? formatCount(data?.transactions_today) : undefined, isLoading: hasStatsService && stats.isPending },
+    { label: 'EVM transactions today', value: formatCount(data?.evm_transactions_today), isLoading: false },
+    { label: 'Price submissions today', value: formatCount(data?.price_submissions_today), isLoading: false },
     { label: 'Wallet addresses', value: formatCount(data?.total_addresses), isLoading: stats.isPending },
     {
-      label: 'Transactions per second',
+      label: 'EVM transactions per second',
       value: getNetworkCounter(serviceCounters, 'Transactions per second'),
       isLoading: hasStatsService && counters.isPending,
     },
@@ -57,12 +60,13 @@ const NetworkStatsHero = () => {
 
   return (
     <>
-      { ((hasStatsService && counters.isError) || stats.isError) && <DataFetchAlert/> }
+      { stats.isError && <DataFetchAlert/> }
       { items.length > 0 && (
         <Grid data-network-stats-hero templateColumns={{ base: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }} gap={ 3 } mb={ 3 }>
           { items.map((item) => <ScanStatCard key={ item.label } { ...item }/>) }
         </Grid>
       ) }
+      { hasStatsService && counters.isError && <Box role="alert" mb={ 3 }>Statistics are temporarily unavailable.</Box> }
     </>
   );
 };
