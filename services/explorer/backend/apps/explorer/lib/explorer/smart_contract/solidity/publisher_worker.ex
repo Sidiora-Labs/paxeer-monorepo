@@ -64,14 +64,12 @@ defmodule Explorer.SmartContract.Solidity.PublisherWorker do
           result
 
         {:error, changeset} ->
-          Logger.error(
-            "Solidity smart-contract verification #{address_hash} failed because of the error: #{inspect(changeset)}"
-          )
+          Logger.error("Solidity smart-contract verification failed")
 
           {:error, changeset}
       end
 
-    Logger.info("Smart-contract #{address_hash} verification: broadcast verification results")
+    Logger.info("Broadcast smart-contract verification results")
 
     if conn do
       EventsPublisher.broadcast(

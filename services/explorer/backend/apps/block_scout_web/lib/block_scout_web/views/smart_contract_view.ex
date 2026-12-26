@@ -132,7 +132,7 @@ defmodule BlockScoutWeb.SmartContractView do
         to_string(address)
 
       _ ->
-        Logger.warning(fn -> ["Error decoding address value: #{inspect(value)}"] end)
+        Logger.warning("Error decoding address value")
         "(decoding error)"
     end
   end

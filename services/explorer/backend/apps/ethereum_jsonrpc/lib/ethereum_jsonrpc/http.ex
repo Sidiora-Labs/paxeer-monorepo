@@ -3,7 +3,7 @@ defmodule EthereumJSONRPC.HTTP do
   JSONRPC over HTTP
   """
 
-  alias EthereumJSONRPC.{DecodeError, Transport}
+  alias EthereumJSONRPC.Transport
   alias EthereumJSONRPC.HTTP.Throttle
   alias EthereumJSONRPC.Utility.{CommonHelper, EndpointAvailabilityObserver}
 
@@ -118,20 +118,7 @@ defmodule EthereumJSONRPC.HTTP do
     case length(batch) do
       # it can't be made any smaller
       1 ->
-        old_truncate = Application.get_env(:logger, :truncate)
-        Logger.configure(truncate: :infinity)
-
-        Logger.error(fn ->
-          [
-            "413 Request Entity Too Large returned from single request batch. Cannot shrink batch further. ",
-            "The actual batched request was ",
-            "#{inspect(batch)}. ",
-            "The actual response of the method was ",
-            "#{inspect(response)}."
-          ]
-        end)
-
-        Logger.configure(truncate: old_truncate)
+        Logger.error("Single JSON-RPC request failed and cannot be split further")
 
         {:error, response}
 
@@ -161,10 +148,7 @@ defmodule EthereumJSONRPC.HTTP do
           {:error, {:bad_gateway, request_url}}
 
         _ ->
-          named_arguments
-          |> DecodeError.exception()
-          |> DecodeError.message()
-          |> Logger.error()
+          Logger.error("Invalid JSON-RPC response")
 
           request_url =
             named_arguments

@@ -311,7 +311,7 @@ defmodule Explorer.Chain.Address.Counters do
         stop = System.monotonic_time()
         diff = System.convert_time_unit(stop - start, :native, :millisecond)
 
-        Logger.info("Time consumed for transactions_from_count_task for #{address_hash} is #{diff}ms")
+        Logger.info("Time consumed for transactions_from_count_task is #{diff}ms")
 
         AddressTabsElementsCount.save_transactions_counter_progress(address_hash, %{
           transactions_types: [:transactions_from],
@@ -336,7 +336,7 @@ defmodule Explorer.Chain.Address.Counters do
         stop = System.monotonic_time()
         diff = System.convert_time_unit(stop - start, :native, :millisecond)
 
-        Logger.info("Time consumed for transactions_to_count_task for #{address_hash} is #{diff}ms")
+        Logger.info("Time consumed for transactions_to_count_task is #{diff}ms")
 
         AddressTabsElementsCount.save_transactions_counter_progress(address_hash, %{
           transactions_types: [:transactions_to],
@@ -361,7 +361,7 @@ defmodule Explorer.Chain.Address.Counters do
         stop = System.monotonic_time()
         diff = System.convert_time_unit(stop - start, :native, :millisecond)
 
-        Logger.info("Time consumed for transactions_created_contract_count_task for #{address_hash} is #{diff}ms")
+        Logger.info("Time consumed for transactions_created_contract_count_task is #{diff}ms")
 
         AddressTabsElementsCount.save_transactions_counter_progress(address_hash, %{
           transactions_types: [:transactions_contract],
@@ -470,21 +470,13 @@ defmodule Explorer.Chain.Address.Counters do
             {:ok, {type, counter}} ->
               Map.put(acc, type, counter)
 
-            {:exit, reason} ->
-              Logger.warning(fn ->
-                [
-                  "Query fetching address counters for #{address_hash} terminated: #{inspect(reason)}"
-                ]
-              end)
+            {:exit, _} ->
+              Logger.warning("Query fetching address counters terminated")
 
               acc
 
             nil ->
-              Logger.warning(fn ->
-                [
-                  "Query fetching address counters for #{address_hash} timed out."
-                ]
-              end)
+              Logger.warning("Query fetching address counters timed out")
 
               Task.ignore(task)
 
@@ -519,7 +511,7 @@ defmodule Explorer.Chain.Address.Counters do
       stop = System.monotonic_time()
       diff = System.convert_time_unit(stop - start, :native, :millisecond)
 
-      Logger.info("Time consumed for #{counter_type} counter task for #{address_hash} is #{diff}ms")
+      Logger.info("Time consumed for #{counter_type} counter task is #{diff}ms")
 
       AddressTabsElementsCount.set_counter(counter_type, address_hash, result)
       AddressTabsElementsCount.drop_task(counter_type, address_hash)

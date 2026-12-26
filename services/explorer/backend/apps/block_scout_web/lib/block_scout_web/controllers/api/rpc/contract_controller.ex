@@ -109,13 +109,7 @@ defmodule BlockScoutWeb.API.RPC.ContractController do
         render(conn, :error, error: @verified)
 
       {:publish, {:error, error}} ->
-        Logger.error(fn ->
-          [
-            @smth_went_wrong,
-            ": ",
-            inspect(error)
-          ]
-        end)
+        Logger.error(@smth_went_wrong)
 
         render(conn, :error, error: "#{@smth_went_wrong}: #{inspect(error.errors)}")
 

@@ -36,7 +36,7 @@ defmodule Explorer.SmartContract.Vyper.PublisherWorker do
           {:error, changeset}
       end
 
-    Logger.info("Smart-contract #{address_hash} verification: broadcast verification results")
+    Logger.info("Broadcast smart-contract verification results")
 
     if conn do
       EventsPublisher.broadcast(

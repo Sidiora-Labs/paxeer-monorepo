@@ -35,10 +35,8 @@ defmodule Explorer.ThirdPartyIntegrations.NovesFi do
       {:ok, %{status_code: status, body: body}} ->
         {Helper.decode_json(body), status}
 
-      {:error, reason} ->
-        Logger.error(fn ->
-          ["Error while requesting Noves.Fi API endpoint #{url}. The reason is: ", inspect(reason)]
-        end)
+      {:error, _} ->
+        Logger.error("Error while requesting Noves.Fi API endpoint")
 
         {nil, 500}
     end
@@ -53,10 +51,8 @@ defmodule Explorer.ThirdPartyIntegrations.NovesFi do
       {:ok, %{status_code: status, body: body}} ->
         {Helper.decode_json(body), status}
 
-      {:error, reason} ->
-        Logger.error(fn ->
-          ["Error while requesting Noves.Fi API endpoint #{url}. The reason is: ", inspect(reason)]
-        end)
+      {:error, _} ->
+        Logger.error("Error while requesting Noves.Fi API endpoint")
 
         {nil, 500}
     end

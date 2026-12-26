@@ -622,6 +622,16 @@ defmodule Explorer.Chain.InternalTransaction do
     end
   end
 
+  @doc "All indexed frames for a raw trace, in execution order and without a page limit."
+  def stored_trace(hash, options) do
+    __MODULE__
+    |> for_parent_transaction(hash)
+    |> where_nonpending_operation()
+    |> order_by([it], asc: it.index)
+    |> Chain.select_repo(options).all()
+    |> preload_error(options)
+  end
+
   @doc """
   `t:Explorer.Chain.InternalTransaction/0`s in `t:Explorer.Chain.Transaction.t/0` with `hash`.
 

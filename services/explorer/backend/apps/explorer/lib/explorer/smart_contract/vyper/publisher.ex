@@ -135,10 +135,10 @@ defmodule Explorer.SmartContract.Vyper.Publisher do
 
     case ok_or_error do
       {:ok, _smart_contract} ->
-        Logger.info("Vyper smart-contract #{address_hash} successfully published")
+        Logger.info("Vyper smart-contract successfully published")
 
-      {:error, error} ->
-        Logger.error("Vyper smart-contract #{address_hash} failed to publish: #{inspect(error)}")
+      {:error, _} ->
+        Logger.error("Vyper smart-contract failed to publish")
     end
 
     ok_or_error
@@ -156,7 +156,7 @@ defmodule Explorer.SmartContract.Vyper.Publisher do
         verification_with_files?
       )
 
-    Logger.error("Vyper smart-contract verification #{address_hash} failed because of the error #{error}")
+    Logger.error("Vyper smart-contract verification failed")
 
     %{changeset | action: :insert}
   end

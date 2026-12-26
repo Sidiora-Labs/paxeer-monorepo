@@ -123,6 +123,10 @@ defmodule BlockScoutWeb.API.V2.TransactionView do
     raw_traces
   end
 
+  def render("raw_trace.json", %{internal_transactions: frames}) do
+    BlockScoutWeb.API.V2.StoredTrace.render(frames)
+  end
+
   def render("decoded_log_input.json", %{method_id: method_id, text: text, mapping: mapping}) do
     %{"method_id" => method_id, "method_call" => text, "parameters" => prepare_log_mapping(mapping)}
   end

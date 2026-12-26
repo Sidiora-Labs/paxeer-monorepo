@@ -255,7 +255,7 @@ defmodule BlockScoutWeb.Notifier do
     # TODO: delete duplicated event when old UI becomes deprecated
     Endpoint.broadcast("transactions_old:#{transaction_hash}", "raw_trace", %{raw_trace_origin: transaction_hash})
 
-    internal_transactions = InternalTransaction.all_transaction_to_internal_transactions(transaction_hash)
+    internal_transactions = InternalTransaction.stored_trace(transaction_hash, [])
 
     v2_params = %{
       raw_trace: TransactionView.render("raw_trace.json", %{internal_transactions: internal_transactions})
@@ -915,12 +915,12 @@ defmodule BlockScoutWeb.Notifier do
     end
   end
 
-  defp log_broadcast_verification_results_for_address(address_hash) do
-    Logger.info("Broadcast smart-contract #{address_hash} verification results")
+  defp log_broadcast_verification_results_for_address(_address_hash) do
+    Logger.info("Broadcast smart-contract verification results")
   end
 
-  defp log_broadcast_smart_contract_event(address_hash, event) do
-    Logger.info("Broadcast smart-contract #{address_hash}: #{event}")
+  defp log_broadcast_smart_contract_event(_address_hash, event) do
+    Logger.info("Broadcast smart-contract: #{event}")
   end
 
   defp broadcast_automatic_verification_events(event, address_hash) do

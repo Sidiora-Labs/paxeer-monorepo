@@ -23,10 +23,8 @@ defmodule Explorer.ThirdPartyIntegrations.Xname do
       {:ok, %{status_code: status, body: body}} ->
         {Helper.decode_json(body), status}
 
-      {:error, reason} ->
-        Logger.error(fn ->
-          ["Error while requesting XName app API endpoint #{url}. The reason is: ", inspect(reason)]
-        end)
+      {:error, _} ->
+        Logger.error("Error while requesting XName app API endpoint")
 
         {nil, 500}
     end

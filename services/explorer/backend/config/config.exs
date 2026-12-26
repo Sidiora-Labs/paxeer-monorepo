@@ -13,6 +13,10 @@ end
 
 config :phoenix, :json_library, Jason
 
+# The endpoint and join handler log route labels without parameters or documents.
+config :phoenix, :logger, false
+config :absinthe, :log, false
+
 config :logger, :default_formatter, format: "$dateT$time $metadata[$level] $message\n"
 
 config :logger, :console, metadata: ConfigHelper.logger_metadata()

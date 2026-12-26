@@ -46,6 +46,8 @@ defmodule BlockScoutWeb.API.V2.Proxy.SolidityScanController do
   alias Explorer.Chain.{Address, SmartContract}
   alias Explorer.ThirdPartyIntegrations.SolidityScan
 
+  plug(BlockScoutWeb.Plug.CheckProxy, {SolidityScan, [:api_key, :chain_id, :platform_id]})
+
   action_fallback(BlockScoutWeb.API.V2.FallbackController)
 
   @api_true [api?: true]

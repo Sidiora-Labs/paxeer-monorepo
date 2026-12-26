@@ -23,12 +23,7 @@ defmodule Explorer.SmartContract.Vyper.Verifier do
       evaluate_authenticity_inner(RustVerifierInterface.enabled?(), address_hash, params)
     rescue
       exception ->
-        Logger.error(fn ->
-          [
-            "Error while verifying smart-contract address: #{address_hash}, params: #{inspect(params, limit: :infinity, printable_limit: :infinity)}: ",
-            Exception.format(:error, exception, __STACKTRACE__)
-          ]
-        end)
+        Logger.error("Contract verification failed: #{inspect(exception.__struct__)}")
     end
   end
 
@@ -39,12 +34,7 @@ defmodule Explorer.SmartContract.Vyper.Verifier do
       end
     rescue
       exception ->
-        Logger.error(fn ->
-          [
-            "Error while verifying multi-part vyper smart-contract address: #{address_hash}, params: #{inspect(params, limit: :infinity, printable_limit: :infinity)}: ",
-            Exception.format(:error, exception)
-          ]
-        end)
+        Logger.error("Contract verification failed: #{inspect(exception.__struct__)}")
     end
   end
 
@@ -55,12 +45,7 @@ defmodule Explorer.SmartContract.Vyper.Verifier do
       end
     rescue
       exception ->
-        Logger.error(fn ->
-          [
-            "Error while verifying standard-json vyper smart-contract address: #{address_hash}, params: #{inspect(params, limit: :infinity, printable_limit: :infinity)}: ",
-            Exception.format(:error, exception)
-          ]
-        end)
+        Logger.error("Contract verification failed: #{inspect(exception.__struct__)}")
     end
   end
 

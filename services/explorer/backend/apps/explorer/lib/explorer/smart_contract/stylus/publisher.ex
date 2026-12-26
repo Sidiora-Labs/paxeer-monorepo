@@ -148,10 +148,10 @@ defmodule Explorer.SmartContract.Stylus.Publisher do
 
     case ok_or_error do
       {:ok, _} ->
-        Logger.info("Stylus smart-contract #{address_hash} successfully published")
+        Logger.info("Stylus smart-contract successfully published")
 
-      {:error, error} ->
-        Logger.error("Stylus smart-contract #{address_hash} failed to publish: #{inspect(error)}")
+      {:error, _} ->
+        Logger.error("Stylus smart-contract failed to publish")
     end
 
     ok_or_error
@@ -193,7 +193,7 @@ defmodule Explorer.SmartContract.Stylus.Publisher do
         verification_with_files?
       )
 
-    Logger.error("Stylus smart-contract verification #{address_hash} failed because of the error #{inspect(error)}")
+    Logger.error("Stylus smart-contract verification failed")
 
     %{changeset | action: :insert}
   end

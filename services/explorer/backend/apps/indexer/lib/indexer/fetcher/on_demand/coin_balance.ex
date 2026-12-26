@@ -127,10 +127,8 @@ defmodule Indexer.Fetcher.OnDemand.CoinBalance do
         |> Enum.reject(fn {_, block_number, address_hash} -> Map.has_key?(params_map, {block_number, address_hash}) end)
         |> retry_unfetched()
 
-      error ->
-        Logger.error(
-          "Error while fetching balances: #{inspect(error)}, balances params: #{inspect(all_balances_params)}"
-        )
+      _ ->
+        Logger.error("Error while fetching balances")
 
         retry_unfetched(entries)
     end

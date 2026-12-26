@@ -81,10 +81,8 @@ defmodule Indexer.Fetcher.OnDemand.TokenInstanceMetadataRefetch do
 
         Queue.process_new_instances([%TokenInstance{token_instance | metadata: metadata}])
 
-      [%{error: error}] ->
-        Logger.error(fn ->
-          "Error while refetching metadata for {#{token_contract_address_hash}, #{token_id}}: #{inspect(error)}"
-        end)
+      [%{error: _}] ->
+        Logger.error("Error while refetching metadata")
 
         Publisher.broadcast(
           %{

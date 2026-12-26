@@ -55,6 +55,7 @@ defmodule BlockScoutWeb.Endpoint do
     end
 
     plug(Plug.RequestId)
+    plug(BlockScoutWeb.Plug.Logger, application: :block_scout_web)
 
     plug(Plug.MethodOverride)
     plug(Plug.Head)

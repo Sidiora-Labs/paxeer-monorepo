@@ -123,10 +123,10 @@ defmodule Explorer.SmartContract.Geas.Publisher do
 
     case ok_or_error do
       {:ok, _smart_contract} ->
-        Logger.info("GEAS smart-contract #{address_hash} successfully published")
+        Logger.info("GEAS smart-contract successfully published")
 
-      {:error, error} ->
-        Logger.error("GEAS smart-contract #{address_hash} failed to publish: #{inspect(error)}")
+      {:error, _} ->
+        Logger.error("GEAS smart-contract failed to publish")
     end
 
     ok_or_error
