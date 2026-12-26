@@ -94,7 +94,8 @@
     "390004": "adff70b6d9af59cade564cb0cb69ed7aba3c9a81723e018bd78b6780e65b8374",
     "160005": "6f39ea28a884a7ebc49e104fd4fe9b697d05892c4dadf317365d85ab136f5e8b",
     "180005": "d2dfafc91e6ad8cd56350f8991e1c75b475836e24e59463c87481d20a9c53b65",
-    "180006": "be91da3ab4b6ec4e914c7079124ce3cdb9a4a0cf946423737964c77ace523183"
+    "180006": "be91da3ab4b6ec4e914c7079124ce3cdb9a4a0cf946423737964c77ace523183",
+    "180007": "66e031cb1ffd07bc603917d75b769be054a27bab22e519041b8a3ddad2267d8b"
   },
   "sources": {
     "sdk/launchpad/shared/db/production/migrations.go": "62e1662fa194e9d4bbfc8ae814489093e10bc2e8073e3835acc87f586e4b96cc",
@@ -200,7 +201,8 @@
     "migrations/390004.sql": "adff70b6d9af59cade564cb0cb69ed7aba3c9a81723e018bd78b6780e65b8374",
     "migrations/160005.sql": "6f39ea28a884a7ebc49e104fd4fe9b697d05892c4dadf317365d85ab136f5e8b",
     "migrations/180005.sql": "d2dfafc91e6ad8cd56350f8991e1c75b475836e24e59463c87481d20a9c53b65",
-    "migrations/180006.sql": "be91da3ab4b6ec4e914c7079124ce3cdb9a4a0cf946423737964c77ace523183"
+    "migrations/180006.sql": "be91da3ab4b6ec4e914c7079124ce3cdb9a4a0cf946423737964c77ace523183",
+    "migrations/180007.sql": "66e031cb1ffd07bc603917d75b769be054a27bab22e519041b8a3ddad2267d8b"
   },
   "objects": {
     "api_stream.append_candle": {
