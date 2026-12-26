@@ -4,8 +4,7 @@ import { priceWindowChange } from "./priceWindow";
 const WINDOW_TTL = 5 * 60_000;
 
 type Reading = { price: number; expires: number };
-type Window = { explicit?: Reading; ticker?: Reading };
-const windows = new Map<string, Window>();
+const windows = new Map<string, Reading | null>();
 const listeners = new Set<() => void>();
 const empty = new Map<string, number>();
 let opens = empty;
@@ -17,8 +16,8 @@ export function validMark(value: unknown): number | null {
     : null;
 }
 
-// Only original wire receipts renew a window. Keep the legacy ticker separate
-// so it cannot replace an explicit mark or extend its deadline.
+// A partial update leaves the original deadline alone. An explicit null
+// withdraws the reading immediately, regardless of which feed supplied it.
 export function receiveMarkWindows(
   rows: unknown[],
   source: "market" | "ticker",
@@ -29,13 +28,9 @@ export function receiveMarkWindows(
     const row = raw as Record<string, unknown>;
     const symbol = source === "ticker" ? row.paxeerSymbol : row.symbol;
     if (typeof symbol !== "string" || !symbol) continue;
-    const explicit = validMark(row.mark_price_24h);
-    const ticker = source === "ticker" ? validMark(row.price_24h) : null;
-    if (!explicit && !ticker) continue;
-    const window = windows.get(symbol) ?? {};
-    if (explicit) window.explicit = { price: explicit, expires };
-    if (ticker) window.ticker = { price: ticker, expires };
-    windows.set(symbol, window);
+    if (row.mark_price_24h === undefined) continue;
+    const price = validMark(row.mark_price_24h);
+    windows.set(symbol, price === null ? null : { price, expires });
   }
   refresh();
 }
@@ -44,11 +39,8 @@ function refresh() {
   const now = Date.now();
   let deadline = Infinity;
   let next = opens;
-  for (const [symbol, window] of windows) {
-    if (window.explicit && window.explicit.expires <= now)
-      delete window.explicit;
-    if (window.ticker && window.ticker.expires <= now) delete window.ticker;
-    const reading = window.explicit ?? window.ticker;
+  for (const [symbol, entry] of windows) {
+    const reading = entry && entry.expires > now ? entry : null;
     if (!reading) windows.delete(symbol);
     else deadline = Math.min(deadline, reading.expires);
     if (opens.get(symbol) === reading?.price) continue;

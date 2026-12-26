@@ -51,8 +51,7 @@ export function normalizeFeedMarkets(
       row.mark_price <= 0
     )
       return [];
-    // Only ticker replies use price_24h for the previous mark.
-    const open = validMark(row.mark_price_24h) ?? validMark(row.price_24h);
+    const open = validMark(row.mark_price_24h);
     const hourly = marketFundingHourly(
       row.paxeerSymbol,
       "last_funding_rate_hourly",

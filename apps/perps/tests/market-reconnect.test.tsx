@@ -758,8 +758,12 @@ function useWindowReadings() {
 
 it("keeps the recorded mark change from the early header through the live list", async () => {
   vi.setSystemTime((epoch += 600_000));
+  const mark_price_24h = 469.22857142381434;
   const request = vi.fn(async () =>
-    Response.json({ success: true, data: [recordedTicker] }),
+    Response.json({
+      success: true,
+      data: [{ ...recordedTicker, mark_price_24h, price_24h: 400 }],
+    }),
   );
   stubTickers(request);
   const early = await loadEarlyMarket(symbol);
@@ -773,23 +777,31 @@ it("keeps the recorded mark change from the early header through the live list",
     socket.frame("markets@all", [recordedMarket]);
   });
   await advance(0);
-  const change = recordedTicker.mark_price / recordedTicker.price_24h - 1;
+  const change = recordedTicker.mark_price / mark_price_24h - 1;
   const expected = {
-    absolute: recordedTicker.mark_price - recordedTicker.price_24h,
+    absolute: recordedTicker.mark_price - mark_price_24h,
     header: change,
     list: change,
-    open: recordedTicker.price_24h,
+    open: mark_price_24h,
     snapshot: change * 100,
   };
   expect(feed.change_24h).toBeCloseTo(change * 100, 10);
   expect(result.current).toEqual(expected);
-  await advance(30_000);
+  await advance(5_000);
   act(() => socket.frame("markets@all", [recordedMarket]));
-  await advance(30_000);
+  expect(result.current).toEqual(expected);
+  await advance(5_000);
   act(() =>
     socket.frame("markets@all", [{ ...recordedMarket, mark_price_24h: null }]),
   );
-  expect(result.current).toEqual(expected);
+  expect(result.current).toEqual({
+    absolute: undefined,
+    header: undefined,
+    list: undefined,
+    open: null,
+    snapshot: null,
+  });
+  expect((await loadEarlyMarket(symbol))?.change_24h).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
 });
 
@@ -821,7 +833,7 @@ it("fills a running catalog from a late ticker and expires only the original rec
     act(() => socket.frame("markets@all", [frame]));
   }
   await advance(49_999);
-  act(() => applyMarketUpdate("ETH", { ...frame, mark_price_24h: null }));
+  act(() => applyMarketUpdate(frame.symbol, frame));
   expect(result.current["24h_open"]).toBe(470);
   await advance(2);
   epoch = Date.now();
@@ -838,7 +850,7 @@ it("uses a frame's prior mark in a later ticker missing its window", async () =>
   stubTickers(async () =>
     Response.json({
       success: true,
-      data: [{ ...recordedTicker, mark_price_24h: null, price_24h: null }],
+      data: [recordedTicker],
     }),
   );
   await act(async () => {
@@ -848,6 +860,27 @@ it("uses a frame's prior mark in a later ticker missing its window", async () =>
   expect(result.current?.change_24h).toBeCloseTo(
     (recordedTicker.mark_price / 470 - 1) * 100,
   );
+});
+
+it("a null ticker clears the retained mark even when the day price is populated", async () => {
+  const { result } = renderHook(() => useMarketSnapshot(recordedMarket.symbol));
+  const socket = Socket.sockets[0];
+  act(() => {
+    socket.open();
+    socket.frame("markets@all", [{ ...recordedMarket, mark_price_24h: 470 }]);
+  });
+  expect(result.current?.mark_price_24h).toBe(470);
+  stubTickers(async () =>
+    Response.json({
+      success: true,
+      data: [{ ...recordedTicker, mark_price_24h: null }],
+    }),
+  );
+  await act(async () => {
+    const [feed] = await readAuthenticatedFeedMarkets();
+    expect(feed.change_24h).toBeNull();
+  });
+  expect(result.current?.change_24h).toBeNull();
 });
 
 it("displays zero without a minus for a small negative percentage", async () => {

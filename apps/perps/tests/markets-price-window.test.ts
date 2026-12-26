@@ -144,7 +144,7 @@ async function streamMetricsUseTheServiceNamesAndUnits() {
 async function freshTickersUseTheMarkPriceWindowAndKeepNullMetrics() {
   const { normalizeFeedMarkets, tickersFromWire } = await marketModules();
   const now = Date.now();
-  const row = tickerRow(now);
+  const row = { ...tickerRow(now), mark_price_24h: 100 };
   const [market] = normalizeFeedMarkets([row], now);
   assert.ok(market);
   assert.ok(Math.abs(market.change_24h! - 10) < 1e-12);
@@ -159,7 +159,7 @@ async function freshTickersUseTheMarkPriceWindowAndKeepNullMetrics() {
   assert.equal(tickersFromWire([explicit]).BTC["24h_open"], 125);
   assert.equal(
     tickersFromWire([{ ...row, mark_price_24h: null }]).BTC["24h_open"],
-    100,
+    null,
   );
   const tickers = tickersFromWire([row]);
   assert.equal(tickers.BTC["24h_open"], 100);
@@ -169,6 +169,7 @@ async function freshTickersUseTheMarkPriceWindowAndKeepNullMetrics() {
     [
       {
         ...row,
+        mark_price_24h: null,
         price_24h: null,
         index_price: null,
         open_interest: null,
@@ -219,7 +220,9 @@ async function workspaceRowsPreserveThePriceWindowAndNotionalUnits() {
   } = await marketModules();
   const previous = getNativeSnapshot().markets;
   try {
-    updateNativeSnapshot({ markets: normalizeFeedMarkets([tickerRow()]) });
+    updateNativeSnapshot({
+      markets: normalizeFeedMarkets([{ ...tickerRow(), mark_price_24h: 100 }]),
+    });
     const row = nativeMarketRows().find(
       (market) => market.symbol === "PERP_BTC_USDC",
     );
@@ -327,6 +330,30 @@ test(freshTickersUseTheMarkPriceWindowAndKeepNullMetrics);
 test(tickerReceiptIsIndependentOfWireTime);
 test(workspaceRowsPreserveThePriceWindowAndNotionalUnits);
 test(serviceFieldListsCarryThePriceWindowAndTickerTime);
+
+test("a ticker without a prior mark has no change even with a day price", async () => {
+  const { normalizeFeedMarkets, receiveFeedMarkets } = await marketModules();
+  const ticker = tickerRow();
+  for (const row of [ticker, { ...ticker, mark_price_24h: null }]) {
+    assert.equal(normalizeFeedMarkets([row])[0].change_24h, null);
+    assert.equal(receiveFeedMarkets([row])[0].change_24h, null);
+  }
+});
+
+test("a market day price and wire change cannot substitute for a prior mark", async () => {
+  const { normalizeMarket } = await marketModules();
+  assert.equal(normalizeMarket(streamRow())?.change_24h, null);
+});
+
+test("both feeds use the prior mark when the day price disagrees", async () => {
+  const { normalizeMarket, normalizeFeedMarkets } = await marketModules();
+  const [ticker] = normalizeFeedMarkets([
+    { ...tickerRow(), mark_price_24h: 125 },
+  ]);
+  const market = normalizeMarket({ ...streamRow(), mark_price_24h: 125 });
+  assert.ok(Math.abs(ticker.change_24h! + 12) < 1e-12);
+  assert.ok(Math.abs(market!.change_24h! + 11.2) < 1e-12);
+});
 
 test("trailing day excludes older and future candles and rejects incomplete history", async () => {
   const { dailyPriceRange } =

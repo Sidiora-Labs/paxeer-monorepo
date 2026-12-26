@@ -559,7 +559,8 @@ test("the early header shows the recorded mark change", async () => {
   const {
     EarlyTradeHeader,
   } = require("../apps/web/src/native/EarlyTradeHeader");
-  const { ticker } = require("./market-window.json");
+  const capture = require("./market-window.json");
+  const ticker = { ...capture.ticker, mark_price_24h: 469.22857142381434 };
   const originalFetch = globalThis.fetch;
   const previous = process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER;
   process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER = "1";
@@ -581,4 +582,175 @@ test("the early header shows the recorded mark change", async () => {
       delete process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER;
     else process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER = previous;
   }
+});
+
+test("market changes disappear on pause and tiny moves are neutral", async (t) => {
+  const {
+    observePrices,
+    PAUSE_CONFIRM_MS,
+  } = require("../packages/paxeer-backend/src/marketPause");
+  const {
+    MarketsProvider,
+  } = require("../packages/markets/src/components/marketsProvider");
+  const {
+    SymbolInfoBarFull,
+  } = require("../packages/markets/src/components/symbolInfoBarFull/symbolInfoBarFull.ui");
+  const {
+    useSymbolInfoBarFullScript,
+  } = require("../packages/markets/src/components/symbolInfoBarFull/symbolInfoBarFull.script");
+  const {
+    SymbolInfoBar,
+  } = require("../packages/markets/src/components/symbolInfoBar/symbolInfoBar.ui");
+  const {
+    useSymbolInfoBarScript,
+  } = require("../packages/markets/src/components/symbolInfoBar/symbolInfoBar.script");
+  const {
+    MarketsListWidget,
+  } = require("../packages/markets/src/components/marketsList/marketsList.widget");
+  const {
+    useMarketsListFullColumns,
+  } = require("../packages/markets/src/components/marketsListFull/column");
+  const {
+    MarketItem,
+  } = require("../packages/markets/src/components/horizontalMarkets/marketItem.ui");
+  const {
+    useHorizontalMarketsScript,
+  } = require("../packages/markets/src/components/horizontalMarkets/horizontalMarkets.script");
+  const {
+    MarketsHeader,
+  } = require("../packages/markets/src/pages/home/marketsHeader/marketsHeader.ui");
+  const {
+    MobileMarketsHeader,
+  } = require("../packages/markets/src/pages/home/marketsHeader/marketsHeader.mobile.ui");
+  const {
+    get24hPercentageColumn,
+  } = require("../packages/markets/src/components/shared/column");
+  const {
+    useDataSource,
+  } = require("../packages/markets/src/pages/home/marketsHeader/marketsHeader.script");
+  const { MarketsTabName } = require("../packages/markets/src/type");
+  const base = "M0";
+  const symbol = `PERP_${base}_USDC`;
+  const catalog = [catalogEntry(base, 0)];
+  const update = (change: number | null) =>
+    publish([streamRow(base, change)], catalog);
+  const h = React.createElement;
+  const selected = (rows: { symbol: string }[]) =>
+    rows.filter((row) => row.symbol === symbol);
+  const list = (panelSize: string) =>
+    h(MarketsListWidget, {
+      type: MarketsTabName.All,
+      panelSize,
+      dataFilter: selected,
+    });
+  const region = (name: string, child: React.ReactNode) =>
+    h("section", { "aria-label": name }, child);
+  function Figures() {
+    const data = useDataSource();
+    const columns = useMarketsListFullColumns(data.favorite);
+    const watch = useHorizontalMarketsScript();
+    const grid = { ...data, news: selected(data.markets) };
+    return h(
+      React.Fragment,
+      null,
+      region(
+        "Header",
+        h(SymbolInfoBarFull, useSymbolInfoBarFullScript({ symbol })),
+      ),
+      region("Phone", h(SymbolInfoBar, useSymbolInfoBarScript({ symbol }))),
+      region(
+        "Markets",
+        h(ui.DataTable, {
+          columns: columns.filter(
+            (column: { dataIndex: string }) => column.dataIndex === "change",
+          ),
+          dataSource: selected(data.markets),
+        }),
+      ),
+      region("Side", list("large")),
+      region("Collapsed", list("middle")),
+      region(
+        "Dropdown",
+        h(ui.DataTable, {
+          columns: [get24hPercentageColumn()],
+          dataSource: grid.news,
+        }),
+      ),
+      region("Grid", h(MarketsHeader, grid)),
+      region("Phone grid", h(MobileMarketsHeader, grid)),
+      region(
+        "Watch",
+        h(MarketItem, {
+          symbol,
+          tickerData: watch.tickerData[symbol],
+          isActive: true,
+          onSymbolClick: watch.onSymbolClick,
+        }),
+      ),
+    );
+  }
+
+  let now = performance.now();
+  t.mock.method(performance, "now", () => now);
+  const verdict = (price_stale: boolean) =>
+    observePrices([{ symbol: base, price_stale }], false);
+  verdict(false);
+  update(-0.125);
+  const view = testing.render(h(MarketsProvider, { symbol }, h(Figures)), {
+    wrapper: Workspace,
+  });
+  const regions = Array.from(
+    view.container.querySelectorAll("section[aria-label]"),
+  );
+  const changes = () =>
+    Object.fromEntries(
+      regions.map((region) => [
+        region.getAttribute("aria-label"),
+        Array.from(
+          region.querySelectorAll(".oui-num"),
+          (node) => node.textContent,
+        ).filter((value) => /^[-+]?\d+\.\d+%$/.test(value ?? "")),
+      ]),
+    );
+  const active = changes();
+  for (const [name, values] of Object.entries(active))
+    assert.ok(values.includes("-12.50%"), name);
+  testing.act(() => verdict(true));
+  assert.deepEqual(changes(), active);
+  now += PAUSE_CONFIRM_MS;
+  testing.act(() => verdict(true));
+  const paused = changes();
+  const placeholders = regions.map(
+    (region) =>
+      region.textContent?.includes("--") ||
+      region.querySelector('[role="status"]') !== null,
+  );
+  const pausedHeader = regions[0].textContent;
+  testing.act(() => verdict(false));
+  assert.deepEqual(changes(), active);
+  await testing.act(async () => update(-0.00001));
+  const tiny = changes();
+  const coloredZeros = Array.from(
+    view.container.querySelectorAll(
+      ".oui-text-trade-loss, .oui-text-trade-profit",
+    ),
+    (node) => node.textContent,
+  ).filter((text) => /^[-+]?0\.00%?$/.test(text ?? ""));
+  const tinyHeader = regions[0].textContent;
+  await testing.act(async () => update(null));
+  const missing = changes();
+  await t.test("no signed or colored zero in either part of the change", () => {
+    assert.deepEqual(coloredZeros, []);
+    assert.ok(tinyHeader?.includes("0.00/0.00%"));
+    assert.ok(!tinyHeader?.includes("-0.00"));
+  });
+  for (const name of Object.keys(active)) {
+    await t.test(name, () => {
+      assert.deepEqual(paused[name], []);
+      assert.deepEqual(missing[name], []);
+      assert.deepEqual(tiny[name], ["0.00%"]);
+    });
+  }
+  assert.ok(placeholders.every(Boolean));
+  assert.ok(!pausedHeader?.includes("-14.28"));
 });

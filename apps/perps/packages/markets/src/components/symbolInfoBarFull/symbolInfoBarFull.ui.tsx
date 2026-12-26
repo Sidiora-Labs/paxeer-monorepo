@@ -353,10 +353,11 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
     </Text.numeral>
   );
 
+  const amount = pause ? undefined : data?.["24h_change"];
   const change = (
     <>
       <Text.numeral coloring rm={Decimal.ROUND_DOWN} showIdentifier>
-        {data?.["24h_change"]!}
+        {amount != null && Math.abs(amount) < 0.01 ? 0 : amount}
       </Text.numeral>
       <Text intensity={36}>/</Text>
       <Text.numeral
@@ -365,7 +366,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
         rm={Decimal.ROUND_DOWN}
         showIdentifier
       >
-        {data?.["change"]!}
+        {pause ? undefined : data?.change}
       </Text.numeral>
     </>
   );
