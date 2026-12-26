@@ -27,10 +27,11 @@ interface Props {
   isLoading?: boolean;
   addressHash?: string;
   isChangedBytecode?: boolean;
+  deployedBytecode?: string | null;
   channel?: Channel;
 }
 
-const ContractMethodsCustom = ({ isLoading: isLoadingProp, addressHash: addressHashProp, isChangedBytecode, channel }: Props) => {
+const ContractMethodsCustom = ({ isLoading: isLoadingProp, addressHash: addressHashProp, isChangedBytecode, deployedBytecode, channel }: Props) => {
 
   const modal = useDisclosure();
   const router = useRouter();
@@ -84,6 +85,7 @@ const ContractMethodsCustom = ({ isLoading: isLoadingProp, addressHash: addressH
             isLoading={ isLoading }
             addressHash={ addressHash }
             isChangedBytecode={ isChangedBytecode }
+            deployedBytecode={ deployedBytecode }
             channel={ channel }
           />
           <RawDataSnippet

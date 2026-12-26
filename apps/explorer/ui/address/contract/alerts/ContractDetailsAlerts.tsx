@@ -28,7 +28,8 @@ const ContractDetailsAlerts = ({ data, isLoading, addressData, channel, isRetire
   const isNetworkSurface = !data?.is_verified && isLaunchpadSurfaceRuntime(data?.deployed_bytecode);
   const retiredContract = useRetiredContract({
     addressHash: isNetworkSurface ? undefined : addressData.hash,
-    isChangedBytecode: Boolean(data?.is_changed_bytecode),
+    deployedBytecode: isLoading ? undefined : data?.deployed_bytecode,
+    isChangedBytecode: !isLoading && Boolean(data?.is_changed_bytecode),
     channel: isNetworkSurface ? undefined : channel,
   });
   const isRetired = retired || retiredContract.isRetired;

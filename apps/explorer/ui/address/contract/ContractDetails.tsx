@@ -37,9 +37,11 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
   const router = useRouter();
   const sourceAddress = getQueryParamString(router.query.source_address);
   const multichainContext = useMultichainContext();
+  const mainContract = mainContractQuery.isPlaceholderData ? undefined : mainContractQuery.data;
   const retiredContract = useRetiredContract({
     addressHash: addressData.hash,
-    isChangedBytecode: Boolean(mainContractQuery.data?.is_changed_bytecode),
+    deployedBytecode: mainContract?.deployed_bytecode,
+    isChangedBytecode: Boolean(mainContract?.is_changed_bytecode),
     channel,
   });
   const { isRetired } = retiredContract;

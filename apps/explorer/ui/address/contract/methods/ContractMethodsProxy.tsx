@@ -24,6 +24,7 @@ interface Props {
   conflictingImplementations?: Array<SmartContractConflictingImplementation>;
   addressHash?: string;
   isChangedBytecode?: boolean;
+  deployedBytecode?: string | null;
   channel?: Channel;
 }
 
@@ -34,6 +35,7 @@ const ContractMethodsProxy = ({
   conflictingImplementations,
   addressHash: contractAddressHash,
   isChangedBytecode,
+  deployedBytecode,
   channel,
 }: Props) => {
   const router = useRouter();
@@ -62,6 +64,7 @@ const ContractMethodsProxy = ({
         conflictingImplementations={ conflictingImplementations }
         addressHash={ contractAddressHash }
         isChangedBytecode={ isChangedBytecode }
+        deployedBytecode={ deployedBytecode }
         channel={ channel }
       />
       <div>

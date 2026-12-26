@@ -17,11 +17,21 @@ interface Props {
   conflictingImplementations?: Array<SmartContractConflictingImplementation>;
   addressHash?: string;
   isChangedBytecode?: boolean;
+  deployedBytecode?: string | null;
   channel?: Channel;
 }
 
-const ContractMethodsAlerts = ({ isLoading, isCustomAbi, proxyType, conflictingImplementations, addressHash, isChangedBytecode, channel }: Props) => {
-  const retiredContract = useRetiredContract({ addressHash, isChangedBytecode: Boolean(isChangedBytecode), channel });
+const ContractMethodsAlerts = ({
+  isLoading,
+  isCustomAbi,
+  proxyType,
+  conflictingImplementations,
+  addressHash,
+  isChangedBytecode,
+  deployedBytecode,
+  channel,
+}: Props) => {
+  const retiredContract = useRetiredContract({ addressHash, isChangedBytecode: Boolean(isChangedBytecode), deployedBytecode, channel });
 
   return (
     <VStack gap={ 1 } alignItems="stretch">

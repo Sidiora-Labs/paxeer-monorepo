@@ -21,7 +21,7 @@ export default function useContractPage(hash: string, tab: string, enabled: bool
     queryOptions: {
       enabled: active || checkTwin,
       refetchOnMount: false,
-      retry: false,
+      ...(!address?.is_verified && { retry: false }),
       throwOnError: false,
       staleTime: Infinity,
       placeholderData: address?.is_verified ? stubs.CONTRACT_CODE_VERIFIED : stubs.CONTRACT_CODE_UNVERIFIED,
@@ -46,13 +46,14 @@ export default function useContractPage(hash: string, tab: string, enabled: bool
     }
   }, [ active ]);
 
-  const data = contractQuery.data;
+  const data = contractQuery.isPlaceholderData ? undefined : contractQuery.data;
   const isNetworkSurface = !data?.is_verified && isLaunchpadSurfaceRuntime(data?.deployed_bytecode);
-  const { replacement, isLoading: checkingRuntime } = useRetiredContract({
+  const { isRetired, isLoading: checkingRuntime } = useRetiredContract({
     addressHash: isNetworkSurface ? undefined : address?.hash,
+    deployedBytecode: data?.deployed_bytecode,
     isChangedBytecode: Boolean(data?.is_changed_bytecode),
   });
-  const hideProxy = isNetworkSurface || checkingRuntime || Boolean(replacement);
+  const hideProxy = isNetworkSurface || checkingRuntime || isRetired;
   const twin = !hideProxy && !address?.is_verified ? getVerifiedTwin(data) : undefined;
   const addressData = React.useMemo(() => address && hideProxy ?
     { ...address, proxy_type: null, implementations: null } : address, [ address, hideProxy ]);

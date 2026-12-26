@@ -18,10 +18,11 @@ interface Props {
   isLoading?: boolean;
   addressHash?: string;
   isChangedBytecode?: boolean;
+  deployedBytecode?: string | null;
   channel?: Channel;
 }
 
-const ContractMethodsRegular = ({ abi, isLoading, addressHash: contractAddressHash, isChangedBytecode, channel }: Props) => {
+const ContractMethodsRegular = ({ abi, isLoading, addressHash: contractAddressHash, isChangedBytecode, deployedBytecode, channel }: Props) => {
 
   const router = useRouter();
 
@@ -33,7 +34,13 @@ const ContractMethodsRegular = ({ abi, isLoading, addressHash: contractAddressHa
 
   return (
     <Flex flexDir="column" rowGap={ 6 }>
-      <ContractMethodsAlerts isLoading={ isLoading } addressHash={ addressHash } isChangedBytecode={ isChangedBytecode } channel={ channel }/>
+      <ContractMethodsAlerts
+        isLoading={ isLoading }
+        addressHash={ addressHash }
+        isChangedBytecode={ isChangedBytecode }
+        deployedBytecode={ deployedBytecode }
+        channel={ channel }
+      />
       <ContractMethodsFilters
         defaultMethodType={ filters.methodType }
         defaultSearchTerm={ filters.searchTerm }

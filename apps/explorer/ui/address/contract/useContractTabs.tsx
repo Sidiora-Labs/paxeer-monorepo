@@ -83,6 +83,14 @@ export default function useContractTabs({ addressData, isEnabled, mainContractQu
       };
     }
 
+    const contract = contractQuery.isPlaceholderData ? undefined : contractQuery.data;
+    const methodProps = {
+      addressHash: addressData.hash,
+      deployedBytecode: contract?.deployed_bytecode,
+      isChangedBytecode: Boolean(contract?.is_changed_bytecode),
+      channel,
+    };
+
     return {
       tabs: [
         addressData && {
@@ -98,9 +106,7 @@ export default function useContractTabs({ addressData, isEnabled, mainContractQu
             <ContractMethodsRegular
               abi={ contractQuery.data.abi }
               isLoading={ contractQuery.isPlaceholderData }
-              addressHash={ addressData.hash }
-              isChangedBytecode={ Boolean(contractQuery.data.is_changed_bytecode) }
-              channel={ channel }
+              { ...methodProps }
             />
           ),
         },
@@ -113,9 +119,7 @@ export default function useContractTabs({ addressData, isEnabled, mainContractQu
               isLoading={ contractQuery.isPlaceholderData }
               proxyType={ addressData?.proxy_type }
               conflictingImplementations={ contractQuery.data?.conflicting_implementations ?? undefined }
-              addressHash={ addressData.hash }
-              isChangedBytecode={ Boolean(contractQuery.data?.is_changed_bytecode) }
-              channel={ channel }
+              { ...methodProps }
             />
           ),
         },
@@ -125,9 +129,7 @@ export default function useContractTabs({ addressData, isEnabled, mainContractQu
           component: (
             <ContractMethodsCustom
               isLoading={ contractQuery.isPlaceholderData }
-              addressHash={ addressData.hash }
-              isChangedBytecode={ Boolean(contractQuery.data?.is_changed_bytecode) }
-              channel={ channel }
+              { ...methodProps }
             />
           ),
         },

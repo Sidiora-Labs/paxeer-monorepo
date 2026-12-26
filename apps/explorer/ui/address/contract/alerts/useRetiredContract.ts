@@ -12,10 +12,12 @@ import { parseRetiredContract } from './retiredContract';
 interface Params {
   addressHash: string | undefined;
   isChangedBytecode: boolean;
+  deployedBytecode?: string | null;
   channel?: Channel;
 }
 
-export default function useRetiredContract({ addressHash, isChangedBytecode, channel }: Params) {
+export default function useRetiredContract({ addressHash, isChangedBytecode, deployedBytecode, channel }: Params) {
+  const stored = deployedBytecode ? parseRetiredContract(deployedBytecode) : undefined;
   const [ changedAddress, setChangedAddress ] = React.useState<string>();
   const isChanged = isChangedBytecode || Boolean(addressHash && changedAddress === addressHash);
 
@@ -27,7 +29,7 @@ export default function useRetiredContract({ addressHash, isChangedBytecode, cha
 
   const query = useQuery({
     queryKey: [ 'retired-contract', addressHash ],
-    enabled: Boolean(addressHash && isChanged),
+    enabled: Boolean(addressHash && isChanged && !stored),
     retry: false,
     retryOnMount: false,
     throwOnError: false,
@@ -54,5 +56,6 @@ export default function useRetiredContract({ addressHash, isChangedBytecode, cha
     },
   });
 
-  return { isChanged, isRetired: Boolean(query.data), replacement: query.data?.replacement, isLoading: query.isLoading };
+  const retired = stored ?? query.data;
+  return { isChanged, isRetired: Boolean(retired), replacement: retired?.replacement, isLoading: !stored && query.isLoading };
 }
