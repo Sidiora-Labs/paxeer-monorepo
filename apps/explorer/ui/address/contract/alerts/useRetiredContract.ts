@@ -7,7 +7,7 @@ import type { SocketMessage } from 'lib/socket/types';
 import config from 'configs/app';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 
-import { getRetiredContractReplacement } from './retiredContract';
+import { parseRetiredContract } from './retiredContract';
 
 interface Params {
   addressHash: string | undefined;
@@ -25,7 +25,7 @@ export default function useRetiredContract({ addressHash, isChangedBytecode, cha
 
   useSocketMessage({ channel, event: 'changed_bytecode', handler: handleChangedBytecodeMessage });
 
-  const query = useQuery<string | null>({
+  const query = useQuery({
     queryKey: [ 'retired-contract', addressHash ],
     enabled: Boolean(addressHash && isChanged),
     retry: false,
@@ -50,9 +50,9 @@ export default function useRetiredContract({ addressHash, isChangedBytecode, cha
       }
 
       const result = await response.json() as { result?: unknown };
-      return typeof result.result === 'string' ? getRetiredContractReplacement(result.result) ?? null : null;
+      return typeof result.result === 'string' ? parseRetiredContract(result.result) ?? null : null;
     },
   });
 
-  return { isChanged, replacement: query.data ?? undefined, isLoading: query.isLoading };
+  return { isChanged, isRetired: Boolean(query.data), replacement: query.data?.replacement, isLoading: query.isLoading };
 }

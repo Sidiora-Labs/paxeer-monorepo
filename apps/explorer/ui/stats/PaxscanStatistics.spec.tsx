@@ -82,7 +82,7 @@ it('adds only distinct service measures and uses a daily explorer count even whe
   const labels = Array.from(container.querySelectorAll(grid + ' [data-scan-stat]'), node => node.getAttribute('data-scan-stat'));
   expect(labels).toContain('Transactions (24h)');
   expect(labels.slice(-5)).toEqual([
-    'Completed EVM transactions', 'Total accounts', 'Total tokens', 'Total PAX transfers', 'Number of verified contracts today',
+    'Completed EVM transactions', 'Accounts that sent transactions', 'Total tokens', 'Total PAX transfers', 'Verified contracts today',
   ]);
   expect(labels).not.toContain('Total blocks');
   expect(container.querySelector('[data-chart-card="newEvmTxns"] [data-chart-value]')?.textContent).toBe('0');

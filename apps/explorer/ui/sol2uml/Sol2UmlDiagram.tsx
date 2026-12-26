@@ -9,6 +9,7 @@ import type { SmartContract } from 'types/api/contract';
 import type { ResourceError } from 'lib/api/resources';
 import useApiQuery from 'lib/api/useApiQuery';
 import throwOnAbsentParamError from 'lib/errors/throwOnAbsentParamError';
+import useIsMobile from 'lib/hooks/useIsMobile';
 import { Button } from 'toolkit/chakra/button';
 import { DialogContent, DialogRoot } from 'toolkit/chakra/dialog';
 import { Tooltip } from 'toolkit/chakra/tooltip';
@@ -76,18 +77,33 @@ const Sol2UmlDiagram = ({ addressHash }: Props) => {
     void refetch();
   }, [ refetch ]);
 
+  const isMobile = useIsMobile();
   const trigger = React.useRef<HTMLButtonElement>(null);
   const { open, onOpen, onClose } = useDisclosure();
   const openRef = React.useRef(open);
   const closingByHistory = React.useRef(false);
   openRef.current = open;
 
+  const previousRestoration = React.useRef<ScrollRestoration | undefined>(undefined);
+  const suspendRestoration = React.useCallback(() => {
+    previousRestoration.current ??= window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+  }, []);
+  const resumeRestoration = React.useCallback(() => {
+    if (previousRestoration.current) window.history.scrollRestoration = previousRestoration.current;
+    previousRestoration.current = undefined;
+  }, []);
+
+  React.useEffect(() => resumeRestoration, [ resumeRestoration ]);
+
   const openViewer = React.useCallback(() => {
     if (window.history.state?.diagramOpen !== true) {
+      // Both entries show the same page, whose layout may change while the dialog is open.
+      suspendRestoration();
       window.history.pushState({ ...window.history.state, diagramOpen: true }, '');
     }
     onOpen();
-  }, [ onOpen ]);
+  }, [ onOpen, suspendRestoration ]);
 
   React.useEffect(() => {
     const pageUrl = window.location.href;
@@ -101,8 +117,17 @@ const Sol2UmlDiagram = ({ addressHash }: Props) => {
       if (!isViewerTransition()) return;
       event.stopImmediatePropagation();
       closingByHistory.current = true;
-      if (event.state?.diagramOpen === true) onOpen();
-      else onClose();
+      if (event.state?.diagramOpen === true) {
+        suspendRestoration();
+        onOpen();
+      } else {
+        onClose();
+        window.requestAnimationFrame(() => {
+          if (openRef.current) return;
+          resumeRestoration();
+          trigger.current?.focus({ preventScroll: true });
+        });
+      }
       window.setTimeout(() => {
         closingByHistory.current = false;
       }, 0);
@@ -112,7 +137,7 @@ const Sol2UmlDiagram = ({ addressHash }: Props) => {
       window.removeEventListener('popstate', handlePopState, true);
       router.beforePopState?.(() => true);
     };
-  }, [ onClose, onOpen, router ]);
+  }, [ onClose, onOpen, resumeRestoration, router, suspendRestoration ]);
 
   const handleDialogChange = React.useCallback(({ open: nextOpen }: { open: boolean }) => {
     if (nextOpen) return;
@@ -159,7 +184,8 @@ const Sol2UmlDiagram = ({ addressHash }: Props) => {
       lazyMount
       unmountOnExit
     >
-      <Tooltip closeOnClick disableOnMobile content="Click on image to zoom" positioning={{ placement: 'top' }}>
+      { /* Keep the same trigger mounted across breakpoints. */ }
+      <Tooltip closeOnClick { ...(isMobile && { open: false }) } content="Click on image to zoom" positioning={{ placement: 'top' }}>
         <chakra.button
           type="button"
           ref={ trigger }

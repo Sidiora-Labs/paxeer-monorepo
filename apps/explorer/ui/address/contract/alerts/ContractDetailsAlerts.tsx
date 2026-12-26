@@ -24,13 +24,14 @@ export interface Props {
   isRetired?: boolean;
 }
 
-const ContractDetailsAlerts = ({ data, isLoading, addressData, channel, isRetired = false }: Props) => {
+const ContractDetailsAlerts = ({ data, isLoading, addressData, channel, isRetired: retired = false }: Props) => {
   const isNetworkSurface = !data?.is_verified && isLaunchpadSurfaceRuntime(data?.deployed_bytecode);
   const retiredContract = useRetiredContract({
     addressHash: isNetworkSurface ? undefined : addressData.hash,
     isChangedBytecode: Boolean(data?.is_changed_bytecode),
     channel: isNetworkSurface ? undefined : channel,
   });
+  const isRetired = retired || retiredContract.isRetired;
   const twin = !retiredContract.isChanged && getVerifiedTwin(data);
 
   if (retiredContract.isLoading) {
@@ -46,31 +47,30 @@ const ContractDetailsAlerts = ({ data, isLoading, addressData, channel, isRetire
           <Link external href="https://eips.ethereum.org/EIPS/eip-5202">ERC-5202 Blueprint contract</Link>
         </Box>
       ) }
-      { !isRetired && !retiredContract.replacement && (
+      { !isRetired && (
         <ContractDetailsAlertVerificationStatus data={ data } isLoading={ isLoading } addressData={ addressData }/>
       ) }
       { isNetworkSurface && (
         <Alert status="info" whiteSpace="pre-wrap">
-          <span>This contract is run by the network itself. Its code passes every call on to{ ' ' }
+          <span>This contract is run by the network itself, so there is no contract source to verify here. Its code passes every call on to{ ' ' }
             <AddressEntity address={{ hash: LAUNCHPAD_SURFACE_ADDRESS, is_contract: true }} truncation="constant" fontSize="sm" fontWeight="500"/>
-            , so there is no contract source to verify here.
           </span>
         </Alert>
       ) }
-      { !isNetworkSurface && addressData.proxy_type && !isRetired && !retiredContract.replacement && (
+      { !isNetworkSurface && addressData.proxy_type && !isRetired && (
         <ContractDetailsAlertProxyPattern
           type={ addressData.proxy_type }
           isLoading={ isLoading }
           conflictingImplementations={ data?.conflicting_implementations ?? undefined }
         />
       ) }
-      { retiredContract.replacement ? <ContractRetiredAlert replacement={ retiredContract.replacement }/> :
+      { isRetired ? <ContractRetiredAlert replacement={ retiredContract.replacement } hasSource={ Boolean(data?.source_code) }/> :
         !isNetworkSurface && retiredContract.isChanged && (
           <Alert status="warning">
             Warning! Contract bytecode has been changed and does not match the verified one. Therefore, interaction with this smart contract may be risky.
           </Alert>
         ) }
-      { !isNetworkSurface && !retiredContract.replacement && twin && (
+      { !isNetworkSurface && !isRetired && twin && (
         <Alert status="success" whiteSpace="pre-wrap">
           <span>Verified: same code as </span>
           <AddressEntity

@@ -25,3 +25,9 @@ it('accepts only the selected service lines and the conditional EVM series', () 
   expect(showServiceLine('newTxns', false)).toBe(true);
   expect(showServiceLine('newTxns', undefined)).toBe(false);
 });
+
+it('names the accounts that sent transactions consistently', () => {
+  const counter = getStatsCounterTitle({ id: 'totalAccounts', value: '0', description: '', title: 'Total accounts' });
+  expect(counter).toBe('Accounts that sent transactions');
+  expect(getStatsChartTitle({ id: 'accountsGrowth', description: '', resolutions: [], title: 'Accounts' })).toBe(counter);
+});

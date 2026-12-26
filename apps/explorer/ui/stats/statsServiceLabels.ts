@@ -1,6 +1,10 @@
 import type * as stats from '@blockscout/stats-types';
 
+const SENDING_ACCOUNTS = 'Accounts that sent transactions';
+
 const COUNTER_TITLES: Record<string, string> = {
+  totalAccounts: SENDING_ACCOUNTS,
+  lastNewVerifiedContracts: 'Verified contracts today',
   tps: 'EVM transactions per second',
   yesterdayTxns: 'EVM transactions yesterday',
   completedTxns: 'Completed EVM transactions',
@@ -12,6 +16,7 @@ const COUNTER_TITLES: Record<string, string> = {
 };
 
 const CHART_TITLES: Record<string, string> = {
+  accountsGrowth: SENDING_ACCOUNTS,
   averageTxnFee: 'Average EVM transaction fee',
   newTxns: 'New EVM transactions',
   txnsFee: 'EVM transaction fees',

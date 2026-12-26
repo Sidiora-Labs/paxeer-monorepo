@@ -112,7 +112,6 @@ export default function ExplorerNumberWidgetsList({ children }: React.PropsWithC
     <Grid
       data-stats-number-widgets
       gridAutoRows={ children ? '1fr' : undefined }
-      css={{ '& [data-scan-stat] [data-label]': { lineClamp: { base: 3, lg: 2 } } }}
       gridTemplateColumns={{ base: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }}
       gap={{ base: 2, lg: 3 }}
     >

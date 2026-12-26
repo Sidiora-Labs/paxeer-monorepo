@@ -25,9 +25,11 @@ const ContractMethodsAlerts = ({ isLoading, isCustomAbi, proxyType, conflictingI
 
   return (
     <VStack gap={ 1 } alignItems="stretch">
-      { retiredContract.replacement && <ContractRetiredAlert replacement={ retiredContract.replacement }/> }
+      { retiredContract.isRetired && <ContractRetiredAlert replacement={ retiredContract.replacement }/> }
       <ConnectWalletAlert isLoading={ isLoading }/>
-      { proxyType && <ContractCodeProxyPattern isLoading={ isLoading } type={ proxyType } conflictingImplementations={ conflictingImplementations }/> }
+      { !retiredContract.isRetired && proxyType && (
+        <ContractCodeProxyPattern isLoading={ isLoading } type={ proxyType } conflictingImplementations={ conflictingImplementations }/>
+      ) }
       { isCustomAbi && <ContractCustomAbiAlert isLoading={ isLoading }/> }
     </VStack>
   );

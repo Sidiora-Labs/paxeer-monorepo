@@ -42,7 +42,7 @@ const ContractDetails = ({ addressData, channel, mainContractQuery }: Props) => 
     isChangedBytecode: Boolean(mainContractQuery.data?.is_changed_bytecode),
     channel,
   });
-  const isRetired = Boolean(retiredContract.replacement);
+  const { isRetired } = retiredContract;
 
   const sourceItems: Array<AddressImplementation> = React.useMemo(() => {
     const currentAddressDefaultName = addressData?.proxy_type === 'eip7702' ? 'Current address' : 'Current contract';
