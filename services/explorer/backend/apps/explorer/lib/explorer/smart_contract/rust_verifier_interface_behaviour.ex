@@ -109,7 +109,7 @@ defmodule Explorer.SmartContract.RustVerifierInterfaceBehaviour do
 
           {:ok, %{"status" => "SUCCESS", "source" => %{"matchType" => kind}} = result}
           when kind in ["FULL", "PARTIAL"] ->
-            process_verifier_response(result, [])
+            {:ok, result["source"], get_in(result, ["extraData", "localDeployedBytecodeParts"])}
 
           _ ->
             :retry

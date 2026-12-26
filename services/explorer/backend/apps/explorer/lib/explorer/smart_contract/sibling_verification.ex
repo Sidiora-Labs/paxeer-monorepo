@@ -154,8 +154,10 @@ defmodule Explorer.SmartContract.SiblingVerification do
          %{metadata_key: metadata, code_length: length} when metadata == key.metadata_key and length == key.code_length <-
            Key.for_code(code.bytes),
          false <- Repo.exists?(SmartContract.get_by_address_hash_query(target.hash)) do
-      data = Helper.fetch_data_for_verification(target.hash, Data.to_string(code))
-      try_sources(target, candidates, data)
+      Catalog.with_compiler_slot(fn ->
+        data = Helper.fetch_data_for_verification(target.hash, Data.to_string(code))
+        try_sources(target, candidates, data)
+      end)
     else
       _ -> :done
     end
@@ -174,7 +176,7 @@ defmodule Explorer.SmartContract.SiblingVerification do
       |> Repo.one()
       |> Repo.preload(:smart_contract_additional_sources)
 
-    if Source.id(source) == id do
+    if source && source.is_changed_bytecode != true && Source.id(source) == id do
       case Source.prove(target, source, data) do
         :mismatch ->
           Catalog.remember(target.hash, id)

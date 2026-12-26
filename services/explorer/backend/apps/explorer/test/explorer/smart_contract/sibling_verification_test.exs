@@ -154,6 +154,41 @@ defmodule Explorer.SmartContract.SiblingVerificationTest do
     assert contract(user) == original
   end
 
+  test "changed source bytecode is excluded from sibling candidates" do
+    source = deploy(0)
+    verify_first(source)
+    Catalog.refresh_hash(source.hash)
+    key = Catalog.refresh_hash(deploy(1).hash)
+    assert [{_, _}] = Catalog.candidates(key)
+
+    Repo.update_all(from(sc in SmartContract, where: sc.address_hash == ^source.hash),
+      set: [is_changed_bytecode: true]
+    )
+
+    assert Catalog.candidates(key) == []
+  end
+
+  test "failed sources are skipped before the candidate limit" do
+    for n <- 0..3 do
+      address = deploy(0)
+      source = update_in(answer(0), ["sourceFiles", "Pair.sol"], &(&1 <> "\n// #{n}"))
+
+      assert {:ok, _} =
+               Publisher.process_rust_verifier_response(source, address.hash, %{}, true, true)
+
+      Catalog.refresh_hash(address.hash)
+    end
+
+    target = deploy(1)
+    key = Catalog.refresh_hash(target.hash)
+    [first | _] = Catalog.candidates(key)
+    Catalog.remember(target.hash, elem(first, 1))
+
+    candidates = Catalog.candidates(key)
+    assert length(candidates) == 3
+    refute first in candidates
+  end
+
   test "a restart resumes a partial fill and a partial sweep without republishing", %{bypass: bypass} do
     verify_first(deploy(0))
     b = deploy(1)
@@ -200,9 +235,63 @@ defmodule Explorer.SmartContract.SiblingVerificationTest do
     assert contract(c)
   end
 
-  test "two workers with outstanding proofs can publish only once", %{bypass: bypass} do
+  test "two workers share one compiler slot and publish once", %{bypass: bypass} do
     verify_first(deploy(0))
     b = deploy(1)
+    first = hold_verifier(bypass)
+    assert_receive {:waiting, one}, 5000
+    {:ok, second} = GenServer.start_link(SiblingVerification, [])
+    refute_receive {:waiting, _}, 350
+    send(one, :release)
+    refute_receive {:waiting, _}, 250
+    :sys.get_state(first)
+    :sys.get_state(second)
+    GenServer.stop(second)
+    assert contract(b)
+    assert Repo.aggregate(SmartContract, :count) == 2
+    assert Repo.get!(Address, b.hash).verified
+  end
+
+  test "matching creation input does not excuse a changed runtime instruction", %{bypass: bypass} do
+    verify_first(deploy(0))
+    <<"0x60", rest::binary>> = instance(1)["runtime"]
+    target = insert(:address, contract_code: "0x61" <> rest)
+    creation(target, 1)
+    verifier(bypass)
+    start_supervised!(SiblingVerification)
+    assert_receive {:request, 1}, 5000
+    :sys.get_state(SiblingVerification)
+    refute contract(target)
+    assert failures() == 1
+  end
+
+  test "a source flagged while compiling cannot publish", %{bypass: bypass} do
+    source = deploy(0)
+    verify_first(source)
+    target = deploy(1)
+    hold_verifier(bypass)
+    assert_receive {:waiting, request}, 5000
+    Repo.update_all(from(s in SmartContract, where: s.address_hash == ^source.hash), set: [is_changed_bytecode: true])
+    send(request, :release)
+    :sys.get_state(SiblingVerification)
+    refute contract(target)
+  end
+
+  test "a user publication during compilation survives intact", %{bypass: bypass} do
+    verify_first(deploy(0))
+    target = deploy(1)
+    hold_verifier(bypass)
+    assert_receive {:waiting, request}, 5000
+    manual = put_in(answer(1), ["sourceFiles", "Extra.sol"], "// Additional file")
+    assert {:ok, _} = Publisher.process_rust_verifier_response(manual, target.hash, %{"license_type" => :mit}, true, true)
+    original = Repo.preload(contract(target), :smart_contract_additional_sources)
+    assert [_] = original.smart_contract_additional_sources
+    send(request, :release)
+    :sys.get_state(SiblingVerification)
+    assert Repo.preload(contract(target), :smart_contract_additional_sources) == original
+  end
+
+  defp hold_verifier(bypass) do
     parent = self()
 
     verifier(bypass, fn _ ->
@@ -215,18 +304,7 @@ defmodule Explorer.SmartContract.SiblingVerificationTest do
       end
     end)
 
-    first = start_supervised!(SiblingVerification)
-    assert_receive {:waiting, one}, 5000
-    {:ok, second} = GenServer.start_link(SiblingVerification, [])
-    assert_receive {:waiting, two}, 5000
-    send(one, :release)
-    send(two, :release)
-    :sys.get_state(first)
-    :sys.get_state(second)
-    GenServer.stop(second)
-    assert contract(b)
-    assert Repo.aggregate(SmartContract, :count) == 2
-    assert Repo.get!(Address, b.hash).verified
+    start_supervised!(SiblingVerification)
   end
 
   defp configure(key, value) do
@@ -279,7 +357,7 @@ defmodule Explorer.SmartContract.SiblingVerificationTest do
       request = Jason.decode!(body)
       assert request["compilerVersion"] == @version
       assert Jason.decode!(request["input"]) == @input
-      n = Enum.find_index(@instances, &(&1["runtime"] == request["metadata"]["runtimeCode"]))
+      n = Enum.find_index(@instances, &(@fixture["creation"] <> &1["args"] == request["bytecode"]))
       send(parent, {:request, n})
 
       result =
@@ -288,13 +366,30 @@ defmodule Explorer.SmartContract.SiblingVerificationTest do
           assert request["bytecodeType"] == "CREATION_INPUT"
           assert request["bytecode"] == input
           assert request["metadata"]["creationCode"] == input
-          %{"status" => "SUCCESS", "source" => answer(n)}
+          success(n)
         else
           %{"status" => "FAILURE", "message" => "No matching contract"}
         end
 
       Conn.resp(conn, status.(n), Jason.encode!(result))
     end)
+  end
+
+  defp success(n) do
+    # The creation input ends in the compiled runtime before immutable substitution.
+    size = byte_size(instance(n)["runtime"]) - 2
+    runtime = "0x" <> binary_part(@fixture["creation"], byte_size(@fixture["creation"]) - size, size)
+
+    refs = %{
+      "3" => [%{start: 109, length: 32}, %{start: 230, length: 32}],
+      "5" => [%{start: 158, length: 32}, %{start: 197, length: 32}]
+    }
+
+    %{
+      "status" => "SUCCESS",
+      "source" => Map.put(answer(n), "deployedBytecodeArtifacts", Jason.encode!(%{immutableReferences: refs})),
+      "extraData" => %{"localDeployedBytecodeParts" => [%{"data" => runtime}]}
+    }
   end
 
   defp eventually(check, attempts \\ 500)

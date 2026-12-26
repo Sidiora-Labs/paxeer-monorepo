@@ -124,8 +124,8 @@ defmodule Explorer.SmartContract.SiblingVerification.Catalog do
     |> candidate_query()
     |> Repo.all()
     |> Enum.uniq_by(&elem(&1, 1))
-    |> Enum.take(3)
     |> Enum.reject(fn {_hash, source_id} -> MapSet.member?(failed, source_id) end)
+    |> Enum.take(3)
   end
 
   def candidate_query(key) do
@@ -134,10 +134,37 @@ defmodule Explorer.SmartContract.SiblingVerification.Catalog do
       on: sc.address_hash == k.address_hash,
       where:
         k.metadata_key == ^key.metadata_key and k.code_length == ^key.code_length and
-          not is_nil(k.source_id) and k.address_hash != ^key.address_hash,
+          not is_nil(k.source_id) and k.address_hash != ^key.address_hash and
+          sc.is_changed_bytecode == false,
       order_by: [desc: sc.inserted_at, desc: k.address_hash],
       select: {k.address_hash, k.source_id}
     )
+  end
+
+  # Share one background compile across replicas without holding a connection
+  # during HTTP. A crashed owner's lease expires after the five-minute request
+  # deadline. Only that owner may clear its deadline.
+  def with_compiler_slot(fun) do
+    claim = """
+    UPDATE contract_sibling_progress
+    SET proof_until = clock_timestamp() + interval '6 minutes'
+    WHERE id = 1 AND (proof_until IS NULL OR proof_until < clock_timestamp())
+    RETURNING proof_until
+    """
+
+    case Repo.query!(claim).rows do
+      [[deadline]] ->
+        try do
+          fun.()
+        after
+          Repo.query!("UPDATE contract_sibling_progress SET proof_until = NULL WHERE id = 1 AND proof_until = $1", [
+            deadline
+          ])
+        end
+
+      [] ->
+        :retry
+    end
   end
 
   def remember(hash, id) do
