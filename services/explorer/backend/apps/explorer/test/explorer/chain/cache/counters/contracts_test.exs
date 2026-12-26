@@ -15,4 +15,18 @@ defmodule Explorer.Chain.Cache.Counters.ContractsTest do
 
     assert Chain.count_contracts_from_cache() == Decimal.new(4)
   end
+
+  test "counts deployed contracts by address" do
+    insert(:address)
+    insert(:address, contract_code: "0x")
+    insert(:address, contract_code: "0x01")
+    insert(:address, contract_code: "0x6000")
+    insert(:address, contract_code: "0x" <> String.duplicate("ab", 45))
+    insert(:address, contract_code: "0x" <> String.duplicate("ab", 5_000))
+
+    start_supervised!(ContractsCount)
+    ContractsCount.consolidate()
+
+    assert Chain.count_contracts_from_cache() == Decimal.new(3)
+  end
 end

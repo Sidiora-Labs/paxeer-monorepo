@@ -7,6 +7,7 @@ defmodule BlockScoutWeb.API.V2.StatsControllerTest do
   alias Explorer.Chain.Address
   alias Explorer.Chain.Cache.Counters.{AddressesCount, AverageBlockTime, TransactionsCount}
   alias Explorer.Chain.PaxeerX.PriceFeed
+  alias Explorer.Chain.Transaction.History.{TodayStats, TransactionStats}
 
   @feeder "0xb97e177fe6e701db2cf85c1ba1307688166318cc"
   @feeder_bech32 "pax1h9lpwllxuuqakt8ctsd6zvrk3qtxxxxvyfs9jc"
@@ -39,6 +40,36 @@ defmodule BlockScoutWeb.API.V2.StatsControllerTest do
       assert {:ok, 2} = PriceFeed.replace_block_updates(block, [submission(0), submission(1)])
 
       assert json_response(get(conn, "/api/v2/stats"), 200)["total_transactions"] == "12"
+    end
+
+    test "UTC day and durable total include both parts while the daily legend uses the closed day", %{conn: conn} do
+      now = DateTime.utc_now()
+      yesterday = Date.add(DateTime.to_date(now), -1)
+      Explorer.Repo.insert_all(TransactionStats, [%{date: yesterday, number_of_transactions: 70, gas_used: 42}])
+      block = insert(:block, timestamp: now)
+      insert(:transaction) |> with_block(block, gas_used: 21_000)
+      assert {:ok, 2} = PriceFeed.replace_block_updates(block, [submission(0), submission(1)])
+
+      assert %{
+               "transactions_today" => nil,
+               "evm_transactions_today" => nil,
+               "price_submissions_today" => nil,
+               "gas_used_today" => nil
+             } =
+               json_response(get(conn, "/api/v2/stats"), 200)
+
+      assert :updated = TodayStats.renew(now)
+      response = json_response(get(conn, "/api/v2/stats"), 200)
+      assert response["transactions_today"] == "3"
+      assert response["evm_transactions_today"] == "1"
+      assert response["price_submissions_today"] == "2"
+      assert response["gas_used_today"] == "21000"
+      assert response["total_price_submissions"] == "2"
+
+      assert String.to_integer(response["total_transactions"]) ==
+               String.to_integer(response["total_evm_transactions"]) + 2
+
+      assert [%{date: ^yesterday, number_of_transactions: 70}] = BlockScoutWeb.API.V2.Helper.get_transaction_stats()
     end
 
     test "get all fields", %{conn: conn} do
@@ -184,6 +215,33 @@ defmodule BlockScoutWeb.API.V2.StatsControllerTest do
   end
 
   describe "/stats/charts/transactions" do
+    test "daily rows expose the split and preserve an ambiguous whole", %{conn: conn} do
+      recent = Date.add(Date.utc_today(), -1)
+      old = Date.add(recent, -1)
+
+      Explorer.Repo.insert_all(TransactionStats, [
+        %{date: recent, number_of_transactions: 8, price_submissions_count: 5},
+        %{date: old, number_of_transactions: 4}
+      ])
+
+      response = json_response(get(conn, "/api/v2/stats/charts/transactions"), 200)
+
+      assert response["chart_data"] == [
+               %{
+                 "date" => Date.to_iso8601(recent),
+                 "transactions_count" => 8,
+                 "evm_transactions_count" => 3,
+                 "price_submissions_count" => 5
+               },
+               %{
+                 "date" => Date.to_iso8601(old),
+                 "transactions_count" => 4,
+                 "evm_transactions_count" => nil,
+                 "price_submissions_count" => nil
+               }
+             ]
+    end
+
     test "get empty data", %{conn: conn} do
       request = get(conn, "/api/v2/stats/charts/transactions")
       assert response = json_response(request, 200)
