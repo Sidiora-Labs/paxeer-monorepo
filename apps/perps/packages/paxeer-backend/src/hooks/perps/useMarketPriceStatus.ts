@@ -1,3 +1,4 @@
+import { receiveMarkWindows } from "../../core/perps/markWindow";
 import { MARKET_DATA_URL } from "../../core/feeds";
 import {
   inferMarketPriceStatus,
@@ -27,6 +28,7 @@ export function startMarketPriceReader(
       const body = await response.json();
       if (controller.signal.aborted || body?.success === false) return;
       const rows = Array.isArray(body) ? body : (body?.markets ?? body?.data);
+      if (Array.isArray(rows)) receiveMarkWindows(rows, "market");
       const statuses = inferMarketPriceStatus(rows);
       if (!statuses.size) return;
       valid = true;

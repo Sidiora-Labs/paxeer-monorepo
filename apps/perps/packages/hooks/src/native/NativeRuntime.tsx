@@ -26,6 +26,8 @@ import {
 import { COLLATERAL_TOKENS } from "@paxeer-network/paxeer-backend/core/perps/config";
 import {
   useMarketsFrame,
+  useMarkOpens,
+  withMarkOpen,
   type MarketSnapshot,
 } from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
 import {
@@ -63,6 +65,7 @@ export function NativeRuntime() {
   const { catalog: loadedCatalog } = usePerpsMarkets();
   const catalog = loadedCatalog.length ? loadedCatalog : EMPTY_CATALOG;
   const frame = useMarketsFrame();
+  const opens = useMarkOpens();
   const [chainMarkets, setChainMarkets] = useState(EMPTY_MARKETS);
   const [quotesPending, setQuotesPending] = useState(true);
   const [watchStale, setWatchStale] = useState(false);
@@ -72,12 +75,13 @@ export function NativeRuntime() {
   const now = usePriceFreshness(hasLiveFrame ? null : chainMarkets);
   const markets = useMemo(() => {
     if (frame && !frame.retained) return frame.rows;
-    if (chainMarkets.every((row) => isPriceFresh(row, now)))
-      return chainMarkets;
+    if (!chainMarkets.length) return EMPTY_MARKETS;
     return chainMarkets.map((row) =>
-      isPriceFresh(row, now) ? row : { ...row, mark_price: null },
+      isPriceFresh(row, now)
+        ? withMarkOpen(row, opens.get(row.symbol) ?? null)
+        : { ...row, mark_price: null, change_24h: null },
     );
-  }, [frame, chainMarkets, now]);
+  }, [frame, chainMarkets, now, opens]);
   const margin = useMarginMode(wallet.address);
   const feeTier = useFeeTier(wallet.address);
   const portfolio = usePortfolioStats();

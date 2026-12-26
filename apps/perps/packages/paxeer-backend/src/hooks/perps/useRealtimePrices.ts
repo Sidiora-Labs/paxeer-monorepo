@@ -7,6 +7,7 @@ import { fetchJsonWithPolicy } from "@paxeer-network/paxeer-backend/core/net/fet
 import { useMarketsFrame, type MarketSnapshot } from "./useMarketsStream";
 import {
   normalizeFeedMarkets,
+  receiveFeedMarkets,
   type FeedMarket,
   type FeedTicker,
 } from "../../nativeFeedMarkets";
@@ -46,7 +47,7 @@ export function tickerFromSnapshot(
     index_price: row.index_price,
     open_interest: row.reported_open_interest,
     last_funding_rate_hourly: row.last_funding_rate_hourly,
-    "24h_open": row.price_24h > 0 ? row.price_24h : null,
+    "24h_open": row.mark_price_24h,
     "24h_close": row.last_price,
     "24h_high": row.high_24h,
     "24h_low": row.low_24h,
@@ -66,11 +67,12 @@ export function tickerFromWire(row: TickerWire): TickerEntry {
 
 /** Fresh ticker entries keyed by their native market symbol. */
 export function tickersFromWire(rows: TickerWire[]): TickerMap {
+  return tickerMap(normalizeFeedMarkets(rows));
+}
+
+function tickerMap(rows: FeedMarket[]): TickerMap {
   return Object.fromEntries(
-    normalizeFeedMarkets(rows).map((row) => [
-      row.symbol,
-      tickerFromSnapshot(row),
-    ]),
+    rows.map((row) => [row.symbol, tickerFromSnapshot(row)]),
   );
 }
 
@@ -106,7 +108,7 @@ export function fetchTickers(): Promise<TickerMap> {
         if (!body.success || !Array.isArray(body.data))
           throw new Error("Ticker feed unavailable");
         observePrices(body.data);
-        return tickersFromWire(body.data);
+        return tickerMap(receiveFeedMarkets(body.data));
       })
       .finally(() => {
         inflight = null;

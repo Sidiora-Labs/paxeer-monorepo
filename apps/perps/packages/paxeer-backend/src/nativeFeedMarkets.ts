@@ -6,6 +6,11 @@ import {
 } from "./marketPause";
 import { MARKET_DATA_URL } from "./core/feeds";
 import { fetchJsonWithPolicy } from "./core/net/fetch";
+import {
+  receiveMarkWindows,
+  validMark,
+  withMarkOpen,
+} from "./core/perps/markWindow";
 import { priceWindowChange } from "./core/perps/priceWindow";
 import {
   marketFundingHourly,
@@ -18,6 +23,7 @@ export interface FeedTicker extends PriceVerdict {
   mark_price: number | null;
   index_price: number | null;
   price_24h: number | null;
+  mark_price_24h?: number | null;
   open_interest: number | null;
   last_funding_rate: number | null;
   last_funding_rate_hourly: string | null;
@@ -45,6 +51,8 @@ export function normalizeFeedMarkets(
       row.mark_price <= 0
     )
       return [];
+    // Only ticker replies use price_24h for the previous mark.
+    const open = validMark(row.mark_price_24h) ?? validMark(row.price_24h);
     const hourly = marketFundingHourly(
       row.paxeerSymbol,
       "last_funding_rate_hourly",
@@ -60,7 +68,8 @@ export function normalizeFeedMarkets(
         index_price: row.index_price,
         price_updated_at: receivedAt,
         last_updated: row.updated_at ?? null,
-        change_24h: priceWindowChange(row.mark_price, row.price_24h),
+        mark_price_24h: open,
+        change_24h: priceWindowChange(row.mark_price, open),
         volume_24h: row["24h_volume"],
         reported_volume_24h: row["24h_volume"],
         open_interest: row.open_interest ?? 0,
@@ -79,6 +88,14 @@ export function normalizeFeedMarkets(
   });
 }
 
+export function receiveFeedMarkets(
+  rows: FeedTicker[],
+  receivedAt = Date.now(),
+) {
+  receiveMarkWindows(rows, "ticker");
+  return normalizeFeedMarkets(rows, receivedAt).map((row) => withMarkOpen(row));
+}
+
 let pending: Promise<FeedMarket[]> | null = null;
 let cached: { rows: FeedMarket[]; receivedAt: number } | null = null;
 export function hasAuthenticatedFeedMarketRead(): boolean {
@@ -92,12 +109,13 @@ export function getAuthenticatedFeedMarket(
 ): FeedMarket | undefined {
   if (!cached || Date.now() - cached.receivedAt >= 15_000) return undefined;
   const requested = symbol.toUpperCase();
-  return cached.rows.find(
+  const match = cached.rows.find(
     (row) =>
       row.symbol_full.toUpperCase() === requested ||
       row.symbol.toUpperCase() ===
         requested.replace(/^PERP_/, "").replace(/_USDC$/, ""),
   );
+  return match && withMarkOpen(match);
 }
 export function readAuthenticatedFeedMarkets(): Promise<FeedMarket[]> {
   // Keep the bootstrap answer available while the workspace chunk finishes
@@ -105,7 +123,7 @@ export function readAuthenticatedFeedMarkets(): Promise<FeedMarket[]> {
   // A cached answer cannot confirm or clear a stale verdict.
   const cacheMs = hasStaleReadings() ? PAUSE_CONFIRM_MS : 15_000;
   if (cached && Date.now() - cached.receivedAt < cacheMs)
-    return Promise.resolve(cached.rows);
+    return Promise.resolve(cached.rows.map((row) => withMarkOpen(row)));
   if (!pending) {
     const request = fetchJsonWithPolicy<{
       success: boolean;
@@ -116,7 +134,7 @@ export function readAuthenticatedFeedMarkets(): Promise<FeedMarket[]> {
           throw new Error("Ticker feed unavailable");
         const receivedAt = Date.now();
         observePrices(body.data);
-        const rows = normalizeFeedMarkets(body.data, receivedAt);
+        const rows = receiveFeedMarkets(body.data, receivedAt);
         cached = { rows, receivedAt };
         return rows;
       })

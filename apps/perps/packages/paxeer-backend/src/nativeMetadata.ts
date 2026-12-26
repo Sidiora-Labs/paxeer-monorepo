@@ -113,7 +113,7 @@ export function nativeMarketRows() {
   return nativeSymbols().map((info) => {
     const row = snapshots.get(toNativeSymbol(info.symbol));
     const price = row?.last_price ?? undefined;
-    const open = row?.price_24h > 0 ? row.price_24h : undefined;
+    const open = row?.mark_price_24h ?? undefined;
     return {
       ...info,
       mark_price: row?.mark_price ?? undefined,

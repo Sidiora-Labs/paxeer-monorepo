@@ -10,7 +10,19 @@ import {
 } from "@paxeer-network/paxeer-backend/core/net/realtime";
 
 import { getStreamSocketOrigin } from "@paxeer-network/paxeer-backend/core/feeds";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  receiveMarkWindows,
+  validMark,
+  useMarkOpen,
+  useMarkOpens,
+  withMarkOpen,
+} from "../../core/perps/markWindow";
+export {
+  useMarkOpen,
+  useMarkOpens,
+  withMarkOpen,
+} from "../../core/perps/markWindow";
 import { priceWindowChange } from "../../core/perps/priceWindow";
 import { parseFundingRateHourly } from "@paxeer-network/paxeer-backend/core/perps/fundingRate";
 
@@ -64,7 +76,9 @@ export interface MarketSnapshot {
   last_updated: number | null;
   /** Local receipt time in ms. Only retained and fallback marks expire by age. */
   price_updated_at: number | null;
+  /** The market's index window is separate from the mark window. */
   price_24h: number;
+  mark_price_24h: number | null;
   high_24h: number | null;
   low_24h: number | null;
   amount_24h: number;
@@ -241,6 +255,7 @@ export function applyMarketUpdate(symbol: string, data: unknown): void {
   const [row] = normalizeMarketsFrame([data]);
   if (!row || row.symbol !== symbol || !state.marketsBySymbol.has(symbol))
     return;
+  receiveMarkWindows([data], "market");
   observePrices([data as { symbol: string }], false);
   state.marketsBySymbol.set(symbol, row);
   const rows = state.frame.rows.map((current) =>
@@ -325,6 +340,7 @@ function connect(): void {
 
     if (topic === "markets@all" && Array.isArray(data)) {
       const rows = normalizeMarketsFrame(data);
+      receiveMarkWindows(data, "market");
       observePrices(data);
       marketsRetention.reset();
       state.marketsBySymbol = new Map(rows.map((r) => [r.symbol, r]));
@@ -509,14 +525,17 @@ export function normalizeMarket(
   const price = rawPrice !== null && rawPrice <= 0 ? null : rawPrice;
   const price24h = r.price_24h == null ? 0 : num(r.price_24h);
   if (!Number.isFinite(price24h)) return null;
+  const mark = validMark(num(r.perp_mark_price));
+  const open = validMark(r.mark_price_24h);
   const snapshot: MarketSnapshot = {
     symbol,
     symbol_full: typeof r.symbol_full === "string" ? r.symbol_full : symbol,
     price,
-    mark_price: num(r.perp_mark_price) > 0 ? num(r.perp_mark_price) : null,
+    mark_price: mark,
+    mark_price_24h: open,
     last_price: num(r.last_price) > 0 ? num(r.last_price) : null,
     index_price: r.perp_index_price == null ? null : num(r.perp_index_price),
-    change_24h: priceWindowChange(price, price24h),
+    change_24h: priceWindowChange(mark, open),
     volume_24h: num(r.volume_24h),
     open_interest: num(r.open_interest),
     funding_8h: marketFundingHourly(symbol, "funding_8h", r.funding_8h),
@@ -603,11 +622,19 @@ function subscribeMarkets(notify: () => void) {
 
 /** Only a full frame on the current socket can supply trading inputs. */
 export function useMarketsFrame(enabled = true) {
-  return useSyncExternalStore(
+  const opens = useMarkOpens();
+  const frame = useSyncExternalStore(
     enabled ? subscribeMarkets : noSubscription,
     enabled ? currentFrame : noFrame,
     noFrame,
   );
+  return useMemo(() => {
+    if (!frame) return null;
+    const rows = frame.rows.map((row) =>
+      withMarkOpen(row, opens.get(row.symbol) ?? null),
+    );
+    return { ...frame, rows };
+  }, [frame, opens]);
 }
 
 /** Display rows include the last catalog during a bounded reconnect. */
@@ -628,11 +655,13 @@ export function useMarketSnapshot(
   symbol: string | undefined | null,
 ): MarketSnapshot | undefined {
   const key = symbol?.toUpperCase();
-  return useSyncExternalStore(
+  const open = useMarkOpen(key);
+  const row = useSyncExternalStore(
     key ? subscribeMarkets : noSubscription,
     () => (key ? state.marketsBySymbol.get(key) : undefined),
     () => undefined,
   );
+  return useMemo(() => row && withMarkOpen(row, open), [row, open]);
 }
 
 /**

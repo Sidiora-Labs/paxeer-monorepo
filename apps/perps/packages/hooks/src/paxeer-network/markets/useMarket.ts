@@ -1,3 +1,7 @@
+import {
+  priceWindowChange,
+  changeFraction,
+} from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
 import { useContext, useMemo, useState } from "react";
 import { API, EMPTY_LIST } from "@paxeer-network/types";
 import { Decimal } from "@paxeer-network/utils";
@@ -243,10 +247,9 @@ export const useMarket = (type: MarketsType) => {
       const rate = fundingRates[item.symbol];
       const est_funding_rate = rate("est_funding_rate");
       const funding_period = info("funding_period");
-      const change =
-        item.change === undefined
-          ? get24hChange(item.mark_price, item["24h_open"])
-          : item.change;
+      const change = changeFraction(
+        priceWindowChange(item.mark_price, item["24h_open"]),
+      );
 
       return {
         ...item,
@@ -376,12 +379,3 @@ export const useMarket = (type: MarketsType) => {
     },
   ] as const;
 };
-
-function get24hChange(close: number, open: number) {
-  if (close !== undefined && open !== undefined) {
-    if (open === 0) {
-      return 0;
-    }
-    return new Decimal(close).minus(open).div(open).toNumber();
-  }
-}

@@ -1,3 +1,7 @@
+import {
+  priceWindowChange,
+  changeFraction,
+} from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
 import { useContext, useEffect, useId, useMemo, useState } from "react";
 import { API, WSMessage } from "@paxeer-network/types";
 import { fundingWadDecimal } from "@paxeer-network/paxeer-backend/core/perps/fundingRate";
@@ -365,11 +369,9 @@ const addFieldToMarkets = (
       leverage: getLeverage(info("base_imr")),
       openInterest: getOpenInterest(item.open_interest, item.index_price),
       "8h_funding": fundingRate8h(item, info("funding_period")),
-      change: get24hChange({
-        change: item.change,
-        close: item.mark_price,
-        open: item["24h_open"],
-      }),
+      change: changeFraction(
+        priceWindowChange(item.mark_price, item["24h_open"]),
+      ),
       // The native catalogue classifies markets even without session data.
       isRwa: item.is_rwa ?? info("is_rwa") ?? !!rwaInfo,
       isPreTge: Boolean(item.is_pretge ?? info("is_pretge")),
@@ -380,25 +382,6 @@ const addFieldToMarkets = (
     } as MarketsItem;
   });
 };
-
-function isEmpty(value: unknown) {
-  return value === undefined || value === null;
-}
-
-function get24hChange(params: { change: number; close: number; open: number }) {
-  const { change, close, open } = params;
-
-  if (change !== undefined) {
-    return change;
-  }
-
-  if (!isEmpty(close) && !isEmpty(open)) {
-    if (open === 0) {
-      return 0;
-    }
-    return new Decimal(close).minus(open).div(open).toNumber();
-  }
-}
 
 function getLeverage(base_imr: number) {
   return base_imr ? 1 / base_imr : undefined;

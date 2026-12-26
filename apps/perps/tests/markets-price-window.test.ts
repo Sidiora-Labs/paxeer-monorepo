@@ -66,28 +66,43 @@ function tickerRow(updated_at: number | null = Date.now()): FeedTicker {
 
 async function streamChangeUsesThePriceAtTheStartOfTheWindow() {
   const { normalizeMarket } = await marketModules();
+  const wire = { ...streamRow(), mark_price_24h: 120 };
   for (const change_24h of [0.8, -0.5, null, undefined]) {
-    const market = normalizeMarket({ ...streamRow(), change_24h });
+    const market = normalizeMarket({ ...wire, change_24h });
     assert.ok(market);
-    assert.ok(Math.abs(market.change_24h! - 10) < 1e-12);
+    assert.ok(Math.abs(market.change_24h! + 7.5) < 1e-12);
     assert.equal(market.price_24h, 100);
+    assert.equal(market.mark_price_24h, 120);
   }
-  for (const price_24h of [null, undefined, 0, -1]) {
-    const market = normalizeMarket({ ...streamRow(), price_24h });
+  for (const invalid of [null, undefined, 0, -1, Infinity, "bad"]) {
+    assert.equal(
+      normalizeMarket({ ...wire, mark_price_24h: invalid })?.change_24h,
+      null,
+    );
+  }
+  for (const invalid of [null, undefined, 0, -1]) {
+    const market = normalizeMarket({
+      ...wire,
+      price_24h: invalid,
+      price: invalid,
+    });
     assert.ok(market);
-    assert.equal(market.change_24h, null);
     assert.equal(market.price_24h, 0);
+    assert.ok(Math.abs(market.change_24h! + 7.5) < 1e-12);
+    assert.equal(
+      normalizeMarket({ ...wire, perp_mark_price: invalid })?.change_24h,
+      null,
+    );
   }
-  for (const price of [null, undefined, 0, -1]) {
-    const market = normalizeMarket({ ...streamRow(), price });
-    assert.ok(market);
-    assert.equal(market.change_24h, null);
-  }
+  assert.equal(
+    normalizeMarket({ ...wire, mark_price_24h: 111 })?.change_24h,
+    0,
+  );
 }
 
 async function streamMetricsUseTheServiceNamesAndUnits() {
   const { normalizeMarket, tickerFromSnapshot } = await marketModules();
-  const row = streamRow();
+  const row = { ...streamRow(), mark_price_24h: 120 };
   const receivedAt = row.last_updated + 86_400_000;
   const market = normalizeMarket(row, receivedAt);
   assert.ok(market);
@@ -111,7 +126,7 @@ async function streamMetricsUseTheServiceNamesAndUnits() {
     assert.equal(missing.mark_price, null);
     assert.throws(() => tickerFromSnapshot(missing));
   }
-  assert.equal(ticker["24h_open"], 100);
+  assert.equal(ticker["24h_open"], 120);
   assert.equal(ticker["24h_amount"], 5);
   assert.equal(ticker["24h_volume"], 550);
   assert.equal(ticker["24h_high"], null);
@@ -140,6 +155,12 @@ async function freshTickersUseTheMarkPriceWindowAndKeepNullMetrics() {
   assert.equal(market.open_interest, 218);
   assert.equal(market.last_funding_rate_hourly, 1000000000000n);
   assert.equal(market.funding_8h, 8000000000000n);
+  const explicit = { ...row, mark_price_24h: 125 };
+  assert.equal(tickersFromWire([explicit]).BTC["24h_open"], 125);
+  assert.equal(
+    tickersFromWire([{ ...row, mark_price_24h: null }]).BTC["24h_open"],
+    100,
+  );
   const tickers = tickersFromWire([row]);
   assert.equal(tickers.BTC["24h_open"], 100);
   assert.equal(tickers.BTC.index_price, 109);
@@ -269,17 +290,33 @@ function serviceFieldListsCarryThePriceWindowAndTickerTime() {
     assert.ok(marketFields.has(key), key);
   assert.ok(marketFields.has("price_24h"));
   assert.ok(marketFields.has("last_updated"));
-  assert.match(feeds, /r\.Price24h = prices\[r\.MarketID\]\.Price/);
+  if (marketFields.has("mark_price_24h")) {
+    assert.match(
+      feeds,
+      /window := prices\[r\.MarketID\]\s+r\.Price24h = window\.Price\s+r\.MarkPrice24h = window\.Mark24h\(\)/,
+    );
+  } else {
+    assert.match(feeds, /r\.Price24h = prices\[r\.MarketID\]\.Price/);
+  }
   for (const name of ["venueTicker", "venueTickerEntry"]) {
     const tickerFields = fields(rest, name);
     assert.ok(tickerFields.has("price_24h"));
+    if (marketFields.has("mark_price_24h"))
+      assert.ok(tickerFields.has("mark_price_24h"));
     assert.ok(tickerFields.has("updated_at"));
     if (name === "venueTickerEntry") {
       for (const key of Object.keys(tickerRow()))
         assert.ok(tickerFields.has(key), key);
     }
   }
-  assert.match(rest, /entry\.Price24h = prices\[market\]\.MarkPrice/);
+  if (marketFields.has("mark_price_24h")) {
+    assert.match(
+      rest,
+      /window := prices\[market\]\s+entry\.Price24h = window\.MarkPrice\s+entry\.MarkPrice24h = window\.Mark24h\(\)/,
+    );
+  } else {
+    assert.match(rest, /entry\.Price24h = prices\[market\]\.MarkPrice/);
+  }
   assert.match(rest, /entry\.UpdatedAt = &ms/);
   assert.match(rest, /ms := at\.Time\.UnixMilli\(\)/);
 }

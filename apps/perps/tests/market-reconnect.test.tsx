@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 import React from "react";
+import { loadEarlyMarket } from "../apps/web/src/native/earlyMarketBootstrap";
+import { useMarketsStream } from "../packages/hooks/src/paxeer-network/useMarketsStream";
+import { Numeral } from "../packages/ui/src/typography/numeral";
+import capture from "./market-window.json";
 import {
   act,
   cleanup,
@@ -92,7 +96,8 @@ function row(mark = 125, name = "ETH") {
     price: mark,
     perp_mark_price: mark,
     perp_index_price: 100,
-    price_24h: 100,
+    price_24h: 130,
+    mark_price_24h: 100,
     volume_24h: 500,
     open_interest: 200,
     last_updated: Date.now() - 86_400_000,
@@ -201,10 +206,10 @@ it("expires the mark at its original deadline and the remaining figures at the d
   expect(result.current.prices.ETH).toBe(125);
   await advance(1);
   expect(result.current.prices.ETH).toBeUndefined();
-  expect(header.textContent).toBe("-- 0.25 500 2 400 connecting");
+  expect(header.textContent).toBe("-- -- 500 2 400 connecting");
   await advance(34_999);
   expect(result.current.rows).toHaveLength(1);
-  expect(header.textContent).toBe("-- 0.25 500 2 400 connecting");
+  expect(header.textContent).toBe("-- -- 500 2 400 connecting");
   await advance(1);
   expect(result.current.rows).toEqual([]);
   expect(header.textContent).toBe("-- -- -- -- -- connecting");
@@ -247,7 +252,7 @@ it("a second close cannot extend the catalog and a totals frame has its own life
     next.close();
   });
   await advance(49_999);
-  expect(header.textContent).toBe("-- 0.25 500 2 800 connecting");
+  expect(header.textContent).toBe("-- -- 500 2 800 connecting");
   await advance(1);
   expect(header.textContent).toBe("-- -- -- -- 800 connecting");
   await advance(10_000);
@@ -330,7 +335,7 @@ it("keeps the order form unpriced at 10 and 40 seconds with a failed ticker unti
       /fresh quote/,
     );
   }
-  expect(header.textContent).toBe("-- 0.25 500 2 400 connecting");
+  expect(header.textContent).toBe("-- -- 500 2 400 connecting");
   const next = Socket.sockets[1];
   act(() => next.open());
   await expect(result.current.entry.helper.validate()).rejects.toThrow(
@@ -436,15 +441,15 @@ it("validates a market order with a fresh ticker one second after close", async 
   expect(getNativeSnapshot().markets[0].mark_price).toBe(150);
   expect(result.current.entry.maxQty).toBeGreaterThan(0);
   await result.current.entry.helper.validate();
-  expect(header.textContent).toBe("150 0.25 500 2 400 connecting");
+  expect(header.textContent).toBe("150 0.5 500 2 400 connecting");
   stubTickers(async () => new Response(null, { status: 400 }));
   await advance(29_999);
   expect(result.current.mark).toBe(150);
-  expect(header.textContent).toBe("150 0.25 500 2 400 connecting");
+  expect(header.textContent).toBe("150 0.5 500 2 400 connecting");
   await advance(1);
   expect(result.current.mark).toBeUndefined();
   expect(result.current.entry.maxQty).toBe(0);
-  expect(header.textContent).toBe("-- 0.25 500 2 400 connecting");
+  expect(header.textContent).toBe("-- -- 500 2 400 connecting");
   await expect(result.current.entry.helper.validate()).rejects.toThrow(
     /fresh quote/,
   );
@@ -463,7 +468,7 @@ it("keeps market orders priced at 10 and 40 seconds while tickers refresh", asyn
   expect(result.current.mark).toBe(150);
   expect(result.current.entry.maxQty).toBeGreaterThan(0);
   await result.current.entry.helper.validate();
-  expect(header.textContent).toBe("150 0.25 500 2 400 connecting");
+  expect(header.textContent).toBe("150 0.5 500 2 400 connecting");
 
   const next = Socket.sockets[1];
   act(() => next.open());
@@ -477,7 +482,7 @@ it("keeps market orders priced at 10 and 40 seconds while tickers refresh", asyn
   expect(result.current.mark).toBe(150);
   expect(result.current.entry.maxQty).toBeGreaterThan(0);
   await result.current.entry.helper.validate();
-  expect(header.textContent).toBe("150 0.25 500 2 400 open");
+  expect(header.textContent).toBe("150 0.5 500 2 400 open");
   act(() => next.frame("markets@all", [row(175)]));
   expect(result.current.mark).toBe(175);
   expect(header.textContent).toBe("175 0.75 500 2 400 open");
@@ -494,13 +499,13 @@ it("uses a fresh chain quote when tickers fail during retention", async () => {
     await vi.dynamicImportSettled();
   });
   expect(result.current.mark).toBe(180);
-  expect(header.textContent).toBe("180 0.25 500 2 400 closed");
+  expect(header.textContent).toBe("180 0.8 500 2 400 closed");
   await result.current.entry.helper.validate();
   await advance(29_999);
   expect(result.current.mark).toBe(180);
   await advance(1);
   expect(result.current.mark).toBeUndefined();
-  expect(header.textContent).toBe("-- 0.25 500 2 400 connecting");
+  expect(header.textContent).toBe("-- -- 500 2 400 connecting");
   await expect(result.current.entry.helper.validate()).rejects.toThrow(
     /fresh quote/,
   );
@@ -578,7 +583,7 @@ it.each([4000, 12000])(
     expect(header.textContent).toBe("125 0.25 500 2 -- closed");
     expect(getNativeSnapshot().markets).toEqual([]);
     await advance(10_000);
-    expect(header.textContent).toBe("150 0.25 500 2 -- connecting");
+    expect(header.textContent).toBe("150 0.5 500 2 -- connecting");
     expect(getNativeSnapshot().markets[0].mark_price).toBe(150);
     expect(request).toHaveBeenCalledTimes(delay > 8000 ? 2 : 1);
   },
@@ -732,3 +737,129 @@ it.each([true, false])(
     expect(result.current).toBeUndefined();
   },
 );
+
+// Replay one recorded market under the workspace's default symbol.
+const recordedTicker = { ...capture.ticker, symbol, paxeerSymbol: "ETH" };
+const recordedMarket = { ...capture.market, symbol: "ETH" };
+
+function useWindowReadings() {
+  const header = useTickerStream(symbol);
+  const list = useMarketsStream().data?.find((item) => item.symbol === symbol);
+  const ticker = useRealtimePrices().tickers.ETH;
+  const snapshot = useMarketSnapshot("ETH");
+  return {
+    absolute: header?.["24h_change"],
+    header: header?.change,
+    list: list?.change,
+    open: ticker?.["24h_open"],
+    snapshot: snapshot?.change_24h,
+  };
+}
+
+it("keeps the recorded mark change from the early header through the live list", async () => {
+  vi.setSystemTime((epoch += 600_000));
+  const request = vi.fn(async () =>
+    Response.json({ success: true, data: [recordedTicker] }),
+  );
+  stubTickers(request);
+  const early = await loadEarlyMarket(symbol);
+  expect(early?.change_24h?.toFixed(2)).toBe("-0.69");
+  const [feed] = await readAuthenticatedFeedMarkets();
+  render(<NativeRuntime />);
+  const { result } = renderHook(useWindowReadings);
+  const socket = Socket.sockets[0];
+  await act(async () => {
+    socket.open();
+    socket.frame("markets@all", [recordedMarket]);
+  });
+  await advance(0);
+  const change = recordedTicker.mark_price / recordedTicker.price_24h - 1;
+  const expected = {
+    absolute: recordedTicker.mark_price - recordedTicker.price_24h,
+    header: change,
+    list: change,
+    open: recordedTicker.price_24h,
+    snapshot: change * 100,
+  };
+  expect(feed.change_24h).toBeCloseTo(change * 100, 10);
+  expect(result.current).toEqual(expected);
+  await advance(30_000);
+  act(() => socket.frame("markets@all", [recordedMarket]));
+  await advance(30_000);
+  act(() =>
+    socket.frame("markets@all", [{ ...recordedMarket, mark_price_24h: null }]),
+  );
+  expect(result.current).toEqual(expected);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("fills a running catalog from a late ticker and expires only the original receipt", async () => {
+  vi.setSystemTime((epoch += 600_000));
+  const { result } = renderHook(() => useRealtimePrices().tickers.ETH);
+  const socket = Socket.sockets[0];
+  const frame = { ...capture.frame, symbol: "ETH" };
+  act(() => {
+    socket.open();
+    socket.frame("markets@all", [frame]);
+  });
+  expect(result.current["24h_open"]).toBeNull();
+  stubTickers(async () =>
+    Response.json({
+      success: true,
+      data: [{ ...recordedTicker, mark_price_24h: 470 }],
+    }),
+  );
+  await act(async () => {
+    const [feed] = await readAuthenticatedFeedMarkets();
+    expect(feed.change_24h).toBeCloseTo(
+      (recordedTicker.mark_price / 470 - 1) * 100,
+    );
+  });
+  expect(result.current["24h_open"]).toBe(470);
+  for (let i = 0; i < 5; i++) {
+    await advance(50_000);
+    act(() => socket.frame("markets@all", [frame]));
+  }
+  await advance(49_999);
+  act(() => applyMarketUpdate("ETH", { ...frame, mark_price_24h: null }));
+  expect(result.current["24h_open"]).toBe(470);
+  await advance(2);
+  epoch = Date.now();
+  expect(result.current["24h_open"]).toBeNull();
+});
+
+it("uses a frame's prior mark in a later ticker missing its window", async () => {
+  const { result } = renderHook(() => useMarketSnapshot("ETH"));
+  const socket = Socket.sockets[0];
+  act(() => {
+    socket.open();
+    socket.frame("markets@all", [{ ...recordedMarket, mark_price_24h: 470 }]);
+  });
+  stubTickers(async () =>
+    Response.json({
+      success: true,
+      data: [{ ...recordedTicker, mark_price_24h: null, price_24h: null }],
+    }),
+  );
+  await act(async () => {
+    const [feed] = await readAuthenticatedFeedMarkets();
+    expect(feed.change_24h).toEqual(result.current?.change_24h);
+  });
+  expect(result.current?.change_24h).toBeCloseTo(
+    (recordedTicker.mark_price / 470 - 1) * 100,
+  );
+});
+
+it("displays zero without a minus for a small negative percentage", async () => {
+  const { socket } = await mount();
+  const { result } = renderHook(() => useTickerStream(symbol));
+  act(() =>
+    socket.frame("markets@all", [{ ...row(99.999), mark_price_24h: 100 }]),
+  );
+  const value = render(
+    <Numeral rule="percentages" showIdentifier>
+      {result.current.change!}
+    </Numeral>,
+  );
+  expect(value.container.textContent).toBe("0.00%");
+});

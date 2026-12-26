@@ -1,14 +1,17 @@
 import { WSMessage } from "@paxeer-network/types";
-import { priceWindowChange } from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
-import { Calculator, CalculatorCtx, CalculatorScope } from "../../types";
+import {
+  priceWindowChange,
+  changeFraction,
+} from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
+import { CalculatorScope } from "../../types";
 import { useMarketStore } from "../useMarket/market.store";
 import { BaseCalculator } from "./baseCalculator";
 
 class MarketCalculator extends BaseCalculator<any> {
   name: string = "marketCalculator";
 
-  calc(scope: CalculatorScope, data: any, ctx: CalculatorCtx) {
-    const { markets } = ctx;
+  calc(scope: CalculatorScope, data: any) {
+    const markets = useMarketStore.getState().marketMap;
     if (markets === null) return;
 
     if (Array.isArray(data)) {
@@ -16,8 +19,7 @@ class MarketCalculator extends BaseCalculator<any> {
         const market = markets[ticker.symbol];
         const markPrice =
           (ticker as WSMessage.Ticker & { mark_price?: number }).mark_price ??
-          market?.mark_price ??
-          ticker.close;
+          market?.mark_price;
         const change = priceWindowChange(markPrice, ticker.open);
         const data = {
           ...market,
@@ -33,7 +35,7 @@ class MarketCalculator extends BaseCalculator<any> {
           "24h_volumn": ticker.volume,
           "24h_volume": ticker.volume,
           "24h_amount": ticker.amount,
-          change: change === null ? undefined : change / 100,
+          change: changeFraction(change),
         };
 
         return data;

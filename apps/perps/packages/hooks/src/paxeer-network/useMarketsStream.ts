@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import useSWRSubscription from "swr/subscription";
 import { WSMessage } from "@paxeer-network/types";
-import { priceWindowChange } from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
+import {
+  priceWindowChange,
+  changeFraction,
+} from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
 import { useWS } from "../useWS";
 import { useMarketList } from "./useMarket/market.store";
 import { useMarkPricesStream } from "./useMarkPricesStream";
@@ -63,7 +66,7 @@ export const useMarketsStream = () => {
           mark_price: markPrice,
           last_price: item["24h_close"],
           ["24h_close"]: markPrice,
-          change: change === null ? undefined : change / 100,
+          change: changeFraction(change),
         };
       });
     }
@@ -78,8 +81,7 @@ export const useMarketsStream = () => {
           (Number.isFinite((ticker as any).mark_price)
             ? (ticker as any).mark_price
             : undefined) ??
-          item.mark_price ??
-          ticker.close;
+          item.mark_price;
         const change = priceWindowChange(markPrice, ticker.open);
         const data = {
           ...item,
@@ -94,7 +96,7 @@ export const useMarketsStream = () => {
           ["24h_volumn"]: ticker.volume,
           ["24h_volume"]: ticker.volume,
           ["24h_amount"]: ticker.amount,
-          change: change === null ? undefined : change / 100,
+          change: changeFraction(change),
         };
 
         return data;

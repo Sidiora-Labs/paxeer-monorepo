@@ -143,7 +143,8 @@ function streamRow(symbol: string, change: number | null, price = 100) {
     symbol,
     symbol_full: symbol,
     price,
-    price_24h: change === null ? null : price / (1 + change),
+    price_24h: price,
+    mark_price_24h: change === null ? null : price / (1 + change),
     volume_24h: 1000000,
     open_interest: 1000000,
     last_updated: Date.now(),
@@ -551,5 +552,33 @@ test("missing figures show the empty mark and book sizes keep significant digits
   for (const value of [0, 0.5979, 0.59790001]) {
     view.rerender(figure(value));
     assert.equal(view.container.textContent, String(value));
+  }
+});
+
+test("the early header shows the recorded mark change", async () => {
+  const {
+    EarlyTradeHeader,
+  } = require("../apps/web/src/native/EarlyTradeHeader");
+  const { ticker } = require("./market-window.json");
+  const originalFetch = globalThis.fetch;
+  const previous = process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER;
+  process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER = "1";
+  globalThis.fetch = async (url) =>
+    String(url).endsWith("/api/tickers")
+      ? Response.json({
+          success: true,
+          data: [{ ...ticker, symbol: "PERP_ETH_USDC", paxeerSymbol: "ETH" }],
+        })
+      : Response.json({ markets: [] });
+  try {
+    const view = testing.render(React.createElement(EarlyTradeHeader), {
+      wrapper: Workspace,
+    });
+    await testing.waitFor(() => assert.ok(view.getByText("-3.24 / -0.69%")));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previous === undefined)
+      delete process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER;
+    else process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER = previous;
   }
 });
