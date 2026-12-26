@@ -26,7 +26,11 @@ defmodule BlockScoutWeb.Schemas.API.V2.Stats.Response.ChainTypeCustomizations do
         schema
         |> Helper.extend_schema(
           properties: %{
-            rootstock_locked_btc: %Schema{type: :string, nullable: true, description: "Present on RSK chains only"}
+            rootstock_locked_btc: %Schema{
+              type: :string,
+              nullable: true,
+              description: "Present on RSK chains only"
+            }
           }
         )
 
@@ -106,13 +110,32 @@ defmodule BlockScoutWeb.Schemas.API.V2.Stats.Response do
         secondary_coin_image: %Schema{type: :string, nullable: true},
         secondary_coin_price: General.FloatStringNullable,
         secondary_coin_market_cap: General.FloatStringNullable,
-        secondary_coin_price_change_percentage: %Schema{type: :number, format: :float, nullable: true},
+        secondary_coin_price_change_percentage: %Schema{
+          type: :number,
+          format: :float,
+          nullable: true
+        },
         static_gas_price: General.IntegerStringNullable,
         total_addresses: General.IntegerString,
         total_blocks: General.IntegerString,
         total_gas_used: General.IntegerString,
+        total_evm_transactions: %Schema{type: :string, description: "Total EVM transactions."},
+        total_price_submissions: %Schema{
+          type: :string,
+          description: "Total native price submissions."
+        },
         total_transactions: General.IntegerString,
-        transactions_today: General.IntegerString,
+        evm_transactions_today: %Schema{
+          type: :string,
+          nullable: true,
+          description: "EVM transactions in the running UTC day."
+        },
+        price_submissions_today: %Schema{
+          type: :string,
+          nullable: true,
+          description: "Native price submissions in the running UTC day."
+        },
+        transactions_today: General.IntegerStringNullable,
         tvl: General.IntegerStringNullable
       }
     }
