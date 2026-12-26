@@ -498,7 +498,7 @@ def test_cosmos_submission_vector():
 
 
 def test_protobuf_queries():
-    assert P.pb_bytes(1, P.UPGRADE) == b"\x0a\x06v7.2.0"
+    assert P.pb_bytes(1, P.UPGRADE) == b"\x0a\x06v7.4.0"
     assert P.pb_fields(P.pb_uint(1, 300) + P.pb_bytes(2, b"ab")) == [
         (1, 0, 300),
         (2, 2, b"ab"),

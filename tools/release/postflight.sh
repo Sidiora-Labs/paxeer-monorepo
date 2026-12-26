@@ -26,7 +26,7 @@ version_file = Path(sys.argv[1]).absolute()
 del sys.argv[1]
 try:
     identity = json.loads(version_file.read_text(encoding="utf-8"))
-    if identity != {"upgrade": "v7.2.0", "version": "v7.2.0"}:
+    if identity != {"upgrade": "v7.4.0", "version": "v7.4.0"}:
         raise ValueError
 except (OSError, ValueError, TypeError, json.JSONDecodeError):
     print("postflight: invalid release identity in tools/release/version.json", file=sys.stderr)
@@ -159,9 +159,12 @@ def applied_height(plan):
 
 def upgrade_history():
     height = options.upgrade_height
+    merge = applied_height("v7.0")
     payment = applied_height("v7.1.0")
-    require(applied_height("v7.0") < payment, "v7.0 must have applied before v7.1.0")
-    require(payment < height, "v7.1.0 must have applied before the upgrade")
+    require(merge < payment, "v7.0 must have applied before v7.1.0")
+    maker = applied_height("v7.2.0")
+    require(payment < maker, "v7.1.0 must have applied before v7.2.0")
+    require(maker < height, "v7.2.0 must have applied before the upgrade")
     plan = identity["upgrade"]
     require(applied_height(plan) == height, f"{plan} must have applied at {height}")
 

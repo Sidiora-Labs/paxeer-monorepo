@@ -2,15 +2,19 @@
 
 This directory holds the reproducible `paxd` release builder, artifact and checksum checks, upgrade metadata tools, rollout and rollback helpers, and local rehearsal programs. It supports the single Paxeer network: the kernel runs inside `paxd`, block commits establish receipt finality, and the EVM chain ID is 125.
 
-For release and plan `v7.2.0` see [version.json](version.json), the
-[release notes](../../docs/release/7.2.0-release-notes.md) and the
-[operator runbook](../../docs/release/7.2.0-operator-runbook.md). Use
-`{"upgradeType":"minor"}` for governance after `v7.0` and `v7.1.0`.
+For release and plan `v7.4.0` see [version.json](version.json), the
+[release notes](../../docs/release/7.4.0-release-notes.md) and the
+[operator runbook](../../docs/release/7.4.0-operator-runbook.md). Use
+`{"upgradeType":"minor"}` for governance after `v7.0`, `v7.1.0` and `v7.2.0`.
 The release checksum document is for `preflight.sh --upgrade-info`.
-`postflight.sh --upgrade-height H` checks all three applied heights.
+`postflight.sh --upgrade-height H` checks all four applied heights.
 
-Use manual service stops and whole-home backups. The generic `swap.sh`
-writes every home and validates merge keys. Do not use it for v7.2.0.
+Read back the exact Info on chain before voting and again before swapping.
+Back up and replace one node at a time before H. Check a follower outside the
+pool first, then the remaining followers and each validator as it resumes
+signing. Switch the primary last. Cancel in time if the fleet is unready.
+At H monitor height and hashes without stopping services. The generic `swap.sh`
+writes every home and validates merge keys. Do not use it for v7.4.0.
 The `upgrade_info.py node` command is for isolated rehearsal homes only.
 
 ## Layout

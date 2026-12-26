@@ -582,3 +582,9 @@ its coordinated upgrade record.
 | Full commit hash | State-machine change | Non-test consensus paths | Coordinated upgrade |
 | --- | --- | --- | --- |
 | `f4f8b76f2c67a674f62cf14d5631f5e3a75f7f73` | Allow a match to settle when a resting maker trigger is rejected and report that leg | `modules/perps/keeper/matching.go`, `modules/perps/keeper/triggers.go`, `modules/perps/types/events.go`, `precompiles/perps/Perps.sol`, `precompiles/perps/abi/abi.json` | [v7.2.0](7.2.0-operator-runbook.md) |
+
+## v7.4.0 native names
+
+| Full commit hash | State-machine change | Non-test consensus paths | Coordinated upgrade |
+| --- | --- | --- | --- |
+| `0600a33a3aef2d519c2df8e6a3e322c985d95ea5` | Install the .pax roots and parameters and activate the names precompile at `0x1028` | `modules/evm/keeper/keeper.go`, `node/app.go`, `node/names.go`, `node/upgrades.go`, `precompiles/names/abi.json`, `precompiles/names/controller.go`, `precompiles/names/decode.go`, `precompiles/names/errors.go`, `precompiles/names/handlers.go`, `precompiles/names/layout.go`, `precompiles/names/management.go`, `precompiles/names/methods.go`, `precompiles/names/names.go`, `precompiles/names/parameters.go`, `precompiles/names/registrar.go`, `precompiles/names/registry.go`, `precompiles/names/resolver.go`, `precompiles/names/storage.go`, `precompiles/setup.go`, `sdk/x/upgrade/keeper/keeper.go` | [v7.4.0](7.4.0-operator-runbook.md) |
