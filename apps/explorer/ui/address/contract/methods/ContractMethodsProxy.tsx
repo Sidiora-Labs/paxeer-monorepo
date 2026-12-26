@@ -1,5 +1,6 @@
 import { Flex } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
+import type { Channel } from 'phoenix';
 import React from 'react';
 
 import type { AddressImplementation } from 'types/api/addressParams';
@@ -21,9 +22,20 @@ interface Props {
   isLoading?: boolean;
   proxyType?: SmartContractProxyType;
   conflictingImplementations?: Array<SmartContractConflictingImplementation>;
+  addressHash?: string;
+  isChangedBytecode?: boolean;
+  channel?: Channel;
 }
 
-const ContractMethodsProxy = ({ implementations, isLoading: isInitialLoading, proxyType, conflictingImplementations }: Props) => {
+const ContractMethodsProxy = ({
+  implementations,
+  isLoading: isInitialLoading,
+  proxyType,
+  conflictingImplementations,
+  addressHash: contractAddressHash,
+  isChangedBytecode,
+  channel,
+}: Props) => {
   const router = useRouter();
   const sourceAddress = getQueryParamString(router.query.source_address);
   const tab = getQueryParamString(router.query.tab);
@@ -44,7 +56,14 @@ const ContractMethodsProxy = ({ implementations, isLoading: isInitialLoading, pr
 
   return (
     <Flex flexDir="column" rowGap={ 6 }>
-      <ContractMethodsAlerts isLoading={ isInitialLoading } proxyType={ proxyType } conflictingImplementations={ conflictingImplementations }/>
+      <ContractMethodsAlerts
+        isLoading={ isInitialLoading }
+        proxyType={ proxyType }
+        conflictingImplementations={ conflictingImplementations }
+        addressHash={ contractAddressHash }
+        isChangedBytecode={ isChangedBytecode }
+        channel={ channel }
+      />
       <div>
         <ContractSourceAddressSelector
           items={ implementations }

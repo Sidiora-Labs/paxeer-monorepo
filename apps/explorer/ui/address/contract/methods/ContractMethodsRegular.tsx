@@ -1,5 +1,6 @@
 import { Flex } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
+import type { Channel } from 'phoenix';
 import React from 'react';
 import type { Abi } from 'viem';
 
@@ -15,21 +16,24 @@ import { formatAbi } from './utils';
 interface Props {
   abi: Abi;
   isLoading?: boolean;
+  addressHash?: string;
+  isChangedBytecode?: boolean;
+  channel?: Channel;
 }
 
-const ContractMethodsRegular = ({ abi, isLoading }: Props) => {
+const ContractMethodsRegular = ({ abi, isLoading, addressHash: contractAddressHash, isChangedBytecode, channel }: Props) => {
 
   const router = useRouter();
 
   const tab = getQueryParamString(router.query.tab);
-  const addressHash = getQueryParamString(router.query.hash);
+  const addressHash = contractAddressHash || getQueryParamString(router.query.hash);
 
   const formattedAbi = React.useMemo(() => formatAbi(abi), [ abi ]);
   const filters = useMethodsFilters({ abi: formattedAbi });
 
   return (
     <Flex flexDir="column" rowGap={ 6 }>
-      <ContractMethodsAlerts isLoading={ isLoading }/>
+      <ContractMethodsAlerts isLoading={ isLoading } addressHash={ addressHash } isChangedBytecode={ isChangedBytecode } channel={ channel }/>
       <ContractMethodsFilters
         defaultMethodType={ filters.methodType }
         defaultSearchTerm={ filters.searchTerm }

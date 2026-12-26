@@ -32,14 +32,16 @@ export default function useContractDetailsTabs({ data, isLoading, addressData, s
       return [];
     }
 
+    const showSource = isLoading ? addressData.is_verified : Boolean(data?.source_code);
+
     return [
-      (data?.constructor_args || data?.source_code) ? {
+      (showSource || (!isLoading && data?.constructor_args)) ? {
         id: 'contract_source_code' as const,
         title: 'Code',
         component: (
           <Flex flexDir="column" rowGap={ 6 }>
             <ContractDetailsConstructorArgs data={ data } isLoading={ isLoading }/>
-            { data?.source_code && (
+            { showSource && (
               <ContractSourceCode
                 data={ data }
                 isLoading={ isLoading }

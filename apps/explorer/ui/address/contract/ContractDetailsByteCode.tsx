@@ -4,6 +4,7 @@ import React from 'react';
 import type { Address } from 'types/api/address';
 import type { SmartContract } from 'types/api/contract';
 
+import { isLaunchpadSurfaceRuntime } from 'lib/contracts/launchpadSurfaces';
 import { Alert } from 'toolkit/chakra/alert';
 import RawDataSnippet from 'ui/shared/RawDataSnippet';
 
@@ -17,7 +18,8 @@ interface Props {
 }
 
 const ContractDetailsByteCode = ({ data, isLoading, addressData }: Props) => {
-  const canBeVerified = ![ 'selfdestructed', 'failed' ].includes(data.creation_status || '') && !data?.is_verified && addressData.proxy_type !== 'eip7702';
+  const canBeVerified = !data.is_verified && !isLaunchpadSurfaceRuntime(data.deployed_bytecode) &&
+    ![ 'selfdestructed', 'failed' ].includes(data.creation_status || '') && addressData.proxy_type !== 'eip7702';
 
   const creationStatusText = (() => {
     switch (data.creation_status) {

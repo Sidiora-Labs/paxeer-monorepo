@@ -62,7 +62,7 @@ const ContractSourceAddressSelector = ({ className, selectedItem, onItemSelect, 
       <Select
         collection={ collection }
         placeholder="Select contract"
-        defaultValue={ [ selectedItem.address_hash ] }
+        value={ [ selectedItem.address_hash ] }
         onValueChange={ handleItemSelect }
         maxW={{ base: '180px', lg: '400px' }}
         w="fit-content"
