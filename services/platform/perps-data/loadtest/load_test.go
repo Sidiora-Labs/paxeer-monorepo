@@ -273,8 +273,31 @@ func TestLoadProfileServedSymbols(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The list route can still serve the previous snapshot after a database change.
+	waitForSymbols := func(gatewayURL string, want []string) ([]string, error) {
+		waitCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		ticker := time.NewTicker(50 * time.Millisecond)
+		defer ticker.Stop()
+		var last []string
+		for {
+			symbols, err := FeedSymbols(waitCtx, gatewayURL)
+			if waitCtx.Err() != nil {
+				return last, nil
+			}
+			if err != nil || slices.Equal(symbols, want) {
+				return symbols, err
+			}
+			last = symbols
+			select {
+			case <-waitCtx.Done():
+				return last, nil
+			case <-ticker.C:
+			}
+		}
+	}
 	for _, gatewayURL := range []string{ts.URL, ts.URL + "/", "ws" + strings.TrimPrefix(ts.URL, "http")} {
-		symbols, err := FeedSymbols(ctx, gatewayURL)
+		symbols, err := waitForSymbols(gatewayURL, want)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -306,7 +329,7 @@ func TestLoadProfileServedSymbols(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `DELETE FROM perps.markets`); err != nil {
 		t.Fatal(err)
 	}
-	if symbols, err := FeedSymbols(ctx, ts.URL); !errors.Is(err, ErrNoSymbols) || len(symbols) != 0 {
+	if symbols, err := waitForSymbols(ts.URL, nil); !errors.Is(err, ErrNoSymbols) || len(symbols) != 0 {
 		t.Fatalf("empty gateway symbols %v, error %v, want ErrNoSymbols", symbols, err)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
