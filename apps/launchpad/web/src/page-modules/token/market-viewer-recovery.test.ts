@@ -90,7 +90,11 @@ test('list rows keep the newer watermark through all three restart shapes', () =
   cache.setQueryData(key, response);
   const frame = (height: string, projectionRevision: string, volume24hRaw: string) => ({ topic: `market.stats.${row.poolAddress}`, revision: projectionRevision, sequence: projectionRevision, watermark: { ...row.watermark, height, projectionRevision }, payload: { ...row, volume24hRaw, watermark: { ...row.watermark, height, projectionRevision } } });
   expect(installListFrame(cache, key, frame(row.watermark.height, row.watermark.projectionRevision, '5'), { snapshot: true, generatedAt: '2026-10-13T10:00:00.000Z' })).toBe(true);
-  expect(installListFrame(cache, key, frame(String(BigInt(row.watermark.height) - 1n), String(BigInt(row.watermark.projectionRevision) - 1n), '6'), { snapshot: true, generatedAt: '2026-10-13T10:01:00.000Z' })).toBe(false);
+  const accepted = cache.getQueryData(key);
+  // A stale stats frame is handled without invalidating or overwriting the newer row.
+  expect(installListFrame(cache, key, frame(String(BigInt(row.watermark.height) - 1n), String(BigInt(row.watermark.projectionRevision) - 1n), '6'), { snapshot: true, generatedAt: '2026-10-13T10:01:00.000Z' })).toBe(true);
+  expect(cache.getQueryData(key)).toBe(accepted);
+  expect(cache.getQueryData<typeof response>(key)!.data.items[0].volume24hRaw).toBe('5');
   expect(installListFrame(cache, key, frame(row.watermark.height, String(BigInt(row.watermark.projectionRevision) + 1n), '7'), { snapshot: true, generatedAt: '2026-10-13T10:02:00.000Z' })).toBe(true);
   expect(cache.getQueryData<typeof response>(key)!.data.items[0].volume24hRaw).toBe('7');
   cache.clear();

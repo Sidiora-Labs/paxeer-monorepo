@@ -60,11 +60,6 @@
     "class": "services"
   },
   {
-    "file": "src/page-modules/explore/flow-discovery.test.ts",
-    "test": "[setup or collection]",
-    "class": "services"
-  },
-  {
     "file": "src/widgets/agents/agent-connect.test.tsx",
     "test": "[setup or collection]",
     "class": "services"

@@ -27,9 +27,13 @@ function edgeLayersCarryBothClasses() {
   const layers = [
     ['ui/shared/cookie-banner.tsx', 'data-cookie-banner'],
     ['widgets/trading/mobile-trade-drawer.tsx', 'data-mobile-trade-cta'],
-    ['widgets/create/create-wizard.tsx', 'data-create-action'],
     ['widgets/create-chain/chain-wizard.tsx', 'data-chain-action'],
   ];
+  // Coin creation now has a normal in-flow action inside the costs section.
+  const create = readFileSync(join(process.cwd(), 'src/widgets/create/create-wizard.tsx'), 'utf8');
+  const action = create.match(/<div data-create-action className="([^"]+)"/);
+  expect(action).not.toBeNull();
+  expect(action![1]).not.toMatch(/\b(fixed|sticky|sl-floating)\b/);
   for (const [file, attribute] of layers) {
     const source = readFileSync(join(process.cwd(), 'src', file), 'utf8');
     const openingTags = [

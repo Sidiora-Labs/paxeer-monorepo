@@ -10,7 +10,9 @@ import { once } from 'node:events';
 import {
   createPublicClient,
   createWalletClient,
+  decodeAbiParameters,
   decodeFunctionData,
+  decodeFunctionResult,
   encodeAbiParameters,
   encodeEventTopics,
   encodeFunctionData,
@@ -18,15 +20,19 @@ import {
   http,
   keccak256,
   parseAbi,
+  parseAbiParameters,
   stringToHex,
   toHex,
   zeroAddress,
+  zeroHash,
   type Address,
   type Hex,
   type PublicClient,
   type WalletClient,
 } from 'viem';
 import type { RuntimeAuthority } from '@/core/runtime-authority';
+import { inspectionResult } from '../trading/transaction-controls/trade-inspection';
+import { inspectionCode } from '../trading/transaction-controls/trade-inspection-code';
 import {
   runtimeCreationAdmission,
   type CreationAdmissionStage,
@@ -469,6 +475,47 @@ class CreationWirePeer {
     });
     return hash;
   }
+  // The adapter reads pool identity via a constructor, then runs the same
+  // inspection with sender code overridden to simulate the exact first buy.
+  inspect(data: Hex, block: string, sender?: Address) {
+    const [registry, target, asset, pins, quoter, spender, amount, buy, to, call, next, nextCall, review] =
+      decodeAbiParameters(
+        parseAbiParameters('address,address,address,address[],address,address,uint256,bool,address,bytes,address,bytes,uint256'),
+        `0x${data.slice(inspectionCode.length)}`,
+      );
+    const height = block === 'latest' ? this.height : BigInt(block);
+    if (!this.blocks.has(height) || address(registry) !== trade.registry ||
+        address(target) !== pool || address(asset) !== trade.usdl ||
+        address(quoter) !== trade.quoter || address(spender) !== native ||
+        pins.length !== trade.pins.length ||
+        pins.some((pin, i) => address(pin) !== trade.pins[i].address) ||
+        next !== zeroAddress || nextCall !== '0x' || review !== 0n)
+      throw new Error('Unexpected first purchase inspection');
+    let output = 0n;
+    if (sender) {
+      if (address(sender) !== owner || !buy || address(to) !== trade.router)
+        throw new Error('Unexpected simulation sender or route');
+      const decoded = decodeFunctionData({ abi, data: call });
+      if (decoded.functionName !== 'buy' || decoded.args[1] !== amount)
+        throw new Error('Unexpected simulated purchase');
+      this.execute({ from: sender, to, data: call });
+      const result = this.execute({ from: sender, to: quoter, data: encodeFunctionData({
+        abi, functionName: 'quoteExactInput', args: [pool, amount, buy],
+      }) });
+      output = decodeFunctionResult({ abi, functionName: 'quoteExactInput', data: result }).amountOut;
+    } else if (to !== zeroAddress || call !== '0x' || amount !== 0n || buy) {
+      throw new Error('Unexpected unsigned simulation');
+    }
+    return encodeAbiParameters(inspectionResult, [{
+      chainId: BigInt(chain.id), height, hashes: pins.map(() => keccak256(code)),
+      registered: this.registered, owner: pool, token, tokenSize: BigInt((code.length - 2) / 2),
+      decimals: 6, usdlDecimals: 6, optical: zeroAddress, opticalHash: zeroHash,
+      limits: ['0x', '0x', '0x', '0x', '0x', '0x'],
+      allowance: sender ? this.ledger.allowance(sender, spender) : 0n,
+      balance: sender ? this.ledger.balances.get(address(sender)) ?? 0n : 0n,
+      output, actionGas: sender ? 100000n : 0n, nextGas: 0n,
+    }]);
+  }
   rpc(method: string, params: unknown[]): unknown {
     switch (method) {
       case 'eth_chainId':
@@ -498,8 +545,17 @@ class CreationWirePeer {
         return '0xde0b6b3a7640000';
       case 'eth_gasPrice':
         return '0x1';
-      case 'eth_call':
-        return this.execute(params[0] as WireTransaction);
+      case 'eth_call': {
+        const [tx, block, overrides] = params as [WireTransaction, string, Record<Address, { code: Hex }>?];
+        if (!tx.to && tx.data?.startsWith(inspectionCode)) return this.inspect(tx.data, block);
+        if (overrides) {
+          const data = overrides[tx.from]?.code;
+          if (!data?.startsWith(inspectionCode) || tx.from !== tx.to || tx.data !== '0x')
+            throw new Error('Unexpected state override');
+          return this.inspect(data, block, tx.from);
+        }
+        return this.execute(tx);
+      }
       case 'eth_estimateGas':
         this.execute(params[0] as WireTransaction);
         return '0x186a0';

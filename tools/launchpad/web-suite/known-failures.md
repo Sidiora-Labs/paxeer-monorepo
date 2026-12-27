@@ -3,7 +3,7 @@
 Captured on 4f25f04a9ff4, before e68631a7, without joined fixtures. The saved run took 2,640,440 ms (1,048,600 ms importing). Of 471 files, 55 failed. Of 2,456 cases, 2,307 passed, 85 failed, 63 skipped and one was todo.
 The services class covers joined deployments, private chain, broker, contract and browser prerequisites, including sparse imports. A missing prerequisite does not guarantee success once supplied. Source locations refer to the original checkout. Paths in diagnostics are normalized.
 
-The 85 original failures comprise 53 services, 30 test defects and 2 product failures. Repaired rows remain for historical comparison. The runner flags their recurrence as new.
+The 85 original failures comprise 53 services, 30 test defects and 2 product failures. The lists below omit cases observed passing in direct runs on 0a9b7583f27c or after fixture updates. The runner flags their recurrence as new.
 
 ## Partial joined run
 
@@ -32,26 +32,6 @@ Four of the original failures passed in completed files. Both agentInterfaceDocu
 - **services** · swapApprovalAndAllowanceUseDeploymentSpender
   `TypeError: fetch failed`
   missing DISPATCH_TEST_RPC_URL and DISPATCH_TEST_ERC20_ARTIFACT
-
-### `src/core/realtime/topic-snapshot.test.tsx`
-
-Repaired and passed in isolation. A repeat failure counts as new.
-
-- **test** · topicNotStartedWaitsForHintThenStartsEachStream
-  `Error: chart: snapshot requests=2, stream awaiting live state did not settle`
-  Returns a candle for the empty preceding window (topic-snapshot.test.tsx:89)
-
-### `src/core/retry-pace.test.ts`
-
-Repaired and passed in isolation. A repeat failure counts as new.
-
-- **test** · chartHistoryAndPollShareBoundedReadsAndResumeOnSuccess
-  `Error: Chart can't load right now`
-  Replays the same candle outside the requested time range (retry-pace.test.ts:59)
-
-- **test** · chartConfirmedTradeAnnotationsKeepTheirRetryPace
-  `Error: Chart can't load right now`
-  Replays the same candle outside the requested time range (retry-pace.test.ts:59)
 
 ### `src/core/wallet-sdk/client.integration.test.ts`
 
@@ -85,16 +65,6 @@ Repaired and passed in isolation. A repeat failure counts as new.
   `Error: Actual admitted L25 network/head/deposit evidence and checksum are required; no synthetic qualification input is accepted`
   missing L25_QUALIFICATION_CONFIG_FILE and matching SHA256
 
-### `src/hooks/chat/conversation-read-markers.test.ts`
-
-- **test** · chat_qualification_paths_bind_actual_checkout
-  `Error: repository marker codify.kvx not found`
-  Qualification helpers still search for the retired codify.kvx marker (qualification-sources.mjs:21)
-
-- **test** · chat_qualification_paths_reject_drift_and_escape
-  `Error: repository marker codify.kvx not found`
-  Qualification helpers still search for the retired codify.kvx marker (qualification-sources.mjs:21)
-
 ### `src/page-modules/create/flow-creation.test.ts`
 
 - **services** · metadataReadFailureOffersRetryAndWayBack
@@ -121,14 +91,6 @@ Repaired and passed in isolation. A repeat failure counts as new.
 
 ### `src/page-modules/token/flow-token-trade.test.ts`
 
-- **test** · swapTokenRowsUseServedPricesAndPropagateStatisticsOutages
-  `Error: Unavailable endpoint /v2/pools`
-  Replay expects the old page size and outage handling instead of 50 rows with nullable statistics (flow-token-trade.test.ts:197,218)
-
-- **test** · swapTokenMetadataCancellationEndsTheRead
-  `Error: Token trade view did not settle`
-  Replay expects the old page size and outage handling instead of 50 rows with nullable statistics (flow-token-trade.test.ts:197,218)
-
 - **services** · swapAmountUsesChainDecimalsAndRejectsUnrepresentableInput
   `TypeError: The "path" argument must be of type string or an instance of Buffer or URL. Received undefined`
   missing L26_FIXTURE_JSON and L26_RPC_URL
@@ -145,75 +107,11 @@ Repaired and passed in isolation. A repeat failure counts as new.
   `TypeError: The "path" argument must be of type string or an instance of Buffer or URL. Received undefined`
   missing JOINED_CONFIG_FILE and JOINED_CHAIN_FILE
 
-### `src/page-modules/token/market-production-wire.test.ts`
-
-Repaired and passed in isolation. A repeat failure counts as new.
-
-- **test** · production core/api market wire through the web parsers canonical candle readers accept the production page (quality "partial")
-  `AssertionError: expected { error: 'Not available yet' } to deeply equal { bars: 1 }`
-  Replay omits both earlier chart history windows (market-production-wire.test.ts:72)
-
 ### `src/widgets/coin/coin-layout.browser.test.ts`
 
 - **services** · coinFirstTradeAndPhoneComposition
   `Error: Error: ENOENT: no such file or directory, open '$TMPDIR/launchpad-ui-certificates/sidiora.test.pem'`
   missing sidiora.test TLS/DNS, privileged UI-check host and standalone web build (tools/ui-check/surfaces/launchpad/prepare.mjs:10)
-
-### `src/widgets/create/creation-purchase-preflight.test.ts`
-
-- **test** · firstBuyIsSentUnderPublicClientLatency
-  `AbiFunctionSignatureNotFoundError: Encoded function signature "0x60806040" not found on ABI.`
-  RPC double cannot dispatch the deployless aggregate3 call (creation-wire.fixture.ts:238)
-
-- **test** · changingReservesCannotLowerSubmittedMinimum
-  `AbiFunctionSignatureNotFoundError: Encoded function signature "0x60806040" not found on ABI.`
-  RPC double cannot dispatch the deployless aggregate3 call (creation-wire.fixture.ts:238)
-
-- **test** · openReviewRequotesAndKeepsConsentOnlyWhenNoWorse
-  `AbiFunctionSignatureNotFoundError: Encoded function signature "0x60806040" not found on ABI.`
-  RPC double cannot dispatch the deployless aggregate3 call (creation-wire.fixture.ts:238)
-
-### `src/widgets/create/creation-purchase-recovery.test.ts`
-
-- **test** · controllerJourneyUsesRuntimeAuthorityAndCanonicalApprovals
-  `InvalidInputRpcError: Missing or invalid parameters.`
-  RPC double cannot dispatch the deployless aggregate3 call (creation-wire.fixture.ts:238)
-
-- **test** · purchaseRecoveryPersistsHashAcrossInterruptedReconciliation
-  `InvalidInputRpcError: Missing or invalid parameters.`
-  RPC double cannot dispatch the deployless aggregate3 call (creation-wire.fixture.ts:238)
-
-- **test** · purchaseRecoveryRejectsHostileTransactionAndScope
-  `InvalidInputRpcError: Missing or invalid parameters.`
-  RPC double cannot dispatch the deployless aggregate3 call (creation-wire.fixture.ts:238)
-
-- **test** · purchaseHashPersistenceFailureKeepsRestartFence
-  `InvalidInputRpcError: Missing or invalid parameters.`
-  RPC double cannot dispatch the deployless aggregate3 call (creation-wire.fixture.ts:238)
-
-- **test** · purchaseRecoveryControlReopensAndVerifies
-  `InvalidInputRpcError: Missing or invalid parameters.`
-  RPC double cannot dispatch the deployless aggregate3 call (creation-wire.fixture.ts:238)
-
-### `src/widgets/create/native-creation-approval.test.ts`
-
-- **test** · nativeClientSpenderCreationAndFirstBuy
-  `InvalidInputRpcError: Missing or invalid parameters.`
-  RPC double cannot dispatch the deployless aggregate3 call (creation-wire.fixture.ts:238)
-
-### `src/widgets/explore/default-preset.test.tsx`
-
-- **services** · emptyPresetsExplainTheirListsAndOfferTheNextAction
-  `Error: Discovery services are required`
-  missing JOINED_CONFIG_FILE family
-
-### `src/widgets/explore/explore-wire.render.test.tsx`
-
-Repaired and passed in isolation. A repeat failure counts as new.
-
-- **test** · explore rows from the recorded 2.2.0 v2 reads renders market cap, traders, transactions and the window-change reasons in the table
-  `AssertionError: expected 'Trending coinsCoinLast 24h24 hour pri…' not to match /not available yet/`
-  Checks chart fallback text even though only statistics are recorded (explore-wire.render.test.tsx:98)
 
 ### `src/widgets/home/home-panel-state.test.tsx`
 
@@ -256,16 +154,6 @@ Repaired and passed in isolation. A repeat failure counts as new.
 - **services** · oraclePublicationsRecoverAfterCanonicalReorganization
   `Error: Owned creation authority is required`
   missing L27_PHASE2_FIXTURE
-
-### `src/widgets/terminal/right-rail/position-pagination-storage.test.ts`
-
-- **product** · positionPaginationFindsPageTwoAndStops
-  `AssertionError: expected [ '/v3/me/portfolio?limit=50', …(2) ] to deeply equal [ '/v3/me/portfolio?limit=50', …(1) ]`
-  Portfolio effect fetches another cursor even after finding the position (src/widgets/profile/portfolio-transport.ts:291)
-
-- **product** · positionPaginationStopsOnPageOne
-  `AssertionError: expected [ '/v3/me/portfolio?limit=50', …(1) ] to deeply equal [ '/v3/me/portfolio?limit=50' ]`
-  Portfolio effect fetches another cursor even after finding the position (src/widgets/profile/portfolio-transport.ts:291)
 
 ### `src/widgets/trading/candle-merge-across-day.test.ts`
 
@@ -351,22 +239,6 @@ Repaired and passed in isolation. A repeat failure counts as new.
   `Error: Expected chart configuration value`
   missing JOINED_CONFIG_FILE family
 
-### `src/widgets/trading/coin-not-found-traffic.test.tsx`
-
-Repaired and passed in isolation. A repeat failure counts as new.
-
-- **test** · coin page for an unknown address against a real origin renders "Coin not found" and never polls /v2/snapshots or anything else once the 404 verdict is in
-  `AssertionError: expected [ …(2) ] to have a length of 1 but got 2`
-  RPC double returns a flat registry entry for a batched call (coin-not-found-traffic.test.tsx:57)
-
-### `src/widgets/trading/token-market-layout.chart-staleness.test.tsx`
-
-Repaired and passed in isolation. A repeat failure counts as new.
-
-- **test** · coin page chart staleness coinPagePassesSnapshotStalenessToChart
-  `AssertionError: expected undefined to be defined`
-  Mocks away the dynamic chart before the spy runs (token-market-layout.chart-staleness.test.tsx:28)
-
 ### `src/widgets/trading/trade-data-recovery.test.ts`
 
 Repaired and passed in isolation. A repeat failure counts as new.
@@ -374,18 +246,6 @@ Repaired and passed in isolation. A repeat failure counts as new.
 - **test** · candleWindowPaginatesPansCorrectsAndRecovers
   `Error: STACK_TRACE_ERROR`
   Repeated full-store scans in the fixture exhaust the 60 s test budget (trade-data-recovery.test.ts:173 (60,000 ms))
-
-### `src/widgets/trading/transaction-controls/receipt-recovery-native-runner.test.ts`
-
-Repaired and passed in isolation. A repeat failure counts as new.
-
-- **test** · closedRecoveryReopensPersistedAttemptsWithoutLeakingReaders
-  `AssertionError: expected 5 to be less than or equal to 4`
-  Equates parallel RPC order and count with scheduler slots (receipt-recovery-native-runner.test.ts:485,532)
-
-- **test** · everyReceiptAndReplacementProvenanceReadCancelsItsTransport
-  `AssertionError: expected [ 'eth_chainId', …(12) ] to deeply equal [ 'eth_chainId', …(13) ]`
-  Equates parallel RPC order and count with scheduler slots (receipt-recovery-native-runner.test.ts:485,532)
 
 ### `src/widgets/trading/transaction-controls/surface-authority.test.ts`
 
@@ -439,6 +299,38 @@ Repaired and passed in isolation. A repeat failure counts as new.
   `Error: Chart configuration value required`
   missing JOINED_CONFIG_FILE family
 
+## Added on 0a9b7583f27c with the repairs
+
+Found by a full run in four parts on 27 December 2026 and repeated alone.
+
+### `src/page-modules/explore/flow-discovery.test.ts`
+
+- **services** · discoveryJoinedReadsReachContentOrExplicitSourceStates
+  `Error: Discovery services are unavailable`
+  missing the joined discovery services
+
+### `src/widgets/home/trending-newest.test.tsx`
+
+- **test** · both ranking hooks hold rows only during a refetch and accept a true zero and removals
+  `Error: The ranking view did not reach the expected state`
+  the case waits for two requests; identical reads in flight are shared, so one is sent
+
+### `src/widgets/terminal/coin-view.render.test.tsx`
+
+- **product** · terminal coin view, rendered end to end with real providers renders the right rail inside the shared live session without crashing or looping
+  `AssertionError: expected false to be true`
+  assertControlEdges at coin-view.render.test.tsx:126, handed to the product line
+
+- **product** · terminal coin view, rendered end to end with real providers composes every coin-view panel on one market session and resolves the pair from the served identity
+  `AssertionError: expected false to be true`
+  assertControlEdges at coin-view.render.test.tsx:155, handed to the product line
+
+### `src/widgets/terminal/views/trending-inset.test.tsx`
+
+- **product** · r124TrendingHeadingSharesTheTableInset
+  `AssertionError: expected inset 17 to equal 12 at width 390`
+  the heading and the table differ by 5 px, handed to the product line
+
 ## Additional setup or collection failures (excluded from the 85)
 
 ### `src/app/api/flow-server-routes.test.ts`
@@ -476,12 +368,6 @@ Repaired and passed in isolation. A repeat failure counts as new.
 - **services** · [setup or collection]
   `Prepared chain and joined services are required.`
   missing L27_PHASE2_FIXTURE and JOINED_CONFIG_FILE
-
-### `src/page-modules/explore/flow-discovery.test.ts`
-
-- **services** · [setup or collection]
-  `Discovery services are unavailable`
-  missing JOINED_CONFIG_FILE family
 
 ### `src/page-modules/profile/flow-profile.test.ts`
 
@@ -560,4 +446,3 @@ Repaired and passed in isolation. A repeat failure counts as new.
 - **services** · [setup or collection]
   `Owned loopback RPC required`
   missing L26_RPC_URL, L27_PHASE2_FIXTURE and Hardhat compiler
-

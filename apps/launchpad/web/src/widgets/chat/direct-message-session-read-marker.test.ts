@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import React, { act } from 'react';
-import { afterAll, afterEach, expect, test } from 'vitest';
+import { afterAll, afterEach, expect, test, vi } from 'vitest';
 import type { ProfileGetResponse, Session } from '../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
 
 interface BrowserDom { window: Window & typeof globalThis }
@@ -139,7 +139,7 @@ const { injected } = await import('wagmi/connectors');
 const { defineChain } = await import('viem');
 const { default: ConversationList } = await import('./conversation-list');
 const { default: DmThread } = await import('./dm-thread');
-const { accountEpoch, accountSession, clearAccountSession, installAccountSession } = await import('@/widgets/profile/account-transport');
+const { accountEpoch, accountSession, clearAccountSession, installAccountSession, resumeAccountSession } = await import('@/widgets/profile/account-transport');
 const chatWs = await import('@/core/clients/chat-ws');
 const chain = defineChain({ id: 125, name: 'Paxeer', nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 }, rpcUrls: { default: { http: [origin] } } });
 const config = createConfig({ chains: [chain], connectors: [injected()], transports: { 125: http() }, storage: null, ssr: false, multiInjectedProviderDiscovery: false });
@@ -249,9 +249,14 @@ async function dm_session_revocation_rejects_pending_peer_metadata() {
 async function dm_session_revocation_expiry_with_unchanged_wallet() {
   listFor('expiring', peer);
   profileNames.set(peer, 'Expiring private peer');
-  const session = installSession('expiring', 1000);
+  // Begin outside the 60 s proactive refresh window, then resume after expiry.
+  const session = installSession('expiring');
   const container = mount(React.createElement(ConversationList));
   await waitFor(() => container.textContent?.includes('Expiring private peer') === true);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(session.session.accessExpiresAt) + 1);
+  try {
+    await act(async () => { resumeAccountSession(); });
+  } finally { clock.mockRestore(); }
   await waitFor(() => accountSession() === null);
   expect(session.signal.aborted).toBe(true);
   expect(container.textContent).toContain('Sign in to see your messages');

@@ -227,7 +227,10 @@ it('counts New-list reads and subscription messages across visibility and scroll
 
     if (observer) {
       const next = rows.slice(12, 24);
-      observer.trigger(rows.slice(0, 12).map(row => [row, false]).concat(next.map(row => [row, true])));
+      observer.trigger([
+        ...rows.slice(0, 12).map<[Element, boolean]>(row => [row, false]),
+        ...next.map<[Element, boolean]>(row => [row, true]),
+      ]);
       await vi.advanceTimersByTimeAsync(1_050);
       await eventually(() => stream.subscriptions.some(topics => topics.filter(topic => topic.startsWith('market.stats.')).some(topic => topic.endsWith(pools[12]))));
     }

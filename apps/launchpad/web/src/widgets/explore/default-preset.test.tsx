@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { connect, createServer } from 'node:net';
 import { dirname, join } from 'node:path';
+import { serveRecorded, v2Reads } from '@/core/test-fixtures/market-production/v2-reads';
+import type { V2ContractTypes } from '@kindle/sdk';
 import React, { act } from 'react';
 import { afterAll, afterEach, expect, test as registerTest } from 'vitest';
 
@@ -114,7 +116,20 @@ async function waitFor(check: () => boolean | Promise<boolean>) {
 
 async function emptyPresetsExplainTheirListsAndOfferTheNextAction() {
   const configurationPath = process.env.JOINED_CONFIG_FILE;
-  if (!configurationPath) throw new Error('Discovery services are required');
+  if (!configurationPath) {
+    // Keep real joined coverage when provisioned. Direct runs use the recorded
+    // rankings envelope with an empty page for each supported category.
+    const source = v2Reads.responses.rankingsTrending;
+    const page = source.body as V2ContractTypes['RankingsResponse'];
+    const replay = await serveRecorded([...new Set(presets.map(preset => preset.category))].map(category => ({
+      ...source, path: `/v2/rankings/${category}`,
+      body: { ...page, nextCursor: null, data: { snapshot: {
+        ...page.data.snapshot, category, items: [], totalEligible: '0', truncated: false,
+      } } },
+    })));
+    try { await checkEmptyPresets(replay.origin); } finally { await replay.close(); }
+    return;
+  }
   const configuration = JSON.parse(readFileSync(configurationPath, 'utf8')) as {
     processes: { role: string; env?: Record<string, string> }[];
   };
@@ -149,49 +164,53 @@ async function emptyPresetsExplainTheirListsAndOfferTheNextAction() {
         if (service.exitCode !== null) throw new Error('The coin API stopped');
         try { return (await fetch(`${origin}/health/ready`)).ok; } catch { return false; }
       });
-      const stream = origin.replace(/^http/, 'ws');
-      const client = new SdkClient({ apiOrigin: origin, identityOrigin: origin, mediaOrigin: origin, streamOrigin: stream, approvedStreamOrigins: [stream], production: false });
-      for (const view of ['table', 'grid']) {
-        localStorage.setItem('sidiora.explore.settings.v1', JSON.stringify({ view }));
-        for (const [id, body] of [
-          ['movers', 'Movers lists coins with strong price moves outside Trending.'],
-          ['new', 'New lists the newest coins.'],
-          ['trending', 'Trending lists the highest-ranked coins right now.'],
-          ['volume', 'Volume lists the most traded coins.'],
-          ['breakout', 'Breakout lists coins gaining momentum.'],
-          ['unusual', 'Unusual lists coins with unusual trading activity.'],
-          ['mcap', 'Market cap lists Trending coins by market cap.'],
-        ]) {
-          const ranking = await new Operations(client).call('IF_RANKINGS', { path: { category: presetFor(id).category } });
-          expect(ranking.data.snapshot.items).toEqual([]);
-          const host = await mount(
-            <MarketClientContext.Provider value={client}>
-              <SearchParamsContext.Provider value={new URLSearchParams({ preset: id })}>
-                <ExploreModule />
-              </SearchParamsContext.Provider>
-            </MarketClientContext.Provider>,
-          );
-          await waitFor(() => host.querySelector('[role="status"] h3') !== null);
-          if (view === 'table') expect(host.querySelector('table')).not.toBeNull();
-          else {
-            expect(host.querySelector('table')).toBeNull();
-            expect(host.querySelector('button[aria-label="Grid"]')?.getAttribute('aria-checked')).toBe('true');
-          }
-          const empty = host.querySelector('[role="status"] h3')!.parentElement!.parentElement!;
-          expect(empty.querySelector('h3')?.textContent).toBe(`No coins in ${presetFor(id).label} yet`);
-          expect(empty.querySelector('p')?.textContent).toBe(body);
-          expect(empty.querySelector('a[href="/create"]')?.textContent).toBe('Create coin');
-          const browse = empty.querySelector('a[href="/explore?preset=new"]');
-          expect(browse).toBeNull();
-          expect(empty.querySelectorAll('a')).toHaveLength(1);
-          expect(empty.querySelector('a')?.className).toContain('bg-surface-2');
-        }
-      }
+      await checkEmptyPresets(origin);
     } finally {
       await stop(service);
     }
   } finally {
     await stop(redis);
+  }
+}
+
+async function checkEmptyPresets(origin: string) {
+  const stream = origin.replace(/^http/, 'ws');
+  const client = new SdkClient({ apiOrigin: origin, identityOrigin: origin, mediaOrigin: origin, streamOrigin: stream, approvedStreamOrigins: [stream], production: false });
+  for (const view of ['table', 'grid']) {
+    localStorage.setItem('sidiora.explore.settings.v1', JSON.stringify({ view }));
+    for (const [id, body] of [
+      ['movers', 'Movers lists coins with strong price moves outside Trending.'],
+      ['new', 'New lists the newest coins.'],
+      ['trending', 'Trending lists the highest-ranked coins right now.'],
+      ['volume', 'Volume lists the most traded coins.'],
+      ['breakout', 'Breakout lists coins gaining momentum.'],
+      ['unusual', 'Unusual lists coins with unusual trading activity.'],
+      ['mcap', 'Market cap lists Trending coins by market cap.'],
+    ]) {
+      const ranking = await new Operations(client).call('IF_RANKINGS', { path: { category: presetFor(id).category } });
+      expect(ranking.data.snapshot.items).toEqual([]);
+      const host = await mount(
+        <MarketClientContext.Provider value={client}>
+          <SearchParamsContext.Provider value={new URLSearchParams({ preset: id })}>
+            <ExploreModule />
+          </SearchParamsContext.Provider>
+        </MarketClientContext.Provider>,
+      );
+      await waitFor(() => host.querySelector('[role="status"] h3') !== null);
+      if (view === 'table') expect(host.querySelector('table')).not.toBeNull();
+      else {
+        expect(host.querySelector('table')).toBeNull();
+        expect(host.querySelector('button[aria-label="Grid"]')?.getAttribute('aria-checked')).toBe('true');
+      }
+      const empty = host.querySelector('[role="status"] h3')!.parentElement!.parentElement!;
+      expect(empty.querySelector('h3')?.textContent).toBe(`No coins in ${presetFor(id).label} yet`);
+      expect(empty.querySelector('p')?.textContent).toBe(body);
+      expect(empty.querySelector('a[href="/create"]')?.textContent).toBe('Create coin');
+      const browse = empty.querySelector('a[href="/explore?preset=new"]');
+      expect(browse).toBeNull();
+      expect(empty.querySelectorAll('a')).toHaveLength(1);
+      expect(empty.querySelector('a')?.className).toContain('bg-surface-2');
+    }
   }
 }
 

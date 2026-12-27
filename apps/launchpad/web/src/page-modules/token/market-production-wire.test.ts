@@ -52,6 +52,9 @@ const pool = '0xce20da50f92d21d8bee497910c782e9aa25b6263';
 // The feed now asks for the preceding 50 minutes, then the remaining earlier
 // history. Keep the production page exact and allow only these extra windows.
 const candleUrl = new URL(wire.candles.path, 'http://recorded.invalid');
+// The chart caps each request at 18 bars, including predecessor probes.
+candleUrl.searchParams.set('limit', '18');
+const chartPage = { ...wire.candles, path: candleUrl.pathname + candleUrl.search };
 const candlePage = decodeV2Contract('CandlesResponse', wire.candles.body);
 const first = Date.parse(candlePage.data.items[0].start);
 const near = first - 50 * 60_000;
@@ -86,7 +89,7 @@ beforeAll(async () => {
     const url = new URL(request.url ?? '/', 'http://fixture.invalid');
     requests.push(`${request.method} ${url.pathname}${url.search}`);
     const tablePage = { ...wire.trades, path: `/v2/pools/${pool}/trades?limit=50` };
-    const recorded = [wire.snapshot, wire.stats, wire.trades, tablePage, wire.tradesFirstPage, wire.candles, ...earlierPages].find(entry => sameRequest(url, entry.path));
+    const recorded = [wire.snapshot, wire.stats, wire.trades, tablePage, wire.tradesFirstPage, chartPage, ...earlierPages].find(entry => sameRequest(url, entry.path));
     if (!recorded) { response.writeHead(404, { 'Content-Type': 'application/json' }); response.end('{}'); return; }
     response.writeHead(recorded.status, recorded.headers);
     response.end(JSON.stringify(recorded.body));

@@ -63,7 +63,9 @@ function serve(responder: Responder): Promise<Served> {
 const profiles = await serve(() => ({ status: 404 }));
 const previousGatewayUrl = process.env.NEXT_PUBLIC_GATEWAY_URL;
 process.env.NEXT_PUBLIC_GATEWAY_URL = profiles.origin;
-afterAll(() => {
+afterAll(async () => {
+  await new Promise<void>((resolve) => profiles.server.close(() => resolve()));
+  dom.window.close();
   if (previousGatewayUrl === undefined) delete process.env.NEXT_PUBLIC_GATEWAY_URL;
   else process.env.NEXT_PUBLIC_GATEWAY_URL = previousGatewayUrl;
 });
@@ -341,9 +343,7 @@ describe('ranking panels render exactly one state across refetches', () => {
     url = await origin.listen();
   });
   afterAll(async () => {
-    for (const server of [origin.server, profiles.server])
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    dom.window.close();
+    await new Promise<void>((resolve) => origin.server.close(() => resolve()));
   });
 
   it(homePanelProfilesUseGatewayOrigin.name, homePanelProfilesUseGatewayOrigin);

@@ -114,6 +114,7 @@ async function waitingFormsReserveLoadedBlockSizes() {
       loaded: markup(loadedPage, true, pathname),
     })),
     ...(['dense', 'default', 'comfortable'] as const).map((density) => ({
+      density,
       pending: markup(table(density, true), false),
       loaded: markup(table(density, false), true),
     })),
@@ -143,31 +144,33 @@ async function waitingFormsReserveLoadedBlockSizes() {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    const sizes = async (html: string) => {
-      await page.setContent(
-        `<!doctype html><html><head><style>${css}</style></head><body>${html}</body></html>`,
-      );
-      return page.evaluate(() => {
+    // Parse each fixture once. Read all pairs together after each viewport change.
+    const short = markup(table('default', false, rows.slice(0, 1)), true);
+    const fixtures = [...pairs.flatMap(pair => [pair.pending, pair.loaded]), short];
+    await page.setContent(
+      `<!doctype html><html><head><style>${css}</style></head><body>${fixtures.map(html => `<div data-fixture>${html}</div>`).join('')}</body></html>`,
+    );
+    for (const width of [360, 390, 430, 768, 834, 1024, 1280, 1440, 1920, 2560, 844]) {
+      await page.setViewportSize({ width, height: width === 844 ? 390 : 900 });
+      const sizes = await page.locator('[data-fixture]').evaluateAll(nodes => nodes.map(node => {
         const height = (selector: string) =>
-          document.querySelector(selector)!.getBoundingClientRect().height;
+          node.querySelector(selector)!.getBoundingClientRect().height;
         return {
           content: height('[data-content]'),
           table: height('table'),
           body: height('tbody'),
           row: height('tbody tr'),
           footer: height('footer'),
-          rows: document.querySelectorAll('tbody tr').length,
-          figures: [...document.querySelectorAll('footer dd')].map(
+          rows: node.querySelectorAll('tbody tr').length,
+          figures: [...node.querySelectorAll('footer dd')].map(
             (element) => element.getBoundingClientRect().width,
           ),
         };
-      });
-    };
-    for (const width of [360, 390, 430, 768, 834, 1024, 1280, 1440, 1920, 2560, 844]) {
-      await page.setViewportSize({ width, height: width === 844 ? 390 : 900 });
-      for (const pair of pairs) {
-        const pending = await sizes(pair.pending);
-        const loaded = await sizes(pair.loaded);
+      }));
+      expect(sizes).toHaveLength(fixtures.length);
+      for (const index of pairs.keys()) {
+        const pending = sizes[2 * index];
+        const loaded = sizes[2 * index + 1];
         expect(pending.rows).toBe(marketLimits.rankingPage);
         expect(loaded.rows).toBe(marketLimits.rankingPage);
         expect(pending.row).toBe(loaded.row);
@@ -177,9 +180,8 @@ async function waitingFormsReserveLoadedBlockSizes() {
         expect(pending.footer).toBe(loaded.footer);
         expect(pending.figures).toEqual(loaded.figures);
       }
-      const pending = await sizes(markup(table('default', true), false));
-      const loaded = await sizes(markup(table('default', false, rows.slice(0, 1)), true));
-      expect(pending.table).toBeGreaterThanOrEqual(loaded.table);
+      const defaultDensity = pairs.findIndex(pair => 'density' in pair && pair.density === 'default');
+      expect(sizes[2 * defaultDensity].table).toBeGreaterThanOrEqual(sizes.at(-1)!.table);
     }
   } finally {
     await browser.close();

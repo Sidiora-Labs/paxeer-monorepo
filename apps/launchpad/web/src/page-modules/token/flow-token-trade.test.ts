@@ -194,8 +194,14 @@ async function failedPoolReadEndsChatLoadingWithRecovery() {
   } finally { await view?.close(); query.clear(); await relay.close(); await replay.close(); }
 }
 
+// Replay the same two pools in the picker's newest-first order and page size.
+const swapList = { ...recorded.poolListNew, path: '/v2/pools?sort=new&limit=50' };
+const swapBatch = { ...recorded.statsBatch, requestBody: {
+  poolAddresses: decodeV2Contract('PoolListResponse', swapList.body).data.items.map(pool => pool.poolAddress),
+} };
+
 async function swapTokenRowsUseServedPricesAndPropagateStatisticsOutages() {
-  const replay = await serveRecorded([recorded.poolListTrending, recorded.statsBatch]);
+  const replay = await serveRecorded([swapList, swapBatch]);
   const relay = await readRelay(replay.origin);
   process.env.NEXT_PUBLIC_METADATA_API_URL = relay.origin;
   const operations = new Operations(sdk(relay.origin));
@@ -208,15 +214,20 @@ async function swapTokenRowsUseServedPricesAndPropagateStatisticsOutages() {
       expect(token.price).toBe(statsSpotPrice(row).value === null ? null : Number(statsSpotPrice(row).value));
       expect(token.marketCap).toBe(statsMarketCap(row).value === null ? null : Number(formatUnits(BigInt(statsMarketCap(row).value!), 6)));
     }
-    expect(relay.requests).toContain('/v2/pools?sort=trending&limit=100');
+    expect(relay.requests).toContain(swapList.path);
     expect(relay.requests).toContain('/v2/pools/stats:batch');
     relay.disconnect('/v2/pools/stats:batch');
-    await expect(loadSwapTokens(operations, new AbortController().signal)).rejects.toThrow();
+    const unavailable = await loadSwapTokens(operations, new AbortController().signal);
+    expect(unavailable.map(token => token.poolAddress)).toEqual(tokens.map(token => token.poolAddress));
+    for (const token of unavailable) {
+      expect(token.price).toBeNull();
+      expect(token.marketCap).toBeNull();
+    }
   } finally { await relay.close(); await replay.close(); }
 }
 
 async function swapTokenMetadataCancellationEndsTheRead() {
-  const replay = await serveRecorded([recorded.poolListTrending, recorded.statsBatch]);
+  const replay = await serveRecorded([swapList, swapBatch]);
   const relay = await readRelay(replay.origin);
   relay.hold('/metadata/');
   process.env.NEXT_PUBLIC_METADATA_API_URL = relay.origin;
@@ -255,7 +266,7 @@ async function swapAmountUsesChainDecimalsAndRejectsUnrepresentableInput() {
 
 async function swapConnectWalletControlOpensAuthentication() {
   const closeSurface = applyBrowserSurface();
-  const replay = await serveRecorded([recorded.poolListTrending, recorded.statsBatch]);
+  const replay = await serveRecorded([swapList, swapBatch]);
   process.env.NEXT_PUBLIC_METADATA_API_URL = replay.origin;
   const config = createConfig({ chains: [paxeerWalletChain], connectors: [], transports: { 125: http(process.env.L26_RPC_URL!, { retryCount: 0 }) }, multiInjectedProviderDiscovery: false, storage: null, batch: { multicall: false } });
   let authentication: ReturnType<typeof useAuthModal> | undefined;

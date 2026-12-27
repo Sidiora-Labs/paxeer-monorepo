@@ -41,7 +41,11 @@ function coinViewsDisplayBlankControlAndLongLabels() {
       expect(markup).not.toContain('\u202e');
       const labels = Array.from(doc.querySelectorAll<HTMLElement>('[title]')).filter(element => element.title === display);
       expect(labels.length).toBeGreaterThan(0);
-      expect(labels.some(element => element.classList.contains('truncate') || element.querySelector('.truncate') !== null)).toBe(true);
+      if (node.key === 'trending') {
+        expect(labels.filter(element => element.classList.contains('[overflow-wrap:anywhere]') && element.classList.contains('min-w-0'))).toHaveLength(2);
+      } else {
+        expect(labels.some(element => element.classList.contains('truncate') || element.querySelector('.truncate') !== null)).toBe(true);
+      }
     }
   }
   expect(tokenIdentity(token, null).name).toBe(shortAddress(token));

@@ -119,9 +119,9 @@ const emptyCopy: Record<Caller, string> = {
 };
 const panelPadding: Record<Caller, Record<'empty' | 'unavailable', string[] | null>> = {
   ticker: { empty: null, unavailable: null },
-  home: { empty: ['p-8'], unavailable: null },
-  traders: { empty: ['p-8'], unavailable: ['px-4', 'py-8'] },
-  profile: { empty: ['p-8'], unavailable: ['px-4', 'py-8'] },
+  home: { empty: ['p-4'], unavailable: null },
+  traders: { empty: ['p-4'], unavailable: ['p-4'] },
+  profile: { empty: ['p-4'], unavailable: ['p-4'] },
 };
 const BORDER = /\b(border(?!-0\b|-none\b)(-[a-z0-9/\[\]-]+)?|divide-[a-z]|ring-(?!offset)[a-z0-9]|outline-(?!none|focus|2|offset)[a-z]+)\b/;
 const tokens = readFileSync(new URL('../../app/tokens.css', import.meta.url), 'utf8');
@@ -231,10 +231,10 @@ function expectTokens(container: HTMLElement, caller: Caller, state: ReadState, 
   if (state === 'empty' || state === 'unavailable') {
     const padding = panelPadding[caller][state];
     if (padding !== null) {
-      const panel = container.querySelector(state === 'unavailable' ? 'div.w-full.min-w-0.gap-3[role="status"]' : 'div.w-full.min-w-0.gap-3')!;
+      const panel = container.querySelector(state === 'unavailable' ? 'div.w-full.min-w-0.gap-2[role="status"]' : 'div.w-full.min-w-0.gap-2')!;
       expect(panel).not.toBeNull();
       expect(panel.className).not.toContain('@container');
-      expect(panel.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'min-w-0', 'gap-3', ...padding]));
+      expect(panel.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'min-w-0', 'gap-2', ...padding]));
       expect(panel.querySelector('p')?.className).toContain('text-text-muted');
     }
   }

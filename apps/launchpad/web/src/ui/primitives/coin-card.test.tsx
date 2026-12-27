@@ -94,12 +94,12 @@ test('coinCardLabelsAreSentenceCase', () => {
 
 test('coinCardChangeUsesTheListPrecision', () => {
   for (const variant of ['grid', 'screener'] as const) {
-    for (const [value, shown] of [[12.345, '+12.3%'], [-3.21, '-3.2%'], [0.04, '+0.0%']] as const) {
+    for (const [value, shown] of [[12.345, '+12.35%'], [-3.21, '-3.21%'], [0.04, '+0.04%']] as const) {
       const text = cardDoc({ variant, percentChange: value }).body.textContent ?? '';
-      // The explore table shows a change through formatPercent with one decimal.
-      expect(text).toContain(formatPercent(value, { decimals: 1 }));
+      // Both card variants keep hundredths, including small nonzero changes.
+      expect(text).toContain(formatPercent(value, { decimals: 2 }));
       expect(text).toContain(shown);
-      expect(text).not.toContain(formatPercent(value, { decimals: 2 }));
+      expect(text).not.toContain(formatPercent(value, { decimals: 1 }));
     }
   }
 });
@@ -130,7 +130,7 @@ test('coinCardOmitsEmptyFiguresWhenAsked', () => {
     expect(age[0].tagName).toBe('TIME');
     expect(age[0].textContent).not.toBe('—');
     expect(real.querySelector('[aria-label="No change yet"]')).toBeNull();
-    expect(real.body.textContent).toContain('+12.3%');
+    expect(real.body.textContent).toContain('+12.35%');
     // A figure that exists is drawn as without the option.
     expect(real.body.innerHTML).toBe(cardDoc({ variant, ...realFigures }).body.innerHTML);
   }

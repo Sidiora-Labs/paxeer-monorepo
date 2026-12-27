@@ -84,6 +84,14 @@ export async function creatorWalletFixture() {
       assert.equal(request.method, 'GET');
       const path = new URL(request.url!, 'http://localhost').pathname.toLowerCase();
       requests.push(path);
+      // The creator view also requests optional holder and trade data for listed pools.
+      if (coins.some(coin => {
+        const pool = coin.Pool.toLowerCase();
+        return [`/v1/pools/${pool}/holders`, `/stats/${pool}/holders`, `/v2/pools/${pool}/trades`].includes(path);
+      })) {
+        response.writeHead(404).end();
+        return;
+      }
       const row = metadata.find((item) => item.path === path);
       assert.ok(row, `Unrecorded HTTP request: ${path}`);
       const hold = holds.find(

@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import React, { act, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { hexToBytes, recoverMessageAddress, type EIP1193Provider, type Hex } from 'viem';
 import type { MetadataV2Data } from '@/core/clients/metadata';
@@ -18,6 +18,33 @@ import {
   metadataBrowserLabels, recordMetadataRequest, recordMetadataResponse,
   captureCommittedImage, captureViewerImage,
 } from './measure.browser.mjs';
+
+// React's client build makes cache() a no-op. The server route shares one
+// chart identity and one set of panel reads for the duration of this request.
+vi.mock('react', async importOriginal => ({
+  ...await importOriginal<typeof import('react')>(),
+  cache: (read: (...args: unknown[]) => unknown) => {
+    const results = new Map<string, unknown>();
+    return (...args: unknown[]) => {
+      const key = JSON.stringify(args);
+      if (!results.has(key)) results.set(key, read(...args));
+      return results.get(key);
+    };
+  },
+}));
+
+// Resolve the async server components before passing their output to createRoot.
+// Opening and Market share the identity promise, so resolve siblings together.
+async function serverTree(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) return Promise.all(node.map(serverTree));
+  if (!React.isValidElement<{ children?: ReactNode }>(node)) return node;
+  if (typeof node.type === 'function' && node.type.constructor.name === 'AsyncFunction') {
+    const render = node.type as (props: unknown) => Promise<ReactNode>;
+    return serverTree(await render(node.props));
+  }
+  if (!node.props.children) return node;
+  return React.cloneElement(node, {}, await serverTree(node.props.children));
+}
 
 interface BrowserDom { window: Window & typeof globalThis & { close(): void }; reconfigure(options: { url: string }): void }
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
@@ -273,7 +300,7 @@ async function metadata_routes_connect_editor_and_viewer() {
     await act(async () => { await disconnect(config); });
     dom.reconfigure({ url: `${origin}/coin/${poolAddress}` });
     const coin = await CoinPage({ params: Promise.resolve({ address: poolAddress }), searchParams: Promise.resolve({}) });
-    await render(coin);
+    await render(await serverTree(coin));
     // The coin page: the trade panel is a section of the side card, the phone's trade action sits outside that card,
     // and the creator's coin details (image and full addresses) live in the About tab.
     const sideCard = () => document.querySelector<HTMLElement>('aside[aria-label="Trade and coin details"]');

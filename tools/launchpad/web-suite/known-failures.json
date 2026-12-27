@@ -1,19 +1,5 @@
 [
   {
-    "file": "src/core/retry-pace.test.ts",
-    "test": "chartHistoryAndPollShareBoundedReadsAndResumeOnSuccess",
-    "class": "test",
-    "repaired": true,
-    "joined": "passed"
-  },
-  {
-    "file": "src/core/retry-pace.test.ts",
-    "test": "chartConfirmedTradeAnnotationsKeepTheirRetryPace",
-    "class": "test",
-    "repaired": true,
-    "joined": "passed"
-  },
-  {
     "file": "src/app/agents/interface.test.ts",
     "test": "agentInterfaceDocumentMatchesTheKit",
     "class": "services",
@@ -34,12 +20,6 @@
     "file": "src/core/network/chain-dispatch.integration.test.tsx",
     "test": "swapApprovalAndAllowanceUseDeploymentSpender",
     "class": "services"
-  },
-  {
-    "file": "src/core/realtime/topic-snapshot.test.tsx",
-    "test": "topicNotStartedWaitsForHintThenStartsEachStream",
-    "class": "test",
-    "repaired": true
   },
   {
     "file": "src/core/wallet-sdk/client.integration.test.ts",
@@ -77,16 +57,6 @@
     "class": "services"
   },
   {
-    "file": "src/hooks/chat/conversation-read-markers.test.ts",
-    "test": "chat_qualification_paths_bind_actual_checkout",
-    "class": "test"
-  },
-  {
-    "file": "src/hooks/chat/conversation-read-markers.test.ts",
-    "test": "chat_qualification_paths_reject_drift_and_escape",
-    "class": "test"
-  },
-  {
     "file": "src/page-modules/create/flow-creation.test.ts",
     "test": "metadataReadFailureOffersRetryAndWayBack",
     "class": "services"
@@ -113,16 +83,6 @@
   },
   {
     "file": "src/page-modules/token/flow-token-trade.test.ts",
-    "test": "swapTokenRowsUseServedPricesAndPropagateStatisticsOutages",
-    "class": "test"
-  },
-  {
-    "file": "src/page-modules/token/flow-token-trade.test.ts",
-    "test": "swapTokenMetadataCancellationEndsTheRead",
-    "class": "test"
-  },
-  {
-    "file": "src/page-modules/token/flow-token-trade.test.ts",
     "test": "swapAmountUsesChainDecimalsAndRejectsUnrepresentableInput",
     "class": "services"
   },
@@ -142,71 +102,9 @@
     "class": "services"
   },
   {
-    "file": "src/page-modules/token/market-production-wire.test.ts",
-    "test": "production core/api market wire through the web parsers canonical candle readers accept the production page (quality \"partial\")",
-    "class": "test",
-    "repaired": true
-  },
-  {
     "file": "src/widgets/coin/coin-layout.browser.test.ts",
     "test": "coinFirstTradeAndPhoneComposition",
     "class": "services"
-  },
-  {
-    "file": "src/widgets/explore/default-preset.test.tsx",
-    "test": "emptyPresetsExplainTheirListsAndOfferTheNextAction",
-    "class": "services"
-  },
-  {
-    "file": "src/widgets/explore/explore-wire.render.test.tsx",
-    "test": "explore rows from the recorded 2.2.0 v2 reads renders market cap, traders, transactions and the window-change reasons in the table",
-    "class": "test",
-    "repaired": true
-  },
-  {
-    "file": "src/widgets/create/creation-purchase-preflight.test.ts",
-    "test": "firstBuyIsSentUnderPublicClientLatency",
-    "class": "test"
-  },
-  {
-    "file": "src/widgets/create/creation-purchase-preflight.test.ts",
-    "test": "changingReservesCannotLowerSubmittedMinimum",
-    "class": "test"
-  },
-  {
-    "file": "src/widgets/create/creation-purchase-preflight.test.ts",
-    "test": "openReviewRequotesAndKeepsConsentOnlyWhenNoWorse",
-    "class": "test"
-  },
-  {
-    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
-    "test": "controllerJourneyUsesRuntimeAuthorityAndCanonicalApprovals",
-    "class": "test"
-  },
-  {
-    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
-    "test": "purchaseRecoveryPersistsHashAcrossInterruptedReconciliation",
-    "class": "test"
-  },
-  {
-    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
-    "test": "purchaseRecoveryRejectsHostileTransactionAndScope",
-    "class": "test"
-  },
-  {
-    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
-    "test": "purchaseHashPersistenceFailureKeepsRestartFence",
-    "class": "test"
-  },
-  {
-    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
-    "test": "purchaseRecoveryControlReopensAndVerifies",
-    "class": "test"
-  },
-  {
-    "file": "src/widgets/create/native-creation-approval.test.ts",
-    "test": "nativeClientSpenderCreationAndFirstBuy",
-    "class": "test"
   },
   {
     "file": "src/widgets/home/home-panel-state.test.tsx",
@@ -344,18 +242,6 @@
     "class": "services"
   },
   {
-    "file": "src/widgets/trading/coin-not-found-traffic.test.tsx",
-    "test": "coin page for an unknown address against a real origin renders \"Coin not found\" and never polls /v2/snapshots or anything else once the 404 verdict is in",
-    "class": "test",
-    "repaired": true
-  },
-  {
-    "file": "src/widgets/trading/token-market-layout.chart-staleness.test.tsx",
-    "test": "coin page chart staleness coinPagePassesSnapshotStalenessToChart",
-    "class": "test",
-    "repaired": true
-  },
-  {
     "file": "src/widgets/trading/trade-data-recovery.test.ts",
     "test": "candleWindowPaginatesPansCorrectsAndRecovers",
     "class": "test",
@@ -392,28 +278,6 @@
     "class": "services"
   },
   {
-    "file": "src/widgets/terminal/right-rail/position-pagination-storage.test.ts",
-    "test": "positionPaginationFindsPageTwoAndStops",
-    "class": "product"
-  },
-  {
-    "file": "src/widgets/terminal/right-rail/position-pagination-storage.test.ts",
-    "test": "positionPaginationStopsOnPageOne",
-    "class": "product"
-  },
-  {
-    "file": "src/widgets/trading/transaction-controls/receipt-recovery-native-runner.test.ts",
-    "test": "closedRecoveryReopensPersistedAttemptsWithoutLeakingReaders",
-    "class": "test",
-    "repaired": true
-  },
-  {
-    "file": "src/widgets/trading/transaction-controls/receipt-recovery-native-runner.test.ts",
-    "test": "everyReceiptAndReplacementProvenanceReadCancelsItsTransport",
-    "class": "test",
-    "repaired": true
-  },
-  {
     "file": "src/widgets/trading/transaction-controls/surface-authority.test.ts",
     "test": "chainTradeProviderAcceptsSurfaceRuntime",
     "class": "services"
@@ -437,5 +301,30 @@
     "file": "src/widgets/trading/transaction-controls/trade-submit-recovery.test.tsx",
     "test": "walletRefusalPreservesTradeAndExpiredQuoteRequestsOnePrice",
     "class": "services"
+  },
+  {
+    "file": "src/page-modules/explore/flow-discovery.test.ts",
+    "test": "discoveryJoinedReadsReachContentOrExplicitSourceStates",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/home/trending-newest.test.tsx",
+    "test": "both ranking hooks hold rows only during a refetch and accept a true zero and removals",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/terminal/coin-view.render.test.tsx",
+    "test": "terminal coin view, rendered end to end with real providers renders the right rail inside the shared live session without crashing or looping",
+    "class": "product"
+  },
+  {
+    "file": "src/widgets/terminal/coin-view.render.test.tsx",
+    "test": "terminal coin view, rendered end to end with real providers composes every coin-view panel on one market session and resolves the pair from the served identity",
+    "class": "product"
+  },
+  {
+    "file": "src/widgets/terminal/views/trending-inset.test.tsx",
+    "test": "r124TrendingHeadingSharesTheTableInset",
+    "class": "product"
   }
 ]

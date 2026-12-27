@@ -48,6 +48,14 @@ export async function creatorFixture() {
       }
       assert.equal(request.method, 'GET');
       requests.push(url.pathname.toLowerCase() + url.search.toLowerCase());
+      // The creator view also requests optional holder and trade data for listed pools.
+      if (coins.some(coin => {
+        const pool = coin.Pool.toLowerCase();
+        return [`/v1/pools/${pool}/holders`, `/stats/${pool}/holders`, `/v2/pools/${pool}/trades`].includes(url.pathname.toLowerCase());
+      })) {
+        response.writeHead(404).end();
+        return;
+      }
       const record = metadata.find(
         (row) => row.path === url.pathname.toLowerCase(),
       );

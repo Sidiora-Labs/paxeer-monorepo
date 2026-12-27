@@ -289,7 +289,8 @@ async function chain_launch_path_proof_recovers_the_submitted_journal_with_one_s
       return button('Launch chain and token').disabled;
     }, { timeout: 5000 }).toBe(false);
     await click('Launch chain and token');
-    await rendered('Registry readback interrupted');
+    await rendered('Confirmation is unavailable. Retry confirmation.');
+    expect(container.textContent).not.toContain('Registry readback interrupted');
     expect(transcript.unexpected).toEqual([]);
     expect(transcript.submissions).toHaveLength(1);
     expect(transcript.receiptReads).toHaveLength(1);

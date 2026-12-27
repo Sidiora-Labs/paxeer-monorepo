@@ -21,9 +21,9 @@ import uuid
 
 def repository_root():
     for directory in Path(__file__).resolve().parents:
-        if (directory / 'codify.kvx').is_file():
+        if (directory / 'hyperfide.kvx').is_file():
             return directory
-    raise RuntimeError('repository marker codify.kvx not found')
+    raise RuntimeError('repository marker hyperfide.kvx not found')
 
 
 ROOT = repository_root()

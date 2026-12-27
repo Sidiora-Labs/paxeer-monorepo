@@ -63,7 +63,9 @@ it('limits two ranked rows to one update per 150 ms through 50 stats frames', as
     reads.push(Date.now());
     revision++;
     const batch = structuredClone(wire.v2Reads.responses.statsBatch.body);
+    // Equal watermarks are duplicate projections, even if the figures differ.
     for (const [i, item] of batch.data.items.entries()) {
+      item.watermark.projectionRevision = String(revision);
       Object.assign(item, { priceChangeBps24h: String((i ? -1 : 1) * revision * (revision % 2 ? 1 : -1)), changeBaselineQuality: 'complete' });
     }
     return batch;

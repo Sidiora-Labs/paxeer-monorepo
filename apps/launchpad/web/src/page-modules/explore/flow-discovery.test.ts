@@ -24,15 +24,16 @@ browserGlobals.document = dom.window.document;
 browserGlobals.IS_REACT_ACT_ENVIRONMENT = true;
 
 const configurationPath = process.env.JOINED_CONFIG_FILE;
-if (!configurationPath) throw new Error('Discovery services are unavailable');
-const joined = JSON.parse(readFileSync(configurationPath, 'utf8')) as {
+const joined = configurationPath ? JSON.parse(readFileSync(configurationPath, 'utf8')) as {
   api_origin: string; rpc_url: string; processes: { role: string; ready_url: string }[];
-};
-const gateway = joined.processes.find(service => service.role === 'gateway');
-if (!gateway) throw new Error('The watchlist service is unavailable');
-process.env.NEXT_PUBLIC_DATA_API_URL = joined.api_origin;
-process.env.NEXT_PUBLIC_GATEWAY_URL = new URL(gateway.ready_url).origin;
-process.env.NEXT_PUBLIC_METADATA_API_URL = new URL(gateway.ready_url).origin;
+} : null;
+if (joined) {
+  const gateway = joined.processes.find(service => service.role === 'gateway');
+  if (!gateway) throw new Error('The watchlist service is unavailable');
+  process.env.NEXT_PUBLIC_DATA_API_URL = joined.api_origin;
+  process.env.NEXT_PUBLIC_GATEWAY_URL = new URL(gateway.ready_url).origin;
+  process.env.NEXT_PUBLIC_METADATA_API_URL = new URL(gateway.ready_url).origin;
+}
 
 const { createRoot } = await import('react-dom/client');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
@@ -51,7 +52,7 @@ const { TrendingWidget, trendingMetadata, toTrendingRow } = await import('@/widg
 const { ScreenerWidget } = await import('@/widgets/home/screener-widget');
 const { refreshWatchlist } = await import('@/widgets/profile/watchlist-state');
 
-const wallet = createConfig({ chains: [paxeer], connectors: [], storage: null, transports: { [paxeer.id]: http(joined.rpc_url) }, multiInjectedProviderDiscovery: false });
+const wallet = createConfig({ chains: [paxeer], connectors: [], storage: null, transports: { [paxeer.id]: http(joined?.rpc_url ?? 'http://127.0.0.1:1') }, multiInjectedProviderDiscovery: false });
 const cleanup: Array<() => Promise<void>> = [];
 const { real, stateless } = v2Reads.pools;
 
@@ -60,7 +61,7 @@ function marketClient(origin: string) {
   return new SdkClient({ apiOrigin: origin, identityOrigin: origin, mediaOrigin: origin, streamOrigin: stream, approvedStreamOrigins: [stream], production: false });
 }
 
-function mount(node: ReactNode, origin = joined.api_origin) {
+function mount(node: ReactNode, origin = joined?.api_origin ?? 'http://127.0.0.1:1') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -142,9 +143,11 @@ async function discoveryListsEverySavedPoolInBoundedStatsBatches() {
   const pools = [real, ...Array.from({ length: 50 }, (_, index) => `0x${(index + 1).toString(16).padStart(40, '0')}`)];
   localStorage.setItem('sidiora_watchlist', JSON.stringify(pools));
   let current: WatchlistRows | undefined;
+  const replay = joined ? null : await serveRecorded([v2Reads.responses.poolDetailReal]);
+  if (replay) cleanup.push(() => replay.close());
   const view = mount(createElement('div', null,
     createElement(WatchlistProbe, { observe: state => { current = state; } }),
-    createElement(WatchlistModule)));
+    createElement(WatchlistModule)), replay?.origin);
   await waitFor(() => current?.rows.length === pools.length && current.stats.state !== 'loading' && current.listings.state !== 'loading');
   expect(current!.pools).toEqual(pools);
   expect(view.container.textContent).toContain('51 starred coins');
@@ -283,6 +286,7 @@ function discoveryReadsMetadataCreationTimeInMilliseconds() {
 }
 
 async function discoveryJoinedReadsReachContentOrExplicitSourceStates() {
+  if (!joined) throw new Error('Discovery services are unavailable');
   let current: ExploreRowsState | undefined;
   const view = mount(createElement(ExploreProbe, { category: 'new', observe: state => { current = state; } }));
   await waitFor(() => current?.ranking.state !== 'loading' && current?.loading === false && !current.enrichmentPending);

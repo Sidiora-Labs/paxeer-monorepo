@@ -408,7 +408,7 @@ async function leadersWithoutCompetitionsShowTheirTextWithoutRetry() {
   await advance(0);
   const hero = view.container.querySelector('[data-cup-state="unsupported"]');
   expect(hero).not.toBeNull();
-  expect(hero!.textContent).toContain('Prizes and results show up here once cups start');
+  expect(hero!.textContent).toContain('Prizes and results appear here when a competition starts');
   expect(hero!.textContent).toContain('No competition scheduled');
   expect(hero!.textContent).not.toContain('Try again');
   expect(hero!.querySelector('button:not([role="radio"])')).toBeNull();
@@ -550,7 +550,7 @@ test('the chart and a later joiner see the same retry deadline, including a seco
   expect(await Promise.all([first, second])).toEqual([42, 42]);
 });
 
-test('the starting reference waits for a retryable detail response when reserves are missing', async () => {
+test('a retryable starting reference failure does not block the candle or retry inside the 800 ms budget', async () => {
   const from = Date.parse(candlePage.data.items[0].start) / 1000;
   let details = 0;
   succeeds = true;
@@ -565,11 +565,11 @@ test('the starting reference waits for a retryable detail response when reserves
   try {
     const bars = new Promise<number>((resolve, reject) =>
       feed.getBars({}, '1', { from, to: from + 60 }, values => resolve(values.length), reject));
-    await advance(999);
+    await advance(799);
     expect(details).toBe(1);
-    await advance(1);
-    expect(details).toBe(2);
     expect(await bars).toBe(1);
+    await advance(201);
+    expect(details).toBe(1);
   } finally {
     feed.dispose();
   }

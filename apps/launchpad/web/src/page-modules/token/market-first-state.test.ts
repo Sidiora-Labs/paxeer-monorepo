@@ -32,6 +32,8 @@ const wire = JSON.parse(readFileSync(new URL('../../core/test-fixtures/market-pr
   trades: { body: V2ContractTypes['TradesResponse'] };
   v2Reads: { responses: { poolDetailReal: { body: V2ContractTypes['PoolDetailResponse'] } } };
 };
+const charts = JSON.parse(readFileSync(new URL('../../core/test-fixtures/market-production/charts-wire.json', import.meta.url), 'utf8')) as
+  Record<'config' | 'symbols', { path: string; status: number; headers: Record<string, string>; bodyBytes: string }>;
 const recorded = decodeV2Contract('TopicSnapshot', wire.snapshot.body.data.snapshot);
 const statsEntry = recorded.topics.find(entry => entry.topic.startsWith('market.stats.'))!;
 const tradedStats = decodeV2Contract('PoolStats', statsEntry.payload);
@@ -50,7 +52,11 @@ const server = createServer((request, response) => {
   const path = request.url ?? '/';
   response.setHeader('Content-Type', 'application/json');
   response.setHeader('X-Schema-Version', '2');
-  if (path.startsWith(`/v2/pools/${pool}/candles`)) {
+  const document = [charts.config, charts.symbols].find(entry => request.method === 'GET' && path === entry.path);
+  if (document) {
+    httpReads.push({ path, at: Date.now(), status: document.status });
+    response.writeHead(document.status, document.headers).end(document.bodyBytes);
+  } else if (path.startsWith(`/v2/pools/${pool}/candles`)) {
     httpReads.push({ path, at: Date.now(), status: 200 });
     const range = new URL(path, origin).searchParams;
     const start = Date.parse(candle.start);
@@ -394,7 +400,8 @@ async function marketFirstStateChartWaitsForHistoryAndStartsAfterTheFirstCandle(
     expect(httpReads.filter(read => read.path.includes('/candles'))).toHaveLength(initialReads);
     await vi.advanceTimersByTimeAsync(6001);
     await waitFor(() => httpReads.filter(read => read.path.includes('/candles')).length === initialReads + 1);
-    expect(httpReads.filter(read => read.path.includes('/candles'))[1].at - httpReads[0].at).toBeGreaterThanOrEqual(5000);
+    const candles = httpReads.filter(read => read.path.includes('/candles'));
+    expect(candles[initialReads].at - candles[initialReads - 1].at).toBeGreaterThanOrEqual(5000);
     expect(chartTransport.reads).toHaveLength(0);
     const beforeTrade = httpReads.filter(read => read.path.includes('/candles')).length;
     transport.control('resnapshot_required');

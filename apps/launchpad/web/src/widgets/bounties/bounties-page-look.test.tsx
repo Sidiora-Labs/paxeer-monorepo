@@ -189,7 +189,9 @@ describe('bounties screen look', () => {
     expect(rows[0].querySelector('time')).not.toBeNull();
   });
 
-  it('listShowsCaptionsAndRowsAndTheControlsReorderThem', () => {
+  it('listShowsCaptionsAndRowsAndTheControlsReorderThem', ({ onTestFinished }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    onTestFinished(() => { vi.useRealTimers(); });
     lists.open = [bounty(1), bounty(2, { assetAddress: '0x3333333333333333333333333333333333333333', rewardUsdlRaw: '90000000' }), bounty(3)];
     const container = mount(<BountiesHome requestedTab={null} />);
     const header = container.querySelector('[data-list-header]');

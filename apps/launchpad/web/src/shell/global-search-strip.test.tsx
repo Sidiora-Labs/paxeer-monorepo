@@ -15,11 +15,11 @@ function cardText(change24h: number | null): string {
 }
 
 test('paletteCardsUseTheListPrecision', () => {
-  // The tables show a change with one decimal ("+4.6%"); the palette's cards read the same.
-  expect(cardText(4.567)).toContain(`${formatPercent(4.567, 1)}24h`);
-  expect(cardText(4.567)).toContain('+4.6%');
-  expect(cardText(4.567)).not.toContain('+4.57%');
-  expect(cardText(0)).toContain('+0.0%');
-  expect(cardText(0)).not.toContain('+0.00%');
-  expect(cardText(-12.345)).toContain('-12.3%');
+  // The palette keeps two decimals, including trailing zeroes.
+  expect(cardText(4.567)).toContain(`${formatPercent(4.567, 2)}24h`);
+  expect(cardText(4.567)).toContain('+4.57%');
+  expect(cardText(4.567)).not.toContain('+4.6%');
+  expect(cardText(0)).toContain('+0.00%');
+  expect(cardText(0)).not.toContain('+0.0%');
+  expect(cardText(-12.345)).toContain('-12.35%');
 });
