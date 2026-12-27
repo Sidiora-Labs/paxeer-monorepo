@@ -74,6 +74,8 @@ type DB struct {
 
 	// pruneSnapshotLock guards concurrent prune operations; use TryLock in pruneSnapshots
 	pruneSnapshotLock sync.Mutex
+	// earliestSnapshot caches the oldest published snapshot for WAL truncation.
+	earliestSnapshot *earliestSnapshotCache
 	// closed guards against double Close(), protected by db.mtx
 	closed bool
 
@@ -93,6 +95,22 @@ type DB struct {
 	mtx sync.Mutex
 	// worker goroutine IdleTimeout = 5s
 	snapshotWriterPool *pond.WorkerPool
+}
+
+// Copies can publish older snapshots. Serialize publication with WAL truncation
+// across all copies, independently of their DB locks.
+type earliestSnapshotCache struct {
+	mu      sync.Mutex
+	version int64
+}
+
+// Caller holds mu or is still opening the DB. Zero disables truncation.
+func (c *earliestSnapshotCache) refresh(dir string) {
+	version, err := GetEarliestVersion(dir)
+	if err != nil {
+		version = 0
+	}
+	c.version = version
 }
 
 const (
@@ -337,6 +355,10 @@ func OpenDB(targetVersion int64, opts Options) (database *DB, _err error) {
 		lastSnapshotTime:        lastSnapshotTime,
 		snapshotWriterPool:      workerPool,
 		opts:                    opts,
+		earliestSnapshot:        &earliestSnapshotCache{},
+	}
+	if !opts.ReadOnly {
+		db.earliestSnapshot.refresh(opts.Dir)
 	}
 
 	// Apply initial stores on a fresh DB (version 0) so they get persisted to WAL.
@@ -643,6 +665,7 @@ func (db *DB) pruneSnapshots() {
 	}
 
 	counter := db.snapshotKeepRecent
+	removalAttempted := false
 	if err := traverseSnapshots(db.dir, false, func(version int64) (bool, error) {
 		if version >= currentVersion {
 			// ignore any newer snapshot directories, there could be ongoning snapshot rewrite.
@@ -655,6 +678,7 @@ func (db *DB) pruneSnapshots() {
 		}
 
 		name := snapshotName(version)
+		removalAttempted = true
 
 		if err := atomicRemoveDir(filepath.Join(db.dir, name)); err != nil {
 			logger.Error("failed to prune snapshot", "err", err)
@@ -668,7 +692,12 @@ func (db *DB) pruneSnapshots() {
 	}); err != nil {
 		logger.Error("fail to prune snapshots", "err", err)
 		otelMetrics.NumSnapshotPruneAttempts.Add(context.Background(), 1, metric.WithAttributes(attribute.String("success", "false")))
-		return
+	}
+	// Removal can only raise the minimum, even if cleanup fails after rename.
+	if removalAttempted {
+		db.earliestSnapshot.mu.Lock()
+		db.earliestSnapshot.refresh(db.dir)
+		db.earliestSnapshot.mu.Unlock()
 	}
 }
 
@@ -797,8 +826,10 @@ func (db *DB) tryTruncateWAL() {
 	if err != nil || firstWALIndex == 0 {
 		return
 	}
-	earliestSnapshotVersion, err := GetEarliestVersion(db.dir)
-	if err != nil {
+	db.earliestSnapshot.mu.Lock()
+	defer db.earliestSnapshot.mu.Unlock()
+	earliestSnapshotVersion := db.earliestSnapshot.version
+	if earliestSnapshotVersion == 0 {
 		return
 	}
 	if firstWALIndex > uint64(math.MaxInt64) {
@@ -831,6 +862,8 @@ func (db *DB) copy() *DB {
 	return &DB{
 		MultiTree:          mtree,
 		dir:                db.dir,
+		earliestSnapshot:   db.earliestSnapshot,
+		readOnly:           db.readOnly,
 		snapshotWriterPool: db.snapshotWriterPool,
 		opts:               db.opts,
 	}
@@ -900,8 +933,14 @@ func (db *DB) RewriteSnapshot(ctx context.Context) error {
 
 	logger.Info("snapshot rewrite completed", "duration_sec", writeElapsed)
 
-	// Rename temporary directory to final location
-	if err := os.Rename(path, targetPath); err != nil {
+	// The directory is visible to recovery even if updating current fails.
+	db.earliestSnapshot.mu.Lock()
+	err = os.Rename(path, targetPath)
+	if err == nil {
+		db.earliestSnapshot.refresh(db.dir)
+	}
+	db.earliestSnapshot.mu.Unlock()
+	if err != nil {
 		logger.Error("failed to rename snapshot directory, cleaning up",
 			"tmpDir", tmpDir,
 			"targetDir", snapshotDir,
