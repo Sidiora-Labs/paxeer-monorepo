@@ -21,6 +21,11 @@ defmodule BlockScoutWeb.API.V2.PageReadsTest do
       assert response.status == 503
       assert get_resp_header(response, "retry-after") == ["1"]
       assert elapsed < 400_000
+
+      assert Phoenix.ConnTest.json_response(response, 503) == %{
+               "message" => "Price submissions temporarily unavailable"
+             }
+
       assert get(conn, @markets).status == 200
     end)
 
@@ -104,6 +109,10 @@ defmodule BlockScoutWeb.API.V2.PageReadsTest do
       response = get(conn, "/api/v2/addresses/#{address.hash}/transactions")
       assert response.status == 503
       assert get_resp_header(response, "retry-after") == ["1"]
+
+      assert Phoenix.ConnTest.json_response(response, 503) == %{
+               "message" => "This data is temporarily unavailable. Try again in a moment."
+             }
     end
   end
 
