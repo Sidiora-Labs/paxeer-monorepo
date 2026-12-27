@@ -259,8 +259,10 @@ func TestSubscriptions(t *testing.T) {
 
 	reset := func(t *testing.T) {
 		t.Helper()
-		if _, err := db.Exec("TRUNCATE " + "perps." + strings.Join(subTables, ", perps.")); err != nil {
-			t.Fatalf("truncate: %v", err)
+		// The feed reads fills and liquidations between subtests. Clear the
+		// fixtures in one batch without taking exclusive locks against readers.
+		if _, err := db.Exec("DELETE FROM perps." + strings.Join(subTables, "; DELETE FROM perps.")); err != nil {
+			t.Fatalf("reset subscription tables: %v", err)
 		}
 	}
 	exec := func(t *testing.T, q string, args ...any) {
