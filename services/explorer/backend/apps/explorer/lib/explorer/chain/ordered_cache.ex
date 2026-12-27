@@ -253,9 +253,11 @@ defmodule Explorer.Chain.OrderedCache do
       def remove_deleted_from_index(_), do: nil
 
       @impl OrderedCache
-      def update(elements) when is_nil(elements), do: :ok
+      def update(elements), do: update(elements, [])
 
-      def update(elements) when is_list(elements) do
+      def update(elements, _options) when is_nil(elements), do: :ok
+
+      def update(elements, options) when is_list(elements) do
         case Explorer.mode() do
           mode when mode in [:all, :api, :indexer] ->
             elements_for_preload =
@@ -265,7 +267,7 @@ defmodule Explorer.Chain.OrderedCache do
 
             preloaded_elements =
               try do
-                do_preloads(elements_for_preload)
+                do_preloads(elements_for_preload, options)
               rescue
                 postgrex_error in Postgrex.Error ->
                   Logger.error(fn ->
@@ -287,7 +289,7 @@ defmodule Explorer.Chain.OrderedCache do
         end
       end
 
-      def update(element), do: update([element])
+      def update(element, options), do: update([element], options)
 
       def do_raw_update(prepared_elements, propagate) do
         case Explorer.mode() do
@@ -314,11 +316,11 @@ defmodule Explorer.Chain.OrderedCache do
         end
       end
 
-      defp do_preloads(elements) do
+      defp do_preloads(elements, options) do
         if Enum.empty?(preloads()) do
           elements
         else
-          Explorer.Repo.preload(elements, preloads())
+          Explorer.Chain.select_repo(options).preload(elements, preloads())
         end
       end
 

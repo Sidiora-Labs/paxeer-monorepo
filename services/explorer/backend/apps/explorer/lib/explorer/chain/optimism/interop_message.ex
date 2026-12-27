@@ -230,14 +230,14 @@ defmodule Explorer.Chain.Optimism.InteropMessage do
     - `nonce`: The message nonce.
   """
   @spec get_message(non_neg_integer(), non_neg_integer()) :: __MODULE__.t() | nil
-  def get_message(init_chain_id, nonce) do
+  def get_message(init_chain_id, nonce, options \\ []) do
     query =
       from(m in __MODULE__,
         where: m.init_chain_id == ^init_chain_id and m.nonce == ^nonce
       )
 
     query
-    |> Repo.one()
+    |> select_repo(options).one()
   end
 
   @doc """

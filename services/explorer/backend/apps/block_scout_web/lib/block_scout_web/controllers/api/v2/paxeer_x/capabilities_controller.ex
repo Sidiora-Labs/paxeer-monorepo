@@ -13,6 +13,7 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.CapabilitiesController do
   """
 
   use BlockScoutWeb, :controller
+  use BlockScoutWeb.API.V2.PaxeerX.PriceRead
   use OpenApiSpex.ControllerSpecs
 
   alias Explorer.Chain.PaxeerX.{Capabilities, PriceFeed}

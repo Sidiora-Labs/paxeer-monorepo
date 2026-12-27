@@ -28,7 +28,7 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
 
   alias Explorer.Chain.{Block, Hash}
   alias Explorer.Chain.Cache.Counters.{AddressActivity, Helper, LastFetchedCounter}
-  alias Explorer.Chain.PaxeerX.{PriceFeedScannedBlock, PriceMarket, PriceObservation, PriceUpdate}
+  alias Explorer.Chain.PaxeerX.{PriceFeedScannedBlock, PriceGate, PriceMarket, PriceObservation, PriceUpdate}
   alias Explorer.{Chain, PagingOptions, Repo}
 
   @default_page_size 50
@@ -43,10 +43,12 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   """
   @spec list_updates(PagingOptions.t(), filters()) :: [PriceUpdate.t()]
   def list_updates(%PagingOptions{} = paging_options, filters \\ []) do
-    paging_options
-    |> list_updates_query(filters)
-    |> preload_observations()
-    |> Repo.all()
+    PriceGate.read(fn ->
+      paging_options
+      |> list_updates_query(filters)
+      |> preload_observations()
+      |> Repo.replica().all()
+    end)
   end
 
   @doc false
@@ -60,15 +62,17 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
 
   @doc "Canonical submissions, with the bounded fallback only until backfill completes."
   def feeder_count(%Hash{bytes: bytes} = feeder, fallback_limit \\ 51) do
-    case Repo.query!(
-           """
-           SELECT coalesce(c.submissions, 0)
-           FROM paxeer_x_feeder_progress p
-           LEFT JOIN paxeer_x_feeder_counts c ON c.feeder_hash = $1
-           WHERE p.complete
-           """,
-           [bytes]
-         ).rows do
+    case PriceGate.read(fn ->
+           Repo.replica().query!(
+             """
+             SELECT coalesce(c.submissions, 0)
+             FROM paxeer_x_feeder_progress p
+             LEFT JOIN paxeer_x_feeder_counts c ON c.feeder_hash = $1
+             WHERE p.complete
+             """,
+             [bytes]
+           ).rows
+         end) do
       [[count]] -> count
       [] -> min(bounded_feeder_count(feeder), fallback_limit)
     end
@@ -84,13 +88,15 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
           select: %{block_hash: u.block_hash}
         )
 
-      from(u in subquery(candidates),
-        join: b in Block,
-        on: b.hash == u.block_hash and b.consensus,
-        select: count()
-      )
-      |> Repo.one(timeout: 500)
-      |> min(51)
+      PriceGate.read(fn ->
+        from(u in subquery(candidates),
+          join: b in Block,
+          on: b.hash == u.block_hash and b.consensus,
+          select: count()
+        )
+        |> Repo.replica().one(timeout: 500)
+        |> min(51)
+      end)
     end)
   end
 
@@ -110,7 +116,9 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
           query
       end
 
-    query |> limit(^page_size(paging)) |> preload_observations() |> Repo.all()
+    PriceGate.read(fn ->
+      query |> limit(^page_size(paging)) |> preload_observations() |> Repo.replica().all()
+    end)
   end
 
   @doc """
@@ -120,10 +128,12 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   def update_by_hash(hash) do
     case Hash.Full.cast(hash) do
       {:ok, hash} ->
-        hash
-        |> update_by_hash_query()
-        |> preload_observations()
-        |> Repo.one()
+        PriceGate.read(fn ->
+          hash
+          |> update_by_hash_query()
+          |> preload_observations()
+          |> Repo.replica().one()
+        end)
 
       :error ->
         nil
@@ -142,33 +152,28 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   """
   @spec latest_per_market() :: [{PriceMarket.t(), PriceObservation.t() | nil}]
   def latest_per_market do
-    rows = Repo.all(latest_per_market_query())
+    PriceGate.read(fn ->
+      rows = Repo.replica().all(latest_per_market_query())
 
-    latest =
-      rows
-      |> Enum.flat_map(fn
-        {_market, %PriceObservation{update_hash: %Hash{}} = observation} -> [observation]
-        _ -> []
-      end)
-      |> Repo.preload(:update)
-      |> Map.new(&{&1.market_id, &1})
+      latest =
+        rows
+        |> Enum.flat_map(fn
+          {_market, %PriceObservation{update_hash: %Hash{}} = observation} -> [observation]
+          _ -> []
+        end)
+        |> Repo.replica().preload(:update)
+        |> Map.new(&{&1.market_id, &1})
 
-    Enum.map(rows, fn {market, _} -> {market, Map.get(latest, market.market_id)} end)
+      Enum.map(rows, fn {market, _} -> {market, Map.get(latest, market.market_id)} end)
+    end)
   end
 
   @doc false
   def latest_per_market_query do
     newest =
-      from(observation in PriceObservation,
-        inner_join: update in assoc(observation, :update),
-        inner_join: block in Block,
-        on: block.hash == update.block_hash and block.consensus == true,
-        where: observation.market_id == parent_as(:market).market_id,
-        where: update.status == 1 and observation.accepted == true,
-        order_by: [desc: observation.block_number, desc: update.index],
-        limit: 1,
-        select: observation
-      )
+      accepted_observations()
+      |> where([observation], observation.market_id == parent_as(:market).market_id)
+      |> limit(1)
 
     from(market in PriceMarket,
       as: :market,
@@ -186,23 +191,43 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   """
   @spec market_updates(non_neg_integer(), PagingOptions.t()) :: [PriceObservation.t()]
   def market_updates(market_id, %PagingOptions{} = paging_options) when is_integer(market_id) do
-    market_updates_query(market_id, paging_options)
-    |> Repo.all()
+    PriceGate.read(
+      fn ->
+        market_updates_query(market_id, paging_options)
+        |> Repo.replica().all()
+      end,
+      if(paging_options.key, do: :history, else: :reader)
+    )
   end
 
   @doc false
   def market_updates_query(market_id, %PagingOptions{} = paging_options) do
-    from(observation in PriceObservation,
-      inner_join: update in assoc(observation, :update),
-      inner_join: block in Block,
-      on: block.hash == update.block_hash and block.consensus == true,
-      where: observation.market_id == ^market_id,
-      where: update.status == 1 and observation.accepted == true,
-      order_by: [desc: observation.block_number, desc: update.index],
-      preload: [update: update]
-    )
+    accepted_observations()
+    |> where([observation], observation.market_id == ^market_id)
     |> page_observations(paging_options)
     |> limit(^page_size(paging_options))
+    |> preload([_, update], update: update)
+  end
+
+  # Keep the ordered market range on the outside of the nested loop.
+  # OFFSET 0 prevents flattening the correlated lookup into a bulk join.
+  # Limit only after checking consensus and the cursor's within-block tie.
+  defp accepted_observations do
+    submission =
+      from(update in PriceUpdate,
+        join: block in Block,
+        on: block.hash == update.block_hash and block.consensus,
+        where: update.hash == parent_as(:observation).update_hash and update.status == 1,
+        offset: 0
+      )
+
+    from(observation in PriceObservation,
+      as: :observation,
+      inner_lateral_join: update in subquery(submission),
+      on: true,
+      where: observation.accepted == true,
+      order_by: [desc: observation.block_number, desc: update.index]
+    )
   end
 
   @doc """
@@ -210,10 +235,12 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   """
   @spec updates_in_blocks([non_neg_integer()]) :: [PriceUpdate.t()]
   def updates_in_blocks(block_numbers) when is_list(block_numbers) do
-    block_numbers
-    |> updates_in_blocks_query()
-    |> preload_observations()
-    |> Repo.all()
+    PriceGate.read(fn ->
+      block_numbers
+      |> updates_in_blocks_query()
+      |> preload_observations()
+      |> Repo.replica().all()
+    end)
   end
 
   @doc false
@@ -263,16 +290,18 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
         Enum.map(update.observations, &Map.merge(&1, %{update_hash: update.hash, block_number: number}))
       end)
 
-    Repo.transaction(fn ->
-      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended('paxeer_x_price_updates', 0))")
-      {deleted, _} = Repo.delete_all(from(update in PriceUpdate, where: update.block_number == ^number))
-      {count, _} = Repo.insert_all(PriceUpdate, update_rows)
-      Repo.insert_all(PriceObservation, observation_rows)
+    PriceGate.write(fn ->
+      Repo.transaction(fn ->
+        Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended('paxeer_x_price_updates', 0))")
+        {deleted, _} = Repo.delete_all(from(update in PriceUpdate, where: update.block_number == ^number))
+        {count, _} = Repo.insert_all(PriceUpdate, update_rows)
+        Repo.insert_all(PriceObservation, observation_rows)
 
-      mark_scanned(number, "scanned", nil)
-      add_to_total_update_count(count - deleted)
+        mark_scanned(number, "scanned", nil)
+        add_to_total_update_count(count - deleted)
 
-      count
+        count
+      end)
     end)
   end
 
@@ -597,18 +626,20 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   """
   @spec scanned_recently?(non_neg_integer()) :: boolean()
   def scanned_recently?(window_blocks) when is_integer(window_blocks) and window_blocks >= 0 do
-    minimum_block = Chain.block_height() - window_blocks
+    PriceGate.read(fn ->
+      minimum_block = Chain.block_height(api?: true) - window_blocks
 
-    Repo.exists?(
-      from(scanned in PriceFeedScannedBlock,
-        where: scanned.status == "scanned" and scanned.block_number >= ^minimum_block
-      )
-    ) or
-      Repo.exists?(
-        from(counter in LastFetchedCounter,
-          where: counter.counter_type == @last_successful_scan_counter and counter.value >= ^minimum_block
+      Repo.replica().exists?(
+        from(scanned in PriceFeedScannedBlock,
+          where: scanned.status == "scanned" and scanned.block_number >= ^minimum_block
         )
-      )
+      ) or
+        Repo.replica().exists?(
+          from(counter in LastFetchedCounter,
+            where: counter.counter_type == @last_successful_scan_counter and counter.value >= ^minimum_block
+          )
+        )
+    end)
   end
 
   @doc """
@@ -618,11 +649,13 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   def market_symbols([]), do: %{}
 
   def market_symbols(market_ids) do
-    PriceMarket
-    |> where([market], market.market_id in ^Enum.uniq(market_ids))
-    |> select([market], {market.market_id, market.symbol})
-    |> Repo.all()
-    |> Map.new()
+    PriceGate.read(fn ->
+      PriceMarket
+      |> where([market], market.market_id in ^Enum.uniq(market_ids))
+      |> select([market], {market.market_id, market.symbol})
+      |> Repo.replica().all()
+      |> Map.new()
+    end)
   end
 
   @doc """
@@ -640,7 +673,8 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   How many submissions the block with the given hash carries.
   """
   @spec block_update_count(Hash.Full.t()) :: non_neg_integer()
-  def block_update_count(block_hash), do: Repo.one(block_update_count_query(block_hash))
+  def block_update_count(block_hash),
+    do: PriceGate.read(fn -> Repo.replica().one(block_update_count_query(block_hash)) end)
 
   @doc false
   def block_update_count_query(block_hash),
@@ -654,10 +688,12 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   def block_update_counts([]), do: %{}
 
   def block_update_counts(block_hashes) when is_list(block_hashes) do
-    block_hashes
-    |> block_update_counts_query()
-    |> Repo.all()
-    |> Map.new()
+    PriceGate.read(fn ->
+      block_hashes
+      |> block_update_counts_query()
+      |> Repo.replica().all()
+      |> Map.new()
+    end)
   end
 
   @doc false
@@ -675,21 +711,26 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   """
   @spec total_update_count() :: non_neg_integer()
   def total_update_count do
-    case LastFetchedCounter.get(@total_update_counter, nullable: true) do
-      nil -> retained_count_estimate()
-      value -> value |> Decimal.to_integer() |> max(0)
-    end
+    PriceGate.read(fn ->
+      case LastFetchedCounter.get(@total_update_counter, nullable: true, api?: true) do
+        nil -> retained_count_estimate()
+        value -> value |> Decimal.to_integer() |> max(0)
+      end
+    end)
   end
 
   # Never scan the archive on a stats request while the durable total is absent.
   defp retained_count_estimate do
-    sample = Repo.aggregate(from(u in PriceUpdate, limit: 1001), :count)
-    if sample <= 1000, do: sample, else: max(sample, Helper.estimated_count_from("paxeer_x_price_updates") || 0)
+    sample = Repo.replica().aggregate(from(u in PriceUpdate, limit: 1001), :count)
+
+    if sample <= 1000,
+      do: sample,
+      else: max(sample, Helper.estimated_count_from("paxeer_x_price_updates", api?: true) || 0)
   end
 
   @spec update_count_24h() :: non_neg_integer()
   def update_count_24h do
-    @day_counter |> LastFetchedCounter.get() |> Decimal.to_integer()
+    PriceGate.read(fn -> @day_counter |> LastFetchedCounter.get(api?: true) |> Decimal.to_integer() end)
   end
 
   @doc "Refresh the stored day count from a background worker, once across concurrent replicas."
@@ -768,11 +809,13 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   defp page_updates(query, _paging_options), do: query
 
   defp page_observations(query, %PagingOptions{key: {block_number, index}}) do
+    # The range already excludes newer blocks. Repeating it as < inside
+    # the OR makes the planner underestimate deep pages and sort the tail.
     where(
       query,
       [observation, update],
       observation.block_number <= ^block_number and
-        (observation.block_number < ^block_number or update.index < ^index)
+        (observation.block_number != ^block_number or update.index < ^index)
     )
   end
 

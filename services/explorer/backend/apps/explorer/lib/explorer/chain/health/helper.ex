@@ -11,7 +11,7 @@ defmodule Explorer.Chain.Health.Helper do
   alias Explorer.Chain.Block
   alias Explorer.Chain.Cache.Blocks, as: BlocksCache
   alias Explorer.Chain.Cache.Counters.LastFetchedCounter
-  alias Explorer.Repo
+  alias Explorer.Chain
 
   @max_blocks_gap_between_node_and_db 20
   @no_new_items_error_code 5001
@@ -40,14 +40,14 @@ defmodule Explorer.Chain.Health.Helper do
   """
   @spec last_db_block_status() ::
           {:ok, non_neg_integer(), DateTime.t()} | {:stale, non_neg_integer(), DateTime.t()} | {:error, atom}
-  def last_db_block_status do
-    last_db_block()
+  def last_db_block_status(options \\ []) do
+    last_db_block(options)
     |> block_status()
   end
 
   @spec last_db_block() ::
           {non_neg_integer(), DateTime.t()} | nil
-  def last_db_block do
+  def last_db_block(options \\ []) do
     query =
       from(block in Block,
         select: {block.number, block.timestamp},
@@ -57,7 +57,7 @@ defmodule Explorer.Chain.Health.Helper do
       )
 
     query
-    |> Repo.one()
+    |> Chain.select_repo(options).one()
   end
 
   @doc """

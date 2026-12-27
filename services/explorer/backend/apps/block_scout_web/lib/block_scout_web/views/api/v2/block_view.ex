@@ -23,12 +23,12 @@ defmodule BlockScoutWeb.API.V2.BlockView do
   end
 
   def render("block.json", %{block: block, conn: conn}) do
-    prepare_block(block, conn, true, PriceFeed.block_update_count(block.hash))
+    prepare_block(block, conn, true, submission_count(block.hash))
   end
 
   def render("block.json", %{block: block, socket: _socket}) do
     # single_block? set to true in order to prevent heavy fetching of reward type
-    prepare_block(block, nil, false, PriceFeed.block_update_count(block.hash))
+    prepare_block(block, nil, false, submission_count(block.hash))
   end
 
   def render("block_countdown.json", %{
@@ -49,9 +49,20 @@ defmodule BlockScoutWeb.API.V2.BlockView do
   Renders a list of blocks, reading the price-feed submission counts of all of them at once.
   """
   def prepare_blocks(blocks) do
-    counts = blocks |> Enum.map(& &1.hash) |> PriceFeed.block_update_counts()
+    counts =
+      try do
+        blocks |> Enum.map(& &1.hash) |> PriceFeed.block_update_counts()
+      rescue
+        Explorer.Chain.PaxeerX.PriceGate.Unavailable -> nil
+      end
 
-    Enum.map(blocks, &prepare_block(&1, nil, false, Map.get(counts, &1.hash, 0)))
+    Enum.map(blocks, &prepare_block(&1, nil, false, if(counts, do: Map.get(counts, &1.hash, 0), else: :unknown)))
+  end
+
+  defp submission_count(hash) do
+    PriceFeed.block_update_count(hash)
+  rescue
+    Explorer.Chain.PaxeerX.PriceGate.Unavailable -> :unknown
   end
 
   @doc """
@@ -62,17 +73,18 @@ defmodule BlockScoutWeb.API.V2.BlockView do
   def prepare_block(block, conn, single_block? \\ false, price_update_count \\ nil)
 
   def prepare_block(block, conn, single_block?, nil) do
-    prepare_block(block, conn, single_block?, PriceFeed.block_update_count(block.hash))
+    prepare_block(block, conn, single_block?, submission_count(block.hash))
   end
 
-  def prepare_block(block, _conn, single_block?, price_update_count) when is_integer(price_update_count) do
+  def prepare_block(block, _conn, single_block?, price_update_count)
+      when is_integer(price_update_count) or price_update_count == :unknown do
     block = Block.aggregate_transactions(block)
 
     %{
       "height" => block.number,
       "timestamp" => block.timestamp,
-      "transactions_count" => block.transactions_count + price_update_count,
-      "price_update_count" => price_update_count,
+      "transactions_count" => if(is_integer(price_update_count), do: block.transactions_count + price_update_count),
+      "price_update_count" => if(is_integer(price_update_count), do: price_update_count),
       "internal_transactions_count" => count_internal_transactions(block),
       "miner" => Helper.address_with_info(nil, block.miner, block.miner_hash, false),
       "size" => block.size,

@@ -340,7 +340,7 @@ defmodule BlockScoutWeb.API.V2.OptimismController do
   """
   @spec games_count(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def games_count(conn, _params) do
-    count = DisputeGame.get_last_known_index() + 1
+    count = DisputeGame.get_last_known_index(api?: true) + 1
 
     conn
     |> put_status(200)
@@ -456,7 +456,7 @@ defmodule BlockScoutWeb.API.V2.OptimismController do
          {init_chain_id_string, nonce_string} = String.split_at(unique_id, 8),
          {init_chain_id, ""} <- Integer.parse(init_chain_id_string, 16),
          {nonce, ""} <- Integer.parse(nonce_string, 16),
-         msg = InteropMessage.get_message(init_chain_id, nonce),
+         msg = InteropMessage.get_message(init_chain_id, nonce, api?: true),
          false <- is_nil(msg) do
       current_chain_id = ChainId.get_id()
 

@@ -8,6 +8,7 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.FeedController do
   """
 
   use BlockScoutWeb, :controller
+  use BlockScoutWeb.API.V2.PaxeerX.PriceRead
   use OpenApiSpex.ControllerSpecs
 
   import BlockScoutWeb.Chain, only: [next_page_params: 5, split_list_by_page: 1]

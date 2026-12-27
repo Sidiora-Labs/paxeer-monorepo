@@ -66,7 +66,7 @@ defmodule Explorer.Market.MarketHistoryCache do
         order_by: [desc: mh.date]
       )
 
-    Repo.all(query)
+    Repo.replica().all(query)
   end
 
   defp fetch_from_cache(key) do
