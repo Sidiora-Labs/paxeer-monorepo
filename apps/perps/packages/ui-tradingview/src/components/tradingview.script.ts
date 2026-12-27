@@ -53,6 +53,10 @@ import {
 import { TradingViewSDKLocalstorageKey } from "../utils/common.util";
 import { retainTradingViewScript } from "./tradingview.script-loader";
 
+// These widget options are flat maps of primitive values.
+const optionValues = (options: object) =>
+  JSON.stringify(options, Object.keys(options).sort());
+
 const getChartLocalStorageKey = (suffix: string, isMobile?: boolean) => {
   return isMobile
     ? `paxeerNetwork_tradingview_mobile_${suffix}`
@@ -351,7 +355,7 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     );
   }, [chartRef, chartingLibrarySciprtReady, tradingViewScriptSrc]);
 
-  const { overrides, studiesOverrides, configHash, toolbarBg, loadingScreen } =
+  const { overrides, studiesOverrides, configHash, toolbarBg, loadingScreen, optionKey } =
     useMemo(() => {
       const defaultOverrides = getOveriides({
         theme,
@@ -383,6 +387,11 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
       return {
         overrides,
         studiesOverrides,
+        optionKey: [
+          optionValues(overrides),
+          optionValues(studiesOverrides),
+          optionValues(loadingScreen),
+        ].join("|"),
         configHash,
         toolbarBg,
         loadingScreen,
@@ -394,6 +403,7 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
       customerOverrides,
       customerStudiesOverrides,
       customerLoadingScreen,
+      cssVariables.primary,
     ]);
 
   useEffect(() => {
@@ -468,10 +478,8 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     locale,
     localeCode,
     theme,
-    overrides,
-    studiesOverrides,
+    optionKey,
     configHash,
-    loadingScreen,
     toolbarBg,
     customIndicatorsGetter,
     direction,

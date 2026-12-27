@@ -29,11 +29,13 @@ export const OrderBookContext = createContext({
 
 export const useOrderBookContext = () => useContext(OrderBookContext);
 
-export const ORDERBOOK_COIN_TYPE_KEY = "orderbook_coin_type";
+export const ORDERBOOK_COIN_UNIT_KEY = "orderbook_coin_unit";
 
 export const ORDERBOOK_MOBILE_COIN_TYPE_KEY = "orderbook_mobile_coin_unit";
 
 interface OrderBookProviderProps {
+  totalMode?: TotalMode;
+  onTotalModeChange?: (mode: TotalMode) => void;
   cellHeight: number;
   depth?: string;
   showTotal: boolean;
@@ -48,16 +50,16 @@ export const OrderBookProvider: FC<
   PropsWithChildren<OrderBookProviderProps>
 > = (props) => {
   const [mode, setMode] = useState<QtyMode>("quantity");
-  const [totalMode, setTotalMode] = useState<QtyMode>("quantity");
+  const [totalMode, setTotalMode] = useState<TotalMode>("quantity");
   const memoizedValue = React.useMemo<OrderBookContextValue>(() => {
     return {
       cellHeight: props.cellHeight,
       onItemClick: props.onItemClick,
       mode,
-      totalMode: totalMode || "quantity",
+      totalMode: props.totalMode ?? totalMode,
       depth: props.depth,
       onModeChange: setMode,
-      onTotalModeChange: setTotalMode,
+      onTotalModeChange: props.onTotalModeChange ?? setTotalMode,
       showTotal: props.showTotal || false,
       pendingOrders: props.pendingOrders,
       symbolInfo: props.symbolInfo,
@@ -71,6 +73,8 @@ export const OrderBookProvider: FC<
     props.onItemClick,
     props.pendingOrders,
     props.showTotal,
+    props.totalMode,
+    props.onTotalModeChange,
     props.symbolInfo,
     props.showBuySellRatio,
     props.onShowBuySellRatioChange,

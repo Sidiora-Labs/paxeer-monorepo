@@ -1,13 +1,9 @@
 import { FC, useMemo } from "react";
-import { useLocalStorage } from "@paxeer-network/hooks";
 import { cn, Divider, parseNumber, Text } from "@paxeer-network/ui";
 import { getPrecisionByNumber } from "@paxeer-network/utils";
 import { BasicSymbolInfo } from "../../../types/types";
 import { CellBar, CellBarDirection } from "../../base/orderBook/cellBar";
-import {
-  ORDERBOOK_COIN_TYPE_KEY,
-  useOrderBookContext,
-} from "../../base/orderBook/orderContext";
+import { useOrderBookContext } from "../../base/orderBook/orderContext";
 import { OrderBookCellType } from "../../base/orderBook/types";
 
 export interface DesktopOrderBookCellProps {
@@ -30,7 +26,7 @@ export interface DesktopOrderBookCellProps {
 }
 
 export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
-  const { cellHeight, showTotal, onItemClick, depth, pendingOrders } =
+  const { totalMode, showTotal, onItemClick, depth, pendingOrders } =
     useOrderBookContext();
   const {
     symbolInfo,
@@ -40,13 +36,9 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
     count,
     price,
     quantity,
-    base,
-    quote,
   } = props;
 
   const { base_dp, quote_dp } = symbolInfo;
-
-  const [coinType] = useLocalStorage<string>(ORDERBOOK_COIN_TYPE_KEY, base);
 
   const width = Number.isNaN(price) ? 0 : (accumulated / count) * 100;
 
@@ -70,7 +62,10 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
       className="oui-relative oui-flex oui-h-row-book oui-flex-row oui-justify-between oui-overflow-hidden oui-ps-3 oui-text-xs oui-font-normal oui-tabular-nums oui-text-base-contrast-80 max-[1439px]:[.oui-layout-grid-item_&]:oui-text-2xs"
       // Row pitch from the density token (oui-h-row-book), not the computed
       // cell height, so the book keeps its 20px rows and hugs the spread.
-      style={{ minHeight: 0, cursor: Number.isFinite(price) ? "pointer" : "default" }}
+      style={{
+        minHeight: 0,
+        cursor: Number.isFinite(price) ? "pointer" : "default",
+      }}
       onClick={() => {
         if (Number.isNaN(price) || Number.isNaN(quantity)) {
           return;
@@ -120,7 +115,8 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
               )}
             >
               <Text.numeral
-                padding={false} dp={base_dp}
+                padding={false}
+                dp={base_dp}
                 className="oui-relative oui-z-10"
                 dir="ltr"
               >
@@ -143,16 +139,16 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
               "oui-flex-1 oui-pe-3 oui-text-end [.oui-layout-grid-item_&]:oui-truncate max-[1439px]:[.oui-layout-grid-item_&]:oui-pe-1",
             )}
           >
-            {coinType === base && (
+            {totalMode === "quantity" ? (
               <Text.numeral
-                padding={false} dp={base_dp}
+                padding={false}
+                dp={base_dp}
                 className="oui-relative oui-z-10"
                 dir="ltr"
               >
                 {accumulated}
               </Text.numeral>
-            )}
-            {coinType === quote && (
+            ) : (
               <Text.numeral dp={0} className="oui-relative oui-z-10" dir="ltr">
                 {totalAmount}
               </Text.numeral>

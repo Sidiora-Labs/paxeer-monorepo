@@ -1,6 +1,5 @@
 import { tokenDisplayName } from "@paxeer-network/utils";
 import React, { FC, ReactNode, useMemo } from "react";
-import { useLocalStorage } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import {
   Box,
@@ -11,10 +10,7 @@ import {
   Popover,
 } from "@paxeer-network/ui";
 import { optimizeSymbolDisplay } from "@paxeer-network/utils";
-import {
-  ORDERBOOK_COIN_TYPE_KEY,
-  useOrderBookContext,
-} from "../../base/orderBook/orderContext";
+import { useOrderBookContext } from "../../base/orderBook/orderContext";
 
 interface DesktopHeaderProps {
   quote: string;
@@ -23,15 +19,11 @@ interface DesktopHeaderProps {
 
 const Option: React.FC<{
   item: string;
-  base: string;
-  onClick: React.MouseEventHandler<HTMLElement>;
+  selected: boolean;
+  onClick: () => void;
 }> = (props) => {
-  const { item, base, onClick } = props;
+  const { item, selected, onClick } = props;
   const { t } = useTranslation();
-  const [coinType, setCoinType] = useLocalStorage(
-    ORDERBOOK_COIN_TYPE_KEY,
-    base,
-  );
 
   const optimizedItem = useMemo(() => {
     return optimizeSymbolDisplay(tokenDisplayName(item));
@@ -49,12 +41,9 @@ const Option: React.FC<{
         "hover:oui-bg-base-6",
         "oui-rounded-sm",
         "oui-transition-all",
-        coinType === item && "oui-bg-base-5",
+        selected && "oui-bg-base-5",
       )}
-      onClick={(e) => {
-        setCoinType(item);
-        onClick(e);
-      }}
+      onClick={onClick}
     >
       <div className="oui-overflow-hidden oui-text-ellipsis ">{`${t("common.total")}(${optimizedItem})`}</div>
       <div
@@ -64,7 +53,7 @@ const Option: React.FC<{
           "oui-h-1",
           "oui-rounded-full",
           "oui-bg-gradient-to-r",
-          coinType === item &&
+          selected &&
             "oui-from-[rgb(var(--oui-gradient-brand-start))] oui-to-[rgb(var(--oui-gradient-brand-end))]",
         )}
       />
@@ -74,10 +63,10 @@ const Option: React.FC<{
 
 export const DesktopHeader: FC<DesktopHeaderProps> = (props) => {
   const { base, quote = "USDC" } = props;
-  const { showTotal } = useOrderBookContext();
+  const { showTotal, totalMode, onTotalModeChange } = useOrderBookContext();
   const { t } = useTranslation();
   const [popoverOpen, setOpen] = React.useState<boolean>(false);
-  const [coinType] = useLocalStorage(ORDERBOOK_COIN_TYPE_KEY, base);
+  const coinType = totalMode === "amount" ? quote : base;
   const TriggerIcon = popoverOpen ? CaretUpIcon : CaretDownIcon;
   const optimizedBase = useMemo(() => {
     return optimizeSymbolDisplay(base);
@@ -154,13 +143,16 @@ export const DesktopHeader: FC<DesktopHeaderProps> = (props) => {
                   itemAlign="start"
                   className={cn("oui-w-full oui-gap-0.5")}
                 >
-                  {[base, quote].map((item) => {
+                  {(["quantity", "amount"] as const).map((mode) => {
                     return (
                       <Option
-                        key={`type-${item}`}
-                        item={item}
-                        base={base}
-                        onClick={() => setOpen(false)}
+                        key={mode}
+                        item={mode === "amount" ? quote : base}
+                        selected={totalMode === mode}
+                        onClick={() => {
+                          onTotalModeChange?.(mode);
+                          setOpen(false);
+                        }}
                       />
                     );
                   })}

@@ -1,22 +1,31 @@
-import { FC, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  FC,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { useLocalStorage } from "@paxeer-network/hooks";
-import { useTranslation } from "@paxeer-network/i18n";
 import { EMPTY_LIST } from "@paxeer-network/types";
 import { cn, Flex, Grid, Spinner } from "@paxeer-network/ui";
 import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { BasicSymbolInfo } from "../../../types/types";
 import { BuySellRatioBar, BuySellRatio } from "../../base/orderBook";
 import {
-  ORDERBOOK_COIN_TYPE_KEY,
+  ORDERBOOK_COIN_UNIT_KEY,
   OrderBookProvider,
 } from "../../base/orderBook/orderContext";
+import type { TotalMode } from "../../base/orderBook/types";
 import { InjectableDesktopAsks } from "./asks.desktop";
 import { InjectableDesktopBids } from "./bids.desktop";
 import { BuySellRatioSettings } from "./buySellRatio";
 import { DesktopDepthSelect } from "./depthSelect.desktop";
 import { DesktopHeader } from "./header.desktop";
 import { DesktopMarkPrice } from "./markPrice.desktop";
+
+type CoinUnit = "base" | "quote";
 
 export interface DesktopOrderBookProps {
   symbol: string;
@@ -59,21 +68,39 @@ export const DesktopOrderBook: FC<DesktopOrderBookProps> = (props) => {
     buySellRatio,
   } = props;
 
-  const { t } = useTranslation();
   const divRef = useRef<HTMLDivElement>(null);
 
   const [showTotal, setShowTotal] = useState(false);
 
-  const [coinType, setCoinType] = useLocalStorage(
-    ORDERBOOK_COIN_TYPE_KEY,
-    base,
-  );
-
-  useEffect(() => {
-    if (coinType !== quote && base) {
-      setCoinType(base);
+  // The widget remounts on symbol changes. Migrate a legacy choice once so
+  // an older page cannot change it between mounts.
+  const [legacyUnit] = useState<CoinUnit | undefined>(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (window.localStorage.getItem(ORDERBOOK_COIN_UNIT_KEY) !== null) return;
+      const legacy = window.localStorage.getItem("orderbook_coin_type");
+      if (legacy === null) return;
+      return quote && legacy === JSON.stringify(quote) ? "quote" : "base";
+    } catch {
+      return;
     }
-  }, [base, quote]);
+  });
+  const [unit, setUnit] = useLocalStorage<CoinUnit>(
+    ORDERBOOK_COIN_UNIT_KEY,
+    legacyUnit ?? "base",
+  );
+  useEffect(() => {
+    if (
+      legacyUnit &&
+      window.localStorage.getItem(ORDERBOOK_COIN_UNIT_KEY) === null
+    ) {
+      setUnit(legacyUnit);
+    }
+  }, [legacyUnit, setUnit]);
+  const onTotalModeChange = useCallback(
+    (mode: TotalMode) => setUnit(mode === "amount" ? "quote" : "base"),
+    [setUnit],
+  );
 
   useLayoutEffect(() => {
     const resizeObserver = new ResizeObserver((entries) => {
@@ -103,6 +130,8 @@ export const DesktopOrderBook: FC<DesktopOrderBookProps> = (props) => {
       onItemClick={props.onItemClick}
       depth={props.activeDepth}
       showTotal={showTotal}
+      totalMode={unit === "quote" ? "amount" : "quantity"}
+      onTotalModeChange={onTotalModeChange}
       pendingOrders={props.pendingOrders || EMPTY_LIST}
       symbolInfo={props.symbolInfo}
       showBuySellRatio={showBuySellRatio}

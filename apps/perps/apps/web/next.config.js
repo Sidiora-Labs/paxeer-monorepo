@@ -6,6 +6,17 @@ module.exports = {
     process.env.PAXEER_NETWORK_BUILD_DIR ||
     (process.env.NODE_ENV === "production" ? ".next-production" : ".next-dev"),
   output: "standalone",
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
+      },
+    ];
+  },
   outputFileTracingRoot: path.join(__dirname, "../.."),
   turbopack: {},
   serverExternalPackages: ["@sentry/nextjs"],

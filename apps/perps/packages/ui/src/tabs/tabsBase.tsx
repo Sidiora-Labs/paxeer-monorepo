@@ -264,6 +264,14 @@ const TabsTrigger = React.forwardRef<
 
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
 
+function isFocusVisible(panel: HTMLElement) {
+  try {
+    return panel.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
+
 const TabsContent = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content> &
@@ -310,7 +318,10 @@ const TabsContent = React.forwardRef<
       {...props}
       tabIndex={props.tabIndex ?? tabStop}
       onFocus={(event) => {
-        if (event.target === event.currentTarget) {
+        if (
+          event.target === event.currentTarget &&
+          isFocusVisible(event.currentTarget)
+        ) {
           event.currentTarget.scrollIntoView({
             block: "start",
             inline: "nearest",

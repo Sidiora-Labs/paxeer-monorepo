@@ -310,6 +310,12 @@ export default async function handler(
           .map((header) => header.trim().toLowerCase()),
       ]);
       upstreamRes.headers.forEach((value, header) => {
+        // Keep the site's frame policy authoritative when an upstream sends one.
+        if (
+          header === "content-security-policy" ||
+          header === "x-frame-options"
+        )
+          return;
         if (!hopByHopHeaders.has(header)) res.setHeader(header, value);
       });
       return res.status(upstreamRes.status).end();
