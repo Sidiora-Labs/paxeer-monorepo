@@ -10,6 +10,8 @@ import { useMultichainContext } from 'lib/contexts/multichain';
 import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 
+import useNewBlockCount from './useNewBlockCount';
+
 const OVERLOAD_COUNT = 75;
 
 interface Params {
@@ -21,7 +23,7 @@ export default function useBlocksNewBlock({ type, isDisabled }: Params) {
   const queryClient = useQueryClient();
   const multichainContext = useMultichainContext();
   const [ showSocketAlert, setShowSocketAlert ] = React.useState(false);
-  const [ newItemsCount, setNewItemsCount ] = React.useState(0);
+  const { newItemsCount, countBlock } = useNewBlockCount(`${ multichainContext?.chain?.id }:${ type }`);
 
   const handleNewBlockMessage: SocketMessage.NewBlock['handler'] = React.useCallback((payload) => {
     const queryKey = getResourceKey('general:blocks', {
@@ -29,6 +31,7 @@ export default function useBlocksNewBlock({ type, isDisabled }: Params) {
       chainId: multichainContext?.chain?.id,
     });
 
+    let shouldCount = false;
     queryClient.setQueryData(queryKey, (prevData: BlocksResponse | undefined) => {
       const shouldAddToList = !type || type === payload.block.type;
 
@@ -63,14 +66,18 @@ export default function useBlocksNewBlock({ type, isDisabled }: Params) {
       const head = prevData.items[0];
       const gap = type === 'block' && prevData.next_page_params && head && payload.block.height > head.height + 1;
       if (gap || prevData.items.length >= OVERLOAD_COUNT) {
-        setNewItemsCount(prev => prev + 1);
+        shouldCount = true;
         return prevData;
       }
 
       const newItems = [ payload.block, ...prevData.items ].sort((b1, b2) => b2.height - b1.height);
       return { ...prevData, items: newItems };
     });
-  }, [ multichainContext?.chain?.id, queryClient, type ]);
+
+    if (shouldCount) {
+      countBlock(payload.block.type === 'block' ? payload.block.height : payload.block.hash);
+    }
+  }, [ countBlock, multichainContext?.chain?.id, queryClient, type ]);
 
   const handleSocketFailure = React.useCallback(() => {
     setShowSocketAlert(true);
