@@ -2,6 +2,7 @@ import type { DocumentContext } from 'next/document';
 import Document, { Html, Head, Main, NextScript } from 'next/document';
 import React from 'react';
 
+import { homeRequests, homeStart } from 'nextjs/homeRequests';
 import logRequestFromBot from 'nextjs/utils/logRequestFromBot';
 import * as serverTiming from 'nextjs/utils/serverTiming';
 
@@ -9,7 +10,7 @@ import config from 'configs/app';
 
 const marketplaceFeature = config.features.marketplace;
 
-class MyDocument extends Document {
+class MyDocument extends Document<{ requests?: string }> {
   static async getInitialProps(ctx: DocumentContext) {
     const originalRenderPage = ctx.renderPage;
     ctx.renderPage = async() => {
@@ -26,13 +27,17 @@ class MyDocument extends Document {
 
     const initialProps = await Document.getInitialProps(ctx);
 
-    return initialProps;
+    const privateMode = ctx.req?.headers['x-app-profile'] === 'private' || ctx.query['app-profile'] === 'private';
+    return { ...initialProps, requests: homeRequests(ctx.pathname, privateMode) };
   }
 
   render() {
     return (
       <Html lang="en" suppressHydrationWarning>
         <Head>
+          { this.props.requests && (
+            <script data-requests={ this.props.requests } dangerouslySetInnerHTML={{ __html: homeStart }}/>
+          ) }
           { /* FONTS */ }
           <style>{ `
             @font-face {

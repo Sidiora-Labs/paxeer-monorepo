@@ -144,11 +144,15 @@ test('absentStatsStayMutedDashesAndRealZeroStaysZero', async() => {
 
 test('homeOrdersHeroSummaryListsAndTicker', async() => {
   const { container } = render(<Home/>);
-  await screen.findByText('UP', undefined, { timeout: 15_000 });
-  await waitFor(() => {
-    const row = container.querySelector('[data-home-table] [data-latest-tx]');
-    expect(row?.getAttribute('data-latest-tx')).toBe(txMock.base.hash);
-  });
+  await Promise.all([
+    screen.findByText('UP', undefined, { timeout: 15_000 }),
+    waitFor(() => {
+      const row = container.querySelector('[data-home-table] [data-latest-tx]');
+      expect(row?.getAttribute('data-latest-tx')).toBe(txMock.base.hash);
+      expect(container.querySelector('[data-home-table] [data-latest-block]')).not.toBeNull();
+      expect(container.querySelector('[data-label="home-stats-history"]')).not.toBeNull();
+    }, { timeout: 15_000 }),
+  ]);
   const groups = [ 'hero', 'home-summary', 'home-stats-history', 'home-lists', 'ticker-strip' ];
   expect(Array.from(container.querySelectorAll(groups.map((group) => `[data-label="${ group }"]`).join(', ')))
     .map((item) => item.getAttribute('data-label')))

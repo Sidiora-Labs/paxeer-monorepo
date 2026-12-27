@@ -1,5 +1,5 @@
 import type { UseQueryOptions } from '@tanstack/react-query';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { ExternalChainExtended } from 'types/externalChains';
 
@@ -7,6 +7,7 @@ import { useMultichainContext } from 'lib/contexts/multichain';
 import type { Params as FetchParams } from 'lib/hooks/useFetch';
 
 import type { ResourceError, ResourceName, ResourcePathParams, ResourcePayload } from './resources';
+import { initialHomeQuery } from './takeHomeRequest';
 import useApiFetch from './useApiFetch';
 import { getResourceStaleTime } from './useQueryClientConfig';
 
@@ -54,6 +55,7 @@ export default function useApiQuery<R extends ResourceName, E = unknown, D = Res
   { queryOptions, pathParams, queryParams, fetchParams, logError, chain: chainProp }: Params<R, E, D> = {},
 ) {
   const apiFetch = useApiFetch();
+  const client = useQueryClient();
   const multichainContext = useMultichainContext();
   const chain = chainProp || multichainContext?.chain;
 
@@ -72,6 +74,8 @@ export default function useApiQuery<R extends ResourceName, E = unknown, D = Res
       }) as Promise<ResourcePayload<R>>;
       return optionalService ? withTimeout(signal, timeoutMs, request) : request(signal);
     },
+    ...(!chain && !fetchParams && !queryParams && !pathParams && !queryOptions?.queryKey &&
+      initialHomeQuery(resource, client, queryOptions?.enabled !== false)),
     // the stale time of the resource's class, which a caller's own queryOptions still overrides
     staleTime: getResourceStaleTime(resource),
     ...(optionalService && { retry: false }),

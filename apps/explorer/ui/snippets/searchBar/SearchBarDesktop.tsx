@@ -158,11 +158,18 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
   }, [ searchGuard, router.pathname, searchTerm, onClose ]);
 
   const routePath = router.asPath?.split('?')?.[0];
-  React.useEffect(() => {
+  // The frame's ref takes its last snapshot during removal. Restore it before
+  // the browser can deliver another edit to an unfocused or stale field.
+  React.useLayoutEffect(() => {
     const initial = draft?.current;
     if (draft) draft.current = null;
     handleTermChange(initial?.value ?? '');
-    if (initial?.focused) inputRef.current?.querySelector('input')?.focus({ preventScroll: true });
+    if (!initial?.focused) return;
+    const input = inputRef.current?.querySelector('input');
+    if (!input) return;
+    input.value = initial.value;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(initial.start, initial.end);
   }, [ routePath, handleTermChange, draft ]);
 
   const showAllResultsLink = searchTerm.trim().length > 0 && (

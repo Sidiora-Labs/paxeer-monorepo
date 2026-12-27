@@ -9,7 +9,7 @@ import { tokenInfoERC20b } from 'mocks/tokens/tokenInfo';
 import * as txMock from 'mocks/txs/tx';
 import { render, routerState } from 'ui/shared/layout/testWrapper';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen } from 'vitest/lib';
+import { screen, waitFor } from 'vitest/lib';
 
 vi.hoisted(() => {
   window.__envs = {
@@ -80,12 +80,12 @@ describe('Home', () => {
   it('sets the blocks table beside the transactions table', async() => {
     const { container } = render(<Home/>);
 
-    await screen.findByText(tokenInfoERC20b.symbol!, undefined, { timeout: 30_000 });
-
     const lists = container.querySelector('[data-label="home-lists"]') as HTMLElement;
 
-    expect(Array.from(lists.querySelectorAll('[data-scan-table-card] [data-title]')).map((item) => item.textContent))
-      .toEqual([ 'Latest Blocks', 'Latest Transactions' ]);
+    await waitFor(() => {
+      expect(Array.from(lists.querySelectorAll('[data-scan-table-card] [data-title]')).map((item) => item.textContent))
+        .toEqual([ 'Latest Blocks', 'Latest Transactions' ]);
+    }, { timeout: 30_000 });
   });
 
   it('carries the search field of the page in the hero', async() => {

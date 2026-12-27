@@ -15,6 +15,7 @@ import useFetch from 'lib/hooks/useFetch';
 import buildUrl from './buildUrl';
 import getResourceParams from './getResourceParams';
 import type { ResourceName, ResourcePathParams } from './resources';
+import takeHomeRequest from './takeHomeRequest';
 
 export interface Params<R extends ResourceName> {
   pathParams?: ResourcePathParams<R>;
@@ -57,7 +58,7 @@ export default function useApiFetch() {
       ...fetchParams?.headers,
     }, Boolean) as HeadersInit;
 
-    return fetch<SuccessType, ErrorType>(
+    const request = () => fetch<SuccessType, ErrorType>(
       url,
       {
         // Things to remember:
@@ -87,5 +88,14 @@ export default function useApiFetch() {
         logError,
       },
     );
+
+    const early = apiName === 'general' && !chain && !fetchParams?.method && !fetchParams?.body &&
+      takeHomeRequest(resourceName, url, headers);
+    if (!early) return request();
+
+    return early.then(data => {
+      fetchParams?.signal?.throwIfAborted();
+      return data === undefined ? request() : data as SuccessType;
+    });
   }, [ fetch, csrfToken ]);
 }

@@ -77,6 +77,9 @@ export function app(isPrivateMode = false): CspDev.DirectiveDescriptor {
       // https://github.com/vercel/next.js/issues/14221#issuecomment-657258278
       config.app.isDev ? KEY_WORDS.UNSAFE_EVAL : '',
 
+      // Public home snapshot, before hydration.
+      ...(isPrivateMode ? [] : [ '\'sha256-KUv/YEm3KMS7PuO4SXtbM5baU+SWii91jQzjCDjLIUs=\'' ]),
+
       // Theme initialization: system, light and dark.
       '\'sha256-PbrzcDgamFVCwFbb0hKpXUmeKK7b36Wr/22Kv+urCfU=\'',
       '\'sha256-hTEzbAz9HxiizGIN1daKKtkXOvmLJEtdhtLbiUCPrUI=\'',

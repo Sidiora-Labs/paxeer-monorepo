@@ -27,10 +27,20 @@ vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper'))
 // The lower sections are heavy to render and are not the subject here.
 // eslint-disable-next-line @typescript-eslint/naming-convention
 vi.mock('ui/home/Stats', () => ({ 'default': () => null, MarketCharts: () => null }));
-vi.mock('ui/home/LatestBlocks', () => ({ 'default': () => null }));
-vi.mock('ui/home/Transactions', () => ({ 'default': () => null }));
+vi.mock('ui/home/LatestBlocks', () => ({ 'default': () => <div>Block snapshot</div> }));
+const transactions = vi.hoisted(() => {
+  let release: () => void = () => {};
+  const ready = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  return { ready, release };
+});
+vi.mock('ui/home/Transactions', async() => {
+  await transactions.ready;
+  return { 'default': () => <div>Transaction snapshot</div> };
+});
 vi.mock('ui/home/PromotionalBanners', () => ({ 'default': () => null }));
-vi.mock('ui/home/TickerStrip', () => ({ 'default': () => null }));
+vi.mock('ui/home/TickerStrip', () => ({ 'default': () => <div data-label="ticker-strip"/> }));
 
 import Home, { preloadHomeModules } from './Home';
 
@@ -71,8 +81,19 @@ describe('Home search hold', () => {
     const input = screen.getByRole('searchbox', { name: 'Search' });
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: 'azbit' } });
-    return () => container.querySelector('[data-label="home-lists"]');
+    return () => container.querySelector('[data-label="ticker-strip"]');
   }
+
+  it('mounts blocks while the transaction module is still loading', async() => {
+    render(<Home/>);
+    try {
+      expect(await screen.findByText('Block snapshot')).toBeTruthy();
+      expect(screen.queryByText('Transaction snapshot')).toBeNull();
+    } finally {
+      transactions.release();
+    }
+    expect(await screen.findByText('Transaction snapshot')).toBeTruthy();
+  });
 
   it('uses quick search without contacting the names index when names are off', async() => {
     startSearch();
@@ -93,30 +114,43 @@ describe('Home search hold', () => {
       if (url.includes('/api/v2/search/quick')) await answered;
       return respond?.(...args) as Promise<Response>;
     });
-    const lists = startSearch();
+    const ticker = startSearch();
     await act(() => wait(700));
-    expect(lists()).toBeNull();
+    expect(ticker()).toBeNull();
     answer();
     // Shorter than what is left of the limit: the answer ends the hold, not the timer.
-    await waitFor(() => expect(lists()).not.toBeNull(), { timeout: 2000 });
+    await waitFor(() => expect(ticker()).not.toBeNull(), { timeout: 2000 });
   });
 
   it('lets a held search end after three seconds and stays released', async() => {
     fetchMock.mockImplementation(() => new Promise(() => {}));
-    const lists = startSearch();
+    const ticker = startSearch();
     await act(() => wait(2000));
-    expect(lists()).toBeNull();
-    await waitFor(() => expect(lists()).not.toBeNull(), { timeout: 6000 });
+    expect(ticker()).toBeNull();
+    await waitFor(() => expect(ticker()).not.toBeNull(), { timeout: 6000 });
     await act(() => wait(2000));
-    expect(lists()).not.toBeNull();
+    expect(ticker()).not.toBeNull();
   });
 
-  it('does not hold on a failed module preload', async() => {
+  it('keeps every letter while blocks mount during an unfinished search', async() => {
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    const ticker = startSearch();
+    const input = screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement;
+    for (const letter of 'chain') {
+      fireEvent.change(input, { target: { value: input.value + letter } });
+      await act(() => wait(80));
+    }
+    expect(await screen.findByText('Block snapshot')).toBeTruthy();
+    expect(input.value).toBe('azbitchain');
+    expect(ticker()).toBeNull();
+  });
+
+  it('does not hold on a failed module preload', () => {
     const failed = vi.fn(async() => {
       throw new Error('chunk failed');
     });
     const loaded = vi.fn(async() => undefined);
-    await preloadHomeModules([ failed, loaded ]);
+    preloadHomeModules([ failed, loaded ]);
     expect(failed).toHaveBeenCalledOnce();
     expect(loaded).toHaveBeenCalledOnce();
   });

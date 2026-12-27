@@ -6,7 +6,7 @@ import config from 'configs/app';
 import { BannersInFooter } from 'ui/home/BannersInFooter';
 import { HomeRpcDataContextProvider } from 'ui/home/fallbacks/rpcDataContext';
 import HeroBanner from 'ui/home/HeroBanner';
-import { InitialHomeSkeleton } from 'ui/shared/layout/InitialHomeSkeleton';
+import { InitialStats, Rows } from 'ui/shared/layout/InitialHomeSkeleton';
 import { SearchActivityContext } from 'ui/shared/search/SearchActivity';
 
 const loadStats = () => import('ui/home/Stats');
@@ -16,19 +16,32 @@ const loadLatestZkEvmL2Batches = () => import('ui/home/latestBatches/LatestZkEvm
 const loadPromotionalBanners = () => import('ui/home/PromotionalBanners');
 const loadTickerStrip = () => import('ui/home/TickerStrip');
 const loadTransactions = () => import('ui/home/Transactions');
-const Stats = dynamic(loadStats, { ssr: false });
+const Stats = React.lazy(loadStats);
 const MarketCharts = dynamic(() => loadStats().then(module => module.MarketCharts), { ssr: false });
-const LatestBlocks = dynamic(loadLatestBlocks, { ssr: false });
+const LatestBlocks = React.lazy(loadLatestBlocks);
 const LatestArbitrumL2Batches = dynamic(loadLatestArbitrumL2Batches, { ssr: false });
 const LatestZkEvmL2Batches = dynamic(loadLatestZkEvmL2Batches, { ssr: false });
 const PromotionalBanners = dynamic(loadPromotionalBanners, { ssr: false });
 const TickerStrip = dynamic(loadTickerStrip, { ssr: false });
-const Transactions = dynamic(loadTransactions, { ssr: false });
+const Transactions = React.lazy(loadTransactions);
 
 const rollupFeature = config.features.rollup;
 
-export async function preloadHomeModules(loaders: Array<() => Promise<unknown>>): Promise<void> {
-  await Promise.allSettled(loaders.map(loader => loader()));
+// Start the independent imports when the home entry loads, alongside the client runtime.
+// A failed speculative import must not block its siblings or prevent a normal mount.
+export function preloadHomeModules(loaders: Array<() => Promise<unknown>>) {
+  loaders.forEach(load => void load().catch(() => undefined));
+}
+
+if (typeof window !== 'undefined' && !config.features.multichain.isEnabled &&
+  (window.location.pathname === config.app.basePath || window.location.pathname === config.app.basePath + '/')) {
+  const loaders: Array<() => Promise<unknown>> = [ loadStats, loadTransactions ];
+  if (rollupFeature.isEnabled && !rollupFeature.homepage.showLatestBlocks) {
+    loaders.push(rollupFeature.type === 'zkEvm' ? loadLatestZkEvmL2Batches : loadLatestArbitrumL2Batches);
+  } else {
+    loaders.push(loadLatestBlocks);
+  }
+  preloadHomeModules(loaders);
 }
 
 const Home = () => {
@@ -41,7 +54,6 @@ const Home = () => {
     setSearchPending(pending);
   }, []);
   const [ showRest, setShowRest ] = React.useState(false);
-  const [ modulesReady, setModulesReady ] = React.useState(false);
 
   React.useEffect(() => {
     if (!searchPending) {
@@ -59,34 +71,10 @@ const Home = () => {
   }, [ searchPending ]);
 
   React.useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const loaders: Array<() => Promise<unknown>> = [ loadStats, loadPromotionalBanners, loadTickerStrip, loadTransactions ];
-      if (rollupFeature.isEnabled && !rollupFeature.homepage.showLatestBlocks) {
-        loaders.push(rollupFeature.type === 'zkEvm' ? loadLatestZkEvmL2Batches : loadLatestArbitrumL2Batches);
-      } else {
-        loaders.push(loadLatestBlocks);
-      }
-      void preloadHomeModules(loaders).then(() => setModulesReady(true));
-    }, 0);
+    if (searchPending || showRest) return;
+    const timer = window.setTimeout(() => React.startTransition(() => setShowRest(true)), 0);
     return () => window.clearTimeout(timer);
-  }, []);
-
-  React.useEffect(() => {
-    if (searchPending || !modulesReady) return;
-
-    let cancelled = false;
-    const release = () => {
-      if (!cancelled) React.startTransition(() => setShowRest(true));
-    };
-    const idle = 'requestIdleCallback' in window ? window.requestIdleCallback(release, { timeout: 1200 }) : undefined;
-    const timeout = idle === undefined ? window.setTimeout(release, 0) : undefined;
-
-    return () => {
-      cancelled = true;
-      if (idle !== undefined) window.cancelIdleCallback(idle);
-      if (timeout !== undefined) window.clearTimeout(timeout);
-    };
-  }, [ modulesReady, searchPending ]);
+  }, [ searchPending, showRest ]);
 
   const leftWidget = (() => {
     if (rollupFeature.isEnabled && !rollupFeature.homepage.showLatestBlocks) {
@@ -108,27 +96,32 @@ const Home = () => {
           <BannersInFooter.Provider value={ true }>
             <HeroBanner/>
           </BannersInFooter.Provider>
-          { !showRest && <InitialHomeSkeleton/> }
+          <React.Suspense fallback={ <InitialStats/> }>
+            <Stats/>
+          </React.Suspense>
+          <Grid
+            data-label="home-lists"
+            mt={ 6 }
+            templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }}
+            gap={ 4 }
+            alignItems="start"
+          >
+            <GridItem minW={ 0 }>
+              <React.Suspense fallback={ <Rows title="Latest Blocks"/> }>
+                { leftWidget }
+              </React.Suspense>
+            </GridItem>
+            <GridItem minW={ 0 }>
+              <React.Suspense fallback={ <Rows title="Latest Transactions"/> }>
+                <Transactions/>
+              </React.Suspense>
+            </GridItem>
+          </Grid>
           { showRest && (
             <>
-              <Stats/>
-              <Grid
-                data-label="home-lists"
-                mt={ 6 }
-                templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }}
-                gap={ 4 }
-                alignItems="start"
-              >
-                <GridItem minW={ 0 }>
-                  { leftWidget }
-                </GridItem>
-                <GridItem minW={ 0 }>
-                  <Transactions/>
-                </GridItem>
-              </Grid>
               <TickerStrip/>
               <MarketCharts/>
-              <PromotionalBanners/>
+              { config.UI.homepage.highlights && <PromotionalBanners/> }
             </>
           ) }
         </Box>

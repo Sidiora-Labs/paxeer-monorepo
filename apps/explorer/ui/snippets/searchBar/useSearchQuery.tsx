@@ -106,19 +106,25 @@ export function useSearchAssistant({ searchTerm, debouncedSearchTerm, query, zet
   const [ error, setError ] = React.useState<{ question: string; message: string }>();
   const [ pending, setPending ] = React.useState(false);
   const requestRef = React.useRef<AbortController | undefined>(undefined);
+  const hasAsked = React.useRef(false);
 
   React.useEffect(() => {
-    requestRef.current?.abort();
-    requestRef.current = undefined;
-    setPending(false);
-    setResult(undefined);
-    setError(undefined);
+    // A burst of queued input can otherwise schedule another render after
+    // every controlled edit, even when there is no assistant state to clear.
+    if (hasAsked.current) {
+      hasAsked.current = false;
+      requestRef.current = undefined;
+      setPending(false);
+      setResult(undefined);
+      setError(undefined);
+    }
     return () => requestRef.current?.abort();
   }, [ question, enabled ]);
 
   const ask = React.useCallback(async() => {
     if (!canAsk || requestRef.current) return;
     const controller = new AbortController();
+    hasAsked.current = true;
     requestRef.current = controller;
     setPending(true);
     setResult(undefined);

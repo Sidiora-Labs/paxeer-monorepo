@@ -54,7 +54,10 @@ function Search({ home }: { home: boolean }) {
   const capture = React.useCallback((input: HTMLInputElement | null) => {
     if (!input || !draft) return;
     const updateDraft = () => {
-      if (input.value || document.activeElement === input) draft.current = { value: input.value, focused: document.activeElement === input };
+      const focused = document.activeElement === input;
+      if (input.value || focused) {
+        draft.current = { value: input.value, focused, start: input.selectionStart, end: input.selectionEnd };
+      }
     };
     // The native form works before hydration. Keep unfinished searches across the handoff.
     updateDraft();

@@ -1,20 +1,22 @@
+import dynamic from 'next/dynamic';
 import React from 'react';
 
 import config from 'configs/app';
 import { layerLabels } from 'lib/rollups/utils';
 import { SocketProvider } from 'lib/socket/context';
 import AdaptiveTabs from 'toolkit/components/AdaptiveTabs/AdaptiveTabs';
-import LatestOptimisticDeposits from 'ui/home/latestDeposits/LatestOptimisticDeposits';
 import LatestTxs from 'ui/home/LatestTxs';
-import LatestWatchlistTxs from 'ui/home/LatestWatchlistTxs';
-import LatestZetaChainCCTXs from 'ui/home/latestZetaChainCCTX/LatestZetaChainCCTXs';
 import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
 import useAuth from 'ui/snippets/auth/useIsAuth';
 
 import { useHomeRpcDataContext } from './fallbacks/rpcDataContext';
 import HomeTableSection from './HomeTableSection';
-import LatestCrossChainTxs from './latestCrossChainTxs/LatestCrossChainTxs';
-import LatestArbitrumDeposits from './latestDeposits/LatestArbitrumDeposits';
+
+const LatestOptimisticDeposits = dynamic(() => import('ui/home/latestDeposits/LatestOptimisticDeposits'));
+const LatestWatchlistTxs = dynamic(() => import('ui/home/LatestWatchlistTxs'));
+const LatestZetaChainCCTXs = dynamic(() => import('ui/home/latestZetaChainCCTX/LatestZetaChainCCTXs'));
+const LatestCrossChainTxs = dynamic(() => import('./latestCrossChainTxs/LatestCrossChainTxs'));
+const LatestArbitrumDeposits = dynamic(() => import('./latestDeposits/LatestArbitrumDeposits'));
 
 const rollupFeature = config.features.rollup;
 const zetachainFeature = config.features.zetachain;
