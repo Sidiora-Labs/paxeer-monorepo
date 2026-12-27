@@ -768,7 +768,7 @@ func projectSpotTokens(ctx context.Context, tx *sql.Tx, table string, f decode.F
 	return nil
 }
 
-const marginSQL = `WITH RECURSIVE anchors AS (
+const marginSQL = `WITH anchors AS (
     SELECT block, tx_index, log_index, sub, new_balance::numeric AS balance
     FROM perps.collateral_events WHERE account = $1 AND block <= $3 AND kind IN ('deposited', 'withdrawn')
     UNION ALL
@@ -777,8 +777,18 @@ const marginSQL = `WITH RECURSIVE anchors AS (
     UNION ALL
     SELECT block, tx_index, log_index, sub, new_collateral_amount::numeric
     FROM perps.funding_payments WHERE account = $1 AND block <= $3
-), base AS (
+), snapshot AS (
     SELECT * FROM anchors ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1
+), base AS (
+    SELECT *, balance * 1000000000000::numeric AS usd FROM snapshot
+    UNION ALL
+    -- The getter supplies a share per position, before the triggering block.
+    -- Only fall back to those shares when no full account snapshot exists.
+    SELECT min(block), -1, -1, -1, sum(collateral_amount), sum(collateral_usd)
+    FROM perps.projection_seeds
+    WHERE NOT EXISTS (SELECT 1 FROM snapshot)
+      AND kind = 'position' AND account = $1 AND collateral_token = $2 AND block <= $3
+    HAVING count(*) > 0
 ), changes AS (
     SELECT block, tx_index, log_index, sub,
         CASE kind WHEN 'transferred_in' THEN amount::numeric ELSE -amount END AS delta
@@ -799,29 +809,35 @@ const marginSQL = `WITH RECURSIVE anchors AS (
     ) p ON true
     WHERE t.account = $1 AND t.block <= $3 AND t.gross_pnl <> 0
 ), later AS (
-    SELECT delta, row_number() OVER (ORDER BY block, tx_index, log_index, sub) AS n FROM changes c
+    SELECT delta, sum(delta) OVER (ORDER BY block, tx_index, log_index, sub ROWS UNBOUNDED PRECEDING) AS running
+    FROM changes c
     WHERE NOT EXISTS (SELECT 1 FROM base)
        OR (c.block, c.tx_index, c.log_index, c.sub) > (SELECT block, tx_index, log_index, sub FROM base)
-), folded(n, balance) AS (
-    SELECT 0::bigint, coalesce((SELECT balance FROM base), 0::numeric)
-    UNION ALL
-    SELECT l.n, greatest(f.balance + l.delta, 0::numeric) FROM folded f JOIN later l ON l.n = f.n + 1
+), totals AS (
+    -- Clamping after every change forgives exactly the largest shortfall.
+    -- Compute it once instead of rescanning the events for every delta.
+    SELECT coalesce(sum(delta), 0) AS net, greatest(-min(running), 0) AS required
+    FROM later
+), final AS (
+    -- The getter's USD share need not round-trip through whole USDL units.
+    SELECT greatest(b.balance, t.required) + t.net AS balance,
+        greatest(b.usd, t.required * 1000000000000::numeric) + t.net * 1000000000000::numeric AS usd
+    FROM totals t LEFT JOIN base b ON true
+), shares AS (
+    SELECT p.position_id, div(f.usd * p.size_usd, nullif(sum(p.size_usd) OVER (), 0)) AS usd,
+        div(f.balance * p.size_usd, nullif(sum(p.size_usd) OVER (), 0)) AS amount
+    FROM perps.positions_current p CROSS JOIN final f
+    WHERE p.account = $1 AND p.collateral_token = $2 AND p.status = 'open'
+), positions AS (
+    UPDATE perps.positions_current p SET collateral_usd = s.usd, collateral_amount = s.amount
+    FROM shares s WHERE p.position_id = s.position_id
 )
 INSERT INTO perps.account_margin (account, token, balance, locked, margin_mode, updated_block)
-SELECT $1, $2, (SELECT balance FROM folded ORDER BY n DESC LIMIT 1),
+SELECT $1, $2, (SELECT balance FROM final),
     coalesce((SELECT sum(div(p.size_usd * 1000000000000000000::numeric + p.leverage * 1000000000000::numeric - 1,
         p.leverage * 1000000000000::numeric))
         FROM perps.positions_current p WHERE p.account = $1 AND p.status = 'open'), 0), 0, $3
 ON CONFLICT (account, token) DO UPDATE SET balance = EXCLUDED.balance, locked = EXCLUDED.locked, updated_block = EXCLUDED.updated_block`
-
-const positionAccountMarginSQL = `WITH shares AS (
-    SELECT p.position_id, div(m.balance * 1000000000000::numeric * p.size_usd,
-        nullif(sum(p.size_usd) OVER (), 0)) AS usd
-    FROM perps.positions_current p JOIN perps.account_margin m ON m.account = p.account AND m.token = p.collateral_token
-    WHERE p.account = $1 AND p.status = 'open'
-)
-UPDATE perps.positions_current p SET collateral_usd = s.usd, collateral_amount = div(s.usd, 1000000000000::numeric)
-FROM shares s WHERE p.position_id = s.position_id`
 
 // projectMargin folds account collateral snapshots and later transfers, fees
 // and settled PnL. Funding snapshots already include the applied funding.
@@ -833,13 +849,7 @@ func projectMargin(ctx context.Context, tx *sql.Tx, account common.Address, bloc
 	if err != nil {
 		return err
 	}
-	if err := exec1(ctx, tx, "margin "+account.Hex(), marginSQL, account.Bytes(), USDL.Bytes(), b); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, positionAccountMarginSQL, account.Bytes()); err != nil {
-		return fmt.Errorf("store: position account margin: %w", err)
-	}
-	return nil
+	return exec1(ctx, tx, "margin "+account.Hex(), marginSQL, account.Bytes(), USDL.Bytes(), b)
 }
 
 const statsSQL = `WITH s AS (SELECT count(*) AS n, COALESCE(sum(size_usd), 0) AS vol FROM perps.trade_settlements WHERE account = $1),
@@ -886,8 +896,8 @@ const marketStatsSQL = `INSERT INTO perps.market_stats_rolling (market_id, volum
     open_interest_long, open_interest_short, high_24h, low_24h, open_24h, last_price, updated_block)
 SELECT $1,
     COALESCE((SELECT sum(size_usd) FROM perps.fills WHERE market_id = $1 AND block_time > $2::timestamptz - interval '24 hours'), 0),
-    COALESCE((SELECT sum(size_usd) FROM perps.fills WHERE market_id = $1 AND block_time > $2::timestamptz - interval '7 days'), 0),
-    COALESCE((SELECT sum(size_usd) FROM perps.fills WHERE market_id = $1 AND block_time > $2::timestamptz - interval '30 days'), 0),
+    COALESCE((SELECT sum(size_usd) FROM perps.fills WHERE market_id = $1 AND block_time > $2::timestamptz - interval '168 hours'), 0),
+    COALESCE((SELECT sum(size_usd) FROM perps.fills WHERE market_id = $1 AND block_time > $2::timestamptz - interval '720 hours'), 0),
     (SELECT count(*) FROM perps.fills WHERE market_id = $1),
     COALESCE(oi.long_oi, 0), COALESCE(oi.short_oi, 0),
     (SELECT max(price) FROM perps.fills WHERE market_id = $1 AND block_time > $2::timestamptz - interval '24 hours'),
