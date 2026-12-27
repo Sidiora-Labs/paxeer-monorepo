@@ -58,10 +58,7 @@ defmodule Explorer.Repair.DocumentedNativeRoutesTest do
     {"/v2/paxeer-x/archive/receipts/:id", PaxeerX.ArchiveController, :receipt}
   ]
 
-  setup_all do
-    {:ok, _} = Application.ensure_all_started(:block_scout_web)
-    :ok
-  end
+  setup {Backend.TestSuite, :start_web_for_explorer}
 
   setup do
     body = fixture("paxeer_x/price_feed/block_txs.json")

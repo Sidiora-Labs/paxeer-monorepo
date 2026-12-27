@@ -55,10 +55,7 @@ defmodule Explorer.Repair.ArchiveAndNativeApiContractsTest do
     {"/v2/transactions/:transaction_hash_param/signature", PaxeerX.TransactionSignatureController, :signature}
   ]
 
-  setup_all do
-    {:ok, _} = Application.ensure_all_started(:block_scout_web)
-    :ok
-  end
+  setup {Backend.TestSuite, :start_web_for_explorer}
 
   test "documented archive and live routes dispatch to the production controllers" do
     controllers = MapSet.new(@routes, &elem(&1, 1))

@@ -10,10 +10,7 @@ defmodule Explorer.Repair.AdvancedFilterPaginationTest do
   @endpoint BlockScoutWeb.Endpoint
   @blocks Path.expand("../../../ethereum_jsonrpc/test/support/fixture/paxeer_x/consecutive_blocks.json", __DIR__)
 
-  setup_all do
-    {:ok, _} = Application.ensure_all_started(:block_scout_web)
-    :ok
-  end
+  setup {Backend.TestSuite, :start_web_for_explorer}
 
   setup do
     recorded =

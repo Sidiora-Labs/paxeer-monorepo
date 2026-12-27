@@ -48,10 +48,7 @@ defmodule Explorer.Repair.NativeEvidenceAndFeedDeliveryTest do
 
   @endpoint BlockScoutWeb.Endpoint
 
-  setup_all do
-    {:ok, _} = Application.ensure_all_started(:block_scout_web)
-    :ok
-  end
+  setup {Backend.TestSuite, :start_web_for_explorer}
 
   setup do
     previous = Application.fetch_env(:explorer, SequencerReceipt)
@@ -148,6 +145,7 @@ defmodule Explorer.Repair.NativeEvidenceAndFeedDeliveryTest do
     on_exit(fn -> Feed.restore_env(:explorer, AverageBlockTime, previous) end)
     Application.put_env(:explorer, AverageBlockTime, enabled: true, cache_period: 1_800_000)
     start_supervised!(AverageBlockTime)
+    start_supervised!(BlockScoutWeb.RealtimeEventHandlers.Main)
     assert is_pid(Process.whereis(BlockScoutWeb.RealtimeEventHandlers.Main))
 
     for topic <- ["paxeer_x_feed:new_update", "paxeer_x_feed:market:0"] do

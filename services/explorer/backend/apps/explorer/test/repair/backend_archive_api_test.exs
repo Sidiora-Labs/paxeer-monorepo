@@ -40,10 +40,7 @@ defmodule Explorer.Repair.BackendArchiveApiTest do
   @readme Path.expand("../../../../README.md", __DIR__)
   @fixtures Path.expand("../support/fixture/paxeer_x/price_feed", __DIR__)
 
-  setup_all do
-    {:ok, _} = Application.ensure_all_started(:block_scout_web)
-    :ok
-  end
+  setup {Backend.TestSuite, :start_web_for_explorer}
 
   setup do
     :ok = Sandbox.mode(Repo, {:shared, self()})

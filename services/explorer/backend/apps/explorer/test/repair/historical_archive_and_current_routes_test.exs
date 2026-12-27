@@ -48,17 +48,7 @@ defmodule Explorer.Repair.HistoricalArchiveAndCurrentRoutesTest do
     {"/v2/paxeer-x/feed/updates/:hash", PaxeerX.FeedController, :update}
   ]
 
-  setup do
-    {:ok, _} = Application.ensure_all_started(:block_scout_web)
-
-    # Start with the shared sandbox available. The metrics server handles its
-    # initial message and joins its query tasks before answering this call.
-    if pid = Process.whereis(Indexer.Prometheus.Metrics) do
-      :sys.get_state(pid, :infinity)
-    end
-
-    :ok
-  end
+  setup {Backend.TestSuite, :start_web_for_explorer}
 
   test "022: documented archive and current routes match the router" do
     controllers = Enum.map(@routes, &elem(&1, 1))

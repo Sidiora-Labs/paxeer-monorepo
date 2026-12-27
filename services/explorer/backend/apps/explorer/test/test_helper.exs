@@ -9,6 +9,7 @@ File.mkdir_p!(junit_folder)
 # Counter `test --no-start`.  `--no-start` is needed for `:indexer` compatibility
 {:ok, _} = Application.ensure_all_started(:explorer)
 Backend.TestSuite.stop_background_pollers()
+Backend.TestSuite.stop_web_workers()
 
 ExUnit.configure(formatters: [JUnitFormatter, ExUnit.CLIFormatter])
 ExUnit.start()

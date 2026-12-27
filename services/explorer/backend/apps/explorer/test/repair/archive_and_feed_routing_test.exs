@@ -50,10 +50,7 @@ defmodule Explorer.Repair.ArchiveAndFeedRoutingTest do
     {"/v2/paxeer-x/feed/updates/:hash", PaxeerX.FeedController, :update}
   ]
 
-  setup_all do
-    {:ok, _} = Application.ensure_all_started(:block_scout_web)
-    :ok
-  end
+  setup {Backend.TestSuite, :start_web_for_explorer}
 
   test "documented archive and feed routes dispatch to the production controllers" do
     registered = Phoenix.Router.routes(BlockScoutWeb.Routers.ApiRouter)
