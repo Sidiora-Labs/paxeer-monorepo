@@ -48,6 +48,7 @@ var (
 type VersionedChangesets struct {
 	Version    int64
 	Changesets []*proto.NamedChangeSet
+	Done       chan struct{}
 }
 
 type Database struct {
@@ -269,25 +270,26 @@ func (db *Database) applyChangesetSync(version int64, changeset []*proto.NamedCh
 }
 
 func (db *Database) ApplyChangesetAsync(version int64, changesets []*proto.NamedChangeSet) error {
+	return db.ApplyChangesetWithWAL(proto.ChangelogEntry{Version: version, Changesets: changesets}, changesets, true)
+}
+
+// ApplyChangesetWithWAL logs the recovery record before publishing the local
+// batch. In split history the record includes both stores' changes.
+func (db *Database) ApplyChangesetWithWAL(entry proto.ChangelogEntry, changesets []*proto.NamedChangeSet, async bool) (_err error) {
 	// Serialize WAL append and publication with other callers and shutdown.
 	db.writeMu.Lock()
 	defer db.writeMu.Unlock()
 	if db.closed {
 		return fmt.Errorf("rocksdb: database is closed")
 	}
-	// Write to WAL
 	if db.streamHandler != nil {
-		entry := proto.ChangelogEntry{
-			Version: version,
-		}
-		entry.Changesets = changesets
-		entry.Upgrades = nil
-		err := db.streamHandler.Write(entry)
-		if err != nil {
+		if err := db.streamHandler.Write(entry); err != nil {
 			return err
 		}
 	}
-	if db.pendingChanges == nil {
+	version := entry.Version
+	if !async || db.pendingChanges == nil {
+		db.waitForPendingWrites()
 		return db.applyChangesetSync(version, changesets)
 	}
 	db.pendingChanges <- VersionedChangesets{
@@ -297,9 +299,29 @@ func (db *Database) ApplyChangesetAsync(version int64, changesets []*proto.Named
 	return nil
 }
 
+func (db *Database) WaitForPendingWrites() {
+	db.writeMu.Lock()
+	defer db.writeMu.Unlock()
+	if !db.closed {
+		db.waitForPendingWrites()
+	}
+}
+
+func (db *Database) waitForPendingWrites() {
+	if db.pendingChanges != nil {
+		done := make(chan struct{})
+		db.pendingChanges <- VersionedChangesets{Done: done}
+		<-done
+	}
+}
+
 func (db *Database) writeAsyncInBackground() {
 	defer db.asyncWriteWG.Done()
 	for nextChange := range db.pendingChanges {
+		if nextChange.Done != nil {
+			close(nextChange.Done)
+			continue
+		}
 		if err := db.applyChangesetSync(nextChange.Version, nextChange.Changesets); err != nil {
 			panic(err)
 		}

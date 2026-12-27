@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 
 	dbm "github.com/tendermint/tm-db"
@@ -28,11 +29,18 @@ var logger = paxlog.NewLogger("db", "state-db", "ss", "composite")
 // Compile-time check.
 var _ types.StateStore = (*CompositeStateStore)(nil)
 
+type splitBlockWriter interface {
+	ApplyChangesetWithWAL(entry proto.ChangelogEntry, local []*proto.NamedChangeSet, async bool) error
+}
+
 // CompositeStateStore routes operations between Cosmos_SS and EVM_SS.
 // Both are db_engine.StateStore; the composite itself also implements db_engine.StateStore.
 type CompositeStateStore struct {
 	cosmosStore    types.StateStore // CosmosStateStore wrapping MVCC DB
 	evmStore       types.StateStore // EVMStateStore wrapping sub MVCC DBs (nil if disabled)
+	splitWriter    splitBlockWriter
+	splitMu        sync.Mutex
+	splitStarted   bool
 	pruningManager *pruning.Manager
 	config         config.StateStoreConfig
 	closeOnce      sync.Once
@@ -62,6 +70,12 @@ func NewCompositeStateStore(
 	}
 
 	if ssConfig.EVMSplit {
+		writer, ok := mvccDB.(splitBlockWriter)
+		if !ok {
+			_ = cosmosStore.Close()
+			return nil, fmt.Errorf("backend %q cannot log full split blocks", ssConfig.Backend)
+		}
+		cs.splitWriter = writer
 		evmDir := ssConfig.EVMDBDirectory
 		if evmDir == "" {
 			evmDir = utils.GetEVMStateStorePath(homeDir, ssConfig.Backend)
@@ -139,12 +153,14 @@ func validateEVMSSDirectory(cosmosStore types.StateStore, evmDir string) error {
 	return nil
 }
 
-// validateEVMSSPreRecovery rejects an opened-but-empty EVM SS against a populated Cosmos SS.
+// An imported snapshot cannot be reconstructed from post-sync changes.
+// Without a snapshot, recovery can rebuild an empty EVM store only from a
+// complete log from genesis. Directory checks still apply.
 func (s *CompositeStateStore) validateEVMSSPreRecovery() error {
 	if s.evmStore == nil {
 		return nil
 	}
-	if ssHasData(s.cosmosStore) && !ssHasData(s.evmStore) {
+	if s.cosmosStore.GetEarliestVersion() > 0 && !ssHasData(s.evmStore) {
 		return fmt.Errorf("EVM SS is empty but Cosmos SS already has history; state sync before enabling evm-ss-split, or set evm-ss-split=false")
 	}
 	return nil
@@ -297,37 +313,73 @@ func (s *CompositeStateStore) ApplyChangesetSync(version int64, changesets []*pr
 		return s.cosmosStore.ApplyChangesetSync(version, changesets)
 	}
 
-	evmChangesets := filterEVMChangesets(changesets)
-	cosmosChangesets := stripEVMFromChangesets(changesets)
-
-	if err := s.cosmosStore.ApplyChangesetSync(version, cosmosChangesets); err != nil {
-		return fmt.Errorf("cosmos store failed: %w", err)
-	}
-	if len(evmChangesets) > 0 {
-		if err := s.evmStore.ApplyChangesetSync(version, evmChangesets); err != nil {
-			return fmt.Errorf("evm store failed: %w", err)
-		}
-	}
-	return nil
+	return s.applySplitBlock(version, changesets, false)
 }
 
 func (s *CompositeStateStore) ApplyChangesetAsync(version int64, changesets []*proto.NamedChangeSet) error {
 	if s.evmStore == nil {
 		return s.cosmosStore.ApplyChangesetAsync(version, changesets)
 	}
+	return s.applySplitBlock(version, changesets, true)
+}
 
+func (s *CompositeStateStore) applySplitBlock(version int64, changesets []*proto.NamedChangeSet, async bool) error {
+	s.splitMu.Lock()
+	defer s.splitMu.Unlock()
+
+	// Recovery reads the Cosmos WAL. Log both sides before either can
+	// advance, but only apply the non-EVM keys to the Cosmos database.
+	entry := proto.ChangelogEntry{Version: version, Changesets: splitLogChangesets(changesets)}
 	evmChangesets := filterEVMChangesets(changesets)
-	cosmosChangesets := stripEVMFromChangesets(changesets)
-
-	if err := s.cosmosStore.ApplyChangesetAsync(version, cosmosChangesets); err != nil {
+	if len(evmChangesets) == 0 {
+		// An explicit empty set distinguishes no EVM changes from legacy
+		// records that dropped the EVM side of a mixed block.
+		entry.Changesets = append(slices.Clip(entry.Changesets), &proto.NamedChangeSet{Name: evm.EVMStoreKey})
+	}
+	// Record creation of the split EVM store at a non-one initial height.
+	// A queued first block can still leave both heads at zero, so only
+	// the first dispatch after open may mark a new history.
+	if !s.splitStarted && version > 1 && !ssHasData(s.cosmosStore) && !ssHasData(s.evmStore) {
+		entry.Upgrades = []*proto.TreeNameUpgrade{{Name: evm.EVMStoreKey}}
+	}
+	s.splitStarted = true
+	if err := s.splitWriter.ApplyChangesetWithWAL(entry, stripEVMFromChangesets(changesets), async); err != nil {
 		return fmt.Errorf("cosmos store failed: %w", err)
 	}
-	if len(evmChangesets) > 0 {
-		if err := s.evmStore.ApplyChangesetAsync(version, evmChangesets); err != nil {
-			return fmt.Errorf("evm store async enqueue failed: %w", err)
-		}
+	apply := s.evmStore.ApplyChangesetSync
+	if async {
+		apply = s.evmStore.ApplyChangesetAsync
+	}
+	if err := apply(version, evmChangesets); err != nil {
+		return fmt.Errorf("evm store failed: %w", err)
 	}
 	return nil
+}
+
+// MVCC treats a nil value as deletion even when the caller omitted the
+// flag. Encode that distinction without mutating the caller's batches.
+func splitLogChangesets(sets []*proto.NamedChangeSet) []*proto.NamedChangeSet {
+	var record []*proto.NamedChangeSet
+	for i, cs := range sets {
+		for j, pair := range cs.Changeset.Pairs {
+			if pair.Value != nil || pair.Delete {
+				continue
+			}
+			if record == nil {
+				record = slices.Clone(sets)
+			}
+			if record[i] == cs {
+				clone := *cs
+				clone.Changeset.Pairs = slices.Clone(cs.Changeset.Pairs)
+				record[i] = &clone
+			}
+			record[i].Changeset.Pairs[j] = &proto.KVPair{Key: pair.Key, Delete: true}
+		}
+	}
+	if record == nil {
+		return sets
+	}
+	return record
 }
 
 func filterEVMChangesets(changesets []*proto.NamedChangeSet) []*proto.NamedChangeSet {
@@ -570,10 +622,31 @@ func RecoverCompositeStateStore(
 	)
 
 	err := ReplayWAL(changelogPath, startVersion, -1, func(entry proto.ChangelogEntry) error {
-		// A fresh database can start at a chain's non-one initial height. Once
-		// history exists, every following version is required, even empty blocks.
-		if evmSplit && (recoveredVersion > 0 || targetVersion > 0) && entry.Version != recoveredVersion+1 {
-			return fmt.Errorf("incomplete split SS WAL: expected version %d, got %d; state sync the split SS DBs", recoveredVersion+1, entry.Version)
+		if evmSplit {
+			// A first block above height one can reach only one store before
+			// a crash. Require its creation record to rule out a lost prefix.
+			created := len(entry.Upgrades) == 1 && entry.Upgrades[0] != nil &&
+				*entry.Upgrades[0] == (proto.TreeNameUpgrade{Name: evm.EVMStoreKey})
+			initial := recoveredVersion == 0 && (targetVersion == 0 || (created && entry.Version <= targetVersion))
+			if !initial && entry.Version != recoveredVersion+1 {
+				return fmt.Errorf("incomplete split SS WAL: expected version %d, got %d; state sync the split SS DBs", recoveredVersion+1, entry.Version)
+			}
+			// Protobuf omits zero-length values. Preserve empty puts on replay:
+			// the MVCC writer interprets nil as a tombstone.
+			for _, cs := range entry.Changesets {
+				for _, pair := range cs.Changeset.Pairs {
+					if pair.Value == nil && !pair.Delete {
+						pair.Value = []byte{}
+					}
+				}
+			}
+		}
+		var evmChangesets []*proto.NamedChangeSet
+		if evmSplit && entry.Version > evmVersion {
+			evmChangesets = filterEVMChangesets(entry.Changesets)
+			if len(evmChangesets) == 0 {
+				return fmt.Errorf("incomplete split SS WAL: unknown EVM changes at version %d; state sync the split SS DBs", entry.Version)
+			}
 		}
 		if compositeStore.cosmosStore != nil && entry.Version > cosmosVersion {
 			changesets := entry.Changesets
@@ -588,15 +661,9 @@ func RecoverCompositeStateStore(
 			}
 		}
 
-		if compositeStore.evmStore != nil && entry.Version > evmVersion {
-			evmChangesets := filterEVMChangesets(entry.Changesets)
-			if len(evmChangesets) > 0 {
-				if err := compositeStore.evmStore.ApplyChangesetSync(entry.Version, evmChangesets); err != nil {
-					return fmt.Errorf("failed to apply EVM changeset at version %d: %w", entry.Version, err)
-				}
-			}
-			if err := compositeStore.evmStore.SetLatestVersion(entry.Version); err != nil {
-				return fmt.Errorf("failed to set EVM version %d: %w", entry.Version, err)
+		if len(evmChangesets) > 0 {
+			if err := compositeStore.evmStore.ApplyChangesetSync(entry.Version, evmChangesets); err != nil {
+				return fmt.Errorf("failed to apply EVM changeset at version %d: %w", entry.Version, err)
 			}
 		}
 
