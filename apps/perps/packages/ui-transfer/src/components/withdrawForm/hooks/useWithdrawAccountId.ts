@@ -1,3 +1,4 @@
+import { assertAvailable } from "@paxeer-network/paxeer-backend/region";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useConfig,
@@ -51,6 +52,7 @@ export function useWithdrawAccountId(options: InternalWithdrawOptions) {
     if (submitting || !toAccountId) {
       return;
     }
+    assertAvailable("deposit");
     setLoading(true);
 
     transfer({

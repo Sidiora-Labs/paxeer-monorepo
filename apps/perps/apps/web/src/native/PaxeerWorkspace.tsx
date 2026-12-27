@@ -1,4 +1,5 @@
 "use client";
+import { Attribution } from "../legal/RegionNotice";
 import React, {
   memo,
   useState,
@@ -336,6 +337,7 @@ function NativePages() {
             <Link href="/cookies" className="hover:oui-text-base-contrast">
               Cookie Settings
             </Link>
+            <Attribution />
           </nav>
         </>
       ),

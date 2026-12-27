@@ -1,3 +1,5 @@
+import { assertAvailable, contractAction } from "../../region";
+import { writeContract } from "./regionWrite";
 import type { Address } from "viem";
 
 import {
@@ -34,7 +36,6 @@ import { getAllowance } from "./useAccount";
 import {
   actionReadContract,
   readContract,
-  writeContract,
   waitForTx,
   type WaitForTxResult,
 } from "./useContract";
@@ -57,6 +58,7 @@ export function perpsAllowanceSource(): AllowanceSource {
 
 /** Send each step of a plan in order and wait for its receipt; returns the receipt of the last call. */
 export async function sendPlan(plan: WritePlan): Promise<WaitForTxResult> {
+  for (const step of plan) assertAvailable(contractAction(step));
   let receipt: WaitForTxResult | undefined;
   for (const step of plan) {
     const hash =

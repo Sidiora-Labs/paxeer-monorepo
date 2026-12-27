@@ -1,3 +1,4 @@
+import { assertAvailable } from "@paxeer-network/paxeer-backend/region";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pick } from "ramda";
 import { utils } from "@paxeer-network/core";
@@ -85,7 +86,8 @@ export const useSwap = (): any => {
       };
 
       try {
-        const result = await account.walletAdapter.sendTransaction(
+        assertAvailable("swap");
+      const result = await account.walletAdapter.sendTransaction(
           woofiDexDepositorAdress,
           "swap",
           txPayload,

@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import {
   useMarketPause,
   canReduceAtLimit,
@@ -7,6 +8,7 @@ import { cn, ThrottledButton } from "@paxeer-network/ui";
 import type { OrderEntrySubmitSectionProps } from "./orderEntry.injectabled";
 
 export function OrderEntrySubmitButton(props: OrderEntrySubmitSectionProps) {
+  const { regionBlocked, regionReason } = useRegionBlock(props.reduceOnly ? "reduce" : "open");
   const pause = useMarketPause(props.assetInfo.symbol);
   const blocked =
     !!pause &&
@@ -31,9 +33,9 @@ export function OrderEntrySubmitButton(props: OrderEntrySubmitSectionProps) {
       )}
       onClick={props.onSubmit}
       loading={props.isMutating}
-      disabled={!props.canTrade || blocked}
+      disabled={!props.canTrade || blocked || regionBlocked}
     >
-      {props.buttonLabel}
+      {regionBlocked ? regionReason : props.buttonLabel}
     </ThrottledButton>
   );
 }

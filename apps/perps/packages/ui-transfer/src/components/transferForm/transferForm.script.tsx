@@ -1,3 +1,4 @@
+import { assertAvailable } from "@paxeer-network/paxeer-backend/region";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   SubAccount,
@@ -123,6 +124,7 @@ export const useTransferFormScript = (options: TransferFormScriptOptions) => {
 
     if (submitting || !toAccount) return;
 
+    assertAvailable("deposit");
     transfer(token.symbol!, {
       account_id: toAccount.id,
       amount: new Decimal(quantity).toNumber(),

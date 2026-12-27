@@ -10,6 +10,7 @@ import {
   toNativeSymbol,
 } from "./nativeMetadata";
 import { getNativeSnapshot, updateNativeSnapshot } from "./runtime";
+import { assertAvailable } from "./region";
 import {
   executeNativeOrder,
   cancelNativeOrder,
@@ -487,6 +488,8 @@ export async function nativeRequest(
       const orders = body.orders ?? body;
       const result: Awaited<ReturnType<typeof executeNativeOrder>>[] = [];
       if (!Array.isArray(orders)) throw new Error("Orders must be a list.");
+      for (const order of orders)
+        assertAvailable(order?.reduce_only === true ? "reduce" : "open");
       for (const [index, order] of orders.entries()) {
         try {
           result.push(await executeNativeOrder(order));

@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { forwardRef, SVGProps, useMemo } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -31,6 +32,7 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
   const { order, symbolInfo, dataSource, national, askAndBid, totalQuantity } =
     props;
   const { base, quote, base_dp, quote_dp } = symbolInfo;
+  const { regionBlocked, regionReason } = useRegionBlock(order.reduce_only ? "reduce" : "open");
   const { t } = useTranslation();
 
   const onCancel = () => {
@@ -222,9 +224,10 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
               ? "!oui-bg-trade-profit !oui-text-trade-profit-contrast hover:!oui-bg-trade-profit/80 active:!oui-bg-trade-profit/70"
               : "!oui-bg-trade-loss !oui-text-trade-loss-contrast hover:!oui-bg-trade-loss/80 active:!oui-bg-trade-loss/70",
           )}
+          disabled={regionBlocked}
           onClick={onConfirm}
         >
-          {t("common.confirm")}
+          {regionBlocked ? regionReason : t("common.confirm")}
         </Button>
       </Grid>
     </div>

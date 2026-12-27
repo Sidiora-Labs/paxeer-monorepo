@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { useMarketPause } from "@paxeer-network/paxeer-backend/marketPause";
 import { useTranslation } from "@paxeer-network/i18n";
 import {
@@ -14,6 +15,8 @@ export const ReversePositionButton = (props: { position: any }) => {
   const { isMobile } = useScreen();
   const { t } = useTranslation();
 
+  const { regionBlocked, regionReason } = useRegionBlock("open");
+  if (regionBlocked) return <button disabled className="oui-text-xs oui-opacity-60">{regionReason}</button>;
   return (
     <Button
       disabled={!!pause}

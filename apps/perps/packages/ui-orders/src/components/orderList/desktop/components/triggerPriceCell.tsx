@@ -110,6 +110,7 @@ export const TriggerPriceCell = (props: {
       onOpenChange={setOpen}
       content={
         <ConfirmContent
+          reduceOnly={order.reduce_only}
           type={EditType.triggerPrice}
           base={base}
           value={value}

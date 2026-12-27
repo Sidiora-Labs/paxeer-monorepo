@@ -1,4 +1,5 @@
 import { BrandMark } from "@paxeer-network/ui/icon/paxeer-network";
+import { Attribution } from "../legal/RegionNotice";
 import Link from "next/link";
 import { PageMetadata } from "../PageMetadata";
 
@@ -14,6 +15,7 @@ export default function NotFound() {
       <Link className="oui-text-link oui-underline" href="/trade">
         Go to trade
       </Link>
+      <Attribution />
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { writeContract } from "./regionWrite";
 import type { Address, Hex } from "viem";
 
 import {
@@ -20,7 +21,6 @@ import {
 import {
   actionReadContract,
   readContract,
-  writeContract,
   waitForTx,
   type WaitForTxResult,
 } from "./useContract";

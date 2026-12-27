@@ -1,3 +1,5 @@
+import { assertAvailable } from "./region";
+import { writeContract } from "./hooks/perps/regionWrite";
 import { markets as marketText } from "@paxeer-network/i18n/locale/module/markets";
 import { isLimitReduction, marketPause } from "./marketPause";
 import {
@@ -65,7 +67,6 @@ import {
   getPendingTransactions,
   readContract,
   TransactionRevertedError,
-  writeContract,
   waitForTx,
 } from "./hooks/perps/useContract";
 import { nativeDeposit } from "./nativeClient";
@@ -288,6 +289,7 @@ export async function submitNativeOrder(
   order: NativeOrder & { slippage?: number },
   options?: NativeOrderSubmissionOptions,
 ) {
+  assertAvailable(order.reduce_only === true ? "reduce" : "open");
   const state = getNativeSnapshot();
   const address = getConnectedAddress();
   if (
@@ -923,6 +925,7 @@ export async function replaceNativeLimitOrder(
 
   // Probe the exact placeOrder call before cancelling. Only deterministic
   // input and market reverts are safe reasons to stop the edit here.
+  assertAvailable(attempt.plan.reduceOnly ? "reduce" : "open");
   await simulateReplacement(address, attempt);
   if (market && !existing.reduceOnly) requireTradingPrice(market.symbol);
 

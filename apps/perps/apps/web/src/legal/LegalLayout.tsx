@@ -1,4 +1,5 @@
-import React from "react";
+import { Attribution } from "../legal/RegionNotice";
+import React, { type CSSProperties } from "react";
 import Link from "next/link";
 import { ChevronLeftIcon } from "@paxeer-network/ui/icon/chevronLeft";
 
@@ -73,6 +74,7 @@ export function LegalLayout({
           >
             Cookie Policy
           </Link>
+          <Attribution />
         </div>
       </div>
       <CookieBanner />

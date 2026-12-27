@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { PauseWarning } from "@paxeer-network/ui/marketPause";
 import { useMarketPause } from "@paxeer-network/paxeer-backend/marketPause";
 import React, { useMemo } from "react";
@@ -38,6 +39,7 @@ export const ReversePositionWidget: React.FC<ReversePositionWidgetProps> = (
     },
   });
 
+  const { regionBlocked, regionReason } = useRegionBlock("open");
   const pause = useMarketPause(position.symbol);
   const actions = useMemo(() => {
     // Disable confirm button when validation error exists (highest priority)
@@ -45,7 +47,7 @@ export const ReversePositionWidget: React.FC<ReversePositionWidgetProps> = (
 
     return {
       primary: {
-        label: t("common.confirm"),
+        label: regionBlocked ? regionReason : t("common.confirm"),
         onClick: async () => {
           try {
             const result = await state.reversePosition();
@@ -64,7 +66,7 @@ export const ReversePositionWidget: React.FC<ReversePositionWidgetProps> = (
         },
         loading: state.isReversing,
         disabled:
-          !!pause ||
+          regionBlocked || !!pause ||
           state.isReversing ||
           !state.displayInfo ||
           hasValidationError,
@@ -79,7 +81,7 @@ export const ReversePositionWidget: React.FC<ReversePositionWidgetProps> = (
         },
       },
     };
-  }, [state, t, resolve, reject, hide, pause]);
+  }, [state, t, resolve, reject, hide, pause, regionBlocked, regionReason]);
 
   // Create our own SimpleDialog to handle actions
   // Note: This will be wrapped by registerSimpleDialog's SimpleDialog

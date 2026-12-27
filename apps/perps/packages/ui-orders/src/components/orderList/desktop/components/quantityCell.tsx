@@ -323,6 +323,7 @@ export const QuantityCell = (props: {
       }}
       content={
         <ConfirmContent
+          reduceOnly={order.reduce_only}
           type={EditType.quantity}
           base={base}
           value={value}

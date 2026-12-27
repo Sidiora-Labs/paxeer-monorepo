@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "next dev --turbopack -p 3000",
-    "build": "pnpm --filter @sidioralabs/chainflow-data-gateway build && PAXEER_NETWORK_BUILD_DIR=.next-production next build --turbopack",
+    "build": "pnpm --filter @sidioralabs/chainflow-data-gateway build && PAXEER_NETWORK_BUILD_DIR=.next-production next build --turbopack && node scripts/standalone.cjs",
     "start": "PAXEER_NETWORK_BUILD_DIR=.next-production next start -p 3000"
   },
   "dependencies": {

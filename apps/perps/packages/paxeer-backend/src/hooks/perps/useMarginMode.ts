@@ -1,4 +1,5 @@
 "use client";
+import { writeContract } from "./regionWrite";
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import {
@@ -9,7 +10,7 @@ import {
 import { PERPS_SPENDER } from "@paxeer-network/paxeer-backend/core/network/approvals";
 import { COLLATERAL_TOKENS } from "@paxeer-network/paxeer-backend/core/perps/config";
 import { ensureAllowance } from "@paxeer-network/paxeer-backend/hooks/spot/useSpotApprovals";
-import { readContract, writeContract, waitForTx } from "./useContract";
+import { readContract, waitForTx } from "./useContract";
 import { useSelectionRequest } from "./useSelectionRequest";
 import type {
   PositionMargin,

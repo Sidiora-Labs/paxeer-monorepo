@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import React, { useMemo } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { AccountStatusEnum, NetworkId } from "@paxeer-network/types";
@@ -60,6 +61,7 @@ export const ActionButton: React.FC<ActionButtonProps> = (props) => {
     return params[actionType];
   }, [onApprove, onDeposit, actionType, symbol, t]);
 
+  const { regionBlocked, regionReason } = useRegionBlock("deposit");
   const buttonSize = { initial: "md", lg: "lg" } as const;
 
   return (
@@ -74,10 +76,11 @@ export const ActionButton: React.FC<ActionButtonProps> = (props) => {
       >
         <Button
           fullWidth
-          disabled={disabled}
           loading={loading}
           size={buttonSize}
           {...buttonParams}
+          disabled={disabled || regionBlocked}
+          children={regionBlocked ? regionReason : buttonParams?.children}
         />
       </AuthGuard>
     </Box>

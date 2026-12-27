@@ -1,3 +1,4 @@
+import { assertAvailable, useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import React, {
   useCallback,
@@ -106,6 +107,7 @@ export interface AgentsWorkspaceProps {
 }
 export function AgentsWorkspace(props: AgentsWorkspaceProps) {
   const { client, ownerUserId, ownerAddress, readBalances } = props;
+  const { regionBlocked, regionReason } = useRegionBlock("start");
   const [inventory, setInventory] = useState<
     Load<{ agent: OwnedAgent; balances: AgentWalletBalances | null }[]>
   >({ status: "loading" });
@@ -306,12 +308,13 @@ export function AgentsWorkspace(props: AgentsWorkspaceProps) {
             size="md"
             disabled={
               !!busy ||
-              key !== null ||
+              regionBlocked || key !== null ||
               keySupported !== true ||
               !/^[A-Za-z0-9_-]{1,128}$/.test(name)
             }
             onClick={() =>
               void run("Creating agent", async () => {
+                assertAvailable("start");
                 const result = await client.create(
                   name,
                   ownerUserId,
@@ -330,7 +333,7 @@ export function AgentsWorkspace(props: AgentsWorkspaceProps) {
               })
             }
           >
-            Create agent
+            {regionBlocked ? regionReason : "Create agent"}
           </Button>
         </section>
         <section aria-labelledby="claim-agent-heading" className={stack}>
@@ -569,6 +572,7 @@ function AgentControls(
   },
 ) {
   const { client, did, revision, run, readBalances, ownerAddress } = props;
+  const { regionBlocked, regionReason } = useRegionBlock("start");
   const [detail, setDetail] = useState<Load<AgentDetail>>({
     status: "loading",
   });
@@ -646,6 +650,7 @@ function AgentControls(
       token: native ? null : COLLATERAL_TOKENS.usdl.address,
       amount: raw,
     };
+    assertAvailable(kind === "Fund" ? "deposit" : "withdraw");
     const result =
       kind === "Fund"
         ? await client.fund(did, request)
@@ -693,19 +698,20 @@ function AgentControls(
             <Button
               size="md"
               variant="outlined"
-              disabled={busy}
+              disabled={busy || (regionBlocked && detail.value.is_frozen)}
               onClick={() =>
                 void run(
                   detail.value.is_frozen
                     ? "Unfreezing agent"
                     : "Freezing agent",
                   async () => {
+                    assertAvailable(detail.value.is_frozen ? "start" : "cancel");
                     await client.freeze(did, !detail.value.is_frozen);
                   },
                 )
               }
             >
-              {detail.value.is_frozen ? "Unfreeze agent" : "Freeze agent"}
+              {detail.value.is_frozen && regionBlocked ? regionReason : detail.value.is_frozen ? "Unfreeze agent" : "Freeze agent"}
             </Button>
           </Flex>
           <section aria-labelledby="agent-fund-heading" className={stack}>
@@ -758,10 +764,10 @@ function AgentControls(
             <Flex gap={2} wrap="wrap">
               <Button
                 size="md"
-                disabled={busy || !amount || !detail.value.wallet}
+                disabled={regionBlocked || busy || !amount || !detail.value.wallet}
                 onClick={() => void run("Funding agent", () => send("Fund"))}
               >
-                Fund agent
+                {regionBlocked ? regionReason : "Fund agent"}
               </Button>
               <Button
                 size="md"

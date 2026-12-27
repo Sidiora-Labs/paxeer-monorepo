@@ -1,3 +1,4 @@
+import { writeContract } from "../perps/regionWrite";
 /* ══════════════════════════════════════════════════════════════════════
    ERC-20 allowance helpers for the spot and perpetuals precompiles.
 
@@ -23,7 +24,6 @@ import {
 } from "@paxeer-network/paxeer-backend/core/spot/addresses";
 import {
   readContract,
-  writeContract,
   waitForTx,
   type WaitForTxResult,
 } from "@paxeer-network/paxeer-backend/hooks/perps/useContract";
@@ -66,14 +66,18 @@ export async function approveExact(params: {
   token: Address;
   spender: Address;
   amount: bigint;
+  sale?: Parameters<typeof writeContract>[1];
 }): Promise<WaitForTxResult> {
   const { token, spender, amount } = params;
-  const hash = await writeContract({
-    address: token,
-    abi: erc20Abi,
-    functionName: "approve",
-    args: [spender, amount],
-  });
+  const hash = await writeContract(
+    {
+      address: token,
+      abi: erc20Abi,
+      functionName: "approve",
+      args: [spender, amount],
+    },
+    params.sale,
+  );
   return waitForTx(hash);
 }
 
@@ -101,6 +105,7 @@ export async function ensureAllowance(params: {
   owner: Address;
   spender: Address;
   amount: bigint;
+  sale?: Parameters<typeof writeContract>[1];
   native?: NativeTokens;
 }): Promise<EnsureAllowanceResult> {
   const { owner, spender, amount, native = SPOT_NATIVE_TOKENS } = params;
@@ -134,6 +139,7 @@ export async function ensureAllowance(params: {
       token: call.address,
       spender: approvedSpender,
       amount: approvedAmount,
+      sale: params.sale,
     });
   }
   return { approved: true, allowance: amount, receipt };

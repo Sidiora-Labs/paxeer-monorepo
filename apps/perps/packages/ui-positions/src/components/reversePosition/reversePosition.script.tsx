@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+import { assertAvailable } from "@paxeer-network/paxeer-backend/region";
 import {
   getOrderSlippage,
   applyOpeningSlippage,
@@ -357,6 +358,7 @@ export const useReversePositionScript = (
 
   // Reverse position logic
   const reversePosition = useCallback(async () => {
+    assertAvailable("open");
     if (!position || positionQty === 0) {
       // toast.error("No position to reverse");
       return false;

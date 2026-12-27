@@ -1,3 +1,4 @@
+import { writeContract } from "../perps/regionWrite";
 /* ══════════════════════════════════════════════════════════════════════
    Spot order pipeline on the spot precompiles.
 
@@ -59,7 +60,6 @@ import {
 
 import {
   readContract,
-  writeContract,
   waitForTx,
   type WaitForTxResult,
 } from "@paxeer-network/paxeer-backend/hooks/perps/useContract";
@@ -262,6 +262,11 @@ export async function marketSell(
         token: sellToken,
         owner: user,
         spender: SPOT_SPENDERS.market,
+        sale: {
+          functionName: "marketSell",
+          address: SPOT_SPENDERS.market,
+          args: [sellToken, stablecoin, tokenAmount],
+        },
         amount: tokenAmount,
       });
 
@@ -357,6 +362,11 @@ export async function placeLimitSell(
     token,
     owner: user,
     spender: SPOT_SPENDERS.limit,
+    sale: {
+      functionName: "placeLimitSell",
+      address: SPOT_SPENDERS.limit,
+      args: [token, stablecoin, tokenAmount],
+    },
     amount: tokenAmount,
   });
 
@@ -496,6 +506,11 @@ export async function placeStopLimitSell(
     token,
     owner: user,
     spender: SPOT_SPENDERS.stop,
+    sale: {
+      functionName: "placeStopLimitSell",
+      address: SPOT_SPENDERS.stop,
+      args: [token, stablecoin, tokenAmount],
+    },
     amount: tokenAmount,
   });
 
@@ -548,6 +563,11 @@ export async function placeStopLoss(
     token,
     owner: user,
     spender: SPOT_SPENDERS.stop,
+    sale: {
+      functionName: "placeStopLoss",
+      address: SPOT_SPENDERS.stop,
+      args: [token, stablecoin, tokenAmount],
+    },
     amount: tokenAmount,
   });
 

@@ -1,3 +1,4 @@
+import { assertAvailable } from "@paxeer-network/paxeer-backend/region";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Environment, createClient } from "@layerzerolabs/scan-client";
 import { pick } from "ramda";
@@ -158,6 +159,7 @@ export const useCrossSwap = (): any => {
         },
       );
 
+      assertAvailable("swap");
       const result = await account.walletAdapter.sendTransaction(
         crossChainRouteAddress,
         "crossSwap",

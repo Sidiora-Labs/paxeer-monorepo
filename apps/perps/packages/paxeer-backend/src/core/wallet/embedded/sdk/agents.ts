@@ -1,3 +1,4 @@
+import { assertAvailable } from "../../../../region";
 import { PaxeerWalletError } from "./types";
 
 export type AgentMode = "read_only" | "trade_only" | "full";
@@ -389,12 +390,15 @@ export class AgentOwnerClient {
     did: string,
     frozen: boolean,
   ): Promise<{ did: string; is_frozen: boolean }> {
+    assertAvailable(frozen ? "cancel" : "start");
     return this.owner("POST", this.path(did, frozen ? "/freeze" : "/unfreeze"));
   }
   fund(did: string, transfer: AgentTransfer): Promise<AgentTransferResult> {
+    assertAvailable("deposit");
     return this.owner("POST", this.path(did, "/fund"), transfer);
   }
   sweep(did: string, transfer: AgentTransfer): Promise<AgentTransferResult> {
+    assertAvailable("withdraw");
     return this.owner("POST", this.path(did, "/sweep"), transfer);
   }
   activity(did: string): Promise<{ did: string; events: AgentActivity[] }> {
@@ -406,6 +410,7 @@ export class AgentOwnerClient {
     ownerUserId: string,
     disclose: (key: AgentKeyDisclosure) => void,
   ): Promise<{ did: string; address: `0x${string}` }> {
+    assertAvailable("start");
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(label))
       throw new Error(
         "Use 1–128 letters, numbers, underscores or hyphens for the agent name",

@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { PauseWarning } from "@paxeer-network/ui/marketPause";
 import {
   useMarketPause,
@@ -58,6 +59,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   const { quote, quote_dp, base_dp } = symbolInfo;
   const { side, order_type, order_type_ext, level, symbol } = order;
   const orderMarginMode = (order as { margin_mode?: MarginMode }).margin_mode;
+  const { regionBlocked, regionReason } = useRegionBlock(order.reduce_only ? "reduce" : "open");
   const { t } = useTranslation();
   const liveMarkPrice = useMarkPriceBySymbol(symbol);
   const limitPriceWarning = getLimitPriceWarning({
@@ -435,7 +437,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
       </Button>
       <Button
         size={"lg"}
-        disabled={blocked}
+        disabled={blocked || regionBlocked}
         // Submit carries the side of the order: buy on profit, sell on loss.
         className={cn(
           "oui-confirm-btn",
@@ -449,7 +451,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
           onConfirm();
         }}
       >
-        {t("common.confirm")}
+        {regionBlocked ? regionReason : t("common.confirm")}
       </Button>
     </Grid>
   );

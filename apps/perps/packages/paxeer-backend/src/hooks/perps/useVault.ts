@@ -1,3 +1,4 @@
+import { writeContract } from "./regionWrite";
 import type { Address } from "viem";
 import { erc20Abi } from "@paxeer-network/paxeer-backend/core/perps/config";
 import {
@@ -5,7 +6,7 @@ import {
   buildGetLockedBalance,
 } from "@paxeer-network/paxeer-backend/core/perps/calls";
 import { getConnectedAddress } from "@paxeer-network/paxeer-backend/core/viem/clients";
-import { readContract, writeContract, waitForTx } from "./useContract";
+import { readContract, waitForTx } from "./useContract";
 import {
   deposit as depositAccount,
   withdraw as withdrawAccount,

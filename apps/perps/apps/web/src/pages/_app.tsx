@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { RegionNotice } from "../legal/RegionNotice";
 import App, { type AppContext, type AppProps } from "next/app";
 import {
   startConsentErrorReporting,
@@ -24,7 +25,10 @@ export default function WebApp({ Component, pageProps, origin }: AppProps & { or
   useEffect(startConsentErrorReporting, []);
   return (
     <PublicOrigin.Provider value={origin}>
-      <div>{React.createElement(Component, pageProps)}</div>
+      <div>
+        <RegionNotice page={pageProps} />
+        {React.createElement(Component, pageProps)}
+      </div>
     </PublicOrigin.Provider>
   );
 }

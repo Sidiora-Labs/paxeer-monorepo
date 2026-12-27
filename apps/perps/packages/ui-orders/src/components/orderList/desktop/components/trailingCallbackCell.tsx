@@ -144,6 +144,7 @@ export const TrailingCallbackCell = (props: {
       onOpenChange={setOpen}
       content={
         <ConfirmContent
+          reduceOnly={order.reduce_only}
           type={isCallbackRate ? EditType.callbackRate : EditType.callbackValue}
           base={base}
           value={isCallbackRate ? `${value}%` : value}

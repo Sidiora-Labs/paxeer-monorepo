@@ -1,3 +1,4 @@
+import { assertAvailable } from "@paxeer-network/paxeer-backend/region";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
@@ -149,6 +150,7 @@ export const useDeposit = (options: DepositOptions) => {
 
   const resetApprove = useCallback(
     async (tokenAddress: string, decimal: number, vaultAddress: string) => {
+      assertAvailable("deposit");
       const result = await account.assetsManager.approve({
         address: tokenAddress,
         amount: "0",
@@ -181,6 +183,7 @@ export const useDeposit = (options: DepositOptions) => {
           );
         }
       }
+      assertAvailable("deposit");
       const result = await account.assetsManager.approve({
         address: options.address,
         amount,
@@ -221,6 +224,7 @@ export const useDeposit = (options: DepositOptions) => {
       vaultAddress: vaultAddress!,
     };
 
+    assertAvailable("deposit");
     const depositPromise = isNativeToken
       ? account.assetsManager.depositNativeToken(inputs)
       : account.assetsManager.deposit(inputs);

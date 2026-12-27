@@ -451,3 +451,44 @@ code {
     grid-template-rows: 52px 56px 88px;
   }
 }
+.region-notice {
+  padding: 10px 16px;
+  background: rgb(var(--oui-color-base-6));
+  color: rgb(var(--oui-color-base-foreground));
+  border-bottom: 1px solid rgb(var(--oui-color-warning) / 0.5);
+  font: 14px/20px Arial, sans-serif;
+}
+.region-notice p,
+.region-notice details {
+  max-width: 1216px;
+  margin: 0 auto;
+}
+.region-notice a {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.region-notice strong {
+  color: rgb(var(--oui-color-warning-light));
+}
+.region-notice button,
+.region-notice summary {
+  width: fit-content;
+  margin-top: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  color: rgb(var(--oui-color-link-light));
+}
+.region-notice button:disabled {
+  cursor: wait;
+}
+.region-notice ~ .workspace-frame {
+  position: relative;
+}
+.region-notice ~ .workspace-frame .oui-scaffold-rail {
+  position: absolute;
+  top: 0;
+}
+.region-notice ~ * .oui-scaffold-rail {
+  top: var(--region-height, 0px);
+}

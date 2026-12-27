@@ -1,3 +1,4 @@
+import { assertAvailable, contractAction } from "../../region";
 import {
   createWalletClient,
   custom,
@@ -177,6 +178,7 @@ async function withCollateralSession<T>(
           fees.maxFeePerGas > maxPriorityFeePerGas
             ? fees.maxFeePerGas
             : maxPriorityFeePerGas;
+        assertAvailable(contractAction(boundCall));
         const hash = await wallet.writeContract({
           ...boundCall,
           account: original.account,
@@ -272,6 +274,7 @@ export async function deposit(
   onStep?: (step: DepositStep) => void,
   chainId: number = paxeerChain.id,
 ): Promise<WaitForTxResult> {
+  assertAvailable("deposit");
   return withCollateralSession(account, chainId, async (session) => {
     const plan = await buildDepositPlan(
       amount,

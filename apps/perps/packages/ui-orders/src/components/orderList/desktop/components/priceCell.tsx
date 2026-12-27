@@ -224,6 +224,7 @@ export const PriceCell = (props: {
       }}
       content={
         <ConfirmContent
+          reduceOnly={order.reduce_only}
           type={EditType.price}
           base={base}
           value={value}

@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { FC, useMemo } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { useOrderEntryFormErrorMsg } from "@paxeer-network/react-app";
@@ -36,6 +37,7 @@ export const EditSheet: FC<EditSheetState> = (props) => {
 
   const { getErrorMsg } = useOrderEntryFormErrorMsg(errors!);
 
+  const { regionBlocked, regionReason } = useRegionBlock(item.reduce_only ? "reduce" : "open");
   const disabled =
     !props.isChanged ||
     Object.keys(errors!).length > 0 ||
@@ -129,9 +131,9 @@ export const EditSheet: FC<EditSheetState> = (props) => {
           props.onSheetConfirm();
         }}
         loading={props.submitting}
-        disabled={disabled}
+        disabled={disabled || regionBlocked}
       >
-        {t("common.confirm")}
+        {regionBlocked ? regionReason : t("common.confirm")}
       </ThrottledButton>
     </Flex>
   );

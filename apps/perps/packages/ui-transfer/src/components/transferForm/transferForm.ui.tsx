@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC } from "react";
 import { Trans, useTranslation } from "@paxeer-network/i18n";
@@ -14,6 +15,7 @@ import { TransferFormScriptReturn } from "./transferForm.script";
 export type TransferFormProps = TransferFormScriptReturn;
 
 export const TransferForm: FC<TransferFormProps> = (props) => {
+  const { regionBlocked, regionReason } = useRegionBlock("deposit");
   const {
     networkId,
     disabled,
@@ -157,12 +159,12 @@ export const TransferForm: FC<TransferFormProps> = (props) => {
           >
             <Button
               fullWidth
-              disabled={disabled}
+              disabled={disabled || regionBlocked}
               loading={submitting}
               size={buttonSize}
               onClick={onTransfer}
             >
-              {t("common.transfer")}
+              {regionBlocked ? regionReason : t("common.transfer")}
             </Button>
           </AuthGuard>
         </Box>

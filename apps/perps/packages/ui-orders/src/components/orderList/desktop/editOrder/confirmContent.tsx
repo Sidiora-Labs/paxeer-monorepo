@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { memo } from "react";
 import { useTranslation, Trans } from "@paxeer-network/i18n";
 import { Button, CloseIcon, ThrottledButton } from "@paxeer-network/ui";
@@ -5,6 +6,7 @@ import { commify } from "@paxeer-network/utils";
 import { EditType } from "../../../../type";
 
 type ConfirmContentProps = {
+  reduceOnly?: boolean;
   type: EditType;
   base: string;
   value: string;
@@ -26,6 +28,7 @@ export const ConfirmContent = memo((props: ConfirmContentProps) => {
   } = props;
   const { t } = useTranslation();
 
+  const { regionBlocked, regionReason } = useRegionBlock(props.reduceOnly ? "reduce" : "open");
   const renderLabel = () => {
     const common = {
       values: { base, value: commify(value) },
@@ -83,8 +86,8 @@ export const ConfirmContent = memo((props: ConfirmContentProps) => {
         >
           {t("common.cancel")}
         </Button>
-        <ThrottledButton size={"md"} loading={isSubmitting} onClick={onConfirm}>
-          {t("common.confirm")}
+        <ThrottledButton size={"md"} loading={isSubmitting} disabled={regionBlocked} onClick={onConfirm}>
+          {regionBlocked ? regionReason : t("common.confirm")}
         </ThrottledButton>
       </div>
       <button

@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { FC, useState } from "react";
 import { Trans, useTranslation } from "@paxeer-network/i18n";
 import {
@@ -76,6 +77,7 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
     onAddExternalWallet?.(address, network);
   };
 
+  const { regionBlocked, regionReason } = useRegionBlock(withdrawTo === WithdrawTo.Account ? "deposit" : "withdraw");
   const internalWithdrawPanel = (
     <TabPanel
       title={t("transfer.withdraw.otherAccount", {
@@ -277,10 +279,11 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
         message={props.warningMessage}
       />
       <Flex justify="center">
+        {regionBlocked && <span>{regionReason}</span>}
         <WithdrawAction
           checkIsBridgeless={checkIsBridgeless}
           networkId={props.networkId}
-          disabled={disabled}
+          disabled={disabled || regionBlocked}
           loading={loading}
           onWithdraw={props.onWithdraw}
           crossChainWithdraw={props.crossChainWithdraw}

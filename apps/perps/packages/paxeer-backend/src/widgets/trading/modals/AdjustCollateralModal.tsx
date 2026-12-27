@@ -1,3 +1,4 @@
+import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import React, { useState, useCallback, useMemo } from "react";
 import {
   Dialog,
@@ -105,6 +106,7 @@ export function AdjustCollateralModal({
   const [leverage, setLeverage] = useState(currentLeverage.toString());
   const [isPending, setIsPending] = useState(false);
   const positionHook = usePosition();
+  const { regionBlocked, regionReason } = useRegionBlock(mode === "remove" ? "withdraw" : "deposit");
   const { address, isConnected, chainId } = useAccount();
   const removalEnabled =
     mode === "remove" && isConnected && !!address && chainId === paxeerChain.id;
@@ -254,6 +256,12 @@ export function AdjustCollateralModal({
           )}
         </div>
 
+        {mode === "add" && regionBlocked && (
+          <p role="status" className="text-xs text-muted-foreground">
+            This action deposits funds from your wallet. Only funds already on
+            the exchange can be used to protect a position.
+          </p>
+        )}
         <DialogFooter>
           <Button
             variant="outline"
@@ -266,13 +274,13 @@ export function AdjustCollateralModal({
           <Button
             size="sm"
             onClick={handleSubmit}
-            disabled={
+            disabled={regionBlocked ||
               isPending ||
               parsedAmount <= 0 ||
               (mode === "remove" && !removalAllowed)
             }
           >
-            {isPending ? "Submitting..." : MODE_TITLES[mode]}
+            {regionBlocked ? regionReason : isPending ? "Submitting..." : MODE_TITLES[mode]}
           </Button>
         </DialogFooter>
       </DialogContent>

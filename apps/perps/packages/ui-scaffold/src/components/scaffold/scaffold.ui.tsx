@@ -92,7 +92,7 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
   return (
     <div
       style={{
-        height: `calc(100vh - ${footerHeight}px)`,
+        height: `calc(100vh - var(--region-height, 0px) - ${footerHeight}px)`,
         paddingLeft: showRail ? rail.width : undefined,
       }}
       className={cn(

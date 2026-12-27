@@ -1,4 +1,5 @@
 import PaxeerNetwork from "../native/PaxeerNetwork";
+import { getServerSideProps as placeProps } from "../server/place";
 import type { GetServerSidePropsContext } from "next";
 import Head from "next/head";
 import { useRouter } from "next/compat/router";
@@ -23,16 +24,15 @@ const workspaceRoutes = new Set([
   "/portfolio/setting",
 ]);
 
-export function getServerSideProps({
-  resolvedUrl,
-  res,
-}: GetServerSidePropsContext) {
+export function getServerSideProps(context: GetServerSidePropsContext) {
+  const { resolvedUrl, res, req } = context;
   const path = resolvedUrl.split("?")[0].replace(/\/$/, "") || "/";
-  if (workspaceRoutes.has(path)) return { props: {} };
+  if (workspaceRoutes.has(path)) return req ? placeProps(context) : { props: {} };
 
   // The standalone build lacks chunks for the framework's _not-found route.
   res.statusCode = 404;
   if (path.startsWith("/assets/static/")) res.end();
+  else if (req) return placeProps(context).then(({ props }) => ({props: {...props, missing: true}}));
   return { props: { missing: true } };
 }
 

@@ -1,3 +1,4 @@
+import { assertAvailable } from "@paxeer-network/paxeer-backend/region";
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback } from "react";
 import { utils } from "@paxeer-network/core";
@@ -95,6 +96,7 @@ export const useSwapDeposit = (options: SwapDepositOptions) => {
     console.info("swap deposit payload", payload);
 
     try {
+      assertAvailable("swap");
       const result = await account.walletAdapter.sendTransaction(
         SWAP_CONTRACT_ADDRESS,
         "deposit",
