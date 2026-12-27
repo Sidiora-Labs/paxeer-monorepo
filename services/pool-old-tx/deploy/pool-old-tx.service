@@ -1,0 +1,27 @@
+[Unit]
+Description=Pool old transaction helper
+After=network.target
+
+[Service]
+Type=simple
+User=pool-old-tx
+Group=pool-old-tx
+EnvironmentFile=/etc/pool-old-tx.env
+ExecStart=/usr/local/bin/pool-old-tx
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=12s
+MemoryMax=384M
+Environment=GOMEMLIMIT=256MiB
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+InaccessiblePaths=/tmp /var/tmp /dev/shm
+RestrictAddressFamilies=AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

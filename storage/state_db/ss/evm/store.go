@@ -346,43 +346,42 @@ func (s *EVMStateStore) SetEarliestVersion(version int64, ignoreVersion bool) er
 }
 
 func (s *EVMStateStore) ApplyChangesetSync(version int64, changesets []*proto.NamedChangeSet) error {
+	if s.closed.Load() {
+		return fmt.Errorf("EVMStateStore: database is closed")
+	}
+	// A synchronous block must not pass an older queued write.
+	for _, db := range s.managedDBs {
+		if queue, ok := db.(interface{ WaitForPendingWrites() }); ok {
+			queue.WaitForPendingWrites()
+		}
+	}
 	if !s.separateDBs {
-		db := s.primaryDB()
-		if db == nil {
-			return nil
-		}
-		evmChangesets := filterEVMChangesets(changesets)
-		if len(evmChangesets) == 0 {
-			return nil
-		}
-		return db.ApplyChangesetSync(version, evmChangesets)
+		return s.primaryDB().ApplyChangesetSync(version, filterEVMChangesets(changesets))
 	}
-
-	grouped := s.groupBySubType(changesets)
-	if len(grouped) == 0 {
-		return nil
-	}
-	return s.applyGrouped(version, grouped, false)
+	return s.applyGrouped(version, s.blockGroups(changesets), false)
 }
 
 func (s *EVMStateStore) ApplyChangesetAsync(version int64, changesets []*proto.NamedChangeSet) error {
+	if s.closed.Load() {
+		return fmt.Errorf("EVMStateStore: database is closed")
+	}
 	if !s.separateDBs {
-		db := s.primaryDB()
-		if db == nil {
-			return nil
-		}
-		evmChangesets := filterEVMChangesets(changesets)
-		if len(evmChangesets) == 0 {
-			return nil
-		}
-		return db.ApplyChangesetAsync(version, evmChangesets)
+		return s.primaryDB().ApplyChangesetAsync(version, filterEVMChangesets(changesets))
 	}
+	return s.applyGrouped(version, s.blockGroups(changesets), true)
+}
 
+// Every family contributes to the minimum visible height. Send an empty
+// batch to untouched families, in order with their data. Import uses
+// applyGrouped directly because its chunks are not independent blocks.
+func (s *EVMStateStore) blockGroups(changesets []*proto.NamedChangeSet) map[EVMStoreType][]*proto.KVPair {
 	grouped := s.groupBySubType(changesets)
-	if len(grouped) == 0 {
-		return nil
+	for kind := range s.subDBs {
+		if _, ok := grouped[kind]; !ok {
+			grouped[kind] = nil
+		}
 	}
-	return s.applyGrouped(version, grouped, true)
+	return grouped
 }
 
 func (s *EVMStateStore) groupBySubType(changesets []*proto.NamedChangeSet) map[EVMStoreType][]*proto.KVPair {

@@ -25,11 +25,14 @@ func TestRenderEdgeRPCSites(t *testing.T) {
 			}
 			pool := []string{"one.example.test", "two.example.test"}
 			var site bytes.Buffer
-			if err := RenderEdgeRPC(&site, "pool.example.test", pool, pool[1:], "/var/www/acme", "/etc/certs", "192.0.2.53", tc.tls, tc.shared, true); err != nil {
+			if err := RenderEdgeRPC(&site, "pool.example.test", pool, pool[1:], "/var/www/acme", "/etc/certs", "192.0.2.53", tc.tls, tc.shared, true, map[string][]string{
+				pool[0]: {"192.0.2.10", "192.0.2.11"},
+				pool[1]: {"192.0.2.20"},
+			}); err != nil {
 				t.Fatal(err)
 			}
 			if !bytes.Equal(site.Bytes(), want) {
-				t.Fatalf("rendered site differs from %s fixture:\n%s", tc.fixture, site.String())
+				t.Fatalf("rendered site differs from %s fixture", tc.fixture)
 			}
 		})
 	}
@@ -44,6 +47,12 @@ func TestEdgeRPCHelperContract(t *testing.T) {
 	site := string(page)
 	checkEdgeRPCMembers(t, site)
 	for _, change := range []struct{ from, to string }{
+		{"keepalive 8;", "keepalive 9;"},
+		{"keepalive_timeout 30s;", "keepalive_timeout 31s;"},
+		{"https://edge_rpc_member_18701;", "https://edge_rpc_member_18702;"},
+		{"# one.example.test\n\tserver 192", "# two.example.test\n\tserver 192"},
+		{"$time_iso8601 door", "$remote_addr door"},
+		{"$time_iso8601 pool", "$request_body pool"},
 		{"max_fails=0 down;", "max_fails=2 fail_timeout=10s down;"},
 		{"http://$edge_rpc_target;", "http://edge_rpc_pool;"},
 		{"'' edge_rpc_old_tx;", "'' edge_rpc_pool;"},
@@ -51,8 +60,11 @@ func TestEdgeRPCHelperContract(t *testing.T) {
 		{":18691 backup;", ":18692 backup;"},
 		{"listen 127.0.0.1:18691;", "listen 127.0.0.1:18692;"},
 	} {
+		if !strings.Contains(site, change.from) {
+			t.Fatal("invalid mutation")
+		}
 		if _, err := EdgeRouteContract(row, strings.Replace(site, change.from, change.to, 1)); err == nil {
-			t.Errorf("accepted site with %q replaced by %q", change.from, change.to)
+			t.Error("accepted modified site")
 		}
 	}
 }
@@ -61,7 +73,7 @@ func TestRenderEdgeRPCDirect(t *testing.T) {
 	for _, shared := range []bool{false, true} {
 		var site bytes.Buffer
 		pool := []string{"one.example.test", "two.example.test"}
-		if err := RenderEdgeRPC(&site, "pool.example.test", pool, pool[1:], "/var/www/acme", "/etc/certs", "127.0.0.1", true, shared, false); err != nil {
+		if err := RenderEdgeRPC(&site, "pool.example.test", pool, pool[1:], "/var/www/acme", "/etc/certs", "127.0.0.1", true, shared, false, nil); err != nil {
 			t.Fatal(err)
 		}
 		text := site.String()
@@ -108,4 +120,25 @@ func TestEdgeRPCLegacyContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkEdgeRPCMembers(t, string(page))
+}
+
+func TestEdgeRPCAddressFallback(t *testing.T) {
+	pool := []string{"one.example.test", "two.example.test"}
+	var site bytes.Buffer
+	render := func(ip string) error {
+		site.Reset()
+		return RenderEdgeRPC(&site, "pool.example.test", pool, pool[1:], "/var/www/acme", "/etc/certs", "localhost", true, false, true, map[string][]string{pool[0]: {ip}})
+	}
+	if err := render("192.0.2.10"); err != nil {
+		t.Fatal(err)
+	}
+	checkEdgeRPCMembers(t, site.String())
+	if strings.Count(site.String(), "proxy_pass https://$edge_rpc_member;") != 1 || strings.Contains(site.String(), "edge_rpc_member_18702") {
+		t.Fatal("expected dynamic lookup only for missing answer")
+	}
+	for _, bad := range []string{"::1", "invalid", "192.0.2.10;", "999.1.2.3", "192.0.2.10\n"} {
+		if render(bad) == nil || site.Len() != 0 {
+			t.Fatal("invalid address accepted")
+		}
+	}
 }

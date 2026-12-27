@@ -734,7 +734,7 @@
         "metrics.go": "3609152e80185e481ff3c2c99ffd7b72a0a772b9df7792958aec628026aac35b",
         "msgs.go": "3b01bab3e4bdeb2e80d3f30402c5ff57714e9547dc857840adece1573448c2fd",
         "peer_state.go": "aa99947f30d104fbb2d2d4afa513dc5e0f2abfd39389ae447eb6b7c96798be77",
-        "reactor.go": "0d2b7673a2da4271499949153fecbceeb79c28bc89ef0558fe747d514b789e93",
+        "reactor.go": "931f2031bc3dbfb534d8c9b85f8461485fa0ac4cea5336391d6c8be4715a6ff9",
         "replay.go": "e0a4399aa96b95e4a8c73a8df0c70d77bc2a94c7f47b86432753193729be1861",
         "replay_stubs.go": "67f5821f33157beac853f46e4c0664aa4f0a6da6dc57765e850968bb5622c882",
         "state.go": "9c3c3fb7e08ba1e4128e1c2e5002e574d0db4018488841da53bf55813edf5b15",
@@ -2299,7 +2299,7 @@
         "consensus/types"
       ],
       "files": {
-        "store.go": "1f9c080586f0d64a1e18003f4d16a103a6be1ad16ea911df6e1f2b623941149a"
+        "store.go": "aec84b9f797f788da616b8dcf0f762526ef03417dee05b8f97fc6d94776a9c22"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/internal/store",
       "imports": [
@@ -2311,7 +2311,10 @@
         "github.com/gogo/protobuf/proto",
         "github.com/google/orderedcode",
         "github.com/tendermint/tm-db",
-        "strconv"
+        "math",
+        "strconv",
+        "sync",
+        "sync/atomic"
       ],
       "inputs": [],
       "path": "consensus/internal/store"
@@ -8029,6 +8032,7 @@
       ],
       "files": {
         "app_config.go": "043eab984ef88924e59c9145e677d39a71bbba0c9e6f1dab8f58bb6507d67e99",
+        "applycheck.go": "e2978656a2fe5a75c2df056a26a2e84168eec38bd61c941e7de62befb2bfb7f6",
         "blocktest.go": "0f2bac272fb5899bd8f282d36a2a537dc53721325afba8db970fbce9638520b8",
         "ethreplay.go": "852247cda1ace9fc89fe7b24585030d4648049e408a4d4fcf77705b1922b9c31",
         "genaccounts.go": "63b7f3947dcad2f9d61caac3ef2f50ab643a5da0366c63d4d8404ad6e3b4bc0b",
@@ -8037,7 +8041,7 @@
         "genwasm.go": "fc07fe72d8a823972aa25d3e406792fb3729469fc3a3f1dba06a57907832a963",
         "init.go": "bec21aa5bb036ce648fa838bb5fec0e2c0c18b5f436098e50530dbd64e06b9ae",
         "log.go": "93fb6312c7ceceb4a3db9ac15bda3a2cb546826af3e54bd0966b36bd8bf2d65d",
-        "root.go": "683bc53e0657d4c5a7a5c90784410d40f968a48dc19c394ebe18d4b23b25693a",
+        "root.go": "9ebda064a325a4c3997999dede40852848ba977a40813c25f766d5a7d896a11a",
         "sequencer.go": "fe7b8e047b6f4792258ed7e16a6a5862055e1531ca7c44fb1b317e3ed4788e52",
         "snapshot.go": "a6fcf73279af62d7c836de0fcb7f64309bf12f34aca6c1169acf4bcdea55a11a"
       },
@@ -8390,7 +8394,10 @@
         "precompiles/staking",
         "precompiles/utils",
         "precompiles/wasmd",
+        "sdk/store/gaskv",
+        "sdk/store/mem",
         "sdk/store/prefix",
+        "sdk/store/types",
         "sdk/types",
         "sdk/x/auth/keeper",
         "sdk/x/auth/types",
@@ -8408,12 +8415,12 @@
         "code.go": "0c61bd141cf470af96df0e90275dac0f72e3464885f7fff63beebd020cd7b8fa",
         "coinbase.go": "62685cdd6120f94a0eefad7f051e5e1e0bd8fa341475fa34d1883941d21826e6",
         "deferred.go": "5ded5d664c47c0fc2d1907d63e0d850bfe68b46ffa6b6be15065eba7985c7e34",
-        "fee.go": "0df5a897b050c1134300289a278e2b21092de102e507f509982ae6656d896be3",
+        "fee.go": "896f508e64553e6e78e64a1ff224b381fb2982e8192d82e02f066fa718ed161c",
         "genesis.go": "ae39b1c0990184a2a930f234a55a7b5e35177b60b7eda00fda5c616f67510bc1",
-        "keeper.go": "c988d5cb716ec2ccb1f7b0fe698c8853f5ec299be1ec058290209b0c80b8e4d8",
+        "keeper.go": "ebf3db3d9b7c7ba163ef2e3691ac8c06e97262ac37dc7ba66cab5e8214607736",
         "log.go": "e257ea7af116846b748575ab84bcaa81a0c5601353e00d84c101540dfd726675",
         "nonce.go": "984369a60ef1f7fdecc679e28b2ac84de1b96478e32df61e27f74a8c5d1172b1",
-        "params.go": "1535e7c7d242f8c7367c2d197e947f5ca62f70afdb6aeaedf4a7624e13a24b3d",
+        "params.go": "f2cfadbb9333196a3298f1c4bce8613b76084c1ce2f46d33037e60aea5d721e7",
         "precompile.go": "ef52b5cf2838359d33732fde576fe2d8d7707e7d8b419feb54f931ee6d0b2ec9",
         "receipt.go": "f302c519bd59cb301420437a31f87925d4de54e96fd8aad09b4a0fd492aab7c0",
         "state.go": "e56cfdcbe3842d8f99755ec77b3ef359c027b013656c5c3d854a91d6b18ceee3"
@@ -8437,7 +8444,10 @@
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/staking",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/utils",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/wasmd",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/store/gaskv",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/store/mem",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/store/prefix",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/store/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/x/auth/keeper",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/x/auth/types",
@@ -8692,14 +8702,17 @@
         "core/deps/geth/core/types",
         "core/deps/geth/core/vm",
         "core/deps/geth/params",
-        "engine/executor/internal"
+        "engine/executor/internal",
+        "sdk/types"
       ],
       "files": {
-        "executor.go": "defb6e86f37b787f1a8e31649da611716888aafacb7d56fa6c50edc49d6dc952"
+        "executor.go": "defb6e86f37b787f1a8e31649da611716888aafacb7d56fa6c50edc49d6dc952",
+        "gas.go": "772b1a4bc816faecfb8a5ba70c2b937dfe3e6421a2e9cdd3a285f70e16ebcf96"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/engine/executor",
       "imports": [
         "github.com/Sidiora-Labs/Paxeer-X-Network/engine/executor/internal",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types",
         "github.com/ethereum/evmc/v12/bindings/go/evmc",
         "github.com/ethereum/go-ethereum/common",
         "github.com/ethereum/go-ethereum/core",
@@ -8737,7 +8750,7 @@
         "engine/executor/precompiles"
       ],
       "files": {
-        "host_context.go": "ff67de6a49b0a937fa4834d2310ef6a83aefcc1c5b9a8d611c71cc5f06699a9b",
+        "host_context.go": "762c7396d2b045f688fd08d473b7c1c975b4bc1c9c4fa6d0294f9739cef6e194",
         "interpreter.go": "5b643052b6ea9d1cd82c6d4eb534a3a5eef22c207ec9993326548895bbc01258",
         "message.go": "8bb7c0df5c9dc97ebbc6316d4780244645e3ada60e42d75ad1fc9694a2a474f6"
       },
@@ -8764,7 +8777,7 @@
     {
       "dependencies": [],
       "files": {
-        "evmlib.go": "38705427d41d10f0a70a789845c0aa0c2ac0c4488950e0b1c3a915ae411bcc4d",
+        "evmlib.go": "ab9aa9da312eeb0f843357d04c7e95d81c40b2b326315c0da51cce47c11e654a",
         "lib_linux_amd64.go": "3edcae97d37f96c5971771c102c6ca9392854f9df7901dd670cfd4d356dfc61e"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/engine/executor/lib",
@@ -11494,9 +11507,11 @@
         "modules/evm/state",
         "modules/evm/types",
         "modules/layerxchains/types",
+        "modules/pricefeed/types",
         "precompiles/bank",
         "precompiles/gov",
         "precompiles/layerxanchor",
+        "precompiles/names",
         "precompiles/solo",
         "precompiles/staking",
         "precompiles/utils",
@@ -11523,7 +11538,7 @@
         "wasm/x/wasm/keeper"
       ],
       "files": {
-        "abci.go": "7b0a8e1fc06d628745c9b9526efcbac65cc041e15d9d5183f85a37f7885e0e1b",
+        "abci.go": "046b076cba0ec8d3ef6c593384439f0ef4f29bf90cf5bf247e1b562c962db7ea",
         "address.go": "66a11e4269b2a8233001affdc080d3230c7dbf5a4828a590b0d3c5172577f952",
         "ante.go": "b220939150674a80489b7c2d5cd82f86a7a16103bc2504164816cb4339ce50bc",
         "balance.go": "a7954cbb86b37e535448241ee221c1987c1effffafb6113d5f53f06e55e9bd5b",
@@ -11531,27 +11546,28 @@
         "code.go": "75af0d0675ea26aa637d001e3b250243fef55fb7523d03a8f68ef7ef12371dd0",
         "coinbase.go": "62685cdd6120f94a0eefad7f051e5e1e0bd8fa341475fa34d1883941d21826e6",
         "deferred.go": "fdaf3296d757524d9c6cdb28fec265840cea3cd4a2fb1c3bb0e4cb9887ce1624",
-        "evm.go": "1dfd9509674b1a909ee83e31a814e6b61591c6ab2bfc7c37eaca8f2689c1aac7",
+        "evm.go": "e900cbcc38796f8eb80c35f62012321502bd5bb8ad581c7e71d81f8fdae4077e",
         "fee.go": "bfb1d56b3a7c7d8f01ccaa38add5fe9af54684a64aa6c85120f0761a19b9f469",
         "feecollect.go": "88de9b007d87a0d875b793ea100f5fa2d5d9150b3a9a642a3f9e18d07029dac8",
         "feetoken.go": "46119f77e13b239521c069862203475d470d1a07b7c57687cdd87a14882efad9",
         "genesis.go": "2aef842701741c6ee6e648a0fa40d212cfabb51052beba6a50cedd80d9e2c436",
         "grpc_query.go": "933a4d91ed4ed839eb6023e84460ee1e9f3e017f7966faab9372fc8c648734a7",
-        "keeper.go": "554384a681b5113786f0d4f8b83d4505a3224e3721fb9ddf3247c27f92ab0ee7",
+        "keeper.go": "a084350ec7f2fc130600cb386665c00c565f241daa0e36e3d83823b4f955511c",
         "layerx_binding.go": "c8c8730a55fe2c3e95eacb0efb01c1bc87c8607157a423482308b5239addcf63",
         "log.go": "2f28b9d2f88e2fb92f1f747588a4f51d1fddee76fb86ac44bbd3c73630054caf",
         "metrics.go": "155f23b20372001bf1308efda8bc2a763ce3531c965a8de8af86f2fd95ee0c32",
-        "msg_server.go": "c9b03614b5d0d026828157741cd6e763d5002e5e84c16b9e1148346ae2f57ace",
+        "msg_server.go": "c721e4895e929a017e7dc6d98a8f29d9d2cfd6e3dc4470722bad69606f2d2af9",
         "nonce.go": "6b00d084ba47b4e55b62533d40d291109c550ff0676c0a98efebd06dcd132609",
-        "params.go": "9908dc041a0e221c96aa6b976caad3296c76e5c2789356add8a903f1de68a080",
+        "params.go": "6af29aec1bc57d844e1ea30d82dfd5243233cb667a3466068c3ca5edf798fcc6",
         "pointer.go": "27f44fd020a837521037b6f2eb0076ca4e3d385cf4ccb27ce41bd0ad832aaf62",
-        "pointer_upgrade.go": "66ce10c2ae98d5dcb950e2da011b7eaee7c8ccb4c3ab87e885a76119b3fe0f18",
+        "pointer_upgrade.go": "ea8aae05843f993de783ade2500c5f27434e966892181c19a1ab8092263ddf4a",
         "precompile.go": "fafc6375e6a0a0ad9d782439de49b0c896773fe6ea5adf6f8daee7d3c4fa3f18",
+        "pricefeed_logs.go": "328de259c89b13cd4cee7a8281676fd397198ff8eadc9981f3d0bd8f7cd45272",
         "receipt.go": "f97a25ba9e2f4d67eda046c7d1554c21ed8f9f3c1e8c18e593081a4c4c86cb60",
         "replay.go": "1c92b645c38a0defe8aca299876e20843d7d802955f71e45e6387b5a2eda61fa",
         "state.go": "2eec1b64fad3f5822ed35e1146d014e48e21b3bb85902ea12a75de4191ae00d7",
         "storage_cleanup.go": "e1867ca496806c177cf081ecc8432cc65875052304ee751f9b060b2806c4d533",
-        "synthetic_receipts.go": "0ae06f6363e21dcef74f796450f1abfccc4c5be51b9c4e2860133992f8beead7",
+        "synthetic_receipts.go": "d2ad0d5e903d16f2224f22df8ae71c895913a435eb07f8782187a4ab8ed91520",
         "trace_db.go": "213a5cf62242a103e54b0672526f6f15ce42c0d5757300c6eba4adce95af01bd",
         "trace_snapshot.go": "77c47e006041542355f80f76bc2eda10bca9434b8c6e1876d61c330a71ba6c10",
         "tx.go": "90cf04087705a2cc867eae25c8dfa3d9b3d88e44ff1729a6f85979a34ef71f55",
@@ -11585,9 +11601,11 @@
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/state",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/layerxchains/types",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/modules/pricefeed/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/bank",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/gov",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxanchor",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/solo",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/staking",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/utils",
@@ -12059,7 +12077,7 @@
         "chainlaunch.go": "803fb2fb877a80c3f048c5050f011acea112ee19f214505e4c504d320b40cc20",
         "chainlaunch_store.go": "40c26c08bafcba624af7fcd047134a9c03a94da5f76936c80e9005f87b2e6749",
         "chainrevenue.go": "c1d0296e49e4bc7f02d6388a9021843cccc44844620814d57bbae171a4e0cebd",
-        "custody.go": "b1de10d4f9e849a98740696772db61693543628a25d5b48e592c2952309ffd7e",
+        "custody.go": "c0a5e434b62b3fc0a3d407f4fea4fdfd802d6b25bd5c484fc11d87c6bed8178c",
         "fee_accounting_counts.go": "b9d234f8a104f82f05c91888c32a4c69b3000caff275a903c8a3d439e9d90c72",
         "feerights.go": "77e9ee086685fdc8053f09da613da23c0338f5a17f6263e6a8d0307c55b0d397",
         "fees.go": "6cd1ad0490d9c75d25df2ddd3f61c0afa5a4c84d0dc13986d030fddf4a996afc",
@@ -12093,6 +12111,7 @@
         "migrate_v6120_usdl.go": "a37d7d10291e96546c55d25d3449dddc4c73f2eeec55c3da3862d9b4a85e6296",
         "migration_record.go": "e09e7926729397b6f737eced621d73a16da8b6249ac9d0595be6fcb07243d1db",
         "msg_server.go": "049c1063d70a38c622fdac7b9b58b1a7720d254e198e4ba2a41eecfbd8188f89",
+        "order_payment.go": "9ca9f7a4ad0fd7ff036dd42ef337d3a47ea6dc6595afbbbe7c568e1716f13a5f",
         "price_history.go": "b1a733ab3a2b1f5b2114183bb37516655b45a3c60c47673571f434d5aab30681",
         "roles.go": "4478f9fe98477228d18bc82b86f4c603cbebbfc07687b54f2ba18bc6a79eacb6",
         "surfaces.go": "f885dd260f23cda9314330ab7b4069e24b0bbe015926ae395ff7ea722f6d093c",
@@ -12414,7 +12433,6 @@
         "core/deps/geth/core/vm",
         "modules/evm/keeper",
         "modules/evm/state",
-        "modules/evm/types",
         "modules/layerxagent/types",
         "modules/layerxgov/types",
         "precompiles/layerxagent/common",
@@ -12429,7 +12447,7 @@
         "job_proto.go": "71c1b54da544693e8a852155c36979183b36a4dbba566c229bda3d949194f342",
         "keeper.go": "4b629d60b1af98f3cbb27d83f612d21ba851ae9a15dc2f7eebf82970ad7d9379",
         "msg_server.go": "3fc10edde622a3afd7f6c6d865a9ca2ccc6892e5690c195c56948de1c73e2afe",
-        "scheduler.go": "f3017e84499811c91cb740d948df75b44c3c06680f7147555fc748e92729013d",
+        "scheduler.go": "179d862c7cb1444987d8185ea10d745b125f76e5f079d48c4f27de96fbe298f8",
         "settlement.go": "10ebeb4b575969de537b5693d0bc78123f1976f1d5320f7b63f64c01a60d1fdf"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/modules/layerxagent/keeper",
@@ -12441,7 +12459,6 @@
         "fmt",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/keeper",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/state",
-        "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/layerxagent/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/layerxgov/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxagent/common",
@@ -14561,7 +14578,8 @@
       ],
       "files": {
         "abci.go": "84c64675a31752c26417a25c06ab4869a2ec4ec64d1c0eafee5c2c24cd15d3e1",
-        "module.go": "5c67ff69f2e2dcb0c3c6510a2395cde158dfb14533a9d83cc648b8f9344a9e22"
+        "module.go": "8490555beca9057b50b573eae67e72fb31ce9ab5947c76649208a7bfc31922d1",
+        "quote_module.go": "226118c73688867ce68ee7910b0b3b0e401def4c93765a24b7953c0123a9d8bc"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/modules/perps",
       "imports": [
@@ -14603,29 +14621,33 @@
         "account.go": "ff6b49fcce6743f46119c821b1b7951114e2e97a7ca89c3d11031b84cda2fd18",
         "adl.go": "ef176de2e0e50294a9e02ca2357312f989891135907469b02f24d67b8dde1f07",
         "adl_recovery.go": "cab19a070cb63062cf9bfb98f6531db2cecd1b932e2d5a64f23483ebe75419d8",
-        "book.go": "35a11782193df5d199d3db030f0053290d4edf7bfbb2edbccf2a332ddcdd6771",
-        "endblock.go": "a6b27dab2ab711f9ce1629ccb64a2f78643cab7f709e78f2296638e4e31992e0",
+        "book.go": "f64faf528cbdbed894f5e8518f57aca837d1db71ca37911237fc356023f8b0c3",
+        "endblock.go": "e2a1ab00b14a0c7c9fc2c3ec463fd763d3aaacbcf2659e0f3efd8c0e4c53f9ea",
         "evmlogs.go": "c25eaa35de2e4fdf4c247328a5374eeac8fc7abb4a9e27b9acd3da043e357013",
         "fees.go": "fb57a64c7b9fd11e3b223d78dcccaf07c823c92d29fbecfd382b4eed0c0ecd40",
         "funding.go": "a1fd9c20cec213678aebaa57f8cd9802b86bbf87258539289d246e598933329d",
-        "genesis.go": "1e353ae959713b19beaccbb4d53b0ded64d562cc956452b8954a8484366d1bea",
+        "genesis.go": "54b10d1faff1b658fb8e9cca2996e5bf326c72c4aeffafedfe2c49a017cdc86a",
         "insurance.go": "170d423bf634b1d90cde7f5c51732d58f11eb8953508bba6dbb4b595bde3066b",
-        "invariants.go": "949c8c57fad0c4f4e0570a7f11413efbe8582b5b5e6da85a8ed587449828146a",
+        "invariants.go": "74466be38e112a02f1fab4be15dfd37f45d6930aa34233ea496df3275068fde3",
         "keeper.go": "a4cce1e735fed4b6b7f57eaf6c5fe2d16f29a12ec5ec418a4181846c7a390677",
         "liquidation.go": "cacf4a460ad1e56f4217224c8cefc1cd7aad2fcc5a0d1bd2af4970708da45240",
         "margin.go": "bacede541091e6a8901d2ad32375d4ce17c0a62ac4b5059d7749c0f954b500ef",
         "mark.go": "2c242d1e23a0ae4d29bb94a43d57daa63e48a69fd3e184f7847b202a231a8b66",
-        "matching.go": "3ae3f5f271f21fe33f74186e43086f0cf69b5c9150b6a8a29a40d843dbc87a5f",
+        "matching.go": "a0dbc0a25ab860b2e3d3df10eb984828e518ea531a1632a676c6378a24de7f13",
         "msg_server.go": "f09c75a364272da9dc97e0599ea5408e3e334a957235d8d213559360b399fffc",
         "msg_server_market.go": "2b41af130eeb7054ba7f1f66156ce041dabcb076a95131605de13a519eb73526",
         "msg_server_pause.go": "d656f5749c0927fb6bea2e420406701bd83523f3ea563aa3cec4907fe7ead874",
         "openinterest.go": "fbd0311a856f2c1f3a1c1147471d2710fe15e40badaee1697e87ac1ea5fc1a0b",
-        "orders.go": "caea65218cc582c94b8d4feffca7beb02647b0a1f9aa34a2d4643e592c8dd852",
+        "orders.go": "aa0fc0713e65bd167d50e64de94813930332d14ab43be0a3009e6cb42fc79e6f",
         "pause.go": "e49ae8717fd955ac698f8b6bd3f914905361f65387eff62d886767e7478adbf3",
         "positions.go": "abfbcf9cf368fb9f0e9754815f40a2219bf62118db184299c6011ed2c6eecd60",
+        "pull.go": "3975bdf2641fa98309396416f1330a836fbbd23a2eb5f0407da28a7806dbd24b",
+        "quote_expiry.go": "20ba4178ff270713230260b2f7fe340cfa44a9005bf788c866fad7e86ac5fe95",
+        "quote_genesis.go": "27d23e345932f6f1d40b20c0d3001820c26a80f6c31195bd6565634da15f277f",
+        "quote_lease.go": "802795b7bc14c0c91730007e22e1393b2456761cc4edf1a93c9055871df21993",
         "quotes.go": "73ccce5b0fb8c44d1b03e68285abe48ae16aa7592850ae09537ff9d85d89b38e",
         "seed_v6120.go": "760ca16c1c08048cd9b16b3d10a88a9d3f20051c5cf55ad6fd851fc7a0c0182d",
-        "triggers.go": "e1e34e467f0696f375fc477e7c3889732f7151d878c0a1c22a1169ed6efe4976"
+        "triggers.go": "7cf4c64a6d3852167702ebf981012b23fd4fd620ff70406b82ef79978418d5e7"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/modules/perps/keeper",
       "imports": [
@@ -14650,6 +14672,7 @@
         "github.com/ethereum/go-ethereum/core/types",
         "github.com/ethereum/go-ethereum/crypto",
         "github.com/holiman/uint256",
+        "math",
         "math/big",
         "slices",
         "sort",
@@ -14672,15 +14695,16 @@
       "files": {
         "codec.go": "ff09ea6094ffbe04151cad267202429af3edb38b254b05dbb06f8f83233eceba",
         "errors.go": "72368ed219f97be06630bb59870775f18c337c5e499439b91bf9233af8cc4368",
-        "events.go": "674739110bd1fbc48aa9fe2dd1e4d5d201701e1d857ccf2789f20ffd9bca679f",
+        "events.go": "5a9786ede5fdc46f2891004b99c72e98cca435fd2af7275581bf7213fc0577cf",
         "expected_keepers.go": "4a6ac8f16856ebb4b136e73a712955cedce4bebc4cc04938d4f3062ff8a543ec",
-        "genesis.go": "9737d2244ff879b8710a5af5b70b9cbbe92af4866408f69497dec82203b7bc1f",
+        "genesis.go": "7e2979edd85c3a396dedc72508c9d55db7e4c2bffc7cda44fb17ff3b00d7bbb0",
         "keys.go": "28b2a4599cc12a14219b6129b3439ae9f92125ebbb764c301fdf30bda692d91a",
         "market.go": "1422bb96041d2844cde6e45b1355bf7789a8949559399f08c8a721aa3b5ffe58",
         "math.go": "d478834ddbf6226c24909e001f81599b2460e49949233d44b529934e72f9bd54",
         "msg_codec.go": "5c0de9f1ea250712b5b64b9410f779cba9b4bbca09b9f7e3bef54ac4c20deea2",
         "msgs.go": "cf618ac60af5a1bbeea17ecb2a73097f2f6f401101311e9c6736e445a9b7d71b",
         "params.go": "c286b8c4155abb0ae423e0287fb6568b05fec633eccb0aeca8dd563fd4596cdf",
+        "quote_genesis.go": "2152288213ffaaab1a38500211993b043a9d990f85f2c03fbbcb800a9bc9c7fd",
         "state.go": "7fc187ef75b83a7769ba5a9df541880a54f07380bfb15efbe59ae5d63d4cae9b",
         "tiers.go": "b3090936cf5055963154bf2d0d1e632c57d5502e6f0df880b61683e086ff14a0",
         "tx.pb.go": "413ded013c1ad39c6df60e1b1a745afe40a48354e6ed131d3fcd55a8d819583e"
@@ -14730,7 +14754,7 @@
         "sdk/types/module"
       ],
       "files": {
-        "abci.go": "26ab87691ef005ba480b830cb423bf8f15a778145279a9af850fd27cbf5cf944",
+        "abci.go": "fa2e813d0e8264cea76ca6ab1c02bde08ea09ad5def7fec9a589e8c9edd00166",
         "ante.go": "c434c3f39d962aa336b6cf9e7ccc5a272855ef7d5e921070d397dd8b82af4636",
         "module.go": "56a598bbfae5468920d9c0b52bd53912b93b35621eb45820874e4095933e3465"
       },
@@ -14790,16 +14814,19 @@
         "sdk/types"
       ],
       "files": {
-        "aggregate.go": "b73feeb639c97dd3f95c94ad41ccd2de128944e0ca186d8d31d26595a4755f12",
+        "aggregate.go": "b33241526501d3c16532e5e451dc77858c7b831cb32701dcf86700307a14c251",
+        "aggregate_log.go": "387e1d472ce5b5bc93f158a3054929f4280b90d7a04b4e3c6683b35200548390",
         "genesis.go": "ebbe31375791a99981d84a37c1c330bf3efaa48964befac0c72bb97711040aeb",
+        "goal2_store.go": "4a37127be169284324bfd90961b0ade70b2036c7a4c0a563db3ea753b268f896",
         "grpc_query.go": "2a0f5c312aaae5edaad43254a4483a31290b4f7da19671aa2eef7c28850663e8",
         "grpc_query_feeds.go": "f0e4dcf6ef61a939039d1a4f16adf931a2ead7f92bd07e46574264bcf66c1c9c",
         "grpc_query_prices.go": "427076efe44e1972d6cb054cd3e01f0f84174240af93cf28ed2a3b196d520600",
         "init_v6120.go": "2f68d3dee6e0358acb027ef635986d3881738df85a86b601fb048085555172b7",
-        "keeper.go": "a29fcc527783843cfe6707ac58d958c722b90a2ad48abe4fb942ab80f89927c7",
+        "keeper.go": "654998687243e7f9c71de25226b751e6799ed8774be426887ae4d49f03cde40a",
         "mark.go": "7a22f14a38293102b24e3dd09070a1ea9d9703a69e35ffbb269ca783769f47d0",
         "msg_server.go": "b06e0f40d019c2ac22b83a39afc1904ee526eda87922bec7d375ffe7a8ddc5a7",
         "observation.go": "d40b93277ec5562bbb8f06f7581a4332eb43515a98072a160ce18e2bb5b4a0d9",
+        "open_aggregate.go": "76f067f4f0209ba631affda797a4fe61ed5446b48bbb3240806ac99c35708caf",
         "params.go": "152db9944fe31bbf57c07c0bc66eecf696a3698bea063073b18373c921ab52d6",
         "price.go": "67ba83bdfeda076bf2055aadd7407e60598042144b16324fbb4143dd8a9a4928",
         "registry.go": "014b2174bd31a166f9d89ec75564698d9afd5f42bfb8c211267878bc0473b5b3"
@@ -14841,6 +14868,7 @@
         "errors.go": "b1fc77b30a44de8c42ab036587094845887773c8557a11ca2755a175098bb5fd",
         "events.go": "f691ec20aa0db2579f1e8d67c6bbbfb123181f1e638aac306e0bd9bffe44cd0c",
         "expected_keepers.go": "e81aec0e9998062db48c61ddcbe11d891423645277c250d8987ff069597a426b",
+        "goal2.go": "4bf0f759d68c93bce47121889afe6e9c59a1e29b2f395f200184932a1a367843",
         "market.go": "c0c0de3958cb0b9c79fedce99535a4cd46452f55e1bdaec406538dd0288aec04",
         "msgs.go": "7d5afa773b95643b9e5685d30c1281b30b8d402290d1b2c32b9d6e232183f317",
         "params.go": "1675227ffd0a36e7af4ff9290da12d29a146b73cbd05d4bb92a2f4c0d177d926",
@@ -14943,7 +14971,7 @@
         "leaders.go": "2f7e5d70ec135b122bccd7841826f3a507e868aadd7461243e24ca2cb08121f2",
         "leaders_param.go": "40b52403350b4699db740661657689d592c4a80db699869e4a568bf9cdfca589",
         "pins.go": "f588b725db219f73b22bb03cc333c4885a4ca507a1fb0af0855d5dd0a07591cf",
-        "receipt_keys.go": "9efebc47e8c74b768c5566d761cef11b58dd90c1c7b37f62c38ac4ceb346b8d3",
+        "receipt_keys.go": "3b350b44aa31a64c7fd866541372760b667a7859f910d387ec51b72a5c36a926",
         "votes.go": "856c7182df5b59387550cf14b71786bb9fb0e4ee98d8ecf9a6f1caf4692bc3ed"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/keeper",
@@ -15634,6 +15662,7 @@
         "consensus/libs/utils",
         "consensus/proto/tendermint/types",
         "consensus/types",
+        "consensus/version",
         "core/deps/geth",
         "core/deps/geth/common",
         "core/deps/geth/consensus/misc/eip4844",
@@ -15774,7 +15803,9 @@
         "precompiles/layerxpay",
         "precompiles/layerxprograms",
         "precompiles/layerxverify",
+        "precompiles/names",
         "precompiles/perps",
+        "precompiles/pmmmath",
         "precompiles/pricefeed",
         "precompiles/spot",
         "precompiles/utils",
@@ -15876,25 +15907,31 @@
         "wasm/x/wasm/types"
       ],
       "files": {
-        "abci.go": "9dc7057f5bac532a8b427563163912bdf0ee3a61e75b548d4618b39f6c35dc0f",
+        "abci.go": "3017d59465990c3867697045ee69cea10cacb92696306ef2ebfce868d0e4f54e",
         "ante.go": "08972c20c3fdec12a17c1cb296ad0fd210ac09be2ed5001f1a2185aee0f0efc2",
-        "app.go": "0840f9e112564762354bc3c0d7e3bf81d63b2fc2331425577a8279df02812762",
+        "app.go": "e34709521c7064619fcc5d301ef7424dca1ad01592d999f13b38cca672d33174",
+        "apply_check.go": "cd94fffe645672e0aba0fa082f8b93fdc11ba5b02be39a768bd78827a50d69c9",
         "benchmark.go": "7299b31c97b8e5d778e2dff157056c9802af1a553e4de19afa0be6a426740bad",
         "benchmark_buildtag_default.go": "7ae4b79e017c8d80eb166c7feb17e9b748afc7d978e2f5025529d7d4d2435606",
+        "commit_logging.go": "520ffbc47e89855d77bd53f73acb5c64c7b669f606273cad14aae9575cb67db9",
         "const.go": "d964866749ba4b8f4a1003c69ae9ea0569b9e7a1d4fdbfe4992c7a3642ea1c14",
         "encoding.go": "690162d47ab357ca4bcd3aad7517dccf8400faaf2a6af551beb73c5976a7ffc0",
         "eth_replay.go": "f72e9cf41ee03b0df1297b984a4d611fd626cf95046e1bdb76085458e2271124",
         "export.go": "57369391a980156f88170e0f2f461f520c61ec17db1f83af12b0544118ac194d",
         "genesis.go": "689e3b6f4b6e939cf259e24cda1b78e46edbb2e1a3ab719122f5d411501c0db9",
+        "giga_goal2.go": "88f65f6aafc3b4b2ee97f96e9c5edc16b0768dadf0af58032bcb4611177d7a04",
         "giga_v6120.go": "a2654b2760315d328078c55aa73016703f494dd65d2905a43432d47d7a87d1ff",
         "invariance.go": "c91a82b26fef6851e897db72cdad8b3d5fe44b6d4271a2fcb944bfe2e37c62c3",
-        "leader_source.go": "477de0eace2401322428446b411c4a6a5774a416265ceeebe870dcc77744a117",
+        "leader_source.go": "535b525edcef026a74155456969160f4f19f1ed739cb400df2cbd7a4b80528f3",
         "metrics.go": "4912a9f41209b21120fbef3f097319291f6955054b4ff63f9fff7e7537e2d301",
         "mock_balances_buildtag_default.go": "21d7b5bc6324d150c7226b626ee34834c57d2917dd3d3a0ccd557bb4701a0251",
+        "names.go": "858ab32b74b2fc62b4f5dbe72064fa899a27c4ee64abfd49b1455246d63c8555",
         "node_start.go": "ba9d354f19a20b342512324104e8b5f38866feac3c43731001449901218cc8c4",
+        "open_block.go": "1909852335625d65544381866cb1a6600e378a6912169bcb3d84b64a5aaf71dc",
         "paxdb.go": "b400e1a03f54b799c68741eda9ad8b54827da4716491df87fe226d5e73f716c0",
         "precompiles.go": "ab19c2838618cfa641b73152bf685b3b334a40c6b83ff860ffa831f34a38be8f",
-        "precompiles_v6120.go": "55cda92e1743175df332d96b5a4287fb9ce8547c105c9b14fae2657761fa5843",
+        "precompiles_goal2.go": "7a3f6231432914cc79c83759e7a2f3a6803bed622af82049076d101bab48ba52",
+        "precompiles_v6120.go": "e6fa61c3233d8e52bfbce264c0663583a37c3b60605a493e58b74728b4ea901d",
         "prioritizer.go": "b2fc4b037042df25011031720e4e11e5a1951dfe4b63ba9a66b30df0264e0eda",
         "process_proposal_order.go": "16b5e4668079bdcfb32bd76b7702cce0296240f84d43d60007754d95b37ef339",
         "process_proposal_proposer.go": "91f695405beec969c7d5c1879f13814a5fcd7e2e9a3c6ac8fab645b26ed179dd",
@@ -15902,8 +15939,10 @@
         "receipt_store_config.go": "02d12e8b13953c2ef711bcc6b4440c7c82970caf60924a3b6158a05ce571ed41",
         "sequenced_halt.go": "2b6235e4bca1705ab0dc37510bcd3947cacabb5f3f4ee245bfed99d56d17ce1f",
         "sequenced_metrics.go": "f23e9d8c53aa43af1885630b3514ab8dcf786c7c4592ad06654c60aa27c15eae",
-        "test_helpers.go": "3441ab106736d125562db78a5e53b6b96cb37c8c3d1d53c42826a5dffad864cc",
-        "upgrades.go": "89c8091af4e24a8367f97cec3a1c101cd14031fafb7d475379555beb940e5713",
+        "test_helpers.go": "cc6694b29be11d7d85c86ab1906926bc9e2c431d0dc03fc7be38503254769b15",
+        "upgrades.go": "f7430a052ade02b24956af2733fee7308456295b1030c45bcf1aa391b3f13c84",
+        "upgrades_goal2.go": "4c54d9ae36a49d97aa2db9ac22b423b246d2e30b19c690eaaf1dd5d8a23c4a06",
+        "upgrades_perps_pull.go": "91945f960a2a1bfdabc61fd52f085daedd7a23ba390834f0a46c224b367397b0",
         "upgrades_v611.go": "97f8128a9c91f77c1839ce1008c5be0102717518284ce9d7e7d88712402aea8d",
         "upgrades_v6120.go": "648d0dfa9b3eed583490b3ae2205fc30ffb1956fe7e0ab83bb220e4b9370e141",
         "upgrades_v6120_pointers.go": "af67fa99a273956b6fdcaed01f3bbade897c23cf7f8ff02545648e682ea412a7",
@@ -15916,6 +15955,7 @@
         "context",
         "crypto/sha256",
         "embed",
+        "encoding/base64",
         "encoding/binary",
         "encoding/hex",
         "encoding/json",
@@ -15930,6 +15970,7 @@
         "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/libs/utils",
         "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/proto/tendermint/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/types",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/version",
         "github.com/Sidiora-Labs/Paxeer-X-Network/docs/swagger",
         "github.com/Sidiora-Labs/Paxeer-X-Network/engine/deps/store",
         "github.com/Sidiora-Labs/Paxeer-X-Network/engine/deps/tasks",
@@ -16058,7 +16099,9 @@
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxpay",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxprograms",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxverify",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pmmmath",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pricefeed",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/spot",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/utils",
@@ -16173,10 +16216,13 @@
         "github.com/ethereum/go-ethereum/tests",
         "github.com/gogo/protobuf/proto",
         "github.com/gorilla/mux",
+        "github.com/grpc-ecosystem/grpc-gateway/runtime",
         "github.com/holiman/uint256",
         "github.com/paxeer-network/paxlog",
         "github.com/rakyll/statik/fs",
         "github.com/spf13/cast",
+        "github.com/spf13/cobra",
+        "github.com/spf13/viper",
         "github.com/stretchr/testify/require",
         "github.com/stretchr/testify/suite",
         "github.com/tendermint/tm-db",
@@ -16185,9 +16231,13 @@
         "go.opentelemetry.io/otel/metric",
         "golang.org/x/mod/semver",
         "golang.org/x/sync/errgroup",
+        "golang.org/x/sys/unix",
         "google.golang.org/grpc",
         "io",
+        "io/fs",
         "log",
+        "log/slog",
+        "maps",
         "math",
         "math/big",
         "math/rand",
@@ -16199,10 +16249,12 @@
         "reflect",
         "regexp",
         "runtime/debug",
+        "slices",
         "sort",
         "strconv",
         "strings",
         "sync",
+        "sync/atomic",
         "syscall",
         "testing",
         "time"
@@ -16464,7 +16516,7 @@
         "sdk/x/upgrade/keeper"
       ],
       "files": {
-        "begin_block.go": "4ce91f38f4d2d2f56cc4c8445397ac41dbd27556ac777f09ae1d76074e38d752",
+        "begin_block.go": "259dc38d5c02f7c1b608760f13f188e1a985ab634fbddb1f22b4115015af9efb",
         "check_tx.go": "7e8a1b58e53b30b3aff5bdb1a5e86a1202983388124add7956825bbdf264927a",
         "deliver_tx.go": "ed266f5adcba967a55efbae470461dff2eded1be003ce64c66d9f81c7fa438a2",
         "end_block.go": "e4b16de3d5caacb9b71b0b6c839e9eb1ef49830e1d0d2c34135ff558c608f05f",
@@ -16584,6 +16636,8 @@
         "modules/layerxchains/types",
         "modules/oracle/keeper",
         "modules/pricefeed/keeper",
+        "modules/pricefeed/types",
+        "modules/sequencer/keeper",
         "modules/sequencer/types",
         "node",
         "node/ante",
@@ -16601,32 +16655,35 @@
       ],
       "files": {
         "accept.go": "c7c8180949aff382e7dc7a771fa1a2c7dc9583c39f120e357592fba0759d34eb",
-        "accepter.go": "593f01f4dab2b294b4b22a2b11f5f3f633c4b09ba0e9b60e8fecfbf4c084d7a5",
-        "config.go": "b89c0773b5dc3878eaf6db5020bcdf894fded8b6d6ce2e48dfb81e1f06e988c8",
-        "consensus_source.go": "715ea565aa1209496c40439946958055e3362778b2ee064516a0d80af71d3295",
+        "accepter.go": "d3238f585e2097ec84423793cad65289edb2d8ad790c9d931af179e1b4cd4402",
+        "apply_check.go": "89088b70b455919fff6fdf312c823c883487d11bb834c37868c429f7bc8988fb",
+        "config.go": "ff879b7d6a78ac0909c8ac304b8dd9e7182561b62b37c704942840360575ddde",
+        "consensus_source.go": "69d484a54359326b5dd0a9309a76b93db0736d3d0d079a7ade53efd30a334dca",
         "dial.go": "20d9e78f0ca5e7ecc3c897d46fab48bbadb42a593b651292e4d598f8c88a9d07",
         "driver.go": "471ef6928b13f73fbadbcfd2fa104703e3750e3045cfedcd6d90220009e39dcc",
-        "executor.go": "6e9664fa63b7c49b53009710614f8c778dcf4662b53ff60127e406a450119141",
+        "executor.go": "b5d955c064ffc7d415af15543b0ec39f45b68983c810d3d6b9777a64bb5f485c",
         "failover.go": "1c766e1b068df72a07d1a15f66a543aa7952f7ededa8ab148652b3e93ae25053",
         "fee.go": "0686f3f289e7a29692ac1db3522aea42f65134f680943c2144ad270efb41c355",
-        "follower.go": "f75e3408d16fa6639703c498c7c48cfd82f3fa3487d2538a8a4e2e6977cb6998",
+        "follower.go": "78cfa9c98740788466f51e62eb68e8185210e8451b0e8fb64d994d7e208a5cf3",
         "handover.go": "8a73690e063f4fc7e830da73bf96729a1138ad294d50b5d3c8f6256ac90badbf",
         "layers.go": "c2c3becd5fd0e277052b321872a26574c891aa364dd40b7885c121dc2508de16",
-        "lease.go": "06998d8353b0e3e2126a11017bd96abe27784b4512e9182799bf3cabb6fc3a52",
-        "lease_renew.go": "c1aead99a9d49f122ca247da6bad5af2c586792ebd91753deb16d1fdf476e465",
+        "lease.go": "4e114ce31d3d767f1d44fc332d32b944a2d48d5f673808f5f4547466a5113e46",
+        "lease_log.go": "2c21f9a51c6f5c2a4ec2c808d949fa95f5bac2b66cacd66f3e8d1c67f948c251",
+        "lease_renew.go": "3e9356501e9cc8c627412294bb6abacd80350d065c8d7f665f9cfe086e655c42",
         "limits.go": "f5179ad8bf13985e862877ef913a8691541a0c8241cd1e13b9b9a8c6d5653a72",
         "log_feed.go": "7e295d0ebab7c1f0e095d1337ca890ccfd2df979cdac30dc080825ea2c0a79bf",
         "metrics.go": "d821a3a1a326597073923bc1c4a90d2828fda99b26eaa7b828a95dd140f6d2a5",
         "microbatch.go": "5116f3c21c8c519ed1bee1084ba046a9ec3f11c402b8b2c105c629865b576bbe",
-        "node.go": "49c6f32b2c7fd89cb4f9237f095fa13426eeac9a263b03be0bda836018a3a48a",
+        "node.go": "acefb5c788b4cd9fb751507e013fdbb994682b42e43dea704a7f7452a29a32ab",
         "node_start.go": "bdacbaa2e13a24545c3eb51a34a8406c9268a3c4342c5d2c5f2516f31eeece64",
         "node_stop.go": "366c991390afbdb568e309e2e2c2c0cde2e1cd9b71569764e99c3df1f81125e0",
-        "nonce_admission.go": "8f3b650201b6ac12cb5702f102d25a2b229950c93b899b669c8e2bf76e71b2a0",
-        "nonce_queue.go": "087f34a7d803c52129545bd05b8ab359227028ce5221bd1677677a6035cd3120",
+        "nonce_admission.go": "c790b216e61eafa3c29d2278fa231090bc612987c4dbcb52805b72551a7afa8d",
+        "nonce_queue.go": "3da40727a9d27161d7bd72fc63743ed3f7ae01946ed5e12e34a29e5e5a696d1b",
         "precompiles.go": "0cc6d43e7d7d8e7f26b97cc0996737fafc1d27d86009cc19c50aedb03362851e",
+        "price_lane.go": "be5bd52f0bb04b6b476e309897c29f85af01a356e40e72a75ac8ecc57d38a772",
         "receipt.go": "b830bb8e83eab98fb656e7629a273b35aff3394dcd5f67aea1b9a3842b360d92",
         "receipt_source.go": "286a03b83c67a4cb9b12234fd4f9c91c81bf33939866315e97401912a5503110",
-        "receiptkey.go": "dd9373d94b240a238cbcc802dc3f0e182d7293bf4f9007916f46a404d549695e",
+        "receiptkey.go": "24ce0c02a55eb71b185cf27757feb2164a6b55d8fcdad25a1dccf5253b9350ee",
         "replay.go": "e06af4b68e74a12bf4dd2c06ac84c82598209ddb9921be5906ba63e30e752921",
         "seal.go": "f18f08f25550da606db1e7b01d0e37fcd13b1f1fd87e360a7f9b09c90a3fdd11",
         "standby.go": "4c4816a5124916391e50d479014e7c633a1d2ac80f1a108a5c2662da3c40b364",
@@ -16638,6 +16695,7 @@
         "bytes",
         "context",
         "crypto/ed25519",
+        "crypto/rand",
         "crypto/sha256",
         "crypto/subtle",
         "crypto/tls",
@@ -16660,6 +16718,8 @@
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/layerxchains/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/oracle/keeper",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/pricefeed/keeper",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/modules/pricefeed/types",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/keeper",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/node",
         "github.com/Sidiora-Labs/Paxeer-X-Network/node/ante",
@@ -16689,6 +16749,7 @@
         "golang.org/x/sync/errgroup",
         "hash/crc32",
         "io",
+        "log/slog",
         "math",
         "math/big",
         "net",
@@ -16867,9 +16928,11 @@
         "precompiles/layerxcustody",
         "precompiles/layerxexchange",
         "precompiles/layerxverify",
+        "precompiles/names",
         "precompiles/oracle",
         "precompiles/p256",
         "precompiles/perps",
+        "precompiles/pmmmath",
         "precompiles/pointer",
         "precompiles/pointerview",
         "precompiles/pricefeed",
@@ -16881,7 +16944,7 @@
         "precompiles/xweb"
       ],
       "files": {
-        "setup.go": "7f896c5f6afe19f1111e87a54857eb7aa5b6d73d8a7da2defc78b4bcd5cf513f"
+        "setup.go": "b251cc391fc8f85003e1a29c814023dca6bb3772f9e9a126258e9fb50d0569bb"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles",
       "imports": [
@@ -16903,9 +16966,11 @@
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxcustody",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxexchange",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxverify",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/oracle",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/p256",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pmmmath",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pointer",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pointerview",
         "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pricefeed",
@@ -16940,6 +17005,7 @@
         "layerxpay/abi.json",
         "layerxprograms/abi.json",
         "layerxverify/abi.json",
+        "names/abi.json",
         "oracle/abi.json",
         "p256/abi.json",
         "perps/abi/abi.json",
@@ -20966,11 +21032,12 @@
         "precompiles/utils",
         "sdk/types",
         "sdk/types/errors",
-        "sdk/x/bank/keeper"
+        "sdk/x/bank/keeper",
+        "sdk/x/upgrade/keeper"
       ],
       "files": {
         "abi.go": "91284275ff07a8bcd3846522e812e8342f9fe58d2f5ef0b497013b323e716fb6",
-        "chainlaunch.go": "5631e3557ca5b1dd8baa7c0a4a4731da17e21fce73f24b32493aafeb1eb6d5c0",
+        "chainlaunch.go": "21a95a8c3f38cc573f30bc03020c550476c41385277e54794384799a2796f4b4",
         "errors.go": "120bf97faf5d51b9823e368deabf8d0193493866a9a3968b0fb09c2ca9a66d6a",
         "events.go": "ab0ce97ed4e5f50db5983488ba30c6363b62f420562b7cfc23c4c8cf4951efb9",
         "fees.go": "a961e43a7ba6e1894a63c82467d6b3038c326cabbeffaadd56fa02d1372e81b4",
@@ -20979,9 +21046,10 @@
         "launchpad.go": "1185d0f8235d360aec87f6e5c1398fb5930df45fa249648fd2e4eae090d436b8",
         "nested.go": "b7cf7fda6942c6d1d49d2e9886bae3620385f4a90415f6f2e4d704183333520c",
         "nft.go": "3363148d8b507bc2afb9e79e65ef8f2f55f51e1caec2a39b7f8b9b85a988ae8f",
+        "order_payment.go": "4f52f13fa5d9e8d68e0a019d50ee10de035833e51dee8376a410a4a2607b9716",
         "pool.go": "36d103aa035debf7ca4a2a898e40e712e4d992f29dc8662fe2b113956af7e5e7",
         "retired.go": "ee8ead926f97861211561efe2bb216f08fa076eb69f844dd1bae681a1068aaae",
-        "router.go": "4c0cdc29e0933679d3b9641bb865447567e08b63527bf841bb70cbbc1001f2b9",
+        "router.go": "8f79b0d0a6d1e431353b94a73cba149ac72790d8e38eb7675f7e41a1e20eb412",
         "run.go": "d2ce88635c87092823aecaf1c113a8dc5f61fe62803117b7a22491f262700364",
         "setup.go": "eb58af08a39b271cf4f7e564c84050f4168f9004b4c8f26461e812015627a64e",
         "surface.go": "e553eafb61cdffcb6da7c7e67bebbfe1d8fe049647be9efadb3ecf0323ffa63d",
@@ -21004,6 +21072,7 @@
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types/errors",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/x/bank/keeper",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/x/upgrade/keeper",
         "github.com/ethereum/go-ethereum/accounts/abi",
         "github.com/ethereum/go-ethereum/common",
         "github.com/ethereum/go-ethereum/core/tracing",
@@ -22012,6 +22081,53 @@
         "core/deps/geth/accounts/abi",
         "core/deps/geth/common",
         "core/deps/geth/core/tracing",
+        "core/deps/geth/core/types",
+        "core/deps/geth/core/vm",
+        "core/deps/geth/crypto"
+      ],
+      "files": {
+        "controller.go": "2781b3672b10caac864e5b08d3daf2bfc0a13717c6b7b89b8b965e1cb6ac50a8",
+        "decode.go": "7e84a20658a9ce5d6a4874384e016054ebc8b3f067a4d9b63f45af7de31b767e",
+        "errors.go": "b69983313612a38696adcc1d240d2da87927e0d0f4aa258b50764076a5075ee8",
+        "handlers.go": "090f24229390ea38628ebe59474ebf9f05cf1d513fb0bfcc07affe5067e93731",
+        "layout.go": "e87bf17537a97aeb6adfc5a467b1ef2412e321a3622f709677be9513072e9d27",
+        "management.go": "8a5491d7b413ae47cb9ed1f4a57f2ccc4159503f2d221d7d7526b0c3a2003d5f",
+        "methods.go": "3978a614a3085549d3bac9e32f006a8486bae66277b54db5028077023ae21c45",
+        "names.go": "fdccbab166b17510bec80a7666a2db79da51a1a13cf0c60ece38302f71c15b3f",
+        "parameters.go": "a6abd512246d0deb5a34a0bbdfaf9a66d54b4c67ff0d579ceca1f7ebb5e22bb4",
+        "registrar.go": "7deb9e7736238aac7af903e75f00f575df421862d37c5863acd8c56ac890d8b6",
+        "registry.go": "a28712b4459848a4030c38952d9f9cb8b350796f0726c861a3c17f509e5bc982",
+        "resolver.go": "742339c73cc4bf4ba070d8add2f43e2dfe6e5de414cba042c8c7c7d4203cc804",
+        "storage.go": "cf52e9e531be6b09342c1cfe9fddcf9817f6d87e4376fa42bdde97417d066013"
+      },
+      "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/names",
+      "imports": [
+        "bytes",
+        "embed",
+        "encoding/binary",
+        "encoding/hex",
+        "encoding/json",
+        "fmt",
+        "github.com/ethereum/go-ethereum/accounts/abi",
+        "github.com/ethereum/go-ethereum/common",
+        "github.com/ethereum/go-ethereum/core/tracing",
+        "github.com/ethereum/go-ethereum/core/types",
+        "github.com/ethereum/go-ethereum/core/vm",
+        "github.com/ethereum/go-ethereum/crypto",
+        "github.com/holiman/uint256",
+        "math/big",
+        "strings"
+      ],
+      "inputs": [
+        "abi.json"
+      ],
+      "path": "precompiles/names"
+    },
+    {
+      "dependencies": [
+        "core/deps/geth/accounts/abi",
+        "core/deps/geth/common",
+        "core/deps/geth/core/tracing",
         "core/deps/geth/core/vm",
         "core/deps/geth/crypto",
         "precompiles/common",
@@ -22724,6 +22840,7 @@
         "core/deps/geth/accounts/abi",
         "core/deps/geth/common",
         "core/deps/geth/core/tracing",
+        "core/deps/geth/core/types",
         "core/deps/geth/core/vm",
         "core/deps/geth/crypto",
         "modules/evm/state",
@@ -22741,12 +22858,15 @@
         "orders.go": "2a6b9d7273881b8de8877e85bba0e7a193384f00a1399321a5cba65191c74eba",
         "perps.go": "c011a9cbe6ca92fc9d09f31c9b39b29c06feb71aeaf2227e9d263477dd634b80",
         "positions.go": "4df535963fb5f0ff92dac1c2819be9f7be3ff631bb0072a6dfb117977c2b5a2d",
+        "pull.go": "2514d0e64d9aea5438cd06ecd7044bc3d86666c22afc66024aad3ff799b5fdf5",
+        "quote_lease.go": "561764e53a5b6a0d737d560d81ea31b764d88b3d326c716c0251b434cd8a8ac6",
         "quotes.go": "23277081cb3923de08aca8ea7cc241ab1f58dde564ad0a88db0037f99779a42a",
         "views.go": "4d2b6bfd2a286f7c5b439994bee199794487f001f2347e2a6ce08cd64ca10982"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps",
       "imports": [
         "bytes",
+        "encoding/binary",
         "errors",
         "fmt",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/state",
@@ -22759,9 +22879,11 @@
         "github.com/ethereum/go-ethereum/accounts/abi",
         "github.com/ethereum/go-ethereum/common",
         "github.com/ethereum/go-ethereum/core/tracing",
+        "github.com/ethereum/go-ethereum/core/types",
         "github.com/ethereum/go-ethereum/core/vm",
         "github.com/ethereum/go-ethereum/crypto",
         "github.com/holiman/uint256",
+        "math",
         "math/big",
         "sort"
       ],
@@ -22775,7 +22897,9 @@
       ],
       "files": {
         "abi.go": "8e9e8b5f73fd160d54bfed9aff1a3e5483faf7497bac31d1dafbe4dce10d73d7",
-        "pack.go": "e95f72824b4bb61efb671dbb82085bb070d5dfe8e1ec88c2500f6ff971b856f1"
+        "lease.go": "53d963b687d7644665629e2140f1a285f624d9d046cc638429163b35193f0250",
+        "pack.go": "19f972731c418d57a6aa7d64e92bce09725e766dbbac0a573275f41f3a171d16",
+        "pull.go": "38e08d7ef044bddc11c12112cd4861011677ace093e7ce6c55348d2df5f9af86"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps/abi",
       "imports": [
@@ -22787,9 +22911,55 @@
         "sync"
       ],
       "inputs": [
-        "abi.json"
+        "abi.json",
+        "lease.json",
+        "pull.json"
       ],
       "path": "precompiles/perps/abi"
+    },
+    {
+      "dependencies": [
+        "core/deps/geth/accounts/abi",
+        "core/deps/geth/common",
+        "core/deps/geth/core/tracing",
+        "core/deps/geth/core/vm",
+        "precompiles/pmmmath/abi"
+      ],
+      "files": {
+        "maths.go": "f4e3cd28b5a2fddc6d12482dce0f88b18a92133cedc15a5af05c410724c506db",
+        "pmmmath.go": "7300a943ed02a4cdbf2342f3bf2664e04a99156c78a0d3329b18e0f371d1456a",
+        "version.go": "5b4c1b25ced299534bf1a6b93455c2b27d8638c3deacbc5d0aef7a8767afc608"
+      },
+      "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pmmmath",
+      "imports": [
+        "bytes",
+        "encoding/json",
+        "errors",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pmmmath/abi",
+        "github.com/ethereum/go-ethereum/accounts/abi",
+        "github.com/ethereum/go-ethereum/common",
+        "github.com/ethereum/go-ethereum/core/tracing",
+        "github.com/ethereum/go-ethereum/core/vm",
+        "math",
+        "math/big",
+        "strings"
+      ],
+      "inputs": [],
+      "path": "precompiles/pmmmath"
+    },
+    {
+      "dependencies": [],
+      "files": {
+        "abi.go": "16c17190a530761d92e60c4ae715397742f53b8d8896fc16146912b220ce465c"
+      },
+      "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pmmmath/abi",
+      "imports": [
+        "embed"
+      ],
+      "inputs": [
+        "abi.json"
+      ],
+      "path": "precompiles/pmmmath/abi"
     },
     {
       "dependencies": [
@@ -23738,10 +23908,11 @@
         "sdk/types/errors"
       ],
       "files": {
-        "pricefeed.go": "f44645a94c7ee255d9877af88e87995d2263e7b9aa44d084aabd7165959f46d8",
+        "pricefeed.go": "91993f843dc60e54ea7ae18a161c27e352071e76ec997540c025b33ee75678f1",
         "register.go": "b0ec88fb7425e68761b5dc5ea42cdea50d60ee1eb6dd79610d9a82955b63bc9d",
         "setup.go": "77499b21c38068f3faa4c5d42a834f3d65503cc76be39d9df5f9262fe3a8c63e",
-        "views.go": "106c6ceed747b9097b2febccd576a56ccb585cb62697083b2a10883e6d244182"
+        "views.go": "106c6ceed747b9097b2febccd576a56ccb585cb62697083b2a10883e6d244182",
+        "views_v2.go": "d65662e43f0b7a5d4a1ad4ad8022c1103fced5d6c01e27bddb83afd8e002c67d"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pricefeed",
       "imports": [
@@ -23768,14 +23939,15 @@
     {
       "dependencies": [],
       "files": {
-        "abi.go": "9764800daf28fa786c2c8fa826b36b3db2d56ac46d70064e1660c8cdef3c6318"
+        "abi.go": "64998dbcfeedc781963bf76e1a89a78fe49fd8d6eb5861793b87cadd05a4e2b3"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pricefeed/abi",
       "imports": [
         "embed"
       ],
       "inputs": [
-        "abi.json"
+        "abi.json",
+        "abi_v2.json"
       ],
       "path": "precompiles/pricefeed/abi"
     },
@@ -25376,6 +25548,8 @@
         "modules/layerxchains/types",
         "modules/layerxpay/types",
         "modules/lxphost",
+        "modules/pricefeed/keeper",
+        "modules/pricefeed/types",
         "modules/sequencer/keeper",
         "modules/sequencer/types",
         "node/legacyabci",
@@ -25414,7 +25588,7 @@
       ],
       "files": {
         "association.go": "91a98ed0e305deee4f8073e606c1256443a34e99cc75f2ac0aa7a8c26fb89b0f",
-        "block.go": "350a558efc488efdc3751758f0a016768c8044a3fee68422ac66d1ce72280adf",
+        "block.go": "d2de7c6e5daccdc729bc2dd581aa0374517934d9855f8871091353b5d79abe66",
         "block_trace_profiled.go": "dbfda1ab42a418f358f11a586a1178152ef5c44505e0b5e85744d97382120d7f",
         "bloom.go": "265983670386c54bc38fb26b61e1c41586019ba3f1004c73743be4f6c49af4bb",
         "context.go": "18f81bb159642df7833cb0ccf5252cd2350e39bcc62a55e0aa21aa248dd99f06",
@@ -25440,7 +25614,9 @@
         "px_history.go": "3abacae7802ef3c9ca02567bbb990c10b9bc3d7982acf1b8d643ced8423700b2",
         "px_inference.go": "cb2102704ba2daf5450635e17b152b36f811cd56e5a6336ca8f001e0acdd3e21",
         "px_kernel.go": "8a365840f9bb79f70b5402afc874793e14090768fbe6bda7ef27b98b724bd880",
+        "px_oracle.go": "866a028644270a191f617d96d7f7cb514182206bb420cb04ae3c3245906cb7dc",
         "px_params.go": "bc400b3f08765d32acdd844132c8bf10da8158cd8ce6a0d0605551c286065bb0",
+        "px_pools.go": "c5069011c1a0b9eda41780a0d61511a971f605d12757a7f8d13972fdf0991b59",
         "query_builder.go": "f86f7b84b513911e78b4d655c1302f3f856eeffdfd1359e969c84c0c32840a18",
         "raw_tx.go": "f9fbc37195fff9e6b07acca00758e320e26a7bbf6ebec05767bbbd6505748ae6",
         "raw_tx_index.go": "9da445c578843360a97cd98ad6a0ced6d016f14aa99101aee5ab63aa22674001",
@@ -25450,9 +25626,9 @@
         "send_sync.go": "8c824309056630b7e3864d5af353090205dfbc8c827e4b436ce7539952ae0010",
         "sequencer_receipt.go": "f7b743a8b9b3f25b5ed5f899851545edf41e1a9a13901c9383f5b72e53f49f57",
         "served_methods.go": "cdeaa5ea8be344f2e1a3b1554b9a6aeab626764f5907ea3922c8d4962f87a4c3",
-        "server.go": "058621775ccaa0d6adfc73ce43bb80a7144d94f361663db250ef22199d14f8f0",
+        "server.go": "c80ee970ac3ffae11d486fae82be6e527cd41bcb1d9e9b4be450b24e8782b6e8",
         "server_options.go": "235c9e0d1d243e2f6dc287e9b72786a8c0e9f60e17f1a173da5e2e1307e54b19",
-        "simulate.go": "6aa5a878014f98743a50875ac2f5e6f98f408cb16bbbfb0764617e5bca4238f1",
+        "simulate.go": "43d62995e417b5f535622210c3d4f2bd7ea3c717c75f324afc90df594739ed5f",
         "state.go": "f8ff009215398c01806b7852d79f9f08e42f107b14dcde9c09b288f7f13f3b1f",
         "subscribe.go": "e200c7310c515e30cd32e87dd7a6c38a5d4714683d19729bc0b2aa52d95541dc",
         "test.go": "985d8f706a6e04b7f947f6ab4e4dcb00bdea5f54c38d9ae8f409a59a2134c6cb",
@@ -25465,7 +25641,7 @@
         "uncle.go": "5e199da1514ed805c4859bf2504544a8010c3b20c4fec8c3e486a64c6732d116",
         "uncle_count.go": "7a3a87e7567772eb087b15a3b29e8d00f24615b01e8aebd99ed29dacfeb80e0d",
         "unsupported_ethdb.go": "6b106a045a084cd11671a5742ff12a696945ce22dd112e7d1ec607aa1145dc61",
-        "utils.go": "504cbb284e686799411d84122c80128c72d761423d048eb89de0e7070d155dcf",
+        "utils.go": "17371b33d75397284ced174077a045fc22901654c788fc37bfe2af269bce935e",
         "watermark_manager.go": "f0c860fbc0722b78f8681721122aa493ecf0208cae4926e8065d0229ababab42",
         "web3.go": "3e244945f42a28e8daf355f6ed6b27b3fdfed0bc56d83536391d314fa5c3c9c7",
         "websockets.go": "8bfa3df8ffbd9fe6985a964b9f2efd895bef7ceae833c88303060a2afa907881",
@@ -25508,6 +25684,8 @@
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/layerxchains/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/layerxpay/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/lxphost",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/modules/pricefeed/keeper",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/modules/pricefeed/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/keeper",
         "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/node/legacyabci",
@@ -25610,21 +25788,24 @@
     },
     {
       "dependencies": [
+        "core/deps/geth/common",
         "core/deps/geth/rpc",
         "sdk/server/types"
       ],
       "files": {
-        "config.go": "4d736d8070dc6201f225920ed8f80bd91dea359f879c6fd6a07b7efe2ea92890"
+        "config.go": "1faaa9575f5f7476e40abde27570357e33a91ef9333adb289b704ce094fb5bda"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/rpc/config",
       "imports": [
         "errors",
         "fmt",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/server/types",
+        "github.com/ethereum/go-ethereum/common",
         "github.com/ethereum/go-ethereum/rpc",
         "github.com/spf13/cast",
         "net",
         "runtime",
+        "strconv",
         "time"
       ],
       "inputs": [],
@@ -25721,7 +25902,7 @@
         "sdk/x/auth/legacy/legacytx"
       ],
       "files": {
-        "abci.go": "d554218ffd172e330c1c821139b2749e960ccd0950772a3cb48c556a354cbfe5",
+        "abci.go": "ecd1b2b498dd99f9044221cf156708b0699d325dec8b0d22a1bead9e1c93d89c",
         "abci_query_metrics.go": "93fb5839a1fbdc61b37195b6f68295689851d230b095973fec9b39483d3942d4",
         "baseapp.go": "76c486f2f40c7d49645de723844cfcd5e1f7db56af60039c812ba23447f898e5",
         "grpcrouter.go": "1196735e648fc904803c0a38124fdc7adb02750717aac530574fbf2ec7401446",
@@ -26897,7 +27078,7 @@
         "export.go": "ac004155a858df69a87e2c048a0a0a3e40d04747dd4dcb76f34d5addaec16d9c",
         "init.go": "8e6786a126ea7f8734a0284967d00bd62e339d5e4e606d2062483524d1bd8d3b",
         "pruning.go": "4a57a6f94287d29ebd66f5652e9dfeb52920f0de1419ef8e80d91b3719fda0ee",
-        "rollback.go": "1f26b2f2b5f392e31f93078b0628f7e9bc4c7ff570f688ecfd0a59577c7dccce",
+        "rollback.go": "68a1f5a1476965677ddbf41ef3a10d223f465c8eba23476fedaa61473aa41744",
         "rosetta.go": "373f94ac40bbab93a8cf33bccceec55a469d884266302469e3e246c18f860f99",
         "start.go": "1865456315d5caab58f57e6921f0c3613d79b0da46968a31be2330bf9e2f233a",
         "test_helpers.go": "bb9d3d21990e40c3f9bd882999b44753cbc20bc40d2b8bde608312e13ac02198",
@@ -27916,7 +28097,7 @@
       ],
       "files": {
         "metrics.go": "785c9a5821d7f63c8c9de56e8e79da22a44822e1715e99dbd92cee6d73c5b9bf",
-        "store.go": "fe901cd70f67884c4a3e1cf18473818fdf04a28b6371f23282082ff5b1cb8a5e"
+        "store.go": "78420ca00095bdf80cd1f3029dcae8f326883ed99258854e185001be8e31e6cb"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/storev2/rootmulti",
       "imports": [
@@ -29048,6 +29229,7 @@
     {
       "dependencies": [
         "consensus/rpc/coretypes",
+        "modules/sequencer/types",
         "sdk/client",
         "sdk/client/grpc/tmservice",
         "sdk/codec",
@@ -29072,16 +29254,18 @@
         "legacy_amino_json.go": "5097faee66ebb84c039dae4d3f41607406ce7d51f507e4d25b9100098d3c8c61",
         "mode_handler.go": "1144e669bc4c711e27230bfa90858ffc288b1e5a921c698665a9bcbc53a22d03",
         "query.go": "6324642ed517cc75dbf2cfa648f5fc2323bc93737156670f785a94444bb30452",
-        "service.go": "cc6083d2ef00e40880aea3b22aa3d3911becb47bf7ff3725734101473e700eea",
+        "service.go": "fc3fa62da0c7f3bb869217a00c2e2b0e3bbc8ddd098c1089c9dad762949332f2",
         "sigs.go": "215b75c2ebefb5eaac7d3ffe12dc543ee591e75e0ed6b4fb7632e194a93b327f"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/x/auth/tx",
       "imports": [
+        "bytes",
         "context",
         "encoding/hex",
         "errors",
         "fmt",
         "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/rpc/coretypes",
+        "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/types",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/client",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/client/grpc/tmservice",
         "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/codec",
@@ -32565,7 +32749,7 @@
       ],
       "files": {
         "grpc_query.go": "c70b382d743c01d54b20a0173cc8b85fe72f116e16f874a5a313f03b5d32fc10",
-        "keeper.go": "3425a40046ab6487fd9e5e7cb2ebb50754fb2c409b0f7ed95470e5d3c6f8755e",
+        "keeper.go": "163ea9097a81a61796d153404a04f024eab9cc6a2765bded2606959a013fc5fd",
         "metrics.go": "29ddb7bbf94167ad0ebbfbed4bfd014bdeb099ebd634ad52f8d3e4f0186b0501",
         "querier.go": "30aee3a6aeea3bc9e3e2afcd7adb9301808f22ee6347cef2757caba45ed40ef5"
       },
@@ -32674,7 +32858,7 @@
         "services/wallet/attestor/internal/transport"
       ],
       "files": {
-        "main.go": "4674574a458324ee757c38acfbf779516aa74ea70a2b371d43f0afeb83109f58"
+        "main.go": "377ea7be940e105159b436b7f81f3d4f736db0ca1e8ea41ba57d699d459e7c89"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/human/wallet/attestor/cmd/attestor",
       "imports": [
@@ -32743,7 +32927,7 @@
       ],
       "files": {
         "agent.go": "074c8144b429d0be7fdc47197df477accf52b671e53aadcb7ad464aa4f8d9146",
-        "authority.go": "9c1b27bea6b53bd3184ebefa44656d225c720a10265db72bae6a443deb62b2af",
+        "authority.go": "d0d3d72fa4dbb6d7c05ce42e3bb7c6ad6df645e8d3146ec496457a8c384217b6",
         "principals.go": "76b512dd483c16ffaee0e03cbe2a9575d8d11cff85a04749a4aa32e5cccff69e"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/human/wallet/attestor/internal/auth/agent",
@@ -33127,7 +33311,7 @@
         "services/wallet/attestor/internal/tss/refresh"
       ],
       "files": {
-        "authority.go": "de81a3cd070b5a9ca08b51a7449f2eee87fd19bb4c743298ffa82ea5ab2b8127",
+        "authority.go": "75ebc52a672c6d8926279d1a986baeffea2bbb416cf9bb71703e386019d02e1a",
         "ceremony_node.go": "77979ce793eac256511416492c740290358ed88ef7ebebd0f85d4d41b3dbcbae",
         "errors.go": "1debe3ded8bf67fb781a53ba367c8cb0d9fdcc01f9880e85d77302b2ad2a0527",
         "evm_review.go": "e4b4b92c441a33097d15c13a9a66a530a5a4b0a5c492af2fc2776888b42f2179",
@@ -33135,7 +33319,7 @@
         "native_purpose.go": "c2684bf1805cf90e0699d26d23ace1c069379dd29490cab8c84a8298a9baf2ec",
         "peer.go": "66c869324d92f0ef1b2b2503503115d7c9cfbadaefd74795da92439049e089d3",
         "public_identity.go": "dd36f77b03c9ecf935135229bd76f9c456ed1ae408d720aa413ea39bb7be6fd3",
-        "server.go": "ec7070e9ba2d0d010ff95d601501b2b9aa2cf65ee770b44f68e5c86a185e1ab5",
+        "server.go": "eb1008c4235f2d49cc7e9d9e0ba3ed04983bd4c6c7b6cba73fd410e77a083e6f",
         "session.go": "25bd9bbde24a52bce12c18ac4f5d878bb5287883dc862b0ac2fba4bed8af6d76",
         "sign.go": "fb5fb174c36f2336fc52f95e8e001b10cc69eb6b01850147f79f6054c7ef6afb",
         "sign_intent.go": "e4fddc4e15483637b8cdc33bf78650877f5fadaf155bd8fa8997b04e6663d92b",
@@ -33679,7 +33863,7 @@
       "files": {
         "batch.go": "9375275c4a4114bff0d2bc9159bba3a524e2de788a7b018e3b59f70987a6e630",
         "comparator.go": "0ff6ca78b50b687bd625c971db9b562aa427a7e685314521e95097baaf8d44c1",
-        "db.go": "c13cbdfcf879c6cfd94a4c24bc9300e27bb6bf1d4681339b80ade6c22fd266e9",
+        "db.go": "dce47184036f4e161be352e654ac67a3c7e10824de5b1d7c48a368c61d3d7a22",
         "db_ascending.go": "dba19b32c13a121c5aa2006dc84ac21fea3ad30e506737cf5e62969aa3069530",
         "iterator.go": "6f88d7bb1a4582e692d0a61e4e96f1f1c953c8081149b23dc178c9d5887d1442",
         "iterator_ascending.go": "d297f3f2eb2f55d6f0c263195e6e60a68b8ab82039b17f3e75ba3967918d2e6d",
@@ -34025,7 +34209,7 @@
       ],
       "files": {
         "config.go": "6c62a368f1d1fd762fbc02f7441c1f9856a54c6c5a70718326076d2a29762500",
-        "db.go": "6c0727ac6e231ce991730efd312b0f1754fe11e165d21e983defabdd1bd9b4b2",
+        "db.go": "762fc5b1cb1c842f896335da09a8c9915b27e8fe53077e65eecb7e2688790a85",
         "export.go": "b91d9340a680e3d36dda1ac81dcd22049514f9dc9e4d86dce1167aa1a1cf9861",
         "filelock.go": "636f355f3a5a38c57f6479c0afe8fb8d2875d3cc668986bd1ed5fbaba844c554",
         "import.go": "9a72e0165de995affc644d026a802eba7a2a571e40f3e37640f85b088cbb3ae5",
@@ -34213,7 +34397,7 @@
         "storage/wal"
       ],
       "files": {
-        "store.go": "4ffad1788ceaa205c3b7a8923f42b5e680aac81cf220d05a66c6dcb71fabed43"
+        "store.go": "b6c237ac388478c20bea94734da533324c2e5b815b14fad75873751b5b418c00"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/storage/state_db/ss/composite",
       "imports": [
@@ -34234,6 +34418,7 @@
         "github.com/paxeer-network/paxlog",
         "github.com/tendermint/tm-db",
         "os",
+        "slices",
         "sync"
       ],
       "inputs": [],
@@ -34265,7 +34450,7 @@
         "storage/state_db/ss/backend"
       ],
       "files": {
-        "store.go": "41695c3c2900246475cb9eac599a62671c17b41b3df3e79efe8d2ded7fb4dd5e",
+        "store.go": "9cf6b36b4988e626bfa93613c4f6e98cad5d468dada5f31a8dbc60d260cf7545",
         "types.go": "b282f292f3758da7fa6d02ee0d6a9fb23ea75b76b536ac5f5c8d71e80af0c869"
       },
       "import_path": "github.com/Sidiora-Labs/Paxeer-X-Network/storage/state_db/ss/evm",
@@ -34370,14 +34555,14 @@
         "archive_state.go": "0aefb857c20ad8fa43b28aabddee7826b37a6b69eba576777d9a877f705cfe2a",
         "bundle.go": "0041be4f8e0b78c55130b3edd4ade228703965956e4f9b1baea22447f51316e2",
         "edge_mutation.go": "f70cfb5be1aec05bdb05474f1393bfe8d6ecc3c6f5f521c098135d23bfdfe37e",
-        "edge_routes.go": "9c31ee46a0fd543a41f50d1c39bf4e8c98701c52e6528e3da5bf0954540c8fdc",
+        "edge_routes.go": "4cafc91cbe85b3bbfcf1d6756a784bf60e82b7b16574bf1cc9d04de72a4ae2f2",
         "edge_state.go": "0b75e03241e3f5ebef1db90a01c9356e5bd769765a5750f84e8ebd129eda35a8",
         "edge_transfer.go": "ed1e33b58e82ba7084ad510419b2cecb63ea8bdf7b0265888868d5dc8e49223f",
         "fleet.go": "9d11a604b1ce3ee48c87b70b9fd4a8c74e8439b47b0dd373be39b7c3c564a94d",
         "foundation.go": "ebff8437b2fb716670d3f35d877c6aba1df216b0b8470c133d7092d8ab645671",
         "foundation_cli.go": "79beb1409c0d5ebcf748c3e9f8d72907812a350dccee7e7d4fb63c35be517465",
         "inspect.go": "5e2349efc3c264b429f6bf5b3618cad9ae2a798b6c197fd466b195b58eaf9b59",
-        "inventory.go": "542b779d4e692b482818b8f4c2a33f23730da46d3a031f6749e529d54c99c2c4",
+        "inventory.go": "83688843b63e14c9a9032116ef59b6e27ba168a955b8ad8017a511829306106f",
         "live_cli.go": "bc79ebc4b20041bc42d4b6144bdfe769e9e51e94fcee5ca518e15b885aa2f787",
         "live_evidence.go": "7b1862b22ca5a68cfd822c7f769580448215772add9c51f8f21096ada02dc6e6",
         "live_journeys.go": "19e8d859e18d191080ad5abd4fbe0351e1d2059fca67e993e08d89054129cc8f",
@@ -34389,7 +34574,7 @@
         "recovery_cli.go": "195c3d73b7c7a0116d7d39770006466b75cf5a81b2fef341fc457f2036ce7f65",
         "registry_lifecycle.go": "df070b428dd9809af704d607188becb532867cd8706772a63c38558179d35f7a",
         "renewal.go": "cf273ad2149c91f054520770f85bb289038ae8530bf47fbf8f39dba1a2766659",
-        "repair_cli.go": "1beb23467bb4fa802a58edd304e43340d3899a8fc9f6eae8784573b153b2984a",
+        "repair_cli.go": "574d6d69efbc5701080cc3b7c5b0d546e10b3d15f2f823012f6a4cd77033db5a",
         "resync_state.go": "848a974b5f7abbaa3a2caaaaf6542d8bad03c01cd0a5172a3561007f5d1d4911",
         "roster.go": "1ba33dea3db8c5c5e7e67b890f408a81d72ce88e6acc1f393181d383ce056112",
         "routes.go": "ee21dc2418220008df329f211be70abe203cb6aa9d954b3e0039f06886cf82e5",

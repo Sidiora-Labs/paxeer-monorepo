@@ -1,0 +1,9 @@
+[Unit]
+Description=Restart the pool old transaction helper when it stands still
+
+[Service]
+Type=oneshot
+# A helper that is dead or just starting refuses the connection and nginx passes over it: nothing to do. A frozen one takes the
+# connection and never answers (curl's exit 28): that one is killed and started again.
+ExecStart=/bin/sh -c 'curl -fsS -m 3 -o /dev/null http://127.0.0.1:18692/helper-status; [ $$? = 28 ] || exit 0; echo "helper stands still, killed and started again"; systemctl kill --kill-whom=main -s KILL pool-old-tx.service; systemctl restart pool-old-tx.service'
+TimeoutStartSec=30
