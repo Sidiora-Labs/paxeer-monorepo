@@ -104,9 +104,10 @@ export function EarlyTradeHeader({
   return (
     <header
       aria-label="Trade header"
-      className="frame-market oui-flex oui-w-full oui-flex-col oui-overflow-hidden oui-px-4 oui-font-semibold xl:oui-flex-row xl:oui-items-center xl:oui-gap-6 xl:oui-px-3"
+      className="frame-market oui-flex oui-w-full oui-flex-col oui-overflow-hidden oui-px-4 oui-font-semibold xl:oui-flex-row xl:oui-items-center xl:oui-gap-6 xl:oui-px-1 4xl:oui-gap-8"
     >
-      <strong className="oui-flex oui-h-13 oui-shrink-0 oui-items-center oui-pl-7 oui-text-base">
+      {/* Reserve the token and gap, plus the desktop favorite and badge spacing. */}
+      <strong className="oui-ml-8 oui-shrink-0 oui-self-center oui-justify-self-start oui-text-base oui-font-semibold xl:oui-mb-0.5 xl:oui-ml-12">
         {symbol}
       </strong>
       {quote ? <LiveQuotes symbol={symbol} quote={quote} /> : <Fields />}

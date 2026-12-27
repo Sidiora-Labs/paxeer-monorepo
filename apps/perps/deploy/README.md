@@ -1,4 +1,4 @@
-# Hyperpax-UI — Production Deployment
+# xTrades — Production Deployment
 
 This directory supplies a Compose frontend service and nginx ingress for
 `apps/perps`. The [`docker-compose.yml`](docker-compose.yml) builds the

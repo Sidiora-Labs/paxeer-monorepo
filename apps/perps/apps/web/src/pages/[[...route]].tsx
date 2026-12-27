@@ -44,14 +44,6 @@ export default function Page({ missing }: { missing?: boolean }) {
   return (
     <>
       <Head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try {
-              const theme = JSON.parse(localStorage.getItem("paxeerNetwork_theme_id"));
-              document.documentElement.setAttribute("data-oui-theme", theme === "light" ? "light" : "dark");
-            } catch {}`,
-          }}
-        />
         {["/", "/trade", "/trade/grid", "/perps"].includes(path) && (
           <link
             rel="preload"

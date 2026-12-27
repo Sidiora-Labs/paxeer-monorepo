@@ -76,7 +76,7 @@ export const WalletConnectorProvider = ({
       account.address && provider
         ? {
             label: walletLabel(account.connector?.name, provider),
-            icon: "/pax-white.svg",
+            icon: "/icons/favicon.svg",
             provider,
             accounts: [{ address: account.address }],
             chains: [

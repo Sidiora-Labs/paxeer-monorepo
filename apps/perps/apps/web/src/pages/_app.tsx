@@ -1,9 +1,10 @@
 import React, { useEffect } from "react";
-import type { AppProps } from "next/app";
+import App, { type AppContext, type AppProps } from "next/app";
 import {
   startConsentErrorReporting,
   useCookieConsent,
 } from "../legal/useCookieConsent";
+import { PublicOrigin } from "../PageMetadata";
 import "../styles/globals.css";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
@@ -18,8 +19,21 @@ if (typeof window !== "undefined") {
   preconnectMarketsStream();
   void readAuthenticatedFeedMarkets().catch(() => undefined);
 }
-export default function WebApp({ Component, pageProps }: AppProps) {
+export default function WebApp({ Component, pageProps, origin }: AppProps & { origin: string }) {
   useCookieConsent();
   useEffect(startConsentErrorReporting, []);
-  return <div>{React.createElement(Component, pageProps)}</div>;
+  return (
+    <PublicOrigin.Provider value={origin}>
+      <div>{React.createElement(Component, pageProps)}</div>
+    </PublicOrigin.Provider>
+  );
 }
+
+// Use the deployment's runtime origin for server-rendered previews.
+WebApp.getInitialProps = async (context: AppContext) => {
+  const props = await App.getInitialProps(context);
+  const origin = typeof window === "undefined"
+    ? process.env.MARKET_PROXY_ORIGIN || ""
+    : window.location.origin;
+  return { ...props, origin };
+};

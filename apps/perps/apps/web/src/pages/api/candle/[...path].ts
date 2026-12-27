@@ -238,7 +238,7 @@ export default async function handler(
           ticker: symbol,
           full_name: symbol,
           description: symbol,
-          exchange: "Hyperpax",
+          exchange: "xTrades",
           type: "crypto",
         })),
     );

@@ -21,9 +21,9 @@ export const initConfig: (
     wallets: [injectedModule(), binance],
     chains: [],
     appMetadata: {
-      name: "paxeer-network",
-      // icon: blocknativeIcon,
-      description: "paxeer-network",
+      name: "xTrades",
+      icon: "/icons/favicon.svg",
+      description: "xTrades — Perpetual futures",
       recommendedInjectedWallets: [
         { name: "Coinbase", url: "https://wallet.coinbase.com/" },
         { name: "MetaMask", url: "https://metamask.io" },

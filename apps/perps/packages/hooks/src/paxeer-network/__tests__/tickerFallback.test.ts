@@ -1,6 +1,6 @@
 import { resolveTickerMarkPrice } from "../tickerFallback";
 
-describe("Xtrades ticker stream fallback", () => {
+describe("xTrades ticker stream fallback", () => {
   it("recovers directly from REST when the socket never delivers", () => {
     expect(
       resolveTickerMarkPrice({

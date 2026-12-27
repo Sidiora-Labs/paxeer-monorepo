@@ -1,17 +1,29 @@
 {
-  "name": "Paxeer Xtrades",
-  "short_name": "Paxeer Xtrades",
+  "name": "xTrades",
+  "short_name": "xTrades",
   "icons": [
     {
-      "src": "/brand/paxeer-x.png",
-      "sizes": "2000x2000",
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#06090f",
-  "theme_color": "#06090f",
-  "description": "paxeer-network Perpetual Futures Exchange on Paxeer Network"
+  "background_color": "#080A10",
+  "theme_color": "#080A10",
+  "description": "Perpetual futures trading"
 }

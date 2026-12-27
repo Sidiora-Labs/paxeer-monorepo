@@ -69,7 +69,7 @@ function scaffoldFooterContainsTheLegalLinksBesideTheWorkspaceName() {
       ts.isPropertyAssignment(node) && node.name.getText(source) === "trailing",
   );
   assert.ok(trailing);
-  assert.match(trailing.initializer.getText(source), /Paxeer Xtrades/);
+  assert.match(trailing.initializer.getText(source), /xTrades/);
   const links = descendants(trailing.initializer).filter(
     (node): node is ts.JsxElement =>
       ts.isJsxElement(node) &&
@@ -120,34 +120,13 @@ test(scaffoldFooterContainsTheLegalLinksBesideTheWorkspaceName);
 function legalPagesAndConsentShareTheDeclaredWorkspaceTheme() {
   const legal = readSource("legal/LegalLayout.tsx");
   const native = readSource("native/PaxeerWorkspace.tsx");
-  for (const source of [legal, native]) {
-    const declaration = descendants(source)
-      .filter(ts.isImportDeclaration)
-      .find(
-        (node) =>
-          ts.isStringLiteral(node.moduleSpecifier) &&
-          node.moduleSpecifier.text === "../theme/workspaceTheme",
-      );
-    assert.ok(declaration);
-    assert.equal(
-      declaration.importClause?.namedBindings?.getText(source),
-      "{ WORKSPACE_THEME_CSS_VARS }",
-    );
-  }
+  const config = readFileSync(new URL("../apps/web/tailwind.config.js", import.meta.url), "utf8");
+  assert.match(config, /":root": WORKSPACE_THEME_CSS_VARS/);
+  assert.match(config, /data-oui-theme="light".*WORKSPACE_LIGHT_THEME_CSS_VARS/);
+  assert.doesNotMatch(legal.text, /style=\{WORKSPACE_THEME_CSS_VARS/);
   assert.match(native.text, /cssVars:\s*WORKSPACE_THEME_CSS_VARS/);
-  const themedLayout = descendants(legal).find(
-    (node): node is ts.JsxElement =>
-      ts.isJsxElement(node) &&
-      node.openingElement.attributes.properties.some(
-        (attribute) =>
-          ts.isJsxAttribute(attribute) &&
-          attribute.name.getText(legal) === "style" &&
-          attribute.initializer?.getText(legal) ===
-            "{WORKSPACE_THEME_CSS_VARS as CSSProperties}",
-      ),
-  );
-  assert.ok(themedLayout);
-  for (const source of [themedLayout, native]) {
+  assert.match(native.text, /cssVars:\s*WORKSPACE_LIGHT_THEME_CSS_VARS/);
+  for (const source of [legal, native]) {
     assert.equal(
       descendants(source).filter(
         (node) =>
@@ -159,14 +138,13 @@ function legalPagesAndConsentShareTheDeclaredWorkspaceTheme() {
   }
   for (const key of [
     "--oui-color-primary",
-    "--oui-color-primary-light",
     "--oui-color-primary-darken",
   ] as const) {
-    assert.equal(WORKSPACE_THEME_CSS_VARS[key], "255 255 255");
+    assert.equal(WORKSPACE_THEME_CSS_VARS[key], "81 134 255");
   }
   assert.equal(
     WORKSPACE_THEME_CSS_VARS["--oui-color-primary-contrast"],
-    "0 0 0",
+    "8 10 16",
   );
   assert.equal(
     WORKSPACE_THEME_CSS_VARS["--oui-color-base-foreground"],

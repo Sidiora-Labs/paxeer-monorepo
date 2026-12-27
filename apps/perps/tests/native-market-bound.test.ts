@@ -178,7 +178,7 @@ function reset() {
   });
 }
 
-describe("xtrades market-bound send paths", () => {
+describe("xTrades market-bound send paths", () => {
   it("uses one whole close for an exact held opposite position", async () => {
     reset();
     h.state.positions = [

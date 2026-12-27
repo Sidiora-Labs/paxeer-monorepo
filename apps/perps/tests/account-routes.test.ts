@@ -92,7 +92,7 @@ test("standalone route responses", { skip: !origin }, async () => {
     "/privacy",
     "/cookies",
     "/api/build-id",
-    "/brand/paxeer-x.png",
+    "/icons/icon-512.png",
     "/static/charting_library/charting_library.standalone.js",
   ])
     expected.set(path, 200);

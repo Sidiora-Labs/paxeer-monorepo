@@ -59,7 +59,7 @@ eg:
           appearance: {
             theme: "dark",
             accentColor: "#181C23",
-            logo: "/paxeer-network-logo.svg",
+            logo: "/logos/xTrades-logo-on-dark.svg",
           },
           loginMethods: ["email", "google", "twitter", "telegram"],
         },

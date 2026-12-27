@@ -101,16 +101,17 @@ export const MainNavMobile: FC<MainNavMobileProps> = (props) => {
         px={4}
         direction={"row"}
         itemAlign={"center"}
-        justify={"center"}
-        className="oui-relative oui-bg-base-10"
+        gapX={3}
+        className="oui-bg-base-10"
       >
         <ChevronLeftIcon
-          className="oui-absolute oui-start-4 oui-size-5 oui-cursor-pointer oui-text-base-contrast-54 hover:oui-text-base-contrast"
+          className="oui-size-5 oui-shrink-0 oui-cursor-pointer oui-text-base-contrast-54 hover:oui-text-base-contrast"
           onClick={onBack}
         />
-        <Text className="oui-truncate oui-px-10 oui-text-base oui-font-semibold oui-text-base-contrast">
+        <Text className="oui-flex-1 oui-truncate oui-text-base oui-font-semibold oui-text-base-contrast">
           {subTitle}
         </Text>
+        <MainLogo {...props.logo} />
       </Flex>
     );
   }

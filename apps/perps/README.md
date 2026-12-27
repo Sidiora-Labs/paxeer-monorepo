@@ -1,6 +1,6 @@
-# Paxeer Xtrades
+# xTrades
 
-Paxeer Xtrades is the trading workspace for Paxeer's native perpetual markets.
+xTrades is the trading workspace for Paxeer's native perpetual markets.
 It contains the Next.js web application, the shared trading packages, and the
 Paxeer client that reads market data and prepares signed chain calls.
 

@@ -30,7 +30,7 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
     !props.disabledConnect && props.wrongNetwork && props.isConnected;
 
   const { isDesktop } = useScreen();
-  // on desktop the scaffold draws the main menus and the logo in its navigation rail; the bar keeps the account controls
+  // on desktop the scaffold draws the main menus in its navigation rail; the bar keeps the account controls
   const navRail = !!props.mainMenus?.items?.length;
 
   const children = useMemo(() => {
@@ -103,9 +103,9 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
             "has-[.oui-main-nav-band:not(:empty)]:oui-min-w-0 has-[.oui-main-nav-band:not(:empty)]:oui-flex-1",
           )}
         >
+          {title}
           {/* empty target that a page may fill with its header row through a portal */}
           <div className="oui-main-nav-band oui-flex oui-min-w-0 oui-flex-1 oui-items-center empty:oui-hidden" />
-          {!navRail && title}
           {props.leading}
           {navRail ? (
             !!showCampaignButton && (

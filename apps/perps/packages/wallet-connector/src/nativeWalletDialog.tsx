@@ -46,7 +46,7 @@ export function NativeWalletDialog() {
       request?.resolve([
         {
           label: walletLabel(connector.name, provider),
-          icon: "/pax-white.svg",
+          icon: "/icons/favicon.svg",
           provider,
           accounts: result.accounts.map((address) => ({ address })),
           chains: [{ id: result.chainId, namespace: ChainNamespace.evm }],
@@ -158,7 +158,7 @@ export function NativeWalletDialog() {
         </Button>
       )}
       <Text size="xs" intensity={54}>
-        Connect your wallet to trade on Paxeer Xtrades.
+        Connect your wallet to trade on xTrades.
       </Text>
     </Flex>
   );

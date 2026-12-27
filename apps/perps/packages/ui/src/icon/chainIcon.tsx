@@ -10,7 +10,7 @@ export type ChainIconProps = {
 export const ChainIcon: FC<ChainIconProps> = (props) => {
   const url = useMemo(() => {
     return String(props.chainId) === "125"
-      ? "/paxeer-network-symbol.svg"
+      ? "/assets/static/symbol_logo/PAX.png"
       : `/assets/static/network_logo/${props.chainId}.png`;
   }, [props.chainId]);
   return (

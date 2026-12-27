@@ -21,7 +21,7 @@ function order(symbol: string, quantity: string, price: string) {
   );
 }
 
-describe("xtrades order refusal reasons", () => {
+describe("xTrades order refusal reasons", () => {
   it("does not turn lot size into a USD minimum", () => {
     expect(() => order("PAX", "1", "2.5")).not.toThrow();
     expect(() => order("PAX", "1", "0.5")).not.toThrow();

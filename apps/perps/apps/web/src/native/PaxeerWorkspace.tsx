@@ -38,6 +38,7 @@ import {
   HistoryModule,
 } from "@paxeer-network/portfolio";
 import {
+  BrandMark,
   TradingActiveIcon,
   TradingInactiveIcon,
   PortfolioActiveIcon,
@@ -101,7 +102,7 @@ const gridPlugins = [registerNativeGridLayout];
 const theme = [
   {
     id: "dark",
-    name: "Paxeer Xtrades",
+    name: "xTrades",
     displayName: "Dark",
     mode: "dark",
     isDefault: true,
@@ -110,7 +111,7 @@ const theme = [
   },
   {
     id: "light",
-    name: "Paxeer Xtrades",
+    name: "xTrades",
     displayName: "Light",
     mode: "light",
     cssVars: WORKSPACE_LIGHT_THEME_CSS_VARS,
@@ -279,7 +280,7 @@ function NativePages() {
     void router.push(href);
   };
   const navigation = {
-    mainMenus: menus,
+    mainMenus: menus.map((menu) => ({ ...menu, isHomePageInMobile: true })),
     reserveBand: !portfolio && !markets,
     initialMenu: portfolio
       ? "/portfolio"
@@ -321,7 +322,7 @@ function NativePages() {
       poweredBy: false,
       trailing: (
         <>
-          Paxeer Xtrades
+          xTrades
           <nav
             aria-label="Legal"
             className="oui-flex oui-items-center oui-gap-4 oui-text-xs oui-font-normal oui-text-base-contrast-54"
@@ -348,15 +349,8 @@ function NativePages() {
     onRouteChange: navigate,
     themes: theme,
     appIcons: {
-      main: {
-        component: (
-          <span className="site-wordmark">
-            <img src="/brand/paxeer-x.png" alt="" width={32} height={32} />
-            <span>Paxeer Xtrades</span>
-          </span>
-        ),
-      },
-      secondary: { img: "/brand/paxeer-x.png" },
+      main: { component: <BrandMark variant="logo" /> },
+      secondary: { component: <BrandMark /> },
     },
   };
   let content: React.ReactNode;

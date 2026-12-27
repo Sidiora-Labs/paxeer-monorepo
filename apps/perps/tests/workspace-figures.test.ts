@@ -475,7 +475,7 @@ async function headerRendersNoControlWithoutContent() {
     view.unmount();
   }
   const icon = testing.renderHook(() => ui.ChainIcon({ chainId: 125 }));
-  assert.equal(icon.result.current.props.src, "/paxeer-network-symbol.svg");
+  assert.equal(icon.result.current.props.src, "/assets/static/symbol_logo/PAX.png");
   icon.unmount();
   const { renderToStaticMarkup } = require("react-dom/server");
   const markup = renderToStaticMarkup(
@@ -483,10 +483,9 @@ async function headerRendersNoControlWithoutContent() {
   );
   assert.ok(!markup.includes("/network_logo/125.png"));
   const iconSource = await readFile(
-    new URL("../apps/web/public/paxeer-network-symbol.svg", import.meta.url),
-    "utf8",
+    new URL("../apps/web/public/assets/static/symbol_logo/PAX.png", import.meta.url),
   );
-  assert.match(iconSource, /<svg/);
+  assert.equal(iconSource.toString("ascii", 1, 4), "PNG");
 }
 
 async function signedOutPortfolioShowsNoEmptyChartFrames() {

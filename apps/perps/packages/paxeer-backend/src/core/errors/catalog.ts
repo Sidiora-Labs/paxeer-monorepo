@@ -39,7 +39,7 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
   WALLET_WRONG_NETWORK: {
     code: "WALLET_WRONG_NETWORK",
     title: "Wrong network",
-    message: "Your wallet is on a different chain than HyperPaxeer.",
+    message: "Your wallet is on a different chain than xTrades.",
     suggestedFix: "Switch your wallet to Paxeer Network (Chain ID 125).",
     severity: "warning",
     isReportable: false,
@@ -447,7 +447,7 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
     code: "RUNTIME_QUOTA_EXCEEDED",
     title: "Storage full",
     message: "Your browser has run out of space for this site.",
-    suggestedFix: "Clear site data for hyperpax in your browser settings.",
+    suggestedFix: "Clear site data for xTrades in your browser settings.",
     severity: "warning",
     isReportable: false,
     isRetryable: true,

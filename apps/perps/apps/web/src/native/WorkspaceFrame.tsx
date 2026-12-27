@@ -1,5 +1,6 @@
 import { MarketsActiveIcon } from "@paxeer-network/ui/icon/marketsActiveIcon";
 import { MarketsInactiveIcon } from "@paxeer-network/ui/icon/marketsInactiveIcon";
+import { BrandMark } from "@paxeer-network/ui/icon/paxeer-network";
 import { PortfolioActiveIcon } from "@paxeer-network/ui/icon/portfolioActiveIcon";
 import { PortfolioInactiveIcon } from "@paxeer-network/ui/icon/portfolioInactiveIcon";
 import { SquareOutlinedIcon } from "@paxeer-network/ui/icon/squareOutlined";
@@ -59,11 +60,7 @@ function Navigation({ current }: { current: string }) {
         aria-label="Main"
         className="oui-scaffold-rail oui-fixed oui-inset-y-0 oui-left-0 oui-hidden oui-w-[72px] oui-flex-col oui-items-center oui-border-r oui-border-line xl:oui-flex"
       >
-        <img
-          className="oui-my-5 oui-size-8"
-          src="/brand/paxeer-x.png"
-          alt={APPLICATION_NAME}
-        />
+        <BrandMark className="oui-my-5" />
         <div className="oui-flex oui-flex-col oui-gap-2 oui-py-6">
           {menus.map(({ name, href, icon: Icon }) => (
             <a
@@ -126,6 +123,7 @@ export function WorkspaceFrame({
 }: FrameProps & { failed: boolean }) {
   const portfolio = portfolioPages[path];
   const title = path === "/markets" ? "Markets" : portfolio;
+  const subpage = portfolio && path !== "/portfolio";
   const grid = path === "/trade/grid";
   const current = portfolio
     ? "Portfolio"
@@ -134,11 +132,13 @@ export function WorkspaceFrame({
     <div className="workspace-frame oui-scaffold-root oui-bg-base-10 oui-font-semibold oui-text-base-contrast xl:oui-pl-[72px]">
       <Navigation current={current} />
       <header
-        className={`oui-scaffold-topNavbar oui-flex oui-items-center oui-px-4 oui-text-xl ${portfolio ? "oui-h-panel-header" : "oui-h-13"} ${title ? "xl:oui-h-12" : "xl:oui-h-16"}`}
+        className={`oui-scaffold-topNavbar oui-flex oui-items-center oui-px-4 oui-text-xl xl:oui-px-3 ${portfolio ? "oui-h-panel-header oui-border-b oui-border-line-4 xl:oui-border-0" : "oui-h-13"} ${title ? "xl:oui-h-12" : "xl:oui-h-16"}`}
       >
-        <span className="xl:oui-hidden">
-          {portfolio && path !== "/portfolio" ? title : current}
-        </span>
+        {subpage && <span className="xl:oui-hidden">{title}</span>}
+        <BrandMark
+          variant="logo"
+          className={subpage ? "max-xl:!oui-hidden" : undefined}
+        />
       </header>
       {!title && <EarlyTradeHeader initialSymbol={symbol} />}
       <main aria-busy={!failed} className="oui-scaffold-container">

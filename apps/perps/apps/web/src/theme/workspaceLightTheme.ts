@@ -1,16 +1,16 @@
 export const WORKSPACE_LIGHT_THEME_CSS_VARS = {
   /* colors */
-  "--oui-color-primary": "10 13 20",
-  "--oui-color-primary-light": "10 13 20",
-  "--oui-color-primary-darken": "10 13 20",
+  "--oui-color-primary": "2 44 227",
+  "--oui-color-primary-light": "0 35 195",
+  "--oui-color-primary-darken": "2 44 227",
   "--oui-color-primary-contrast": "255 255 255",
 
-  "--oui-color-link": "10 13 20",
-  "--oui-color-link-light": "40 46 58",
+  "--oui-color-link": "2 44 227",
+  "--oui-color-link-light": "0 35 195",
 
-  "--oui-color-secondary": "6 9 15",
-  "--oui-color-tertiary": "84 92 106",
-  "--oui-color-quaternary": "84 92 106",
+  "--oui-color-secondary": "87 96 118",
+  "--oui-color-tertiary": "87 96 118",
+  "--oui-color-quaternary": "87 96 118",
 
   "--oui-color-danger": "204 36 88",
   "--oui-color-danger-light": "214 48 98",
@@ -39,13 +39,13 @@ export const WORKSPACE_LIGHT_THEME_CSS_VARS = {
   "--oui-color-base-7": "244 246 249",
   "--oui-color-base-8": "255 255 255",
   "--oui-color-base-9": "255 255 255",
-  "--oui-color-base-10": "255 255 255",
+  "--oui-color-base-10": "246 248 252",
   // Desktop trading workspace backdrop: panels sit on it.
-  "--oui-color-canvas": "244 246 249",
+  "--oui-color-canvas": "246 248 252",
   // Colour behind sheets and dialogs, used with an alpha.
   "--oui-color-scrim": "0 0 0",
 
-  "--oui-color-base-foreground": "0 0 0",
+  "--oui-color-base-foreground": "8 10 16",
   "--oui-color-line": "0 0 0",
   // Hairlines are stronger on light surfaces.
   "--oui-line-k": "1.5",
@@ -59,8 +59,8 @@ export const WORKSPACE_LIGHT_THEME_CSS_VARS = {
   "--oui-color-trading-profit-contrast": "255 255 255",
 
   /* gradients */
-  "--oui-gradient-primary-start": "10 13 20",
-  "--oui-gradient-primary-end": "10 13 20",
+  "--oui-gradient-primary-start": "2 44 227",
+  "--oui-gradient-primary-end": "2 44 227",
 
   "--oui-gradient-secondary-start": "206 211 220",
   "--oui-gradient-secondary-end": "239 241 245",
@@ -77,8 +77,8 @@ export const WORKSPACE_LIGHT_THEME_CSS_VARS = {
   "--oui-gradient-neutral-start": "239 241 245",
   "--oui-gradient-neutral-end": "239 241 245",
 
-  "--oui-gradient-brand-start": "10 13 20",
-  "--oui-gradient-brand-end": "10 13 20",
+  "--oui-gradient-brand-start": "2 44 227",
+  "--oui-gradient-brand-end": "2 44 227",
 };
 
 /** Chart colours for the light theme (hex: the charting library needs it). */
@@ -88,9 +88,9 @@ export const CHART_LIGHT_COLOR_CONFIG = {
   downColor: "#DC2D42",
   pnlUpColor: "#007A56",
   pnlDownColor: "#CC283C",
-  pnlZeroColor: "#797A7D",
-  textColor: "#0B0E14",
-  qtyTextColor: "#0B0E14",
+  pnlZeroColor: "#576076",
+  textColor: "#080A10",
+  qtyTextColor: "#080A10",
   volumeUpColor: "#B2E0D2",
   volumeDownColor: "#F4C0C6",
   closeIconColor: "rgba(0,0,0,0.8)",

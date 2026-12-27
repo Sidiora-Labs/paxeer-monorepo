@@ -43,7 +43,7 @@ const orderInput = (isLong: boolean, acceptablePrice: bigint) => ({
   reduceOnly: false,
 });
 
-describe("xtrades market bound runtime behavior", () => {
+describe("xTrades market bound runtime behavior", () => {
   it("uses a real viem HTTP client and decodes venue errors", async () => {
     const data = errorData("PerpsSlippageExceeded");
     const server = createServer((_req, res) => {

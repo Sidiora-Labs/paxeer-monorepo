@@ -46,7 +46,7 @@ export { EyeIcon } from "./eye";
 export { ShareIcon } from "./share";
 export { EyeCloseIcon } from "./eyeClose";
 export { RefreshIcon } from "./refresh";
-export { PaxeerNetworkIcon } from "./paxeer-network";
+export { BrandMark, PaxeerNetworkIcon } from "./paxeer-network";
 export { EsPaxeerNetworkIcon } from "./esPaxeerNetwork";
 export { InfoCircleIcon } from "./infoCircle";
 export { InfoFillIcon } from "./infoFill";

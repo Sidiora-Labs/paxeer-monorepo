@@ -8,7 +8,7 @@ import {
   isPageActive,
   scheduleActive,
 } from "@paxeer-network/paxeer-backend/core/net/realtime";
-// Paxeer Xtrades uses the same index candles for history and live updates.
+// xTrades uses the same index candles for history and live updates.
 import type {
   IBasicDataFeed,
   LibrarySymbolInfo,
@@ -210,7 +210,7 @@ export class PerpsDatafeed implements IBasicDataFeed {
         ticker: symbol,
         full_name: symbol,
         description: symbol,
-        exchange: "HyperPax",
+        exchange: "xTrades",
         type: "crypto",
       }));
     setTimeout(() => onResult(matches), 0);
@@ -246,8 +246,8 @@ export class PerpsDatafeed implements IBasicDataFeed {
           description: data.description || symbolName,
           type: data.type || "crypto",
           session: data.session || "24x7",
-          exchange: data.exchange || "HyperPax",
-          listed_exchange: data.listed_exchange || "HyperPax",
+          exchange: "xTrades",
+          listed_exchange: "xTrades",
           timezone: (data.timezone ||
             "Etc/UTC") as LibrarySymbolInfo["timezone"],
           format: data.format || "price",

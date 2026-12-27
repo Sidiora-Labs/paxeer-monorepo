@@ -75,17 +75,17 @@ async function legalPagesCarryATitleAndTheIcon(t: TestContext) {
     assert.equal(document.querySelector("h1")?.textContent, title);
     assert.equal(
       document.querySelector('link[rel="icon"]')?.getAttribute("href"),
-      "/brand/paxeer-x.png",
+      "/icons/favicon.ico",
     );
     assert.equal(
       document.querySelector('link[rel="icon"]')?.getAttribute("type"),
-      "image/png",
+      "image/x-icon",
     );
     assert.equal(
       document
         .querySelector('link[rel="apple-touch-icon"]')
         ?.getAttribute("href"),
-      "/brand/paxeer-x.png",
+      "/icons/apple-touch-icon.png",
     );
   }
 }
@@ -98,7 +98,7 @@ async function viewsCarryADescriptionAndAPreviewTitle(t: TestContext) {
     [await import("../apps/web/src/pages/privacy"), "Privacy Policy"],
     [await import("../apps/web/src/pages/cookies"), "Cookie Policy"],
   ] as const;
-  assert.equal(APPLICATION_NAME, "Paxeer Xtrades");
+  assert.equal(APPLICATION_NAME, "xTrades");
   for (const [page, documentTitle] of routes) {
     const document = renderPage(t, page.default);
     const title = documentTitle
@@ -113,11 +113,11 @@ async function viewsCarryADescriptionAndAPreviewTitle(t: TestContext) {
     assert.equal(content('meta[name="application-name"]'), APPLICATION_NAME);
     assert.equal(content('meta[name="description"]'), description);
     assert.equal(content('meta[property="og:site_name"]'), APPLICATION_NAME);
-    assert.equal(content('meta[property="og:title"]'), title);
+    assert.equal(content('meta[property="og:title"]'), "xTrades — Perpetual futures");
     assert.equal(content('meta[property="og:description"]'), description);
-    assert.equal(content('meta[name="twitter:title"]'), title);
+    assert.equal(content('meta[name="twitter:title"]'), "xTrades — Perpetual futures");
     assert.equal(content('meta[name="twitter:description"]'), description);
-    assert.equal(content('meta[name="twitter:card"]'), "summary");
+    assert.equal(content('meta[name="twitter:card"]'), "summary_large_image");
     assert.equal(document.querySelectorAll("title").length, 1);
     if (!documentTitle) {
       const preloads = document.querySelectorAll('link[rel="preload"]');
@@ -132,7 +132,7 @@ async function viewsCarryADescriptionAndAPreviewTitle(t: TestContext) {
       );
       assert.equal(
         document.querySelector('link[rel="icon"]')?.getAttribute("href"),
-        "/brand/paxeer-x.png",
+        "/icons/favicon.ico",
       );
     }
   }
@@ -243,7 +243,7 @@ async function cookieNoticeLeavesTheBottomNavigationFree(t: TestContext) {
       close.querySelector("path")?.getAttribute("fill-opacity"),
       "1",
     );
-    assert.match(banner.textContent, /Paxeer Xtrades uses essential cookies/);
+    assert.match(banner.textContent, /xTrades uses essential cookies/);
     assert.ok(banner.querySelector('a[href="/cookies"]'));
     assert.ok(banner.querySelector('a[href="/privacy"]'));
     await act(async () => close.click());
@@ -324,3 +324,26 @@ test(legalPagesCarryATitleAndTheIcon);
 test(viewsCarryADescriptionAndAPreviewTitle);
 test(cookieNoticeLeavesTheBottomNavigationFree);
 test(focusRingStaysOnControlsAndLeavesFieldsAndOverlays);
+
+test("the initial header keeps the workspace brand before the market row", async (t) => {
+  installGlobals(t, { React });
+  const { WorkspaceFrame } = await import("../apps/web/src/native/WorkspaceFrame");
+  const dom = new Window();
+  t.after(() => dom.happyDOM.close());
+  const { body } = dom.document;
+  for (const path of ["/trade", "/markets", "/portfolio"]) {
+    body.innerHTML = renderToStaticMarkup(
+      h(WorkspaceFrame, { path, failed: false }),
+    );
+    const header = body.querySelector(".oui-scaffold-topNavbar")!;
+    assert.ok(
+      header.querySelector('[data-brand="logo"][aria-label="xTrades"]'),
+      path,
+    );
+    assert.ok(body.querySelector('.oui-scaffold-rail [data-brand="symbol"]'), path);
+    assert.equal(body.querySelectorAll("[data-brand]").length, 2, path);
+    const trading = path === "/trade";
+    assert.ok(header.classList.contains(trading ? "xl:oui-h-16" : "xl:oui-h-12"));
+    assert.equal(header.nextElementSibling?.matches(".frame-market"), trading);
+  }
+});

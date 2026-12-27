@@ -6,6 +6,27 @@ module.exports = {
     process.env.PAXEER_NETWORK_BUILD_DIR ||
     (process.env.NODE_ENV === "production" ? ".next-production" : ".next-dev"),
   output: "standalone",
+  // Keep installed shortcuts, wallet icons and cached preview URLs working.
+  async rewrites() {
+    return [
+      ...["/android/:file.png", "/ios/:file.png", "/windows/:file.png",
+        "/icons/sidiora-:size.png", "/brand/paxeer-x.png", "/brand/sidiora-labs.png",
+        "/vaults/paxeer-network_vault_card_bg.png"].map((source) => ({
+          source, destination: "/icons/icon-512.png",
+        })),
+      ...["/assets/logo.svg", "/paxeer-network.svg", "/paxeer-network-logo.svg",
+        "/paxeer-network_logo.svg", "/paxeer-network-white.svg"].map((source) => ({
+          source, destination: "/logos/xTrades-logo-on-dark.svg",
+        })),
+      ...["/paxeer-network-symbol.svg", "/paxeer-network-logo-secondary.svg",
+        "/pax-white.svg", "/icons/paxeer-wallet.svg"].map((source) => ({
+          source, destination: "/icons/favicon.svg",
+        })),
+      { source: "/paxeer-network-black.svg", destination: "/logos/xTrades-symbol-on-light.svg" },
+      { source: "/image.png", destination: "/social/xTrades-OG-dark.png" },
+      { source: "/pnl/poster_bg_:id.png", destination: "/pnl/xTrades.png" },
+    ];
+  },
   async headers() {
     return [
       {
