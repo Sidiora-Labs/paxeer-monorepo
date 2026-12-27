@@ -48,6 +48,7 @@ type Store struct {
 	mtx            sync.RWMutex
 	scStore        sctypes.Committer
 	ssStore        paxdbtypes.StateStore
+	splitHistory   bool
 	lastCommitInfo *types.CommitInfo
 	storesParams   map[types.StoreKey]storeParams
 	storeKeys      map[string]types.StoreKey
@@ -126,6 +127,7 @@ func NewStore(
 			panic("Enabling SS store without state sync could cause data corruption")
 		}
 		store.ssStore = ssStore
+		store.splitHistory = ssConfig.EVMSplit
 	}
 	return store
 
@@ -202,7 +204,7 @@ func (rs *Store) flush() error {
 			// The watermark still advances, exactly as it does for a block
 			// that wrote nothing at all.
 			versioned := rs.withoutPendingStores(changeSets)
-			if len(versioned) > 0 {
+			if len(versioned) > 0 || rs.splitHistory {
 				if err := rs.ssStore.ApplyChangesetAsync(currentVersion, versioned); err != nil {
 					return err
 				}
@@ -214,7 +216,12 @@ func (rs *Store) flush() error {
 	} else {
 		// ensure the state store watermark advances even for empty blocks
 		if rs.ssStore != nil {
-			if err := rs.ssStore.SetLatestVersion(currentVersion); err != nil {
+			// In split mode neither store may jump past an earlier queued write.
+			if rs.splitHistory {
+				if err := rs.ssStore.ApplyChangesetAsync(currentVersion, nil); err != nil {
+					return err
+				}
+			} else if err := rs.ssStore.SetLatestVersion(currentVersion); err != nil {
 				panic(err)
 			}
 			storev2Metrics.ssVersion.Record(context.Background(), currentVersion)
