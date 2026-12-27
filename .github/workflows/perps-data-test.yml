@@ -1,0 +1,103 @@
+name: Perps Data / Test
+
+on:
+  pull_request:
+    paths:
+      - services/platform/perps-data/**
+      - apps/perps/**
+      - scripts/ci/install-system-packages.sh
+      - go.mod
+      - go.sum
+      - .github/workflows/perps-data-test.yml
+  push:
+    branches: [main]
+    paths:
+      - services/platform/perps-data/**
+      - apps/perps/**
+      - scripts/ci/install-system-packages.sh
+      - go.mod
+      - go.sum
+      - .github/workflows/perps-data-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  database-tests:
+    name: Database tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PERPS_DATA_TEST_DATABASE_URL: postgres://perps_fixture@127.0.0.1:25432/perps_fixture?sslmode=disable
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: perps_fixture
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: perps_fixture
+        ports: ["127.0.0.1:25432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U perps_fixture -d perps_fixture" --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 24.22.0
+          package-manager-cache: false
+      - name: Install workspace package manager
+        working-directory: apps/perps
+        run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+      - name: Install workspace dependencies
+        working-directory: apps/perps
+        run: pnpm --filter "paxeer-network..." install --frozen-lockfile
+      - name: Install native dependencies and PostgreSQL for the crash fixtures
+        run: bash "$GITHUB_WORKSPACE/scripts/ci/install-system-packages.sh" --yes build-essential libssl-dev postgresql libpq-dev
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # 1.91.1
+        with:
+          toolchain: 1.91.1
+      - name: Build native libraries for the Go tests
+        run: make build/liblayerx.a programs/target/release/liblayerx_programs_sandbox.a
+      - name: Test the service
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TMPDIR=/tmp GOMAXPROCS=4
+          # Run loadtest on an isolated qualification host because its 2,000-client p99 measures host capacity.
+          packages=$(go list ./services/platform/perps-data/... | grep -v '/perps-data/loadtest$')
+          # Several packages reset the same database schema.
+          go test -p=1 -count=1 -failfast -json -timeout 30m $packages |
+            tee "$RUNNER_TEMP/perps-data.json" | jq -rj 'select(.Action == "output") | .Output'
+      - name: List the skipped tests and the setting each one misses
+        if: always()
+        shell: bash
+        run: |
+          jq -nr '
+            reduce inputs as $e ({};
+              if $e.Test then
+                ($e.Package + "/" + $e.Test) as $id |
+                if $e.Action == "output" and ($e.Output | contains(" is unset:")) then
+                  .reasons[$id] = ($e.Output | capture("(?<setting>[A-Z_]+) is unset:").setting)
+                elif ($e.Action | IN("pass", "fail", "skip")) then
+                  .counts[$e.Action] += 1 |
+                  if $e.Action == "skip" then .skipped += [$id] else . end
+                else . end
+              else . end) |
+            (.skipped[]? as $id | "\($id): \(.reasons[$id] // error("missing skip reason for " + $id))"),
+            (.counts | to_entries[] | "\(.key): \(.value)")
+          ' "$RUNNER_TEMP/perps-data.json"
