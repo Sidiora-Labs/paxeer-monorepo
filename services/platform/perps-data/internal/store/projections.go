@@ -779,17 +779,50 @@ const marginSQL = `WITH anchors AS (
     FROM perps.funding_payments WHERE account = $1 AND block <= $3
 ), snapshot AS (
     SELECT * FROM anchors ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1
-), base AS (
-    SELECT *, balance * 1000000000000::numeric AS usd FROM snapshot
-    UNION ALL
-    -- The getter supplies a share per position, before the triggering block.
-    -- Only fall back to those shares when no full account snapshot exists.
-    SELECT min(block), -1, -1, -1, sum(collateral_amount), sum(collateral_usd)
+), seeds AS (
+    SELECT id, block, size_usd, collateral_usd, collateral_amount, path, height
     FROM perps.projection_seeds
     WHERE NOT EXISTS (SELECT 1 FROM snapshot)
       AND kind = 'position' AND account = $1 AND collateral_token = $2 AND block <= $3
-    HAVING count(*) > 0
-), changes AS (
+), seed_span AS (
+    SELECT min(block) AS first_block, max(block) AS last_block,
+        sum(collateral_amount) AS balance, sum(collateral_usd) AS usd,
+        bool_and(path = 'at_height' AND height = block - 1 AND size_usd > 0
+            AND collateral_amount = div(collateral_usd, 1000000000000::numeric)) AS historical
+    FROM seeds HAVING count(*) > 0
+), sizes AS (
+    -- positions_current already includes the triggering block (and on later
+    -- folds, subsequent blocks). Replay only size changes BEFORE the last seed.
+    SELECT s.*, span.first_block, span.last_block,
+        sum(s.size_usd) OVER () AS first_total,
+        sum(coalesce(e.size, s.size_usd) - coalesce(a.reduced, 0)) OVER () AS last_total
+    FROM seed_span span CROSS JOIN seeds s
+    LEFT JOIN LATERAL (
+        SELECT block, tx_index, log_index, sub,
+            CASE WHEN kind = 'closed' THEN 0 ELSE new_size_usd END AS size
+        FROM perps.position_events
+        WHERE position_id = s.id AND block >= s.block AND block < span.last_block
+          AND (kind = 'modified' OR (kind = 'closed' AND is_full_close))
+        ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1
+    ) e ON true
+    LEFT JOIN LATERAL (
+        SELECT sum(deleveraged_size_usd) AS reduced FROM perps.adl_events
+        WHERE position_id = s.id AND kind = 'adl' AND block >= s.block AND block < span.last_block
+          AND (e.block IS NULL OR (block, tx_index, log_index, sub) > (e.block, e.tx_index, e.log_index, e.sub))
+    ) a ON true
+    WHERE span.first_block < span.last_block AND span.historical
+), estimates AS (
+    -- Invert the getter's floor in USD before converting to whole USDL units.
+    -- Keep the intersection of the possible integer balances at each height.
+    SELECT block,
+        max(div(collateral_usd * total + scale - 1, scale)) AS low,
+        min(div((collateral_usd + 1) * total - 1, scale)) AS high
+    FROM (
+        SELECT block, collateral_usd, size_usd * 1000000000000::numeric AS scale,
+            CASE WHEN block = first_block THEN first_total ELSE last_total END AS total
+        FROM sizes WHERE block IN (first_block, last_block)
+    ) observations GROUP BY block
+), changes AS NOT MATERIALIZED (
     SELECT block, tx_index, log_index, sub,
         CASE kind WHEN 'transferred_in' THEN amount::numeric ELSE -amount END AS delta
     FROM perps.collateral_events WHERE account = $1 AND block <= $3 AND kind IN ('transferred_in', 'transferred_out')
@@ -808,6 +841,28 @@ const marginSQL = `WITH anchors AS (
         ORDER BY e.log_index DESC, e.sub DESC LIMIT 1
     ) p ON true
     WHERE t.account = $1 AND t.block <= $3 AND t.gross_pnl <> 0
+), confirmed AS (
+    -- Unseen positions or changing marks can invalidate the indexed sizes.
+    -- Accept a new anchor only if both heights independently imply the same
+    -- balance after applying the intervening events (including loss saturation).
+    SELECT span.last_block AS block, last_seed.low AS balance
+    FROM seed_span span
+    JOIN estimates first_seed ON first_seed.block = span.first_block AND first_seed.low = first_seed.high
+    JOIN estimates last_seed ON last_seed.block = span.last_block AND last_seed.low = last_seed.high
+    CROSS JOIN LATERAL (
+        SELECT coalesce(sum(delta), 0) AS net, greatest(-min(running), 0) AS required
+        FROM (
+            SELECT delta, sum(delta) OVER (ORDER BY block, tx_index, log_index, sub ROWS UNBOUNDED PRECEDING) AS running
+            FROM changes WHERE block >= span.first_block AND block < span.last_block
+        ) before_seed
+    ) t
+    WHERE greatest(first_seed.low, t.required) + t.net = last_seed.low
+), base AS (
+    SELECT *, balance * 1000000000000::numeric AS usd FROM snapshot
+    UNION ALL
+    SELECT coalesce(c.block, s.first_block), -1, -1, -1,
+        coalesce(c.balance, s.balance), coalesce(c.balance * 1000000000000::numeric, s.usd)
+    FROM seed_span s LEFT JOIN confirmed c ON true
 ), later AS (
     SELECT delta, sum(delta) OVER (ORDER BY block, tx_index, log_index, sub ROWS UNBOUNDED PRECEDING) AS running
     FROM changes c
