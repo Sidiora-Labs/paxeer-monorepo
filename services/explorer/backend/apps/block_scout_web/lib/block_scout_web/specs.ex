@@ -28,8 +28,11 @@ defmodule BlockScoutWeb.Specs do
     Cache.adapter().put(module, {spec, lookup})
   catch
     kind, reason ->
-      Logger.warning("Cannot prepare #{inspect(module)}: #{Exception.format_banner(kind, reason)}")
+      Logger.warning("Cannot prepare #{inspect(module)}: #{failure_kind(kind, reason)}")
   end
+
+  defp failure_kind(:error, reason) when is_exception(reason), do: "error #{inspect(reason.__struct__)}"
+  defp failure_kind(kind, _reason), do: Atom.to_string(kind)
 
   defp prepare_route(%{plug: controller, plug_opts: action} = route, declarations) do
     if Code.ensure_loaded?(controller) and function_exported?(controller, :open_api_operation, 1) do
@@ -50,7 +53,7 @@ defmodule BlockScoutWeb.Specs do
     controller.open_api_operation(action) || nil
   catch
     kind, reason ->
-      Logger.warning("Cannot prepare #{inspect(controller)}.#{action}: #{Exception.format_banner(kind, reason)}")
+      Logger.warning("Cannot prepare #{inspect(controller)}.#{action}: #{failure_kind(kind, reason)}")
       nil
   end
 
