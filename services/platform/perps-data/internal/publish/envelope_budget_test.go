@@ -36,10 +36,12 @@ func TestPublisherEnvelopeBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nc := startCluster(t)
+	cluster := startCluster(t, ctx)
+	nc := cluster.nc
 	if err := EnsureStream(ctx, nc, chain); err != nil {
 		t.Fatal(err)
 	}
+	cluster.waitForStream(t, ctx, stream.Config(chain))
 	perps, err := jsPub(t, nc).Stream(ctx, stream.Name)
 	if err != nil {
 		t.Fatal(err)

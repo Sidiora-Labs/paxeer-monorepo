@@ -83,21 +83,41 @@ jobs:
           # Several packages reset the same database schema.
           go test -p=1 -count=1 -failfast -json -timeout 30m $packages |
             tee "$RUNNER_TEMP/perps-data.json" | jq -rj 'select(.Action == "output") | .Output'
-      - name: List the skipped tests and the setting each one misses
-        if: always()
+      - name: Check skipped tests
         shell: bash
         run: |
-          jq -nr '
-            reduce inputs as $e ({};
-              if $e.Test then
-                ($e.Package + "/" + $e.Test) as $id |
-                if $e.Action == "output" and ($e.Output | contains(" is unset:")) then
-                  .reasons[$id] = ($e.Output | capture("(?<setting>[A-Z_]+) is unset:").setting)
-                elif ($e.Action | IN("pass", "fail", "skip")) then
-                  .counts[$e.Action] += 1 |
-                  if $e.Action == "skip" then .skipped += [$id] else . end
-                else . end
+          results="$RUNNER_TEMP/perps-data.json"
+          if [[ ! -s "$results" ]]; then
+            echo "No test results to check."
+            exit 0
+          fi
+          jq --unbuffered -nr '
+            reduce inputs as $e ({
+              allowed: {PERPS_DATA_TEST_RPC: 0, LOCAL_NODE_FOLLOWER_RPC: 0},
+              unexpected: []
+            };
+              ($e.Package + "/" + $e.Test) as $id |
+              if $e.Action == "fail" or $e.Action == "build-fail" then .failed = true
+              elif $e.Test == null then .
+              elif $e.Action == "output" then
+                # Keep the last diagnostic before the test status line.
+                ($e.Output | gsub("^\\s+|\\s+$"; "")) as $line |
+                if $line == "" or ($line | test("^(===|---) ")) then .
+                else .reasons[$id] = $line end
+              elif $e.Action == "skip" then
+                (.reasons[$id] // "missing skip reason") as $reason |
+                ($reason | sub("^\\S+\\.go:[0-9]+: +"; "") | split(" is unset:")) as $parts |
+                if ($parts | length) == 2 and (.allowed | has($parts[0])) then
+                  .allowed[$parts[0]] += 1
+                else .unexpected += ["\($id): \($reason)"] end |
+                del(.reasons[$id])
+              elif $e.Action == "pass" then del(.reasons[$id])
               else . end) |
-            (.skipped[]? as $id | "\($id): \(.reasons[$id] // error("missing skip reason for " + $id))"),
-            (.counts | to_entries[] | "\(.key): \(.value)")
-          ' "$RUNNER_TEMP/perps-data.json"
+            if .failed then "Tests failed. See the test output above."
+            else
+              (.allowed | to_entries[] | "\(.key): \(.value) skipped"),
+              "These tests need a local chain node and did not run here.",
+              .unexpected[],
+              (if (.unexpected | length) > 0 then error("Unexpected test skips") else empty end)
+            end
+          ' "$results"

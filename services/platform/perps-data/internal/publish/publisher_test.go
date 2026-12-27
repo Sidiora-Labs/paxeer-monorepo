@@ -150,8 +150,14 @@ func fillEvent(t *testing.T, block uint64, hash string, txIndex, logIndex int) e
 	return newEvent(t, "fill", block, hash, txIndex, logIndex, row)
 }
 
+type testCluster struct {
+	servers []*server.Server
+	nc      *nats.Conn
+	js      jetstream.JetStream
+}
+
 // startCluster runs three in-process JetStream servers, the replica count of stream.Config.
-func startCluster(t *testing.T) *nats.Conn {
+func startCluster(t *testing.T, ctx context.Context) *testCluster {
 	t.Helper()
 	ports := make([]int, 3)
 	routes := make([]string, 3)
@@ -194,51 +200,137 @@ func startCluster(t *testing.T) *nats.Conn {
 		}
 		urls[i] = ns.ClientURL()
 	}
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		formed := false
-		for _, ns := range servers {
-			if ns.JetStreamIsLeader() && len(ns.JetStreamClusterPeers()) == 3 {
-				formed = true
-			}
-		}
-		if formed {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("JetStream cluster has no meta leader with three peers")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
 	nc, err := nats.Connect(strings.Join(urls, ","))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(nc.Close)
-	return nc
+	js, err := jetstream.New(nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &testCluster{servers: servers, nc: nc, js: js}
+	c.waitForPlacement(t, ctx)
+	return c
 }
 
-// deleteStream deletes the perps stream and waits until the cluster answers
-// it not found, so the next create of the name does not race the removal of
-// the stream assignment across the three servers.
-func deleteStream(t *testing.T, ctx context.Context, js jetstream.JetStream) {
+func waitForBroker(t *testing.T, ctx context.Context, what string, check func(context.Context) error) {
 	t.Helper()
-	if err := js.DeleteStream(ctx, stream.Name); err != nil {
-		t.Fatalf("delete %s: %v", stream.Name, err)
-	}
-	deadline := time.Now().Add(30 * time.Second)
+	ctx, stop := context.WithTimeout(ctx, 30*time.Second)
+	defer stop()
+	started := time.Now()
+	var first error
 	for {
 		attempt, cancel := context.WithTimeout(ctx, 2*time.Second)
-		_, err := js.Stream(attempt, stream.Name)
+		err := check(attempt)
 		cancel()
-		if errors.Is(err, jetstream.ErrStreamNotFound) {
+		if err == nil {
+			if first != nil {
+				t.Logf("waited %v for %s: %v", time.Since(started), what, first)
+			}
 			return
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%s still answers after delete: %v", stream.Name, err)
+		if first == nil {
+			first = err
 		}
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			t.Fatalf("waiting for %s: %v (last observation: %v)", what, ctx.Err(), err)
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
+}
+
+// The metadata leader can forget the name before the other servers have
+// applied the deletion. Check both the assignments and the leader's live peers.
+func (c *testCluster) waitForPlacement(t *testing.T, ctx context.Context) {
+	t.Helper()
+	fill, _ := subjects(t)
+	waitForBroker(t, ctx, stream.Name+" placement", func(ctx context.Context) error {
+		var leader *server.Server
+		// Metadata uses a dedicated route. Its election can finish before
+		// the pooled routes carrying client requests have connected.
+		wantRoutes := (len(c.servers) - 1) * (server.DEFAULT_ROUTE_POOL_SIZE + 1)
+		for _, ns := range c.servers {
+			if n := ns.NumRoutes(); n != wantRoutes {
+				return fmt.Errorf("%s has %d routes, want %d", ns.Name(), n, wantRoutes)
+			}
+			if ns.JetStreamIsLeader() {
+				leader = ns
+			}
+			if !ns.JetStreamIsCurrent() {
+				return fmt.Errorf("%s metadata is not current", ns.Name())
+			}
+			if ns.JetStreamIsStreamAssigned(ns.GlobalAccount().Name, stream.Name) {
+				return fmt.Errorf("%s still has a stream assignment", ns.Name())
+			}
+			if ns.GlobalAccount().SubscriptionInterest(fill) {
+				return fmt.Errorf("%s still has interest in %s", ns.Name(), fill)
+			}
+		}
+		if leader == nil {
+			return errors.New("no metadata leader")
+		}
+		if peers := leader.JetStreamClusterPeers(); len(peers) != len(c.servers) {
+			return fmt.Errorf("%s sees online peers %v, want %d", leader.Name(), peers, len(c.servers))
+		}
+		info, err := leader.Jsz(nil)
+		if err != nil {
+			return err
+		}
+		if info.Meta == nil || info.Meta.Leader != leader.Name() || len(info.Meta.Replicas) != len(c.servers)-1 {
+			return fmt.Errorf("incomplete metadata group: %+v", info.Meta)
+		}
+		for _, peer := range info.Meta.Replicas {
+			if peer.Offline || !peer.Current {
+				return fmt.Errorf("metadata peer %s offline=%t current=%t", peer.Name, peer.Offline, peer.Current)
+			}
+		}
+		_, err = c.js.Stream(ctx, stream.Name)
+		if !errors.Is(err, jetstream.ErrStreamNotFound) {
+			return fmt.Errorf("expected stream not found, got %v", err)
+		}
+		return nil
+	})
+}
+
+func (c *testCluster) deleteStream(t *testing.T, ctx context.Context) {
+	t.Helper()
+	if err := c.js.DeleteStream(ctx, stream.Name); err != nil {
+		t.Fatalf("delete %s: %v", stream.Name, err)
+	}
+	c.waitForPlacement(t, ctx)
+}
+
+// Stream info can answer before the leader's subscription reaches every
+// route. Check interest without writing a probe that would consume a sequence.
+func (c *testCluster) waitForStream(t *testing.T, ctx context.Context, cfg jetstream.StreamConfig) {
+	t.Helper()
+	subject := strings.TrimSuffix(cfg.Subjects[0], ">") + "probe"
+	waitForBroker(t, ctx, cfg.Name+" readiness", func(ctx context.Context) error {
+		s, err := c.js.Stream(ctx, cfg.Name)
+		if err != nil {
+			return err
+		}
+		cluster := s.CachedInfo().Cluster
+		if cluster == nil || cluster.Leader == "" {
+			return errors.New("no stream leader")
+		}
+		if len(cluster.Replicas)+1 != cfg.Replicas {
+			return fmt.Errorf("leader %s has %d followers, want %d", cluster.Leader, len(cluster.Replicas), cfg.Replicas-1)
+		}
+		for _, peer := range cluster.Replicas {
+			if peer.Offline || !peer.Current {
+				return fmt.Errorf("replica %s offline=%t current=%t", peer.Name, peer.Offline, peer.Current)
+			}
+		}
+		for _, ns := range c.servers {
+			if !ns.GlobalAccount().SubscriptionInterest(subject) {
+				return fmt.Errorf("%s has no interest in %s", ns.Name(), subject)
+			}
+		}
+		return nil
+	})
 }
 
 func reset(t *testing.T, ctx context.Context, db *sql.DB) {
@@ -345,14 +437,8 @@ func wireOf(t *testing.T, policy delivery.Policy, e event) []byte {
 func TestSinkDuplicateBatch(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	nc := startCluster(t)
-	if err := EnsureStream(ctx, nc, chain); err != nil {
-		t.Fatal(err)
-	}
-	js, err := jetstream.New(nc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cluster := startCluster(t, ctx)
+	nc, js := cluster.nc, cluster.js
 	policy := testPolicy(t)
 	fill, _ := subjects(t)
 	cases := []struct {
@@ -369,12 +455,11 @@ func TestSinkDuplicateBatch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := js.DeleteStream(ctx, stream.Name); err != nil {
-				t.Fatal(err)
-			}
 			if err := EnsureStream(ctx, nc, chain); err != nil {
 				t.Fatal(err)
 			}
+			defer cluster.deleteStream(t, ctx)
+			cluster.waitForStream(t, ctx, stream.Config(chain))
 			events := make([]event, 4)
 			leases := make([]delivery.Lease, 4)
 			for i := range events {
@@ -498,11 +583,8 @@ func TestPublisher(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nc := startCluster(t)
-	js, err := jetstream.New(nc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cluster := startCluster(t, ctx)
+	nc, js := cluster.nc, cluster.js
 	if err = EnsureStream(ctx, nc, 0); err == nil || err.Error() != "publish: context, open connection and chain required" {
 		t.Fatalf("EnsureStream chain 0: %v", err)
 	}
@@ -529,6 +611,7 @@ func TestPublisher(t *testing.T) {
 		if err := EnsureStream(ctx, nc, chain); err != nil {
 			t.Fatal(err)
 		}
+		cluster.waitForStream(t, ctx, stream.Config(chain))
 		s, err := js.Stream(ctx, stream.Name)
 		if err != nil {
 			t.Fatal(err)
@@ -570,21 +653,23 @@ func TestPublisher(t *testing.T) {
 			{"max_msgs", func(c *jetstream.StreamConfig) { c.MaxMsgs = 1000 }, "stream drift: max_msgs 1000 want -1"},
 			{"max_msgs_per_subject", func(c *jetstream.StreamConfig) { c.MaxMsgsPerSubject = 10 }, "stream drift: max_msgs_per_subject 10 want -1"},
 		} {
-			deleteStream(t, ctx, js)
+			cluster.deleteStream(t, ctx)
 			cfg := stream.Config(chain)
 			c.mutate(&cfg)
 			if _, err := js.CreateStream(ctx, cfg); err != nil {
 				t.Fatalf("%s: create: %v", c.name, err)
 			}
+			cluster.waitForStream(t, ctx, cfg)
 			err := EnsureStream(ctx, nc, chain)
 			if !errors.Is(err, ErrDrift) || err.Error() != c.want {
 				t.Fatalf("%s: EnsureStream = %v, want %s", c.name, err, c.want)
 			}
 		}
-		deleteStream(t, ctx, js)
+		cluster.deleteStream(t, ctx)
 		if err := EnsureStream(ctx, nc, chain); err != nil {
 			t.Fatalf("EnsureStream after the drifted stream was removed: %v", err)
 		}
+		cluster.waitForStream(t, ctx, stream.Config(chain))
 	})
 
 	perps, err := js.Stream(ctx, stream.Name)
