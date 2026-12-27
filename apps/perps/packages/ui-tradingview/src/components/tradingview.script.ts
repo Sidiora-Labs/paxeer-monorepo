@@ -102,6 +102,7 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
   const cssVariables = useCssVariables(theme, currentTheme);
 
   const chart = useRef<Widget | null>(null);
+  const pendingInterval = useRef<string>();
   const [readyWidget, setReadyWidget] = useState<IChartingLibraryWidget | null>(
     null,
   );
@@ -294,16 +295,12 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
   };
 
   const changeInterval = (newInterval: string) => {
-    if (!chart.current) {
-      return;
-    }
     // a timeframe chosen in the chart's own bar; picking the current one is silent
     if (newInterval !== interval) cue("select");
     localStorage.setItem(TradingViewSDKLocalstorageKey.interval, newInterval);
     setInterval(newInterval);
-    // chart.current?.setSymbol(symbol ?? "", newInterval as any);
-    chart.current?.setResolution(newInterval);
-    // chart.current?.setResolution(newInterval)
+    if (chart.current) chart.current.setResolution(newInterval);
+    else pendingInterval.current = newInterval;
   };
 
   const changeLineType = (newLineType: string) => {
@@ -462,10 +459,15 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
       };
 
       chart.current = new Widget(chartProps);
+      if (pendingInterval.current) {
+        chart.current.setResolution(pendingInterval.current);
+        pendingInterval.current = undefined;
+      }
     }
 
     return () => {
       chart.current?.remove();
+      chart.current = null;
       setReadyWidget(null);
     };
   }, [

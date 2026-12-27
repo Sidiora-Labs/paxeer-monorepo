@@ -1,18 +1,25 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { Widget } from "../tradingviewAdapter/widget";
 import type { TradingviewWidgetPropsInterface } from "../type";
 import { useTradingviewScript } from "./tradingview.script";
+import { retainTradingViewScript } from "./tradingview.script-loader";
 
 let mockMobile = false;
 const mockRemove = jest.fn();
 const mockSetSymbol = jest.fn();
+const mockSetResolution = jest.fn();
 
 jest.mock("../tradingviewAdapter/widget", () => ({
-  Widget: jest.fn(() => ({ remove: mockRemove, setSymbol: mockSetSymbol })),
+  Widget: jest.fn(() => ({
+    remove: mockRemove,
+    setSymbol: mockSetSymbol,
+    setResolution: mockSetResolution,
+  })),
 }));
 jest.mock("./tradingview.script-loader", () => ({
-  retainTradingViewScript: (_src: string, _div: HTMLElement, ready: () => void) =>
-    ready(),
+  retainTradingViewScript: jest.fn(
+    (_src: string, _div: HTMLElement, ready: () => void) => ready(),
+  ),
 }));
 jest.mock("../tradingviewAdapter/datafeed/datafeed", () => ({
   Datafeed: jest.fn(),
@@ -41,6 +48,7 @@ jest.mock("@paxeer-network/types", () => ({
   OrderType: { MARKET: "MARKET" },
 }));
 jest.mock("@paxeer-network/ui", () => ({
+  cue: jest.fn(),
   useDocumentDirection: () => "ltr",
   useScreen: () => ({ isMobile: mockMobile }),
   usePaxeerNetworkTheme: () => ({}),
@@ -56,8 +64,8 @@ jest.mock("@paxeer-network/hooks", () => ({
 }));
 
 function Chart(props: TradingviewWidgetPropsInterface) {
-  const { chartRef } = useTradingviewScript(props);
-  return <div ref={chartRef} />;
+  const { chartRef, changeInterval } = useTradingviewScript(props);
+  return <div ref={chartRef} onClick={() => changeInterval("60")} />;
 }
 
 const initial = {
@@ -70,6 +78,39 @@ const initial = {
   } as TradingviewWidgetPropsInterface["studiesOverrides"],
   loadingScreen: { backgroundColor: "#111", foregroundColor: "#eee" },
 };
+
+it("keeps a press before the first widget exists", () => {
+  jest.clearAllMocks();
+  let loaded!: () => void;
+  jest.mocked(retainTradingViewScript).mockImplementationOnce((_, __, ready) => {
+    loaded = ready;
+    return () => {};
+  });
+  try {
+    const { container } = render(<Chart {...initial} />);
+    act(() => (container.firstChild as HTMLElement).click());
+    expect(Widget).not.toHaveBeenCalled();
+    act(loaded);
+    expect(jest.mocked(Widget).mock.calls[0][0].options.interval).toBe("60");
+    expect(mockSetResolution.mock.calls).toEqual([["60"]]);
+  } finally {
+    localStorage.clear();
+  }
+});
+
+it("forwards another press of the lit interval to the same chart", () => {
+  jest.clearAllMocks();
+  try {
+    const { container } = render(<Chart {...initial} />);
+    const press = () => (container.firstChild as HTMLElement).click();
+    act(press);
+    act(press);
+    expect(mockSetResolution.mock.calls).toEqual([["60"], ["60"]]);
+    expect(Widget).toHaveBeenCalledTimes(1);
+  } finally {
+    localStorage.clear();
+  }
+});
 
 describe.each([
   { mobile: false, chartKey: "paxeerNetwork_tradingview_wayel8" },

@@ -1,3 +1,4 @@
+import { normalizeFeedSymbol } from "@paxeer-network/paxeer-backend/core/feeds";
 import { withoutExchangePrefix } from "../../utils/chart.util";
 import {
   ChartActionId,
@@ -26,17 +27,20 @@ import {
   saveChartData,
 } from "./persistUtils";
 
-const debounce = (func: any, delay: any) => {
+const debounce = (func: () => void, delay: number) => {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const debounced = (...args: any[]) => {
+  const debounced = () => {
     timer && window.clearTimeout(timer);
     timer = setTimeout(() => {
-      func(...args);
+      timer = null;
+      func();
     }, delay);
   };
-  debounced.cancel = () => {
-    timer && window.clearTimeout(timer);
+  debounced.flush = () => {
+    if (timer === null) return;
+    window.clearTimeout(timer);
     timer = null;
+    func();
   };
   return debounced;
 };
@@ -166,17 +170,19 @@ export const withoutVolumeStudies = (savedData: any) => {
   };
 };
 
-const withThemeColors = (
+const prepareLayout = (
   adapterSetting: any,
   savedData: any,
-  overrides?: Overrides,
+  themeOverrides?: Overrides,
+  interval?: ResolutionString,
 ) => {
-  if (!overrides) {
+  if (!themeOverrides && !interval) {
     return {
       initialSettings: adapterSetting,
       initialData: withoutVolumeStudies(savedData),
     };
   }
+  const overrides = themeOverrides ?? {};
   const series = "chartproperties.mainSeriesProperties";
   const initialSettings = adapterSetting && {
     ...adapterSetting,
@@ -215,7 +221,8 @@ const withThemeColors = (
                         ? {
                             ...source,
                             state: withThemeDefaults(
-                              source.state,
+                              // A saved interval takes precedence over the widget option.
+                              interval ? { ...source.state, interval } : source.state,
                               "mainSeriesProperties.",
                               overrides,
                             ),
@@ -271,6 +278,10 @@ export interface WidgetProps {
 
 export class Widget {
   private _instance: IChartingLibraryWidget | null = null;
+  private _ready = false;
+  private _symbol?: string;
+  private _interval?: ResolutionString;
+  private _symbolCallback?: () => void;
 
   private _onClick = null;
 
@@ -287,16 +298,19 @@ export class Widget {
   private _isLoggedIn: boolean = false;
 
   constructor(props: WidgetProps) {
+    this._symbol = props.options.symbol;
     this._create(props);
   }
 
   public remove() {
+    this._ready = false;
+    this.debounceSaveChart.flush();
+    this.debounceSaveChartAdapterSetting.flush();
     this.unsubscribeClick();
     (this._datafeed as (Datafeed & { remove?: () => void }) | null)?.remove?.();
+    this._datafeed = null;
     this._broker?.remove();
     this._instance?.remove();
-    this.debounceSaveChart.cancel();
-    this.debounceSaveChartAdapterSetting.cancel();
   }
 
   public updateOverrides(overrides: Overrides) {
@@ -306,26 +320,35 @@ export class Widget {
     this.instance.applyOverrides(overrides);
   }
 
-  public setSymbol(symbol: string, interval?: number, callback?: any) {
-    try {
-      this._instance?.onChartReady(() => {
-        let currentInterval =
-          interval ?? this._instance?.symbolInterval()?.interval;
-        if (!currentInterval) {
-          currentInterval = 1;
-        }
-        this._instance?.setSymbol(symbol, currentInterval as any, callback);
-      });
-    } catch (e) {
-      console.log("set symbol error", e);
-    }
+  public setSymbol(symbol: string, interval?: number, callback?: () => void) {
+    this._symbol = symbol;
+    this._symbolCallback = callback;
+    if (interval != null) this._interval = String(interval) as ResolutionString;
+    this.applySelection();
   }
 
   setResolution(resolution: string) {
-    if (this._instance) {
-      this._instance
-        .activeChart()
-        .setResolution(resolution as ResolutionString);
+    this._interval = resolution as ResolutionString;
+    this.applySelection();
+  }
+
+  private applySelection() {
+    if (!this._ready || !this._instance) return;
+    const chart = this._instance.activeChart();
+    const callback = this._symbolCallback;
+    this._symbolCallback = undefined;
+    if (
+      this._symbol &&
+      normalizeFeedSymbol(withoutExchangePrefix(chart.symbol())) !==
+        normalizeFeedSymbol(withoutExchangePrefix(this._symbol))
+    ) {
+      this._instance.setSymbol(
+        this._symbol,
+        this._interval ?? chart.resolution(),
+        callback ?? (() => {}),
+      );
+    } else if (this._interval && chart.resolution() !== this._interval) {
+      chart.setResolution(this._interval, callback);
     }
   }
 
@@ -495,13 +518,14 @@ export class Widget {
       this._isLoggedIn,
     );
 
-    // @ts-ignore
+    if (!this._datafeed) return;
     this._adapterSetting = adapterSetting;
     this._savedData = savedData;
-    const { initialSettings, initialData } = withThemeColors(
+    const { initialSettings, initialData } = prepareLayout(
       adapterSetting,
       savedData,
       options.overrides,
+      this._interval,
     );
     // Pass external enabled_features and disabled_features to getOptions for merging.
     // Explicitly pass custom_indicators_getter so it is never dropped when merging options.
@@ -517,7 +541,9 @@ export class Widget {
       ...(options.customIndicatorsGetter != null && {
         custom_indicators_getter: options.customIndicatorsGetter,
       }),
+      symbol: this._symbol,
       interval:
+        this._interval ??
         adapterSetting["chart.lastUsedTimeBasedResolution"] ??
         widgetOptions.interval,
       saved_data: initialData,
@@ -532,14 +558,10 @@ export class Widget {
     });
 
     this._instance!.onChartReady(() => {
-      // console.log('-- options symbol', options.symbol, this._instance?.activeChart().symbol());
-      if (
-        options.symbol &&
-        this._instance?.activeChart().symbol() !==
-          withoutExchangePrefix(options!.symbol as string)
-      ) {
-        this.setSymbol(options.symbol as string);
-      }
+      if (!this._datafeed) return;
+      // A restored layout can override both constructor options.
+      this._ready = true;
+      this.applySelection();
     });
     this.subscribeAutoSave();
     this.subscribeClick(onClick);
