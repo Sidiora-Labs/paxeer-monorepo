@@ -1948,7 +1948,7 @@ ORDER BY m.market_id`, nil,
 }
 
 // priceChangeWindows are the Orderly price change windows.
-var priceChangeWindows = []string{"5 minutes", "30 minutes", "1 hour", "4 hours", "24 hours", "3 days", "7 days", "30 days"}
+var priceChangeWindows = []string{"5 minutes", "30 minutes", "1 hour", "4 hours", "24 hours", "72 hours", "168 hours", "720 hours"}
 
 func orderlyPriceChangesSQL() string {
 	columns := make([]string, len(priceChangeWindows))
