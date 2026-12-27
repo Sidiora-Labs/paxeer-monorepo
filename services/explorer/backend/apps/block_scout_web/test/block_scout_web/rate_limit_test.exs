@@ -1,6 +1,8 @@
 defmodule BlockScoutWeb.RateLimitTest do
   use BlockScoutWeb.ConnCase, async: false
-  alias BlockScoutWeb.RateLimit
+  alias BlockScoutWeb.{RateLimit, RateLimitClock}
+
+  setup_all {RateLimitClock, :freeze}
 
   describe "check_rate_limit_graphql/3" do
     setup do
@@ -138,7 +140,7 @@ defmodule BlockScoutWeb.RateLimitTest do
       assert period == time_interval_limit
       assert time_to_reset > 0 and time_to_reset < time_interval_limit
 
-      Process.sleep(time_to_reset)
+      RateLimitClock.advance(time_to_reset)
 
       # Make another request to check if it's allowed again
       assert {:allow, count, limit, period} = RateLimit.check_rate_limit_graphql(conn, 1)

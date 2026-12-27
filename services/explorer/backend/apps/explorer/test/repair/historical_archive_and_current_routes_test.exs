@@ -48,8 +48,15 @@ defmodule Explorer.Repair.HistoricalArchiveAndCurrentRoutesTest do
     {"/v2/paxeer-x/feed/updates/:hash", PaxeerX.FeedController, :update}
   ]
 
-  setup_all do
+  setup do
     {:ok, _} = Application.ensure_all_started(:block_scout_web)
+
+    # Start with the shared sandbox available. The metrics server handles its
+    # initial message and joins its query tasks before answering this call.
+    if pid = Process.whereis(Indexer.Prometheus.Metrics) do
+      :sys.get_state(pid, :infinity)
+    end
+
     :ok
   end
 

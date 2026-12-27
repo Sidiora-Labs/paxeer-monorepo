@@ -69,7 +69,7 @@ defmodule Indexer.MintTransferReceiptValidationTest do
     assert %{tokens: [], token_transfers: []} = TokenTransfers.parse(logs)
 
     warning =
-      capture_log(fn ->
+      capture_mint_warnings(fn ->
         assert %{mint_transfers: mint_transfers} = MintTransfers.parse(logs)
         number = hd(blocks).number
 
@@ -137,7 +137,7 @@ defmodule Indexer.MintTransferReceiptValidationTest do
         end
 
       warning =
-        capture_log(fn ->
+        capture_mint_warnings(fn ->
           assert MintTransfers.parse(log_params(raw)) == %{mint_transfers: []}, inspect({position, word})
         end)
 
@@ -145,7 +145,7 @@ defmodule Indexer.MintTransferReceiptValidationTest do
     end
 
     for topics <- [[@topic], [@topic, @to_topic], [@topic, @to_topic, @from_topic, @data]] do
-      assert capture_log(fn ->
+      assert capture_mint_warnings(fn ->
                assert MintTransfers.parse(log_params(%{valid | "topics" => topics})) == %{mint_transfers: []}
              end) =~ "invalid_shape: 1"
     end
@@ -155,7 +155,7 @@ defmodule Indexer.MintTransferReceiptValidationTest do
     valid = mint_log(hd(recorded_response("import_receipt_perform_1.json")["logs"]))
 
     for emitter <- [nil, "0x", @to, "0x" <> String.duplicate("0", 40), @emitter <> "00"] do
-      assert capture_log(fn ->
+      assert capture_mint_warnings(fn ->
                assert MintTransfers.parse(log_params(%{valid | "address" => emitter})) == %{mint_transfers: []}
              end) =~ "unsupported_emitter: 1"
     end
@@ -174,10 +174,29 @@ defmodule Indexer.MintTransferReceiptValidationTest do
   test "unrelated receipt logs are ignored without mint warnings" do
     recorded = hd(recorded_response("import_receipt_perform_1.json")["logs"])
 
-    assert capture_log(fn ->
+    assert capture_mint_warnings(fn ->
              assert MintTransfers.parse(log_params(recorded)) == %{mint_transfers: []}
              assert MintTransfers.parse([]) == %{mint_transfers: []}
            end) == ""
+  end
+
+  defp capture_mint_warnings(fun) do
+    Logger.metadata(mint_parser_test: true)
+
+    capture_log(
+      [
+        level: :warning,
+        metadata: [:module, :mint_parser_test],
+        format: {__MODULE__, :mint_warning},
+        colors: [enabled: false]
+      ],
+      fun
+    )
+  end
+
+  @doc false
+  def mint_warning(_level, message, _timestamp, metadata) do
+    if metadata[:module] == MintTransfers and metadata[:mint_parser_test], do: [message, "\n"], else: ""
   end
 
   defp recorded_response(name) do
@@ -199,4 +218,3 @@ defmodule Indexer.MintTransferReceiptValidationTest do
 
   defp hex_upper("0x" <> hex), do: "0x" <> String.upcase(hex)
 end
-
