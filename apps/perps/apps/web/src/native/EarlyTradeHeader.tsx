@@ -1,16 +1,10 @@
-import { MarketPrice } from "@paxeer-network/ui/marketPause";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "@paxeer-network/i18n";
-import {
-  preconnectMarketsStream,
-  useMarkOpen,
-  withMarkOpen,
-} from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
 import { formatWindowChange } from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
-import { toNativeSymbol } from "@paxeer-network/paxeer-backend/nativeMetadata";
-import { fundingRateDisplay } from "@paxeer-network/hooks";
 import {
   loadEarlyMarket,
+  requestedMarket,
   symbolFromLocation,
   type EarlyMarketQuote,
 } from "./earlyMarketBootstrap";
@@ -30,6 +24,8 @@ function display(
 
 function fundingDisplay(value: bigint | null | undefined): string {
   if (typeof value !== "bigint") return "--";
+  const { fundingRateDisplay } =
+    require("../../../../packages/hooks/src/paxeer-network/fundingRateDisplay") as typeof import("../../../../packages/hooks/src/paxeer-network/fundingRateDisplay");
   return (
     fundingRateDisplay({ last_funding_rate_hourly: value }, Date.now())
       .est_funding_rate ?? "--"
@@ -67,25 +63,34 @@ const fields = [
   ],
 ] as const;
 
-export function EarlyTradeHeader() {
-  const { t } = useTranslation();
-  const [symbol, setSymbol] = useState("PERP_ETH_USDC");
+export function EarlyTradeHeader({
+  initialSymbol,
+}: {
+  initialSymbol?: string | string[];
+}) {
+  const [market, setMarket] = useState(() => requestedMarket(initialSymbol));
+  const symbol = market.split("_")[1];
   const [quote, setQuote] = useState<EarlyMarketQuote>();
 
-  const open = useMarkOpen(quote?.symbol);
-  const current = quote && withMarkOpen(quote, open);
-
   useEffect(() => {
+    const { preconnectMarketsStream } =
+      require("@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream") as typeof import("@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream");
     preconnectMarketsStream();
     let active = true;
     let requestId = 0;
     const refresh = () => {
       const requestedSymbol = symbolFromLocation(window.location.href);
-      setSymbol(toNativeSymbol(requestedSymbol));
+      setMarket(requestedSymbol);
       setQuote(undefined);
       const currentRequest = ++requestId;
       void loadEarlyMarket(requestedSymbol).then((next) => {
-        if (active && currentRequest === requestId) setQuote(next);
+        if (active && currentRequest === requestId && next) {
+          // Commit the matching pair before the workspace can replace the frame.
+          flushSync(() => {
+            setMarket(requestedSymbol);
+            setQuote(next);
+          });
+        }
       });
     };
     refresh();
@@ -99,23 +104,51 @@ export function EarlyTradeHeader() {
   return (
     <header
       aria-label="Trade header"
-      className="oui-flex oui-h-[108px] oui-w-full oui-flex-col oui-items-stretch oui-gap-2 oui-overflow-hidden oui-border-b oui-border-line-8 oui-bg-base-10 oui-px-4 oui-font-semibold md:oui-h-14 md:oui-flex-row md:oui-items-center md:oui-gap-6"
+      className="frame-market oui-flex oui-w-full oui-flex-col oui-overflow-hidden oui-px-4 oui-font-semibold xl:oui-flex-row xl:oui-items-center xl:oui-gap-6 xl:oui-px-3"
     >
-      <strong className="oui-shrink-0 oui-text-base">{symbol}</strong>
-      <div className="oui-flex oui-min-w-0 oui-flex-1 oui-items-center oui-gap-6 oui-overflow-hidden">
-        <MarketPrice symbol={symbol}>
-          {fields.map(([label, render]) => (
-            <div key={label} className="oui-min-w-20 oui-shrink-0">
-              <div className="oui-text-xs oui-text-base-contrast-54">
-                {t(label)}
-              </div>
-              <div className="oui-data-value oui-num oui-text-sm">
-                {current ? render(current) : "--"}
-              </div>
-            </div>
-          ))}
-        </MarketPrice>
-      </div>
+      <strong className="oui-flex oui-h-13 oui-shrink-0 oui-items-center oui-pl-7 oui-text-base">
+        {symbol}
+      </strong>
+      {quote ? <LiveQuotes symbol={symbol} quote={quote} /> : <Fields />}
     </header>
+  );
+}
+
+// The market stream reads the configured gateway at import time. Keep it out
+// of the server render and subscribe only once a matching quote is available.
+function LiveQuotes({
+  symbol,
+  quote,
+}: {
+  symbol: string;
+  quote: EarlyMarketQuote;
+}) {
+  const { MarketPrice } =
+    require("@paxeer-network/ui/marketPause") as typeof import("@paxeer-network/ui/marketPause");
+  const { useMarkOpen, withMarkOpen } =
+    require("@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream") as typeof import("@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream");
+  const open = useMarkOpen(quote.symbol);
+  return (
+    <MarketPrice symbol={symbol}>
+      <Fields current={withMarkOpen(quote, open)} />
+    </MarketPrice>
+  );
+}
+
+function Fields({ current }: { current?: EarlyMarketQuote }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {fields.map(([label, render]) => (
+        <div key={label} className="frame-quote oui-shrink-0">
+          <div className="oui-text-xs oui-text-base-contrast-54">
+            {t(label)}
+          </div>
+          <div className="oui-data-value oui-num oui-text-sm">
+            {current ? render(current) : "--"}
+          </div>
+        </div>
+      ))}
+    </>
   );
 }

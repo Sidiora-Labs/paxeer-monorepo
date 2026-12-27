@@ -555,7 +555,9 @@ test("missing figures show the empty mark and book sizes keep significant digits
   }
 });
 
-test("the early header shows the recorded mark change", async () => {
+async function withEarlyHeader(
+  check: (view: ReturnType<typeof testing.render>) => Promise<void>,
+) {
   const {
     EarlyTradeHeader,
   } = require("../apps/web/src/native/EarlyTradeHeader");
@@ -575,13 +577,31 @@ test("the early header shows the recorded mark change", async () => {
     const view = testing.render(React.createElement(EarlyTradeHeader), {
       wrapper: Workspace,
     });
-    await testing.waitFor(() => assert.ok(view.getByText("-3.24 / -0.69%")));
+    await check(view);
   } finally {
     globalThis.fetch = originalFetch;
     if (previous === undefined)
       delete process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER;
     else process.env.NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER = previous;
   }
+}
+
+test("the early header shows the recorded mark change", async () => {
+  await withEarlyHeader(async (view) => {
+    await testing.waitFor(() => assert.ok(view.getByText("-3.24 / -0.69%")));
+  });
+});
+
+test("the frame commits the resolved mark before the next render batch", async () => {
+  const { loadEarlyMarket } = require("../apps/web/src/native/earlyMarketBootstrap");
+  await withEarlyHeader(async (view) => {
+    await testing.act(async () => {
+      // Hold ordinary updates in the batch while the shared read resolves.
+      const quote = await loadEarlyMarket("PERP_ETH_USDC");
+      assert.ok(quote);
+      assert.ok(view.queryByText(quote.mark_price.toFixed(2)));
+    });
+  });
 });
 
 test("market changes disappear on pause and tiny moves are neutral", async (t) => {

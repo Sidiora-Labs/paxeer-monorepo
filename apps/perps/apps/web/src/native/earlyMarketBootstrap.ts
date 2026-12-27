@@ -2,12 +2,17 @@ import type { FeedMarket } from "@paxeer-network/paxeer-backend/nativeFeedMarket
 
 export type EarlyMarketQuote = FeedMarket & { requestedSymbol: string };
 
+export function requestedMarket(value?: string | string[]): string {
+  const match =
+    typeof value === "string" &&
+    /^(?:PERP_)?([A-Z0-9]+)(?:_USDC)?$/i.exec(value);
+  return match ? `PERP_${match[1].toUpperCase()}_USDC` : "PERP_ETH_USDC";
+}
+
 export function symbolFromLocation(href: string): string {
   try {
-    const value = new URL(href).searchParams.get("symbol");
-    return /^PERP_[A-Z0-9]+_USDC$/i.test(value ?? "")
-      ? value!.toUpperCase()
-      : "PERP_ETH_USDC";
+    const values = new URL(href).searchParams.getAll("symbol");
+    return requestedMarket(values.length === 1 ? values[0] : undefined);
   } catch {
     return "PERP_ETH_USDC";
   }

@@ -110,9 +110,33 @@ test("standalone route responses", { skip: !origin }, async () => {
       assert.match(body, /href="\/portfolio"/, path);
       assert.match(body, /href="\/trade"/, path);
       assert.doesNotMatch(body, /Loading workspace/, path);
-    } else if (workspace.includes(path))
-      assert.match(body, /Loading workspace/, path);
-    else if (status === 308)
+    } else if (workspace.includes(path)) {
+      assert.match(body, /<main aria-busy="true"/, path);
+      assert.match(body, /oui-scaffold-topNavbar/, path);
+      assert.match(body, /oui-scaffold-bottomNav/, path);
+      for (const href of ["/trade", "/portfolio", "/markets", "/trade/grid"])
+        assert.ok(body.includes(`<a href="${href}"`), path);
+      assert.doesNotMatch(
+        body,
+        /Loading workspace|<button|No positions/i,
+        path,
+      );
+      if (path.startsWith("/portfolio")) {
+        assert.match(body, /oui-portfolio-content/, path);
+        assert.ok(body.includes(`href="${path}" aria-current="page"`), path);
+      } else if (path === "/markets") {
+        assert.match(body, /<h1[^>]*>Markets<\/h1>/);
+      } else {
+        for (const panel of [
+          "tradingview",
+          "orderBook",
+          "orderEntry",
+          "dataList",
+        ])
+          assert.ok(body.includes(`oui-trading-${panel}-container`), path);
+        assert.match(body, /aria-label="Trade header"/, path);
+      }
+    } else if (status === 308)
       assert.equal(response.headers.get("location"), "/trade");
   }
 });

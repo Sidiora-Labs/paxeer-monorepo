@@ -1,26 +1,9 @@
-import { useEffect, useState } from "react";
+import PaxeerNetwork from "../native/PaxeerNetwork";
 import type { GetServerSidePropsContext } from "next";
 import Head from "next/head";
 import { useRouter } from "next/compat/router";
 import { PageMetadata } from "../PageMetadata";
 import NotFound from "./404";
-
-function ClientWorkspace() {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-  if (!mounted) {
-    return (
-      <div role="status" aria-label="Loading workspace" aria-busy="true">
-        Loading workspace
-      </div>
-    );
-  }
-  const { default: PaxeerNetwork } =
-    require("../native/PaxeerNetwork") as typeof import("../native/PaxeerNetwork");
-  return <PaxeerNetwork />;
-}
 
 const workspaceRoutes = new Set([
   "/",
@@ -54,12 +37,21 @@ export function getServerSideProps({
 }
 
 export default function Page({ missing }: { missing?: boolean }) {
-  const asPath = useRouter()?.asPath ?? "";
+  const router = useRouter();
+  const asPath = router?.asPath ?? "";
   const path = asPath.split(/[?#]/)[0].replace(/\/$/, "") || "/";
   if (missing) return <NotFound />;
   return (
     <>
       <Head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try {
+              const theme = JSON.parse(localStorage.getItem("paxeerNetwork_theme_id"));
+              document.documentElement.setAttribute("data-oui-theme", theme === "light" ? "light" : "dark");
+            } catch {}`,
+          }}
+        />
         {["/", "/trade", "/trade/grid", "/perps"].includes(path) && (
           <link
             rel="preload"
@@ -76,7 +68,7 @@ export default function Page({ missing }: { missing?: boolean }) {
         />
       </Head>
       <PageMetadata />
-      <ClientWorkspace />
+      <PaxeerNetwork path={path} symbol={router?.query.symbol} />
     </>
   );
 }

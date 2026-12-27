@@ -1,10 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { EarlyTradeHeader } from "./EarlyTradeHeader";
+import { WorkspaceFrame, type FrameProps } from "./WorkspaceFrame";
 
-// Small on purpose: the page shows the trade header with its first prices from
-// here while the workspace itself, a large chunk, is still on its way.
-export default function PaxeerNetwork() {
+export default function PaxeerNetwork(props: FrameProps) {
+  const [failed, setFailed] = useState(false);
   const [Workspace, setWorkspace] = useState<
     typeof import("./PaxeerWorkspace").default | null
   >(null);
@@ -15,18 +14,12 @@ export default function PaxeerNetwork() {
         if (active) setWorkspace(() => module.default);
       })
       .catch(() => {
-        // Keep the loading state if the workspace chunk cannot be loaded.
+        if (active) setFailed(true);
       });
     return () => {
       active = false;
     };
   }, []);
   if (Workspace) return <Workspace />;
-  if (window.location.pathname.startsWith("/trade"))
-    return <EarlyTradeHeader />;
-  return (
-    <div role="status" aria-label="Loading workspace" aria-busy="true">
-      Loading workspace
-    </div>
-  );
+  return <WorkspaceFrame {...props} failed={failed} />;
 }

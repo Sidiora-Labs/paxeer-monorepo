@@ -232,8 +232,11 @@ code {
 }
 
 .cookie-consent-banner {
-  position: relative;
-  margin: 12px auto;
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0 auto;
   max-width: 32rem;
 }
 
@@ -245,10 +248,182 @@ code {
 }
 
 @media (max-width: 1023.98px) {
+  /* Place the notice after the page without displacing its header. */
+  #__next > div:has(> .cookie-consent-banner) {
+    display: flex;
+    flex-direction: column;
+  }
   .cookie-consent-banner {
+    order: 1;
+    position: sticky;
+    left: auto;
+    transform: none;
     max-width: 100%;
-    margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    max-height: none;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 12px);
+    margin-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 12px);
+    max-height: calc(100dvh - 64px - env(safe-area-inset-bottom, 0px) - 24px);
     overflow-y: auto;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  #__next > div:has(.oui-trading-mobile-actions) > .cookie-consent-banner {
+    bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 208px - env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* The market row occupies the desktop navigation band. On phones it
+   follows the title and includes the space for the statistics strip. */
+.frame-market {
+  height: 64px;
+  margin-top: -64px;
+}
+.frame-quote {
+  width: 120px;
+  white-space: nowrap;
+}
+.workspace-frame .oui-scaffold-container {
+  height: calc(100vh - 80px);
+}
+.workspace-frame .frame-market + main {
+  height: calc(100vh - 96px);
+}
+.frame-panels {
+  display: grid;
+  min-width: 1362px;
+  /* The default split expands to fit the markets list above the table. */
+  min-height: max(100%, calc(24px + 1031px + 12px + 350px));
+  padding: 12px;
+  gap: 12px;
+  grid-template-columns: 280px 1fr 280px 320px;
+  grid-template-rows: 1fr 350px;
+  grid-template-areas:
+    "markets chart book entry"
+    "table table table entry";
+  background: rgb(var(--oui-color-canvas));
+}
+.frame-panels[data-grid="true"] {
+  min-width: 946px;
+  min-height: 100%;
+  grid-template-columns: repeat(24, 1fr);
+  grid-template-rows: 520px 268px;
+  grid-template-areas: none;
+}
+@media (min-width: 1024px) {
+  .frame-panels[data-grid="true"] > .oui-trading-markets-container {
+    grid-area: 1 / 1 / 2 / 6;
+  }
+  .frame-panels[data-grid="true"] > .oui-trading-tradingview-container {
+    grid-area: 1 / 6 / 2 / 15;
+  }
+  .frame-panels[data-grid="true"] > .oui-trading-orderBook-container {
+    grid-area: 1 / 15 / 2 / 20;
+  }
+  .frame-panels[data-grid="true"] > .oui-trading-orderEntry-container {
+    grid-area: 1 / 20 / 3 / 25;
+    grid-template-rows: 44px 520px 268px;
+  }
+  .frame-panels[data-grid="true"] > .oui-trading-dataList-container {
+    grid-area: 2 / 1 / 3 / 20;
+  }
+}
+.frame-panels .oui-trading-markets-container {
+  grid-area: markets;
+}
+.frame-panels .oui-trading-tradingview-container {
+  grid-area: chart;
+}
+.frame-panels .oui-trading-orderBook-container {
+  grid-area: book;
+}
+.frame-panels .oui-trading-orderEntry-container {
+  grid-area: entry;
+  display: grid;
+  gap: 12px;
+  grid-template-rows: 66px 66px 576px;
+}
+.frame-panels .oui-trading-dataList-container {
+  grid-area: table;
+}
+@media (min-width: 1024px) {
+  .frame-panels > div:not(.oui-trading-orderEntry-container),
+  .frame-panels .oui-trading-orderEntry-container > div {
+    background: rgb(var(--oui-color-base-9));
+    border: 1px solid rgb(var(--oui-color-line) / 0.08);
+    border-radius: var(--oui-rounded);
+  }
+}
+@media (min-width: 1681px) {
+  .frame-panels[data-grid="false"] {
+    grid-template-areas: "markets chart book entry" "markets table table entry";
+  }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .frame-panels[data-grid="false"] {
+    min-width: 946px;
+    grid-template-columns: 70px 1fr 280px;
+    grid-template-rows: 1fr 464px 350px;
+    grid-template-areas:
+      "markets chart entry"
+      "markets book entry"
+      "table table table";
+  }
+}
+@media (max-width: 1023.98px) {
+  .workspace-frame .oui-scaffold-container,
+  .workspace-frame .frame-market + main {
+    height: auto;
+  }
+  .frame-market {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 52px 56px 64px;
+    height: auto;
+    margin: 0;
+  }
+  .frame-market strong {
+    grid-column: span 2;
+  }
+  .frame-quote {
+    align-self: center;
+    width: auto;
+  }
+  .frame-quote:nth-child(3) {
+    grid-area: 2 / 1;
+  }
+  .frame-panels {
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    background: none;
+    padding: 0;
+  }
+  .frame-panels .oui-trading-tradingview-container {
+    height: 354px;
+    background: rgb(var(--oui-color-base-9));
+  }
+  .frame-panels .oui-trading-dataList-container {
+    height: 532px;
+    margin-top: 1px;
+    border-top: 1px solid rgb(var(--oui-color-line) / 0.08);
+  }
+  .frame-panels .oui-trading-orderBook-container {
+    height: 484px;
+    margin-top: -484px;
+    border-top: 1px solid rgb(var(--oui-color-line) / 0.08);
+  }
+  .frame-panels .oui-trading-orderEntry-container {
+    position: fixed;
+    bottom: calc(56px + env(safe-area-inset-bottom));
+    inset-inline: 0;
+    display: block;
+    height: 76px;
+    background: rgb(var(--oui-color-base-10));
+  }
+}
+@media (max-width: 460px) {
+  .frame-market {
+    grid-template-rows: 52px 56px 88px;
   }
 }
