@@ -1,4 +1,6 @@
 import { debounce, omit } from 'es-toolkit';
+import type { NextRouter } from 'next/dist/client/router';
+import { RouterContext } from 'next/dist/shared/lib/router-context.shared-runtime';
 import { formatUrl } from 'next/dist/shared/lib/router/utils/format-url';
 import { useRouter } from 'next/router';
 import React from 'react';
@@ -11,8 +13,12 @@ import SearchResultsInput from 'ui/searchResults/SearchResultsInput';
 
 import LayoutDefault from './Layout';
 
-const ResultsSearchBar = () => {
-  const router = useRouter();
+type SearchBarProps = {
+  router: NextRouter;
+  cancelSearch: React.RefObject<(() => void) | null>;
+};
+
+const ResultsSearchBar = ({ router, cancelSearch }: SearchBarProps) => {
   const query = getQueryParamString(router.query.q);
   const [ term, setTerm ] = React.useState(query);
   const currentRouter = React.useRef(router);
@@ -41,26 +47,35 @@ const ResultsSearchBar = () => {
 
   const liveSearch = React.useMemo(() => debounce(search, 300), [ search ]);
   React.useEffect(() => {
-    const navigate = (url: URL) => {
+    const cancel = () => {
       liveSearch.cancel();
       submitted.current = undefined;
       pending.current = undefined;
+    };
+    cancelSearch.current = cancel;
+    const navigate = (url: URL) => {
+      cancel();
       setTerm(url.searchParams.getAll('q').join(','));
     };
     const onPopState = () => navigate(new URL(window.location.href));
     const onStart = (address: string, { shallow }: { shallow: boolean }) => {
       // A shallow push announces its start asynchronously, before it publishes any query changes.
       if (shallow && starting.current.delete(address)) return;
-      navigate(new URL(address, window.location.href));
+      const url = new URL(address, window.location.href);
+      const current = currentRouter.current;
+      // Leaving can still fail. Only another results view supplies a new search term.
+      if (url.pathname !== current.basePath + current.pathname) return cancel();
+      navigate(url);
     };
     router.events.on('routeChangeStart', onStart);
     window.addEventListener('popstate', onPopState);
     return () => {
+      cancelSearch.current = null;
       router.events.off('routeChangeStart', onStart);
       window.removeEventListener('popstate', onPopState);
       liveSearch.cancel();
     };
-  }, [ router.events, liveSearch ]);
+  }, [ router.events, liveSearch, cancelSearch ]);
 
   React.useEffect(() => {
     // A stale publication can only reassert the submitted search, never change the draft.
@@ -83,10 +98,20 @@ const ResultsSearchBar = () => {
   return <SearchResultsInput searchTerm={ term } handleSubmit={ handleSubmit } handleSearchTermChange={ handleChange }/>;
 };
 
-const renderSearchBar = () => <ResultsSearchBar/>;
-
 const LayoutSearchResults = ({ children }: Props) => {
-  const router = useRouter();
+  const router: NextRouter = useRouter();
+  const cancelSearch = React.useRef<(() => void) | null>(null);
+  const renderSearchBar = React.useCallback(() => <ResultsSearchBar router={ router } cancelSearch={ cancelSearch }/>, [ router ]);
+  // Links and page actions request navigation before routeChangeStart. Search pushes use the original router.
+  const pageRouter = React.useMemo(() => {
+    const wrap = (navigate: NextRouter['push']): NextRouter['push'] => (...args) => {
+      const target = args[1] ?? args[0];
+      const [ destination ] = (typeof target === 'string' ? target : formatUrl(target)).split('#');
+      if (destination && destination !== router.asPath.split('#')[0]) cancelSearch.current?.();
+      return navigate(...args);
+    };
+    return { ...router, push: wrap(router.push), replace: wrap(router.replace) };
+  }, [ router ]);
   const [ , refresh ] = React.useReducer((value: number) => value + 1, 0);
 
   React.useEffect(() => {
@@ -101,7 +126,11 @@ const LayoutSearchResults = ({ children }: Props) => {
   const tab = getQueryParamString(router.query.tab);
   const content = React.isValidElement(children) ? React.cloneElement(children, { key: tab || 'all' }) : children;
 
-  return <LayoutDefault renderSearchBar={ renderSearchBar }>{ content }</LayoutDefault>;
+  return (
+    <RouterContext.Provider value={ pageRouter }>
+      <LayoutDefault renderSearchBar={ renderSearchBar }>{ content }</LayoutDefault>
+    </RouterContext.Provider>
+  );
 };
 
 export default LayoutSearchResults;

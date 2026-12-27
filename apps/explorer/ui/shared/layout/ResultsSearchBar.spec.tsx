@@ -1,19 +1,25 @@
 // @vitest-environment jsdom
 
 import { act, fireEvent, render } from '@testing-library/react';
+import type { NextRouter } from 'next/dist/client/router';
 import mitt from 'next/dist/shared/lib/mitt';
+import { RouterContext } from 'next/dist/shared/lib/router-context.shared-runtime';
+import { useRouter } from 'next/router';
 import React from 'react';
 
+import { Link } from 'toolkit/chakra/link';
+import { Provider } from 'toolkit/chakra/provider';
 import type SearchResultsInput from 'ui/searchResults/SearchResultsInput';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import LayoutSearchResults from './LayoutSearchResults';
 import { nextRouterModule, routerState } from './testWrapper';
 
-const { push, useRouter } = vi.hoisted(() => ({ push: vi.fn(), useRouter: vi.fn() }));
-vi.mock('next/router', () => ({ useRouter }));
+const push = vi.fn();
 vi.mock('./Layout', () => ({
-  'default': ({ renderSearchBar }: { renderSearchBar: () => React.ReactNode }) => renderSearchBar(),
+  'default': ({ renderSearchBar, children }: React.PropsWithChildren<{ renderSearchBar: () => React.ReactNode }>) => (
+    <>{ renderSearchBar() }{ children }</>
+  ),
 }));
 
 vi.mock('ui/searchResults/SearchResultsInput', () => ({
@@ -33,21 +39,40 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function setup() {
+function setup(children: React.ReactNode = null) {
   vi.useFakeTimers();
   routerState.pathname = '/search-results';
   const events = mitt();
+  const open = vi.fn((url: string) => new Promise<boolean>(resolve => {
+    setTimeout(() => {
+      events.emit('routeChangeStart', '/explorer' + url, { shallow: false });
+      resolve(true);
+    }, 400);
+  }));
   type Query = Record<string, string>;
   const path = (query: Query) => `${ routerState.pathname }?${ new URLSearchParams(query) }`;
   let address: string;
+  let router: NextRouter;
   const setRoute = (query: Query, asPath = path(query)) => {
     address = asPath;
     routerState.query = query;
-    useRouter.mockReturnValue({ ...nextRouterModule().useRouter(), asPath, push, events, basePath: '/explorer' });
+    router = {
+      ...nextRouterModule().useRouter(), asPath, events, basePath: '/explorer',
+      push: (url, as, options) => {
+        if (typeof url === 'string') return open(url);
+        if (url.pathname && url.pathname !== routerState.pathname) return open(url.pathname);
+        return push(url, as, options);
+      },
+      replace: url => open(typeof url === 'string' ? url : url.pathname ?? ''),
+    };
   };
   const initial = { q: 'initial', tab: 'tokens', page: '2' };
   setRoute(initial);
-  const page = () => <LayoutSearchResults>{ null }</LayoutSearchResults>;
+  const page = () => (
+    <RouterContext.Provider value={ router }>
+      <LayoutSearchResults>{ children && <Provider>{ children }</Provider> }</LayoutSearchResults>
+    </RouterContext.Provider>
+  );
   const { container, rerender, unmount } = render(page());
   const input = container.querySelector<HTMLInputElement>('input[name=q]')!;
   const arrive = (query: Query, asPath?: string) => {
@@ -84,8 +109,129 @@ function setup() {
   const wait = (ms: number) => act(() => {
     vi.advanceTimersByTime(ms);
   });
-  return { input, type, wait, complete, cancel, fail, arrive, publishQuery, start, navigate, pop, initial, unmount };
+  return { input, type, wait, complete, cancel, fail, arrive, publishQuery, start, navigate, pop, initial, unmount, open, events, container };
 }
+
+test.each([ 'mouse', 'touch', 'keyboard' ])('opening a result by %s stops the search before a delayed route start', (source) => {
+  const { type, wait, open, events, container } = setup(<Link href="/blocks">Result</Link>);
+  const link = container.querySelector('a')!;
+  const started = vi.fn();
+  events.on('routeChangeStart', started);
+  type('initialq');
+  wait(100);
+  if (source === 'touch') {
+    fireEvent.touchStart(link);
+    fireEvent.touchEnd(link);
+  }
+  if (source === 'keyboard') {
+    link.focus();
+    fireEvent.keyDown(link, { key: 'Enter' });
+  }
+  fireEvent.click(link, { detail: source === 'keyboard' ? 0 : 1 });
+  expect(open).toHaveBeenCalledWith('/blocks');
+  wait(399);
+  expect(push).not.toHaveBeenCalled();
+  expect(started).not.toHaveBeenCalled();
+  wait(1);
+  expect(started).toHaveBeenCalledWith('/explorer/blocks', { shallow: false });
+  expect(push).not.toHaveBeenCalled();
+});
+
+const OpenResult = ({ method }: { method: 'push' | 'replace' }) => {
+  const router = useRouter();
+  const handleClick = React.useCallback(() => void router[method]({ pathname: '/blocks' }).catch(() => false), [ router, method ]);
+  return <button onClick={ handleClick }>Result</button>;
+};
+
+test.each([ 'push', 'replace' ] as const)('a programmatic %s stops the waiting search immediately', (method) => {
+  const { type, wait, open, container } = setup(<OpenResult method={ method }/>);
+  type('pending');
+  wait(299);
+  fireEvent.click(container.querySelector('button')!);
+  expect(open).toHaveBeenCalledWith('/blocks');
+  wait(400);
+  expect(push).not.toHaveBeenCalled();
+});
+
+test.each([ 'cancel', 'fail' ])('a result navigation that reports %s keeps the draft editable', async(outcome) => {
+  const { type, wait, open, container, input, events, complete } = setup(<OpenResult method="push"/>);
+  open.mockImplementationOnce(async(url) => {
+    const error = Object.assign(new Error('Navigation failed'), { cancelled: outcome === 'cancel' });
+    events.emit('routeChangeStart', '/explorer' + url, { shallow: false });
+    events.emit('routeChangeError', error, '/explorer' + url, { shallow: false });
+    if (error.cancelled) return false;
+    throw error;
+  });
+  type('initialq');
+  await act(async() => {
+    fireEvent.click(container.querySelector('button')!);
+  });
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(input.value).toBe('initialq');
+  type(input.value + 'r');
+  wait(299);
+  expect(push).not.toHaveBeenCalled();
+  wait(1);
+  complete[0]();
+  expect(routerState.query.q).toBe('initialqr');
+});
+
+function preventClick(event: React.MouseEvent) {
+  event.preventDefault();
+}
+
+test.each([ 'ctrlKey', 'metaKey', 'shiftKey', 'altKey', 'middle', 'blank', 'prevented', 'inert' ])(
+  '%s click keeps the original search deadline',
+  (kind) => {
+    const { type, wait, open, container, complete } = setup(kind === 'inert' ? <span>Result</span> : (
+      <Link href="/blocks" target={ kind === 'blank' ? '_blank' : undefined } onClick={ kind === 'prevented' ? preventClick : undefined }>
+        Result
+      </Link>
+    ));
+    const target = container.querySelector(kind === 'inert' ? 'span' : 'a')!;
+    type('pending');
+    wait(200);
+    // Suppress browser navigation only after the link has handled the event.
+    document.addEventListener('click', event => event.preventDefault(), { once: true });
+    if (kind === 'middle') {
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 1 });
+      Object.defineProperty(click, 'which', { value: 2 });
+      fireEvent(target, click);
+    } else {
+      fireEvent.click(target, { [kind]: true });
+    }
+    expect(open).not.toHaveBeenCalled();
+    wait(99);
+    expect(push).not.toHaveBeenCalled();
+    wait(1);
+    expect(push).toHaveBeenCalledTimes(1);
+    complete[0]();
+    expect(routerState.query.q).toBe('pending');
+  },
+);
+
+test('a fragment link on this page keeps the waiting search', () => {
+  const { type, wait, open, container, complete } = setup(<Link href="#results">Results</Link>);
+  type('pending');
+  wait(200);
+  fireEvent.click(container.querySelector('a')!);
+  expect(open).toHaveBeenCalledWith('/search-results?q=initial&tab=tokens&page=2#results');
+  wait(100);
+  complete[0]();
+  expect(routerState.query.q).toBe('pending');
+});
+
+test.each([ 'initial', 'other' ])('a delayed results link selects its tab and word %s', (word) => {
+  const href = `/search-results?q=${ word }&tab=all`;
+  const { type, wait, input, open, container, arrive } = setup(<Link href={ href }>Results</Link>);
+  type('pending');
+  fireEvent.click(container.querySelector('a')!);
+  expect(open).toHaveBeenCalledWith(href);
+  wait(400);
+  arrive({ q: word, tab: 'all' });
+  expect(input.value).toBe(word);
+  expect(push).not.toHaveBeenCalled();
+});
 
 test('publishing the query and then the address cannot undo an edit', () => {
   const { input, type, wait, publishQuery, complete } = setup();
@@ -148,17 +294,17 @@ test.each([ [ 0, 1 ], [ 1, 0 ] ])('keeps the latest search when pushes finish in
   type('si');
   wait(330);
   expect(push).toHaveBeenCalledTimes(2);
-  publishQuery(first);
-  expect(input.value).toBe('si');
-  complete[first]();
-  expect(input.value).toBe('si');
-  publishQuery(second);
-  expect(input.value).toBe('si');
-  complete[second]();
-  expect(input.value).toBe('si');
+  const finish = (index: number) => {
+    publishQuery(index);
+    expect(input.value).toBe('si');
+    complete[index]();
+    expect(input.value).toBe('si');
+  };
+  finish(first);
+  finish(second);
   wait(300);
   expect(push).toHaveBeenCalledTimes(second === 0 ? 3 : 2);
-  if (second === 0) complete[2]();
+  if (second === 0) finish(2);
   expect(input.value).toBe('si');
   expect(routerState.query.q).toBe('si');
 });
@@ -172,13 +318,14 @@ test.each([
     wait(300);
   }
   expect(push).toHaveBeenCalledTimes(3);
-  for (const index of order) {
+  const finish = (index: number) => {
     publishQuery(index);
     expect(input.value).toBe('sid');
     complete[index]();
     expect(input.value).toBe('sid');
-  }
-  complete.slice(3).forEach(finish => finish());
+  };
+  order.forEach(finish);
+  complete.slice(3).forEach((_, index) => finish(index + 3));
   expect(routerState.query.q).toBe('sid');
 });
 
