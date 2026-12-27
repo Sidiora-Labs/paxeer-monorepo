@@ -39,12 +39,9 @@ defmodule BlockScoutWeb.Application do
       if Application.get_env(:nft_media_handler, :standalone_media_worker?) do
         Supervisor.start_link([Supervisor.child_spec(HealthEndpoint, [])], opts)
       else
-        # API v2 builds the entire validation schema lazily. Populate its normal
-        # cache before accepting the first stats request on a new instance.
         if Application.get_env(:explorer, :chain_type) == :paxeer_x do
-          %Plug.Conn{}
-          |> OpenApiSpex.Plug.PutApiSpec.call(BlockScoutWeb.Specs.Public)
-          |> OpenApiSpex.Plug.PutApiSpec.get_spec_and_operation_lookup()
+          BlockScoutWeb.Specs.prepare(BlockScoutWeb.Specs.Public)
+          if Explorer.Account.enabled?(), do: BlockScoutWeb.Specs.prepare(BlockScoutWeb.Specs.Private)
         end
 
         # Endpoint must be the last child in the supervision tree

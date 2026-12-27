@@ -11,8 +11,23 @@ defmodule BlockScoutWeb.Specs.Public do
 
   @behaviour OpenApi
 
+  @doc false
+  def route_groups do
+    [
+      ApiRouter.__routes__(),
+      Specs.routes_with_prefix(TokensApiV2Router, "/v2/tokens"),
+      Specs.routes_with_prefix(SmartContractsApiV2Router, "/v2/smart-contracts"),
+      Specs.routes_with_prefix(UtilsApiV2Router, "/v2/utils")
+    ]
+  end
+
   @impl OpenApi
-  def spec do
+  def spec, do: spec(route_groups())
+
+  @doc false
+  def spec([api | forwarded]) do
+    paths = Map.merge(Paths.from_routes(api), Private.account_paths(:public))
+
     %OpenApi{
       servers: [
         %Server{url: to_string(Helper.instance_url() |> URI.append_path("/api"))}
@@ -27,13 +42,7 @@ defmodule BlockScoutWeb.Specs.Public do
           email: "info@blockscout.com"
         }
       },
-      paths:
-        ApiRouter
-        |> Paths.from_router()
-        |> Map.merge(Private.account_paths(:public))
-        |> Map.merge(Paths.from_routes(Specs.routes_with_prefix(TokensApiV2Router, "/v2/tokens")))
-        |> Map.merge(Paths.from_routes(Specs.routes_with_prefix(SmartContractsApiV2Router, "/v2/smart-contracts")))
-        |> Map.merge(Paths.from_routes(Specs.routes_with_prefix(UtilsApiV2Router, "/v2/utils")))
+      paths: Enum.reduce(forwarded, paths, &Map.merge(&2, Paths.from_routes(&1)))
     }
     |> OpenApiSpex.resolve_schema_modules()
   end

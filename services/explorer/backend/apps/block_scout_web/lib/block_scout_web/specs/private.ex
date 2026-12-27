@@ -30,8 +30,14 @@ defmodule BlockScoutWeb.Specs.Private do
 
   @behaviour OpenApi
 
+  @doc false
+  def route_groups, do: [account_routes(:private)]
+
   @impl OpenApi
-  def spec do
+  def spec, do: spec(route_groups())
+
+  @doc false
+  def spec([routes]) do
     %OpenApi{
       servers: [
         %Server{url: to_string(Helper.instance_url() |> URI.append_path("/api"))}
@@ -46,7 +52,7 @@ defmodule BlockScoutWeb.Specs.Private do
           email: "info@blockscout.com"
         }
       },
-      paths: account_paths(:private),
+      paths: build_paths(routes),
       components: %Components{
         securitySchemes: %{"dynamic_jwt" => %SecurityScheme{type: "http", scheme: "bearer", bearerFormat: "JWT"}}
       }
@@ -57,14 +63,19 @@ defmodule BlockScoutWeb.Specs.Private do
   @doc "Account v2 operations, partitioned between session management and public tag lookups."
   @spec account_paths(:private | :public) :: Paths.t()
   def account_paths(visibility) when visibility in [:private, :public] do
-    routes =
-      AccountRouter
-      |> Specs.routes_with_prefix("/account")
-      |> Enum.filter(fn route ->
-        String.starts_with?(route.path, "/account/v2/") and
-          route.plug == TagsController == (visibility == :public)
-      end)
+    visibility |> account_routes() |> build_paths()
+  end
 
+  defp account_routes(visibility) do
+    AccountRouter
+    |> Specs.routes_with_prefix("/account")
+    |> Enum.filter(fn route ->
+      String.starts_with?(route.path, "/account/v2/") and
+        route.plug == TagsController == (visibility == :public)
+    end)
+  end
+
+  defp build_paths(routes) do
     Enum.reduce(routes, Paths.from_routes(routes), fn route, paths ->
       if route.plug in [UserController, TagsController, AddressController, EmailController] do
         path = Regex.replace(~r/:([^\/]+)/, route.path, "{\\1}")
