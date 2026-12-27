@@ -1,6 +1,7 @@
 package bringup
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,7 +65,20 @@ func runRepairInspector(ctx context.Context, args []string, input io.Reader, out
 		}
 		return true, RenderEdgeHTTP(output, r, args[6], args[7], args[8], args[5] == "tls", args[9] == "1")
 	case "edge-rpc":
-		if len(args) != 9 {
+		addresses := make(map[string][]string)
+		if len(args) == 10 && args[9] == "--addresses" {
+			scanner := bufio.NewScanner(input)
+			for scanner.Scan() {
+				fields := strings.Fields(scanner.Text())
+				if len(fields) != 2 || !edgeDNS.MatchString(fields[0]) || !edgeRPCIPv4(fields[1]) {
+					return true, errors.New("invalid RPC address row")
+				}
+				addresses[fields[0]] = append(addresses[fields[0]], fields[1])
+			}
+			if err := scanner.Err(); err != nil {
+				return true, err
+			}
+		} else if len(args) != 9 {
 			return true, invalid
 		}
 		oldTx := os.Getenv("EDGE_RPC_OLD_TX")
@@ -79,7 +93,7 @@ func runRepairInspector(ctx context.Context, args []string, input io.Reader, out
 		if e != nil {
 			return true, e
 		}
-		return true, RenderEdgeRPC(output, args[1], strings.Fields(string(pool)), strings.Fields(string(down)), args[3], args[4], args[5], args[2] == "tls", args[6] == "1", oldTx == "1")
+		return true, RenderEdgeRPC(output, args[1], strings.Fields(string(pool)), strings.Fields(string(down)), args[3], args[4], args[5], args[2] == "tls", args[6] == "1", oldTx == "1", addresses)
 	case "edge-ramp":
 		if len(args) != 2 {
 			return true, invalid

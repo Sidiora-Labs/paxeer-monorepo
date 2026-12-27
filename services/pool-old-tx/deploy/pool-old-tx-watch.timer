@@ -1,0 +1,10 @@
+[Unit]
+Description=Look at the pool old transaction helper every 15 seconds
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=15
+AccuracySec=1
+
+[Install]
+WantedBy=timers.target

@@ -98,7 +98,7 @@ func serviceRecoveryEdgeRender(t *testing.T, s *EdgeState, rows []EdgeRoute, poo
 		var site bytes.Buffer
 		var e error
 		if row.Mode == "rpc" {
-			e = RenderEdgeRPC(&site, row.Name, pool, down, "/var/www/certbot", "/etc/letsencrypt/live", "127.0.0.53", true, false, false)
+			e = RenderEdgeRPC(&site, row.Name, pool, down, "/var/www/certbot", "/etc/letsencrypt/live", "127.0.0.53", true, false, false, nil)
 		} else {
 			e = RenderEdgeHTTP(&site, row, "/var/www/certbot", "/etc/letsencrypt/live", "127.0.0.53", true, false)
 		}
