@@ -335,6 +335,9 @@ defmodule Explorer.Migrator.DeleteZeroValueInternalTransactionsTest do
 
   defp wait_for_migration(expected_count) do
     wait_for_migration(expected_count, System.monotonic_time(:millisecond) + 5_000)
+
+    # The status becomes visible before the callback finishes writing metadata.
+    assert %{"completed" => true} = :sys.get_state(DeleteZeroValueInternalTransactions)
   end
 
   defp wait_for_migration(expected_count, deadline) do
