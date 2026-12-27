@@ -25,7 +25,10 @@ type ScaffoldScriptOptions = ScaffoldProps;
 export const useScaffoldScript = (options: ScaffoldScriptOptions) => {
   const { restrictedInfo, showAnnouncement } = useAppContext();
 
-  const [topNavbarRef, topNavbarHeight] = useRefAndHeight(48);
+  const { isMobile } = useScreen();
+  const [topNavbarRef, topNavbarHeight] = useRefAndHeight(
+    !isMobile && options.mainNavProps?.reserveBand ? 64 : 48,
+  );
   const [footerRef, footerHeight] = useRefAndHeight(29);
   const [bottomNavRef, bottomNavHeight] = useRefAndHeight(64);
   const [announcementRef, announcementHeight] = useRefAndHeight(0, [
@@ -36,8 +39,6 @@ export const useScaffoldScript = (options: ScaffoldScriptOptions) => {
     "paxeerNetwork_scaffold_expanded",
     true,
   );
-
-  const { isMobile } = useScreen();
 
   const sideBarExpandWidth = options.leftSideProps?.maxWidth || 185;
   const sideBarCollaspedWidth = options.leftSideProps?.minWidth || 98;

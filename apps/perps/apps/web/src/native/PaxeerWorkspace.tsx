@@ -4,6 +4,7 @@ import React, {
   useState,
   useEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
 } from "react";
 import { useRouter } from "next/router";
@@ -247,7 +248,10 @@ function NativePages() {
   );
   const listedSymbol = listedTradingSymbol(requestedSymbol, listedNames);
   const symbol = listedSymbol ?? "PERP_ETH_USDC";
+  const pendingMarket = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
+    // A catalog update can normalize the old URL while a selection is in flight.
+    if (pendingMarket.current) return;
     if (
       typeof requestedSymbol === "string" &&
       !markets &&
@@ -276,6 +280,7 @@ function NativePages() {
   };
   const navigation = {
     mainMenus: menus,
+    reserveBand: !portfolio && !markets,
     initialMenu: portfolio
       ? "/portfolio"
       : markets
@@ -393,9 +398,16 @@ function NativePages() {
             onSymbolChange={(row) => {
               // the person picked another market
               if (row.symbol !== symbol) cue("mode-change");
-              void router.push(
+              const selection = router.push(
                 `${grid ? "/trade/grid" : "/trade"}?symbol=${row.symbol}`,
+                undefined,
+                { shallow: true },
               );
+              pendingMarket.current = selection;
+              void selection.finally(() => {
+                if (pendingMarket.current === selection)
+                  pendingMarket.current = null;
+              });
             }}
             tradingViewConfig={chart}
           />

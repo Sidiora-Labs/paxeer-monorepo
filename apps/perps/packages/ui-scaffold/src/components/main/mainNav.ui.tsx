@@ -154,9 +154,9 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
       px={3}
       gapX={3}
       className={cn(
-        "oui-main-nav oui-group/main-nav oui-h-12 oui-font-semibold oui-border-0",
-        // the bar is 64 tall while the band holds a page header, 48 otherwise; the header's controls sit 8 from the account controls
-        "has-[.oui-main-nav-band:not(:empty)]:oui-h-16 has-[.oui-main-nav-band:not(:empty)]:oui-gap-x-2",
+        "oui-main-nav oui-group/main-nav oui-font-semibold oui-border-0",
+        props.reserveBand ? "oui-h-16" : "oui-h-12",
+        "has-[.oui-main-nav-band:not(:empty)]:oui-gap-x-2",
         className,
         classNames?.root,
       )}

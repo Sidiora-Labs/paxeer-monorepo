@@ -465,6 +465,9 @@ it("opens and submits Buy Limit without reading a stored Sell or Market", async 
   expect.soft(field(type).value).toBe(OrderType.LIMIT);
   expect.soft(read).not.toHaveBeenCalledWith(sideKey);
   expect.soft(read).not.toHaveBeenCalledWith(typeKey);
+  expect.soft(localStorage.getItem(sideKey)).toBeNull();
+  expect.soft(localStorage.getItem(typeKey)).toBeNull();
+  expect(localStorage.getItem("paxeerNetwork_order_confirm")).toBe("false");
   tab.book();
   expect(title()).toBe("common.buy BTC");
   change(total, "20");
@@ -482,6 +485,7 @@ it("opens and submits Buy Limit without reading a stored Sell or Market", async 
 });
 
 it("keeps a local Sell Market across markets but starts a fresh tab on Buy Limit", async () => {
+  const remove = vi.spyOn(Storage.prototype, "removeItem");
   const tab = await openTab();
   fireEvent.click(screen.getAllByText("common.sell").at(-1)!);
   change(type, OrderType.MARKET);
@@ -489,6 +493,7 @@ it("keeps a local Sell Market across markets but starts a fresh tab on Buy Limit
   expect(title()).toBe("common.sell ETH");
   expect(tab.store.getState().entry.side).toBe(OrderSide.SELL);
   expect(field(type).value).toBe(OrderType.MARKET);
+  expect(remove.mock.calls.flat().sort()).toEqual([sideKey, typeKey]);
   tab.view.unmount();
   const next = await openTab();
   expect(next.store.getState().entry).toMatchObject({
@@ -497,15 +502,18 @@ it("keeps a local Sell Market across markets but starts a fresh tab on Buy Limit
   });
 });
 
-it("saves all four choices but restores only the unit and slippage in another tab", async () => {
+it("writes only the size unit and slippage and restores both in another tab", async () => {
+  const write = vi.spyOn(Storage.prototype, "setItem");
   const tab = await openTab();
   fireEvent.click(screen.getAllByText("common.sell").at(-1)!);
   change(type, OrderType.MARKET);
   change("unit", "initialMargin");
   editLimit();
+  expect.soft(write).not.toHaveBeenCalledWith(sideKey, expect.anything());
+  expect.soft(write).not.toHaveBeenCalledWith(typeKey, expect.anything());
   expect(
     [sideKey, typeKey, unitKey, limitKey].map((k) => localStorage.getItem(k)),
-  ).toEqual(['"SELL"', '"MARKET"', '"initialMargin"', '"0.1"']);
+  ).toEqual([null, null, '"initialMargin"', '"0.1"']);
   tab.view.unmount();
   const next = await openTab();
   expect(next.store.getState().entry.side).toBe(OrderSide.BUY);
@@ -571,6 +579,9 @@ it.each(["invalid", "denied"])(
       vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
         throw new Error("denied");
       });
+      vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+        throw new Error("denied");
+      });
     }
     const tab = await openTab();
     tab.book();
@@ -578,7 +589,12 @@ it.each(["invalid", "denied"])(
     expect(tab.store.getState().entry.side).toBe(OrderSide.BUY);
     expect(field(type).dataset.selected).toBe("LIMIT");
     expect(field("unit").dataset.selected).toBe("orderSize");
-    change(type, "MARKET");
+    fireEvent.click(field("oui-testid-orderEntry-side-sell-button"));
+    change(type, OrderType.MARKET);
+    expect(tab.store.getState().entry).toMatchObject({
+      side: OrderSide.SELL,
+      order_type: OrderType.MARKET,
+    });
     editLimit();
     expect(screen.getByText("0.1%")).toBeTruthy();
   },

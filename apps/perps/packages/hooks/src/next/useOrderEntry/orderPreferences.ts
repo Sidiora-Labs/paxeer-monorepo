@@ -6,18 +6,16 @@ import {
   SLIPPAGE_STORAGE_KEY,
 } from "../../slippage";
 
-// Only size unit and slippage read storage when this document starts.
-// Side and type start at Buy and Limit. All four keep local edits across markets.
+// All four preferences keep edits across markets in this tab.
 function orderPreference<T extends string>(
-  key: string,
   fallback: T,
-  parse?: (raw: string) => T,
+  storage?: { key: string; parse: (raw: string) => T },
 ) {
   let value = fallback;
-  if (parse && typeof window !== "undefined") {
+  if (storage && typeof window !== "undefined") {
     try {
-      const raw = window.localStorage.getItem(key);
-      if (raw !== null) value = parse(raw);
+      const raw = window.localStorage.getItem(storage.key);
+      if (raw !== null) value = storage.parse(raw);
     } catch {
       // The browser may deny storage or contain malformed JSON.
     }
@@ -32,10 +30,12 @@ function orderPreference<T extends string>(
   const set = (next: T) => {
     if (typeof window === "undefined") return;
     value = next;
-    try {
-      window.localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      // Edits still apply to this tab when persistence is unavailable.
+    if (storage) {
+      try {
+        window.localStorage.setItem(storage.key, JSON.stringify(next));
+      } catch {
+        // Edits still apply to this tab when persistence is unavailable.
+      }
     }
     listeners.forEach((notify) => notify());
   };
@@ -45,21 +45,27 @@ function orderPreference<T extends string>(
   return { get, set, useValue };
 }
 
-export const orderSidePreference = orderPreference<OrderSide>(
-  "paxeer-network-order-entry-order-side",
-  OrderSide.BUY,
-);
+// Discard legacy choices once when the document starts.
+if (typeof window !== "undefined") {
+  for (const key of [
+    "paxeer-network-order-entry-order-side",
+    "paxeer-network-order-entry-order-type",
+  ]) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Storage can be unavailable even when the form is usable.
+    }
+  }
+}
 
-export const orderTypePreference = orderPreference<OrderType>(
-  "paxeer-network-order-entry-order-type",
-  OrderType.LIMIT,
-);
+export const orderSidePreference = orderPreference<OrderSide>(OrderSide.BUY);
+export const orderTypePreference = orderPreference<OrderType>(OrderType.LIMIT);
 
-const slippage = orderPreference(
-  SLIPPAGE_STORAGE_KEY,
-  String(DEFAULT_SLIPPAGE_PERCENT),
-  (raw) => String(parseStoredSlippage(raw)),
-);
+const slippage = orderPreference(String(DEFAULT_SLIPPAGE_PERCENT), {
+  key: SLIPPAGE_STORAGE_KEY,
+  parse: (raw) => String(parseStoredSlippage(raw)),
+});
 
 export const useOrderSlippage = slippage.useValue;
 export const getOrderSlippage = () => Number(slippage.get());
@@ -70,10 +76,12 @@ export enum OrderTotalType {
 }
 
 export const useOrderTotalType = orderPreference<OrderTotalType>(
-  "paxeerNetwork_order_total_type",
   OrderTotalType.OrderSize,
-  (raw) =>
-    JSON.parse(raw) === OrderTotalType.InitialMargin
-      ? OrderTotalType.InitialMargin
-      : OrderTotalType.OrderSize,
+  {
+    key: "paxeerNetwork_order_total_type",
+    parse: (raw) =>
+      JSON.parse(raw) === OrderTotalType.InitialMargin
+        ? OrderTotalType.InitialMargin
+        : OrderTotalType.OrderSize,
+  },
 ).useValue;

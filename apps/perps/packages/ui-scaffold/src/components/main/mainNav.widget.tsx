@@ -6,6 +6,8 @@ import { CampaignPositionEnum, useMainNavScript } from "./mainNav.script";
 import { MainNav } from "./mainNav.ui";
 
 export type MainNavWidgetProps = {
+  /** Reserve the desktop header band before its portal mounts. */
+  reserveBand?: boolean;
   leading?: ReactNode;
   trailing?: ReactNode;
   logo?: {
