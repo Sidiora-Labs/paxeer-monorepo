@@ -1,7 +1,7 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import {
   applyMarketSlippage,
-  getStoredSlippage,
+  getOrderSlippage,
   useOrderEntry_deprecated,
 } from "@paxeer-network/hooks";
 import { OrderSide, OrderType } from "@paxeer-network/types";
@@ -27,7 +27,7 @@ export default function useSendOrder(symbol: string) {
     console.log("-order DAta", data);
     data.reduce_only = false;
     return _sendMarketOrder(
-      applyMarketSlippage(data, getStoredSlippage()),
+      applyMarketSlippage(data, getOrderSlippage()),
     ).catch((e) => {
       console.log("--- e", e);
       toast.error(errorMessageForDisplay(e));

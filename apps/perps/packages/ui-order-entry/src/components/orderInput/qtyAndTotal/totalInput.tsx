@@ -1,6 +1,6 @@
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC, memo, useEffect, useState } from "react";
-import { useLocalStorage } from "@paxeer-network/hooks";
+import { OrderTotalType, useOrderTotalType } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { inputFormatter } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
@@ -11,7 +11,7 @@ import {
   OrderInputStackPosition,
   stackedOrderInputRoundedCn,
 } from "./orderRowRadius";
-import { OrderTotalType, TotalTypeSelect } from "./totalTypeSelect";
+import { TotalTypeSelect } from "./totalTypeSelect";
 
 type TotalInputProps = {
   total?: string;
@@ -41,10 +41,7 @@ export const TotalInput: FC<TotalInputProps> = memo((props) => {
 
   const { quote } = symbolInfo;
 
-  const [totalType, setTotalType] = useLocalStorage<OrderTotalType>(
-    "paxeerNetwork_order_total_type",
-    OrderTotalType.OrderSize,
-  );
+  const [totalType, setTotalType] = useOrderTotalType();
 
   useEffect(() => {
     if (total) {

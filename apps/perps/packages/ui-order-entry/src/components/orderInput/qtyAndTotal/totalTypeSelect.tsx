@@ -1,11 +1,7 @@
 import { FC, memo, useMemo } from "react";
+import { OrderTotalType } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { cn, Select } from "@paxeer-network/ui";
-
-export enum OrderTotalType {
-  OrderSize = "orderSize",
-  InitialMargin = "initialMargin",
-}
 
 type TotalTypeSelectProps = {
   value: OrderTotalType;

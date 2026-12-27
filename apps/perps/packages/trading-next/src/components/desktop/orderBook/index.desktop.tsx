@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -74,17 +75,17 @@ export const DesktopOrderBook: FC<DesktopOrderBookProps> = (props) => {
 
   // The widget remounts on symbol changes. Migrate a legacy choice once so
   // an older page cannot change it between mounts.
-  const [legacyUnit] = useState<CoinUnit | undefined>(() => {
-    if (typeof window === "undefined") return;
+  const legacyUnit = useMemo<CoinUnit | undefined>(() => {
+    if (!quote || typeof window === "undefined") return;
     try {
       if (window.localStorage.getItem(ORDERBOOK_COIN_UNIT_KEY) !== null) return;
       const legacy = window.localStorage.getItem("orderbook_coin_type");
       if (legacy === null) return;
-      return quote && legacy === JSON.stringify(quote) ? "quote" : "base";
+      return legacy === JSON.stringify(quote) ? "quote" : "base";
     } catch {
       return;
     }
-  });
+  }, [quote]);
   const [unit, setUnit] = useLocalStorage<CoinUnit>(
     ORDERBOOK_COIN_UNIT_KEY,
     legacyUnit ?? "base",

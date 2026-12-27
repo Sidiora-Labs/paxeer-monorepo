@@ -73,7 +73,7 @@ function book(base: string, quote = "USDC") {
     <DesktopOrderBook
       base={base}
       quote={quote}
-      symbol={`PERP_${base}_${quote}`}
+      symbol={`PERP_${base}_${quote || "USDC"}`}
       symbolInfo={{ base, quote, base_dp: 3, quote_dp: 2, base_tick: 0.001 }}
       depths={["1"]}
       activeDepth="1"
@@ -195,6 +195,33 @@ it.each([
   checkBook(container, [label], label === "BTC" ? [[7], [8]] : [[707], [792]]);
   menu(container, label);
   expect(localStorage.getItem(legacy)).toBe(stored);
+});
+
+it.each([
+  ['"USDC"', '"quote"', "USDL"],
+  ['"BTC"', '"base"', "BTC"],
+  [null, null, "BTC"],
+])("waits for the quote before migrating %s", (stored, expected, label) => {
+  if (stored !== null) localStorage.setItem(legacy, stored);
+  const { container, rerender } = render(book("BTC", ""));
+  checkBook(container, ["BTC"], [[7], [8]]);
+  expect.soft(localStorage.getItem(unit)).toBeNull();
+
+  rerender(book("BTC"));
+  checkBook(container, [label], label === "BTC" ? [[7], [8]] : [[707], [792]]);
+  expect(localStorage.getItem(unit)).toBe(expected);
+  expect(localStorage.getItem(legacy)).toBe(stored);
+});
+
+it("keeps a base choice made while the quote is loading", () => {
+  localStorage.setItem(legacy, '"USDC"');
+  const { container, rerender } = render(book("BTC", ""));
+  fireEvent.click(menu(container, "BTC").getByText("total(BTC)"));
+  expect(localStorage.getItem(unit)).toBe('"base"');
+  rerender(book("BTC"));
+  checkBook(container, ["BTC"], [[7], [8]]);
+  expect(localStorage.getItem(unit)).toBe('"base"');
+  expect(localStorage.getItem(legacy)).toBe('"USDC"');
 });
 
 it("keeps a migrated quote choice when an older tab writes before a symbol remount", () => {

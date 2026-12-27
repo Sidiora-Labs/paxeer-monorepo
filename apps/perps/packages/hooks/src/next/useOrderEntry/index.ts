@@ -8,6 +8,14 @@ export {
   USDCBorrowLimitExceededError,
   normalizeUSDCBorrowLimit,
 } from "./usdcBorrowLimit";
+export {
+  OrderTotalType,
+  useOrderTotalType,
+  orderSidePreference,
+  orderTypePreference,
+  useOrderSlippage,
+  getOrderSlippage,
+} from "./orderPreferences";
 export { useOrderStore } from "./orderEntry.store";
 export { useOrderEntity } from "./useOrderEntity";
 export type {

@@ -31,7 +31,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@paxeer-network/hooks", () => ({
-  getStoredSlippage: () => 1,
+  getOrderSlippage: () => 1,
   applyOpeningSlippage: (orders: any[]) => orders,
   useLocalStorage: (_key: string, fallback: any) => [fallback, vi.fn()],
   useMarkPrice: () => ({ data: 10 }),

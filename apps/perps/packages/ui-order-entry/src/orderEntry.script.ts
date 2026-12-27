@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { modal } from "@paxeer-network/ui";
 import {
+  orderSidePreference,
+  orderTypePreference,
   useAccount,
   useComputedLTV,
   useConvertThreshold,
@@ -50,14 +52,6 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
   /** Active user window for treating estLiqPrice as coming from an actively edited order. */
   const { symbol } = inputs;
   const { t } = useTranslation();
-  const [localOrderType, setLocalOrderType] = useLocalStorage(
-    "paxeer-network-order-entry-order-type",
-    OrderType.LIMIT,
-  );
-  const [localOrderSide, setLocalOrderSide] = useLocalStorage(
-    "paxeer-network-order-entry-order-side",
-    OrderSide.BUY,
-  );
 
   const { notification } = usePaxeerNetworkContext();
 
@@ -105,15 +99,9 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
     },
     initialOrder: {
       symbol,
-      order_type: [
-        OrderType.LIMIT,
-        OrderType.MARKET,
-        OrderType.STOP_LIMIT,
-      ].includes(localOrderType)
-        ? localOrderType
-        : OrderType.LIMIT,
+      order_type: orderTypePreference.get(),
       position_type: PositionType.PARTIAL,
-      side: localOrderSide,
+      side: orderSidePreference.get(),
       margin_mode: marginMode,
     },
   });
@@ -181,10 +169,10 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
       },
     ) => {
       if (key === "order_type") {
-        setLocalOrderType(value as OrderType);
+        orderTypePreference.set(value as OrderType);
       }
       if (key === "side") {
-        setLocalOrderSide(value as OrderSide);
+        orderSidePreference.set(value as OrderSide);
       }
 
       if (
@@ -328,6 +316,7 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
 
       // handle market order, set order type to limit
       if (order_type === OrderType.MARKET) {
+        orderTypePreference.set(OrderType.LIMIT);
         // unselect bbo
         setBBOType(undefined);
 
@@ -375,8 +364,8 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
   }, [formattedOrder, symbolInfo]);
 
   useEffect(() => {
-    // after switching symbol, all the input number should be cleared (price, qty, TP/SL, etc)
-    state.reset();
+    // useOrderEntry already clears the inputs and applies this market's initial order.
+    // A second reset here would restore the previous render's side and type.
     state.resetMetaState();
     // reset last quantity input type
     lastQuantityInputType.current = InputType.NONE;
@@ -403,7 +392,7 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
       (formattedOrder.order_type === OrderType.MARKET ||
         formattedOrder.order_type === OrderType.STOP_MARKET)
     ) {
-      setLocalOrderType(OrderType.LIMIT);
+      orderTypePreference.set(OrderType.LIMIT);
       setOrderValues({
         order_type: OrderType.LIMIT,
         order_type_ext: undefined,

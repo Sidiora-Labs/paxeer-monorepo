@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  getStoredSlippage,
+  getOrderSlippage,
   applyOpeningSlippage,
   useLocalStorage,
   useMarkPrice,
@@ -392,7 +392,7 @@ export const useReversePositionScript = (
     let openingRetryUsed = false;
     const releasePositions = holdPositionsForReplacement();
     try {
-      const slippage = getStoredSlippage();
+      const slippage = getOrderSlippage();
       const ordersArray = applyOpeningSlippage(splitOrders.orders, slippage);
       const closeOrders = ordersArray.filter((order) => order.reduce_only);
       const openOrders = ordersArray

@@ -14,7 +14,7 @@ vi.mock("@paxeer-network/hooks", () => ({
       : fallback,
     vi.fn(),
   ],
-  getStoredSlippage: vi.fn(),
+  getOrderSlippage: vi.fn(),
   applyOpeningSlippage: vi.fn(),
   useMarkPrice: vi.fn(),
   usePositionStream: vi.fn(),

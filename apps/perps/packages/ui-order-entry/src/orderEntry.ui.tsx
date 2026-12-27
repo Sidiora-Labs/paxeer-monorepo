@@ -6,16 +6,12 @@ import {
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_SLIPPAGE_PERCENT,
-  parseStoredSlippage,
-  SLIPPAGE_STORAGE_KEY,
-} from "@paxeer-network/hooks";
-import {
   ERROR_MSG_CODES,
   OrderValidationResult,
   USDCBorrowLimitExceededError,
   useLocalStorage,
   useMemoizedFn,
+  useOrderSlippage,
   usePaxeerNetworkContext,
   useEventEmitter,
   utils,
@@ -211,15 +207,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     false,
   );
 
-  const [slippage, setSlippage] = useLocalStorage(
-    SLIPPAGE_STORAGE_KEY,
-    String(DEFAULT_SLIPPAGE_PERCENT),
-    {
-      parseJSON: ((value: string | null) => {
-        return String(parseStoredSlippage(value));
-      }) as any,
-    },
-  );
+  const [slippage, setSlippage] = useOrderSlippage();
 
   const { notification } = usePaxeerNetworkContext();
   const ee = useEventEmitter();

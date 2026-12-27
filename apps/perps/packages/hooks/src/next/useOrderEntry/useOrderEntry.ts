@@ -258,7 +258,8 @@ const useOrderEntry = (
     values: Partial<FullOrderState> | Record<string, any>,
     calculate = true,
   ) => {
-    const next = { ...entry, ...values, symbol };
+    // Another effect may already have initialized this market in the same render.
+    const next = { ...useOrderStore.getState().entry, ...values, symbol };
     if (calculate) {
       const p = Number(
         next.order_type === OrderType.MARKET ? markPrice : next.order_price,

@@ -72,7 +72,7 @@ vi.mock("@paxeer-network/paxeer-backend/nativeTrading", async (original) => {
   };
 });
 vi.mock("@paxeer-network/hooks", async () => ({
-  ...(await import("../../hooks/src/slippage")),
+  ...(await import("../../hooks/src/next/useOrderEntry")),
   ...(await import("../../hooks/src/useLocalStorage")),
   ...(await import("../../hooks/src/shared/useMemoizedFn")),
   useBoolean: () => [false, {}],
@@ -126,6 +126,7 @@ vi.mock("./components/orderEntry.injectabled", async () => {
     }: OrderEntrySubmitSectionProps) => (
       <>
         <SlippageUI {...assetInfo} />
+        <input onChange={(e) => assetInfo.setSlippage(e.target.value)} />
         <button onClick={onSubmit}>Submit</button>
       </>
     ),
@@ -182,16 +183,8 @@ function changeInOtherTab(limit: string) {
   const newValue = JSON.stringify(limit);
   const oldValue = localStorage.getItem(key);
   localStorage.setItem(key, newValue);
-  act(() => {
-    window.dispatchEvent(
-      new StorageEvent("storage", {
-        key,
-        oldValue,
-        newValue,
-        storageArea: localStorage,
-      }),
-    );
-  });
+  const init = { key, oldValue, newValue, storageArea: localStorage };
+  fireEvent(window, new StorageEvent("storage", init));
 }
 
 afterEach(() => {
@@ -200,7 +193,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("shares the shown slippage but sends the limit at press through confirmation", async () => {
+it("ignores other tabs and sends this tab's slippage at press", async () => {
   let confirm!: () => void;
   show.mockReturnValueOnce(
     new Promise<void>((resolve) => {
@@ -209,24 +202,27 @@ it("shares the shown slippage but sends the limit at press through confirmation"
   );
   render(<Form />);
   fireEvent.click(screen.getByText("Size"));
-  changeInOtherTab("0.5");
-  expect(screen.getByText("0.5%")).toBeTruthy();
+  const input = screen.getByRole("textbox");
+  const shown = () => screen.getByText(/%$/).textContent;
+  fireEvent.change(input, { target: { value: "0.5" } });
+  expect(shown()).toBe("0.5%");
+  changeInOtherTab("3");
+  expect(shown()).toBe("0.5%");
+
   fireEvent.click(screen.getByText("Submit"));
-  await waitFor(() =>
-    expect(show).toHaveBeenCalledWith(
-      "confirm",
-      expect.objectContaining({
-        order: expect.objectContaining({ slippage: 0.5 }),
-      }),
-    ),
-  );
+  await waitFor(() => expect(show).toHaveBeenCalledOnce());
+  const order = { slippage: 0.5 };
+  expect(show.mock.calls[0]).toMatchObject(["confirm", { order }]);
+
+  fireEvent.change(input, { target: { value: "0.8" } });
+  expect(shown()).toBe("0.8%");
   changeInOtherTab("2");
-  expect(screen.getByText("2%")).toBeTruthy();
+  expect(shown()).toBe("0.8%");
   expect(send).not.toHaveBeenCalled();
   await act(async () => confirm());
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   expect(send).toHaveBeenCalledWith(
-    expect.objectContaining({ slippage: 0.5 }),
+    expect.objectContaining(order),
     expect.anything(),
   );
 });

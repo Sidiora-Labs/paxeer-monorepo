@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useEventEmitter, useLocalStorage } from "@paxeer-network/hooks";
+import { useEventEmitter, useOrderStore } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { OrderSide } from "@paxeer-network/types";
 import { Button, cn, SimpleSheet } from "@paxeer-network/ui";
@@ -15,9 +15,6 @@ import { formatSymbol } from "@paxeer-network/utils";
 import type { OrderBookAndEntryState } from "./orderBookAndEntry.script";
 
 import { BalanceWidget } from "../bottomNavBar/balance";
-
-/** Side the order form keeps in local storage (written by the form itself). */
-const ORDER_SIDE_KEY = "paxeer-network-order-entry-order-side";
 
 const SIDE_BUTTON_TESTID: Record<OrderSide, string> = {
   [OrderSide.BUY]: "oui-testid-orderEntry-side-buy-button",
@@ -37,7 +34,7 @@ export const OrderBookAndEntry: React.FC<
   const { t } = useTranslation();
   const ee = useEventEmitter();
   const [open, setOpen] = useState(false);
-  const [side] = useLocalStorage<OrderSide>(ORDER_SIDE_KEY, OrderSide.BUY);
+  const side = useOrderStore((state) => state.entry.side);
 
   const [formNode] = useState<HTMLDivElement | null>(() =>
     typeof document === "undefined" ? null : document.createElement("div"),
