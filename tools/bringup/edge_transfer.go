@@ -17,7 +17,9 @@ type EdgeTransfer struct {
 }
 
 func edgeTransferPath(path string) bool {
-	if path == "edge/generation" || path == "edge/rpc-down" || path == "edge/renewed" || strings.HasSuffix(path, ".lock") {
+	// The history helper is installed per host. Keep its setting in the
+	// local journal, outside both the transfer and the import deletion set.
+	if path == "edge/rpc-old-tx" || path == "edge/generation" || path == "edge/rpc-down" || path == "edge/renewed" || strings.HasSuffix(path, ".lock") {
 		return false
 	}
 	return strings.HasPrefix(path, "edge/") || strings.HasPrefix(path, "sites-available/") || strings.HasPrefix(path, "sites-enabled/") || path == "modules-enabled/99-edge-stream.conf"

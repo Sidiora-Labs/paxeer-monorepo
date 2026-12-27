@@ -808,7 +808,7 @@ func TestEdgeAggregateRoutes(t *testing.T) {
 			t.Fatalf("pool member SNI absent: %s", name)
 		}
 	}
-	for _, bad := range []string{strings.Replace(frame, "proxy_ssl_verify on;", "proxy_ssl_verify off;", 1), strings.Replace(frame, "gateway-beta.up.railway.app:443 443 railway -", "gateway-app 443", 1), strings.ReplaceAll(frame, "max_fails=2 fail_timeout=10s;", "max_fails=2 fail_timeout=10s down;")} {
+	for _, bad := range []string{strings.Replace(frame, "proxy_ssl_verify on;", "proxy_ssl_verify off;", 1), strings.Replace(frame, "gateway-beta.up.railway.app:443 443 railway -", "gateway-app 443", 1), strings.ReplaceAll(frame, "max_fails=0; # ", "max_fails=0 down; # ")} {
 		if _, e = fleetFoundationCLI(t, []string{"edge-contract"}, []byte(bad)); e == nil {
 			t.Fatal("legacy or unsafe rendered route accepted")
 		}

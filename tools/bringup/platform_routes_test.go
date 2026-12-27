@@ -513,7 +513,7 @@ func TestEdgeThirdShape(t *testing.T) {
 	if e != nil || members != "api1.mainnet-beta.paxeer.network\n" {
 		t.Fatal(members, e)
 	}
-	for _, bad := range []string{strings.Replace(frame, "ramp.up.railway.app:443 443 railway -", "ramp-app 443", 1), manifest.String() + strings.Split(manifest.String(), "\n")[0] + "\n@@sites\n" + sites.String(), strings.Replace(frame, "proxy_ssl_verify on;", "proxy_ssl_verify off;", 1), strings.Replace(frame, "set $edge_upstream ramp.up.railway.app:443;", "set $edge_upstream unregistered.up.railway.app:443;", 1), strings.ReplaceAll(frame, "max_fails=2 fail_timeout=10s;", "max_fails=2 fail_timeout=10s down;")} {
+	for _, bad := range []string{strings.Replace(frame, "ramp.up.railway.app:443 443 railway -", "ramp-app 443", 1), manifest.String() + strings.Split(manifest.String(), "\n")[0] + "\n@@sites\n" + sites.String(), strings.Replace(frame, "proxy_ssl_verify on;", "proxy_ssl_verify off;", 1), strings.Replace(frame, "set $edge_upstream ramp.up.railway.app:443;", "set $edge_upstream unregistered.up.railway.app:443;", 1), strings.ReplaceAll(frame, "max_fails=0; # ", "max_fails=0 down; # ")} {
 		if _, e = platformRoutesCLI(t, []string{"edge-contract"}, []byte(bad)); e == nil {
 			t.Fatal("malformed or mismatched rendered route accepted")
 		}

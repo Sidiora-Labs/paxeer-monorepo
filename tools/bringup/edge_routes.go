@@ -292,16 +292,42 @@ func EdgeRouteContract(row EdgeRoute, sites string) ([]string, error) {
 	}
 	site := matching[0]
 	if row.Mode == "rpc" {
-		if e = edgeDirective(site, "proxy_pass", "http://edge_rpc_pool"); e != nil {
-			return nil, e
-		}
 		pools, e := edgeBlocks(sites, "upstream edge_rpc_pool")
 		if e != nil || len(pools) != 1 {
 			return nil, errors.New("rendered RPC pool absent or ambiguous")
 		}
-		member := regexp.MustCompile(`(?m)^\s*server (127\.0\.0\.1:[0-9]+) max_fails=2 fail_timeout=10s( down)?; # ([a-z0-9.-]+)\s*$`)
+		// During a rolling update the reader may see the previous direct site.
+		policy := "max_fails=0"
+		target := "http://edge_rpc_pool"
+		helper := strings.Contains(sites, "edge_rpc_old_tx") || strings.Contains(sites, "$edge_rpc_target")
+		logged := strings.Contains(sites, "log_format edge_rpc_door ") || strings.Contains(sites, "upstream edge_rpc_member_")
+		if helper {
+			want := edgeRPCHelper
+			if logged {
+				want = edgeRPCLoggedHelper()
+				if strings.Count(sites, edgeRPCLogs) != 1 {
+					return nil, errors.New("rendered RPC log formats")
+				}
+			}
+			if strings.Count(sites, want) != 1 || !strings.Contains(site, edgeRPCViaHelper) {
+				return nil, errors.New("rendered RPC helper absent or ambiguous")
+			}
+			target = "http://$edge_rpc_target"
+		} else if strings.Contains(pools[0], "max_fails=2 fail_timeout=10s") {
+			policy = "max_fails=2 fail_timeout=10s"
+		} else if !strings.Contains(site, edgeRPCDirect) {
+			return nil, errors.New("rendered RPC retry policy")
+		}
+		if e = edgeDirective(site, "proxy_pass", target); e != nil {
+			return nil, e
+		}
+		member := regexp.MustCompile(`(?m)^\s*server (127\.0\.0\.1:[0-9]+) ` + policy + `( down)?; # ([a-z0-9.-]+)\s*$`)
+		members := member.FindAllStringSubmatch(pools[0], -1)
+		if len(members) != len(regexp.MustCompile(`(?m)^\s*server\s`).FindAllString(pools[0], -1)) {
+			return nil, errors.New("invalid RPC pool member")
+		}
 		var active []string
-		for _, m := range member.FindAllStringSubmatch(pools[0], -1) {
+		for _, m := range members {
 			var hops []string
 			for _, s := range servers {
 				if regexp.MustCompile(`(?m)^\s*listen ` + regexp.QuoteMeta(m[1]) + `;`).MatchString(s) {
@@ -311,7 +337,24 @@ func EdgeRouteContract(row EdgeRoute, sites string) ([]string, error) {
 			if len(hops) != 1 {
 				return nil, errors.New("RPC member hop absent")
 			}
-			for key, value := range map[string]string{"set": "$edge_rpc_member " + m[3], "proxy_pass": "https://$edge_rpc_member", "proxy_ssl_name": m[3], "proxy_ssl_server_name": "on", "proxy_ssl_verify": "on", "proxy_set_header Host": m[3], "proxy_ssl_trusted_certificate": "/etc/ssl/certs/ca-certificates.crt"} {
+			pass := "https://$edge_rpc_member"
+			if logged {
+				if !helper || edgeDirective(hops[0], "access_log", edgeRPCLogFile+" edge_rpc_door buffer=32k flush=5s") != nil {
+					return nil, errors.New("rendered RPC door log")
+				}
+				upstream := "edge_rpc_member_" + strings.Split(m[1], ":")[1]
+				blocks, err := edgeBlocks(sites, "upstream "+upstream)
+				if err != nil || len(blocks) > 1 {
+					return nil, errors.New("ambiguous RPC upstream")
+				}
+				if len(blocks) == 1 {
+					if !edgeRPCMemberBlock(blocks[0], m[3]) {
+						return nil, errors.New("invalid RPC upstream")
+					}
+					pass = "https://" + upstream
+				}
+			}
+			for key, value := range map[string]string{"set": "$edge_rpc_member " + m[3], "proxy_pass": pass, "proxy_ssl_name": m[3], "proxy_ssl_server_name": "on", "proxy_ssl_verify": "on", "proxy_set_header Host": m[3], "proxy_ssl_trusted_certificate": "/etc/ssl/certs/ca-certificates.crt"} {
 				if e = edgeDirective(hops[0], key, value); e != nil {
 					return nil, e
 				}
@@ -385,7 +428,90 @@ func SelectRampRoute(rows []EdgeRoute, name string) (EdgeRoute, error) {
 	return found[0], nil
 }
 
-func RenderEdgeRPC(w io.Writer, name string, pool, down []string, webroot, certDir, resolver string, tls, shared bool) error {
+// Only the inner pool may retry a POST, and only for a 503 from a hop
+// that never completed its connection to the member.
+const edgeRPCUnsent = `
+# 1 when no TLS connection to the member was finished: the call never left this host.
+map $upstream_connect_time $edge_rpc_unsent {
+	default 0;
+	'~^[-,: ]*$' 1;
+}
+`
+
+const edgeRPCDirect = `		proxy_pass http://edge_rpc_pool;
+		proxy_http_version 1.1;
+		proxy_next_upstream http_503 non_idempotent;
+		proxy_next_upstream_tries 0;
+		proxy_next_upstream_timeout 12s;
+`
+
+const edgeRPCViaHelper = `		proxy_pass http://$edge_rpc_target;
+		proxy_http_version 1.1;
+		proxy_next_upstream error timeout http_502 http_503 http_504;
+		proxy_next_upstream_tries 0;
+`
+
+const edgeRPCHelper = `
+map $http_upgrade $edge_rpc_target {
+	default edge_rpc_pool;
+	'' edge_rpc_old_tx;
+}
+
+# The helper first; when it cannot be connected to, the pool directly. nginx never sends a POST a second time.
+upstream edge_rpc_old_tx {
+	server 127.0.0.1:18690 max_fails=0;
+	server 127.0.0.1:18691 backup;
+}
+
+# The pool for the helper, with the same rules as the public name.
+server {
+	listen 127.0.0.1:18691;
+	client_max_body_size 16m;
+
+	location / {
+` + edgeRPCDirect + `		proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+		proxy_set_header X-Real-IP $http_x_real_ip;
+		proxy_set_header Connection "";
+		proxy_read_timeout 3600s;
+		proxy_send_timeout 3600s;
+	}
+}
+`
+
+const edgeRPCLogs = `# Who answered a call to the pool and how long it took; nothing about the caller. first= is the time to the first byte, connect=0.000 a connection that was still open.
+log_format edge_rpc_door '$time_iso8601 door $edge_rpc_member $status total=$request_time connect=$upstream_connect_time first=$upstream_header_time unsent=$edge_rpc_unsent';
+log_format edge_rpc_pool '$time_iso8601 pool $status total=$request_time doors="$upstream_addr" states="$upstream_status" each="$upstream_response_time"';
+
+`
+const edgeRPCLogFile = "/var/log/nginx/edge-rpc-pool.log"
+const edgeRPCDoorLog = "\taccess_log " + edgeRPCLogFile + " edge_rpc_door buffer=32k flush=5s;\n"
+const edgeRPCPoolLog = "\taccess_log " + edgeRPCLogFile + " edge_rpc_pool buffer=32k flush=5s;\n"
+
+func edgeRPCMemberBlock(block, host string) bool {
+	lines := strings.Split(strings.TrimSpace(block), "\n")
+	n := len(lines)
+	if n < 3 || strings.TrimSpace(lines[n-2]) != "keepalive 8;" || strings.TrimSpace(lines[n-1]) != "keepalive_timeout 30s;" {
+		return false
+	}
+	for _, line := range lines[:n-2] {
+		addr, label, ok := strings.Cut(strings.TrimSpace(line), ":443 max_fails=0; # ")
+		if !ok || label != host || !strings.HasPrefix(addr, "server ") || !edgeRPCIPv4(strings.TrimPrefix(addr, "server ")) {
+			return false
+		}
+	}
+	return true
+}
+
+func edgeRPCIPv4(s string) bool {
+	ip := net.ParseIP(s)
+	return ip != nil && ip.To4() != nil && ip.String() == s
+}
+
+func edgeRPCLoggedHelper() string {
+	return strings.Replace(edgeRPCHelper, "\tclient_max_body_size", edgeRPCPoolLog+"\tclient_max_body_size", 1)
+}
+
+func RenderEdgeRPC(w io.Writer, name string, pool, down []string, webroot, certDir, resolver string, tls, shared, oldTx bool, addresses map[string][]string) error {
 	r := EdgeRoute{name, "rpc", "-", "443", "rpc", "-"}
 	if e := r.Validate(); e != nil {
 		return e
@@ -400,6 +526,11 @@ func RenderEdgeRPC(w io.Writer, name string, pool, down []string, webroot, certD
 			return errors.New("invalid or duplicate RPC pool member")
 		}
 		seen[host] = true
+		for _, ip := range addresses[host] {
+			if !edgeRPCIPv4(ip) {
+				return errors.New("invalid RPC member address")
+			}
+		}
 	}
 	if len(pool) == 0 {
 		return errors.New("RPC pool empty")
@@ -416,18 +547,56 @@ func RenderEdgeRPC(w io.Writer, name string, pool, down []string, webroot, certD
 		if disabled[host] {
 			flag = " down"
 		}
-		fmt.Fprintf(w, "\tserver 127.0.0.1:%d max_fails=2 fail_timeout=10s%s; # %s\n", 18701+i, flag, host)
+		fmt.Fprintf(w, "\tserver 127.0.0.1:%d max_fails=0%s; # %s\n", 18701+i, flag, host)
 	}
 	fmt.Fprint(w, "\tkeepalive 32;\n}\n\nmap $http_upgrade $edge_rpc_connection {\n\tdefault upgrade;\n\t'' '';\n}\n")
+	doorLog := ""
+	if oldTx {
+		doorLog = edgeRPCDoorLog
+		fmt.Fprint(w, "\n", edgeRPCLogs)
+		for i, host := range pool {
+			if len(addresses[host]) == 0 {
+				continue
+			}
+			fmt.Fprintf(w, "upstream edge_rpc_member_%d {\n", 18701+i)
+			for _, ip := range addresses[host] {
+				fmt.Fprintf(w, "\tserver %s:443 max_fails=0; # %s\n", ip, host)
+			}
+			fmt.Fprint(w, "\tkeepalive 8;\n\tkeepalive_timeout 30s;\n}\n\n")
+		}
+		fmt.Fprint(w, strings.TrimPrefix(edgeRPCUnsent, "\n"))
+	} else {
+		fmt.Fprint(w, edgeRPCUnsent)
+	}
+	public := edgeRPCDirect
+	if oldTx {
+		fmt.Fprint(w, edgeRPCLoggedHelper())
+		public = edgeRPCViaHelper
+	}
 	for i, host := range pool {
+		target := "$edge_rpc_member"
+		if oldTx && len(addresses[host]) > 0 {
+			target = fmt.Sprintf("edge_rpc_member_%d", 18701+i)
+		}
 		fmt.Fprintf(w, `
 server {
 	listen 127.0.0.1:%d;
+%s	client_max_body_size 16m;
+	proxy_connect_timeout 5s;
+	proxy_intercept_errors on;
+	error_page 502 503 504 = @edge_rpc_failed;
 	resolver %s valid=30s ipv6=off;
+
+	location @edge_rpc_failed {
+		if ($edge_rpc_unsent) {
+			return 503;
+		}
+		return 502;
+	}
 
 	location / {
 		set $edge_rpc_member %s;
-		proxy_pass https://$edge_rpc_member;
+		proxy_pass https://%s;
 		proxy_http_version 1.1;
 		proxy_set_header Host %s;
 		proxy_set_header X-Forwarded-For $http_x_forwarded_for;
@@ -445,7 +614,7 @@ server {
 		proxy_send_timeout 3600s;
 	}
 }
-`, 18701+i, resolver, host, host, host)
+`, 18701+i, doorLog, resolver, host, target, host, host)
 	}
 	listen := "\tlisten 443 ssl http2;\n\tlisten [::]:443 ssl http2;"
 	if shared {
@@ -463,11 +632,7 @@ server {
 	client_max_body_size 16m;
 
 	location / {
-		proxy_pass http://edge_rpc_pool;
-		proxy_http_version 1.1;
-		proxy_next_upstream error timeout http_502 http_503 http_504;
-		proxy_next_upstream_tries 3;
-		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+%s		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 		proxy_set_header X-Forwarded-Host $host;
 		proxy_set_header X-Forwarded-Proto $scheme;
 		proxy_set_header X-Real-IP $remote_addr;
@@ -477,6 +642,6 @@ server {
 		proxy_send_timeout 3600s;
 	}
 }
-`, listen, name, certDir, name, certDir, name)
+`, listen, name, certDir, name, certDir, name, public)
 	return e
 }

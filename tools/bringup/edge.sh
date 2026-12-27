@@ -62,7 +62,7 @@ set       registers the whole served set from <env-file> on this host: every
           listener.
 rpc-health
           asks every pool member in parallel for eth_blockNumber, compares the
-          answers with the highest answer from that pass, and applies a two-pass
+          answers with the second highest (sole answer if only one), and applies a two-pass
           hysteresis with an eight-member floor. EDGE_RPC_MAX_LAG defaults to 3.
           EDGE_RPC_REPORT_ONLY=1 uses a separate shadow streak file and prints
           WOULD_REMOVE/WOULD_RESTORE without changing the pool or down file.
@@ -83,7 +83,10 @@ Environment:
                       operator DNS server (example 192.0.2.53); defaults to the
                       local system resolver
   EDGE_CRON_DIR       where set installs the rpc-health entry, default /etc/cron.d
-  EDGE_RPC_MAX_LAG    blocks a pool member may lag the highest, default 3
+  EDGE_RPC_OLD_TX     1 enables the local old transaction helper, empty uses the pool directly
+                      set saves this choice in edge/rpc-old-tx on this host only
+                      unset keeps the saved value (default direct)
+  EDGE_RPC_MAX_LAG    blocks a member may lag the second highest, default 3
   EDGE_RPC_REPORT_ONLY  1 reports the same decision without changing live files
 
 Browser sponsorship uses this same public name for /gas-station/quote and
@@ -174,6 +177,65 @@ render_http() {
 	"${BRINGUP_INSPECT_BIN:-bringup-inspect}" edge-http "$1" "$2" "$3" "$4" "$5" "$webroot" "$cert_dir" "$resolver" "$shared"
 }
 
+check_old_tx() {
+	case "${EDGE_RPC_OLD_TX:-}" in
+	"" | 1) ;;
+	*) die "EDGE_RPC_OLD_TX must be empty or 1" ;;
+	esac
+}
+
+# Read after recovery, under the same lock as the manifest. Only an
+# absent variable inherits the host choice. Compare bytes before using it.
+load_old_tx() {
+	local file="$1/rpc-old-tx"
+	if [[ ! -v EDGE_RPC_OLD_TX ]]; then
+		EDGE_RPC_OLD_TX=
+		if [ -e "$file" ] || [ -L "$file" ]; then
+			[ -f "$file" ] && [ ! -L "$file" ] && [ -r "$file" ] || die "invalid rpc-old-tx file"
+			if [ -s "$file" ]; then
+				printf 1 | cmp -s - "$file" || die "EDGE_RPC_OLD_TX must be empty or 1"
+				EDGE_RPC_OLD_TX=1
+			fi
+		fi
+	fi
+	check_old_tx
+}
+
+# Resolve in parallel. Unavailable names use nginx DNS on a fresh render.
+# Health compares successful answers only and reuses the same sample to render.
+rpc_answer_file=
+rpc_addresses() (
+	local dir host i=0
+	dir="$(mktemp -d "${TMPDIR:-/tmp}/edge-address.XXXXXX")"
+	trap 'rm -rf -- "${dir:?}"' EXIT
+	while read -r host; do
+		[[ "$host" =~ $dns_re ]] || die "invalid RPC member"
+		(
+			if rows="$(timeout 5s getent ahostsv4 "$host")"; then
+				awk -v name="$host" '$2 == "STREAM" {print name, $1}' <<<"$rows"
+			fi
+		) >"$dir/$i" &
+		i=$((i + 1))
+	done <"$rpc_pool"
+	wait
+	LC_ALL=C sort -u "$dir"/*
+)
+
+rpc_moved() {
+	# A failed lookup alone must never drop a working upstream.
+	awk '
+		FILENAME == ARGV[1] {
+			if ($1 == "server" && $2 ~ /^[0-9.]+:443$/ && $3 == "max_fails=0;" && $4 == "#") {
+				sub(/:443$/, "", $2)
+				old[$5] = old[$5] " " $2
+			}
+			next
+		}
+		{ now[$1] = now[$1] " " $2 }
+		END { for (name in now) if (now[name] != old[name]) exit 0; exit 1 }
+	' "$1" "$rpc_answer_file"
+}
+
 # render_rpc <name> <tls|plain>: the balanced RPC site. Each pool member gets a
 # loopback server that proxies to it under its own name; the public server
 # balances over those loopback servers, skipping the members rpc-health marked
@@ -181,7 +243,14 @@ render_http() {
 render_rpc() {
 	local shared=0
 	if http_shared; then shared=1; fi
-	"${BRINGUP_INSPECT_BIN:-bringup-inspect}" edge-rpc "$1" "$2" "$webroot" "$cert_dir" "$resolver" "$shared" "$rpc_pool" "$rpc_down"
+	local -a args=(edge-rpc "$1" "$2" "$webroot" "$cert_dir" "$resolver" "$shared" "$rpc_pool" "$rpc_down")
+	if [ "${EDGE_RPC_OLD_TX:-}" = 1 ] && [ "$2" = tls ]; then
+		{
+			if [ -n "$rpc_answer_file" ]; then cat "$rpc_answer_file"; else rpc_addresses; fi
+		} | EDGE_RPC_OLD_TX=1 "${BRINGUP_INSPECT_BIN:-bringup-inspect}" "${args[@]}" --addresses
+	else
+		EDGE_RPC_OLD_TX="${EDGE_RPC_OLD_TX:-}" "${BRINGUP_INSPECT_BIN:-bringup-inspect}" "${args[@]}"
+	fi
 }
 
 # render_stream <port>: the stream servers of one port from the manifest. On
@@ -365,6 +434,22 @@ cmd_render() {
 	done <<<"$lines"
 }
 
+# The job lives outside the edge journal. Keep its previous contents until
+# reload succeeds. A job that starts during set waits on the operation lock.
+recover_set() {
+	"${BRINGUP_INSPECT_BIN:-bringup-inspect}" edge-state recover "$nginx_dir"
+	if [ -n "$cron_stage" ]; then
+		if [ "$cron_installed" = 1 ]; then
+			if [ -f "$cron_stage/previous" ]; then
+				mv -T "$cron_stage/previous" "$cron_dir/edge-rpc-health"
+			else
+				rm -f -- "$cron_dir/edge-rpc-health"
+			fi
+		fi
+		rm -rf -- "${cron_stage:?}"
+	fi
+}
+
 # cmd_set <env-file> [--render-only]: registers the served set of the env file.
 cmd_set() {
 	edge_recover
@@ -376,6 +461,7 @@ cmd_set() {
 	[ -r "$env" ] || die "env file unreadable: $env"
 	# shellcheck disable=SC1090
 	. "$env"
+	load_old_tx "${3:-$state}"
 	[ -n "${EDGE_APP:-}" ] || die "$env does not set EDGE_APP, the map file"
 	case "$EDGE_APP" in
 	/*) map="$EDGE_APP" ;;
@@ -409,7 +495,13 @@ cmd_set() {
 	fi
 	mkdir -p "$state" "$webroot" "$nginx_dir/sites-available" "$nginx_dir/sites-enabled"
 	touch "$manifest"
-	if [ -z "$only" ]; then snapshot; fi
+	if [ -z "$only" ]; then
+		snapshot
+		# A failed renderer can exit before edge-reload gets to roll back.
+		cron_stage=
+		cron_installed=0
+		trap recover_set EXIT
+	fi
 	if [ -n "${EDGE_RPC_POOL:-}" ]; then
 		tr ' ' '\n' <<<"$EDGE_RPC_POOL" | awk 'NF && !seen[$0]++' >"$rpc_pool"
 		touch "$rpc_down"
@@ -425,16 +517,31 @@ cmd_set() {
 		rm -f -- "$nginx_dir/sites-enabled/$name.conf" "$nginx_dir/sites-available/$name.conf"
 	done <<<"$lines"
 	write_all
+	printf '%s' "$EDGE_RPC_OLD_TX" >"$state/rpc-old-tx.new"
+	mv -T "$state/rpc-old-tx.new" "$state/rpc-old-tx"
 	if [ -z "$only" ]; then
-		apply
 		cp -- "${BASH_SOURCE[0]}" "$state/edge.sh.new"
 		chmod 0755 "$state/edge.sh.new"
 		mv "$state/edge.sh.new" "$state/edge.sh"
 		if [ -s "$rpc_pool" ]; then
+			# Sync copies this entry to other hosts. Each job reads its own
+			# choice after taking the operation lock.
 			mkdir -p "$cron_dir"
-			printf '%s\n* * * * * root EDGE_LOCAL=1 EDGE_NGINX_DIR=%q EDGE_CERT_DIR=%q EDGE_RESOLVER=%q %q rpc-health >/dev/null 2>&1\n' \
-				"$marker" "$nginx_dir" "$cert_dir" "$resolver" "$state/edge.sh" >"$cron_dir/edge-rpc-health"
+			cron_stage="$(mktemp -d "$cron_dir/.edge-cron.XXXXXX")"
+			if [ -e "$cron_dir/edge-rpc-health" ]; then
+				cp -p -- "$cron_dir/edge-rpc-health" "$cron_stage/previous"
+			fi
+			printf '%s\n* * * * * root EDGE_LOCAL=1 EDGE_NGINX_DIR=%q EDGE_CERT_DIR=%q EDGE_RESOLVER=%q EDGE_WEBROOT=%q EDGE_RPC_MAX_LAG=%q BRINGUP_INSPECT_BIN=%q %q rpc-health >/dev/null 2>&1\n' \
+				"$marker" "$nginx_dir" "$cert_dir" "$resolver" "$webroot" \
+				"${EDGE_RPC_MAX_LAG:-3}" "${BRINGUP_INSPECT_BIN:-bringup-inspect}" \
+				"$state/edge.sh" >"$cron_stage/job"
+			chmod 0644 "$cron_stage/job"
+			mv -T "$cron_stage/job" "$cron_dir/edge-rpc-health"
+			cron_installed=1
 		fi
+		apply
+		trap - EXIT
+		if [ -n "$cron_stage" ]; then rm -rf -- "${cron_stage:?}"; fi
 	fi
 	awk 'NF {print "set " $1 " mode=" $5 " upstream=" $3 " sni=" $6 " port=" $4}' <<<"$lines"
 }
@@ -453,7 +560,7 @@ cmd_dry_run() {
 	rpc_streaks="$state/rpc-streaks"
 	rpc_report_streaks="$state/rpc-report-streaks"
 	stream_root="$nginx_dir/modules-enabled/99-edge-stream.conf"
-	cmd_set "$1" --render-only >/dev/null
+	cmd_set "$1" --render-only "$real/edge" >/dev/null
 	while IFS= read -r f; do
 		echo "# $real${f#"$scratch"}"
 		sed "s#$scratch#$real#g" "$f"
@@ -463,8 +570,9 @@ cmd_dry_run() {
 # cmd_rpc_health: samples every member in parallel, then applies hysteresis and
 # the floor from one same-pass head. Report-only keeps its streaks separate.
 cmd_rpc_health() {
-	local report_only="${EDGE_RPC_REPORT_ONLY:-}" host hex height top=-1
-	local max_lag="${EDGE_RPC_MAX_LAG:-3}" sample_dir index count=0
+	local report_only="${EDGE_RPC_REPORT_ONLY:-}" host hex height top=-1 first=-1 site name moved=0
+	# The EXIT trap can run after this function's locals have gone out of scope.
+	local max_lag="${EDGE_RPC_MAX_LAG:-3}" index count=0
 	local streak_file desired_down_text ordered_candidates
 	local up_count=0 max_removals=0 pool_count=0 distance bad good lag
 	local current_down=0 remove_count=0 restore_count=0
@@ -472,6 +580,7 @@ cmd_rpc_health() {
 	declare -A heights=() valid=() down_members=() bad_streak=() good_streak=()
 	declare -A desired_down=() floor_keep=()
 	if [ "$report_only" != 1 ]; then edge_recover; fi
+	load_old_tx "$state"
 	[ -s "$rpc_pool" ] || die "no RPC pool registered ($rpc_pool)"
 	[[ "$max_lag" =~ ^[0-9]+$ ]] || die "EDGE_RPC_MAX_LAG is not a block count: $max_lag"
 	if [ "$report_only" = 1 ]; then
@@ -512,8 +621,14 @@ cmd_rpc_health() {
 		height=$((hex))
 		heights[$host]=$height
 		valid[$host]=1
-		[ "$height" -le "$top" ] || top=$height
+		if [ "$height" -gt "$first" ]; then
+			top=$first
+			first=$height
+		elif [ "$height" -gt "$top" ]; then
+			top=$height
+		fi
 	done
+	[ "$top" -ge 0 ] || top=$first
 	[ "$top" -ge 0 ] || die "no pool member answered eth_blockNumber; the pool stays as it is"
 	while read -r host; do
 		[ -n "$host" ] || continue
@@ -561,7 +676,7 @@ cmd_rpc_health() {
 	done < <(printf '%s\n' "${up_order[@]}" | sort -k2,2n | head -n 8)
 	ordered_candidates="$(for candidate in "${remove_order[@]}"; do
 		read -r host distance <<<"$candidate"
-		[ -z "${floor_keep[$host]:-}" ] && printf '%s %s\n' "$host" "$distance"
+		[ -n "${floor_keep[$host]:-}" ] || printf '%s %s\n' "$host" "$distance"
 	done | sort -k2,2nr)"
 	remove_count=0
 	while read -r host distance; do
@@ -596,10 +711,20 @@ cmd_rpc_health() {
 		echo "rpc report-only: $((up_count - remove_count + restore_count)) up, $((pool_count - up_count + remove_count - restore_count)) down, top $top"
 	else
 		touch "$rpc_down"
-		if printf '%s' "$desired_down_text" | cmp -s - "$rpc_down"; then
+		if [ "$EDGE_RPC_OLD_TX" = 1 ]; then
+			name="$(awk '$2 == "rpc" {print $1; exit}' "$manifest")"
+			site="$nginx_dir/sites-available/$name.conf"
+			if [ -n "$name" ] && grep -q '^log_format edge_rpc_door ' "$site"; then
+				rpc_answer_file="$sample_dir/addresses"
+				rpc_addresses >"$rpc_answer_file"
+				if rpc_moved "$site"; then moved=1; fi
+			fi
+		fi
+		if [ "$moved" = 0 ] && printf '%s' "$desired_down_text" | cmp -s - "$rpc_down"; then
 			echo "rpc pool unchanged: $((up_count - remove_count + restore_count)) up, $((pool_count - up_count + remove_count - restore_count)) down, top $top"
 		else
 			snapshot
+			trap '"${BRINGUP_INSPECT_BIN:-bringup-inspect}" edge-state recover "$nginx_dir"; rm -rf -- "${sample_dir:?}"' EXIT
 			printf '%s' "$desired_down_text" >"$rpc_down"
 			write_all
 			apply
@@ -617,6 +742,7 @@ cmd_rerender() {
 		if [ "$1" = --locked ]; then "${BRINGUP_INSPECT_BIN:-bringup-inspect}" edge-state recover "$nginx_dir"; fi
 	fi
 	if [ "${1:-}" != --imported ] && [ "${1:-}" != --locked ]; then edge_recover; fi
+	load_old_tx "$state"
 	[ -r "$manifest" ] || die "no manifest at $manifest"
 	if [ "${1:-}" != --imported ]; then snapshot; fi
 	if [ "${1:-}" = --reconcile ]; then
@@ -628,6 +754,7 @@ cmd_rerender() {
 }
 
 sub="${1:-}"
+check_old_tx
 case "$sub:$#" in
 add:5 | register:3) ;;
 remove:2 | render:2) ;;
@@ -666,6 +793,7 @@ if ! on_edge; then
 fi
 
 edge_recover
+load_old_tx "$state"
 shift
 case "$sub" in
 add) edge_add "$@" ;;
