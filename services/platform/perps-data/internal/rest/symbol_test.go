@@ -5,11 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -17,7 +15,8 @@ import (
 
 	_ "github.com/lib/pq"
 
-	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/migrations"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 var marketIDs = map[string]int64{
@@ -72,10 +71,7 @@ func scaled(t *testing.T, v string, decimals int64) string {
 
 func openDB(t *testing.T) *sql.DB {
 	t.Helper()
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db, err := sql.Open("postgres", url)
 	if err != nil {
 		t.Fatal(err)
@@ -84,27 +80,9 @@ func openDB(t *testing.T) *sql.DB {
 	if _, err := db.Exec(`DROP SCHEMA IF EXISTS perps CASCADE`); err != nil {
 		t.Fatal(err)
 	}
-	files, err := fs.Glob(migrations.FS, "*.sql")
-	if err != nil {
+	// Record each applied migration so later packages can reuse the database.
+	if err := store.Migrate(t.Context(), db); err != nil {
 		t.Fatal(err)
-	}
-	slices.Sort(files)
-	for _, name := range files {
-		body, err := migrations.FS.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tx, err := db.Begin()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(string(body)); err != nil {
-			_ = tx.Rollback()
-			t.Fatalf("%s: %v", name, err)
-		}
-		if err := tx.Commit(); err != nil {
-			t.Fatal(err)
-		}
 	}
 	return db
 }
@@ -684,21 +662,26 @@ func TestSymbolREST(t *testing.T) {
 	})
 
 	t.Run("unknown_symbol", func(t *testing.T) {
-		for _, path := range []string{"/api/doge/price", "/api/doge/trades/DOGE", "/api/doge/config"} {
-			rec, body := get(t, s, path)
+		for _, tc := range []struct{ path, message string }{
+			{"/api/doge/price", "Unknown symbol: DOGE"},
+			{"/api/doge/trades/DOGE", "Unknown symbol: DOGE"},
+			// UDF routes are unmounted even for a known market.
+			{"/api/doge/config", "Not found"},
+		} {
+			rec, body := get(t, s, tc.path)
 			if rec.Code != http.StatusNotFound {
-				t.Fatalf("%s: status %d", path, rec.Code)
+				t.Fatalf("%s: status %d", tc.path, rec.Code)
 			}
 			wantKeys(t, body, "error")
-			if got := field[string](t, body, "error"); got != "Unknown symbol: DOGE" {
-				t.Fatalf("%s: error %q", path, got)
+			if got := field[string](t, body, "error"); got != tc.message {
+				t.Fatalf("%s: error %q, want %q", tc.path, got, tc.message)
 			}
 		}
 		for _, sym := range []string{"btc", "eth", "sol", "avax", "link", "hype", "xrp", "aster", "trump", "bnb", "sid", "pax", "tsla", "nvda", "googl", "xau", "nas100", "spx500"} {
 			getOK(t, s, "/api/"+sym+"/health")
 		}
-		if rec, _ := get(t, s, "/api/BTC/price"); rec.Code != http.StatusNotFound {
-			t.Fatalf("upper-case mount answered %d", rec.Code)
+		if got := field[string](t, getOK(t, s, "/api/BTC/price"), "symbol"); got != "BTC" {
+			t.Fatalf("upper-case mount returned symbol %q, want BTC", got)
 		}
 	})
 

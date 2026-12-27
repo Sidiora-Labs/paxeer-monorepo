@@ -33,6 +33,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/source"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 var (
@@ -260,7 +261,7 @@ func replaySpotProjectionState(t *testing.T, db *sql.DB) map[string][]string {
 // SQL or truncating the qualification database's shared schema.
 func replaySpotDatabase(t *testing.T) (*sql.DB, string) {
 	t.Helper()
-	raw := requireEnv(t, testDatabaseEnv)
+	raw := testnode.DatabaseURL(t)
 	u, err := url.Parse(raw)
 	if err != nil {
 		t.Fatal(err)

@@ -6,10 +6,10 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"net/url"
-	"os"
 	"testing"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/lib/pq"
 )
 
@@ -17,10 +17,7 @@ import (
 // paths execute unchanged and no existing fixture data is removed.
 func spotBoardDatabase(t *testing.T, scenario string) (*sql.DB, func() *sql.DB) {
 	t.Helper()
-	raw := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if raw == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is required")
-	}
+	raw := testnode.DatabaseURL(t)
 	endpoint, err := url.Parse(raw)
 	if err != nil {
 		t.Fatal(err)

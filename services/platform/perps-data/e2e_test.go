@@ -51,6 +51,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/ws"
 )
 
@@ -121,9 +122,6 @@ type sent struct {
 // TestEndToEndChainMarkets needs a disposable PostgreSQL database allowing the
 // perps schema to be dropped and migrated, and EVM and Comet RPCs for one chain.
 func TestEndToEndChainMarkets(t *testing.T) {
-	if os.Getenv(e2eDatabaseEnv) == "" || os.Getenv(e2eRPCEnv) == "" || os.Getenv(e2eCometEnv) == "" {
-		t.Fatalf("TestEndToEndChainMarkets requires %s, %s and %s to all be set", e2eDatabaseEnv, e2eRPCEnv, e2eCometEnv)
-	}
 	e := setupE2E(t)
 	ctx, cancel := context.WithTimeout(context.Background(), waitShort)
 	defer cancel()
@@ -253,9 +251,6 @@ func TestEndToEndChainMarkets(t *testing.T) {
 // TestEndToEndGraphQLMarkets uses the same database and chain inputs as
 // TestEndToEndChainMarkets; it compares gateway responses with on-chain state.
 func TestEndToEndGraphQLMarkets(t *testing.T) {
-	if os.Getenv(e2eDatabaseEnv) == "" || os.Getenv(e2eRPCEnv) == "" || os.Getenv(e2eCometEnv) == "" {
-		t.Fatalf("TestEndToEndGraphQLMarkets requires %s, %s and %s to all be set", e2eDatabaseEnv, e2eRPCEnv, e2eCometEnv)
-	}
 	e := setupE2E(t)
 	ctx, cancel := context.WithTimeout(context.Background(), waitShort)
 	defer cancel()
@@ -413,9 +408,6 @@ func TestEndToEndGraphQLMarkets(t *testing.T) {
 // funded with native gas, USDL and perps collateral, a tradable PAX market 11,
 // and retained block history containing FundingSettled receipts.
 func TestEndToEnd(t *testing.T) {
-	if os.Getenv(e2eDatabaseEnv) == "" || os.Getenv(e2eRPCEnv) == "" || os.Getenv(e2eCometEnv) == "" {
-		t.Fatalf("TestEndToEnd requires %s, %s and %s to all be set", e2eDatabaseEnv, e2eRPCEnv, e2eCometEnv)
-	}
 	e := setupE2E(t)
 	ctx := context.Background()
 	opKey := seedKey(t)
@@ -846,7 +838,7 @@ func testModuleBuilds(t *testing.T) {
 func setupE2E(t *testing.T) *e2e {
 	t.Helper()
 	ctx := context.Background()
-	e := &e2e{dbURL: mustEnv(t, e2eDatabaseEnv), rpcURL: mustEnv(t, e2eRPCEnv), cometURL: mustEnv(t, e2eCometEnv)}
+	e := &e2e{dbURL: testnode.DatabaseURL(t), rpcURL: testnode.Endpoint(t, e2eRPCEnv), cometURL: testnode.Endpoint(t, e2eCometEnv)}
 	db, err := store.Open(e.dbURL)
 	if err != nil {
 		t.Fatalf("Open: %v", err)

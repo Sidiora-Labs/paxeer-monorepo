@@ -10,10 +10,7 @@ import (
 	"math"
 	"math/big"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -26,15 +23,15 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/source"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const (
-	testDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
-	testRPCEnv      = "PERPS_DATA_TEST_RPC"
-	testCometEnv    = "PERPS_DATA_TEST_COMET"
-	indexerHolder   = "indexer-test"
-	replayHolder    = "replay-test"
-	testSpan        = 20
+	testRPCEnv    = "PERPS_DATA_TEST_RPC"
+	testCometEnv  = "PERPS_DATA_TEST_COMET"
+	indexerHolder = "indexer-test"
+	replayHolder  = "replay-test"
+	testSpan      = 20
 )
 
 // Independent inventory: adding a production projection cannot silently remove
@@ -45,18 +42,9 @@ var expectedProjectionTables = []string{
 	"spot_account_legs", "spot_leaderboard",
 }
 
-func requireEnv(t *testing.T, name string) string {
-	t.Helper()
-	v := os.Getenv(name)
-	if v == "" {
-		t.Fatal("TestReplay requires " + name)
-	}
-	return v
-}
-
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := store.Open(requireEnv(t, testDatabaseEnv))
+	db, err := store.Open(testnode.DatabaseURL(t))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -96,12 +84,14 @@ func moduleAddress(name string) common.Address {
 func testSource(t *testing.T, db *sql.DB) (NodeSource, *source.RPC) {
 	t.Helper()
 	ctx := context.Background()
+	rpcURL := testnode.Endpoint(t, testRPCEnv)
+	cometURL := testnode.Endpoint(t, testCometEnv)
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	metrics, err := telemetry.New(config.Replay)
 	if err != nil {
 		t.Fatalf("telemetry.New: %v", err)
 	}
-	rpc, err := source.NewRPC(ctx, source.RPCOptions{URLs: []string{requireEnv(t, testRPCEnv)}, Logger: logger})
+	rpc, err := source.NewRPC(ctx, source.RPCOptions{URLs: []string{rpcURL}, Logger: logger})
 	if err != nil {
 		t.Fatalf("NewRPC: %v", err)
 	}
@@ -111,7 +101,7 @@ func testSource(t *testing.T, db *sql.DB) (NodeSource, *source.RPC) {
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
 	}
-	comet, err := source.NewComet([]string{requireEnv(t, testCometEnv)}, 2*time.Second)
+	comet, err := source.NewComet([]string{cometURL}, 2*time.Second)
 	if err != nil {
 		t.Fatalf("NewComet: %v", err)
 	}
@@ -288,34 +278,6 @@ func (o *observed) Read(ctx context.Context, q decode.Querier, h uint64) (store.
 
 func TestReplayRenewsLeaseWithinBatch(t *testing.T) {
 	db := testDB(t)
-	if os.Getenv(testRPCEnv) == "" || os.Getenv(testCometEnv) == "" {
-		t.Setenv("TMPDIR", t.TempDir())
-		envFile := filepath.Join(os.Getenv("TMPDIR"), "lx-localnode", "localnode.env")
-		const script = "../../../../../tools/qualification/localnode/v6120-node.sh"
-		nodeCtx, stopNode := context.WithTimeout(context.Background(), 6*time.Minute)
-		defer stopNode()
-		cmd := exec.CommandContext(nodeCtx, "bash", script, "--env-out", envFile)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("start in-tree node: %v\n%s", err, out)
-		}
-		cmd = exec.Command("bash", "-c", `. "$1" && printf '%s\n%s\n%s\n' "$PERPS_DATA_TEST_RPC" "$PERPS_DATA_TEST_COMET" "$LOCAL_NODE_HOME"`, "node-env", envFile)
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("read node endpoints: %v", err)
-		}
-		endpoints := strings.Split(strings.TrimSpace(string(out)), "\n")
-		if len(endpoints) != 3 || endpoints[0] == "" || endpoints[1] == "" || endpoints[2] == "" {
-			t.Fatalf("invalid node endpoints: %q", out)
-		}
-		t.Setenv(testRPCEnv, endpoints[0])
-		t.Setenv(testCometEnv, endpoints[1])
-		t.Cleanup(func() {
-			cmd := exec.Command("bash", script, "--stop", endpoints[2])
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Errorf("stop in-tree node: %v\n%s", err, out)
-			}
-		})
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	src, rpc := testSource(t, db)
@@ -323,7 +285,18 @@ func TestReplayRenewsLeaseWithinBatch(t *testing.T) {
 	if err != nil || head < 2 {
 		t.Fatalf("node head %d: %v", head, err)
 	}
-	height := int64(head) - 1
+	checkBatchLease(t, ctx, db, src, int64(head)-1)
+}
+
+func TestReplayRenewsLeaseWithRecordedBlock(t *testing.T) {
+	db := testDB(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	checkBatchLease(t, ctx, db, replaySpotSource(t, "original"), 1)
+}
+
+func checkBatchLease(t *testing.T, ctx context.Context, db *sql.DB, src Source, height int64) {
+	t.Helper()
 	index(t, db, src, height, height)
 	r := runner(db, &observed{Source: src, before: func(int) {
 		timer := time.NewTimer(2 * MinLeaseTTL)

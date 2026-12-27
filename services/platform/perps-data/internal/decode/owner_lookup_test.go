@@ -16,6 +16,7 @@ import (
 	perpsabi "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps/abi"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 // stateCall is one eth_call a recordedState answered.
@@ -183,7 +184,7 @@ func (s *recordedState) answer(data []byte) ([]byte, error) {
 func lookupDB(t *testing.T) *sql.Tx {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.Open(requireEnv(t, "PERPS_DATA_TEST_DATABASE_URL", "the account lookups read and write the stored facts"))
+	db, err := store.Open(testnode.DatabaseURL(t))
 	if err != nil {
 		t.Fatal(err)
 	}

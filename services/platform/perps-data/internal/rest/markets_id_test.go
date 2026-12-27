@@ -6,19 +6,16 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"os"
 	"testing"
 
 	"github.com/lib/pq"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 func TestMarketRecordCarriesID(t *testing.T) {
-	raw := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if raw == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	raw := testnode.DatabaseURL(t)
 	u, err := url.Parse(raw)
 	if err != nil {
 		t.Fatal(err)

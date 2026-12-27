@@ -47,10 +47,7 @@ type bothSidesEvidence struct {
 type shellEnvironment map[string]string
 
 func TestLocalChainBothSides(t *testing.T) {
-	endpoint, ownerKey := os.Getenv("PERPS_DATA_TEST_RPC"), os.Getenv("LOCAL_NODE_KEY")
-	if endpoint == "" || ownerKey == "" {
-		t.Skip("PERPS_DATA_TEST_RPC and LOCAL_NODE_KEY select a funded local chain")
-	}
+	endpoint, ownerKey := localChainInputs(t)
 	u, err := url.Parse(endpoint)
 	require.NoError(t, err)
 	require.Contains(t, []string{"127.0.0.1", "::1", "localhost"}, u.Hostname())

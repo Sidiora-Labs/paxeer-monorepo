@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"slices"
 	"strconv"
 	"testing"
@@ -21,6 +20,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types/bech32"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/config"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/migrations"
 )
 
@@ -53,10 +53,7 @@ func srvUser(t *testing.T, account []byte) string {
 
 func srvOpenDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	dsn := testnode.DatabaseURL(t)
 	return srvOpenDSN(t, dsn)
 }
 

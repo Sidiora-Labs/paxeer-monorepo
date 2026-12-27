@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"hash/crc32"
 	"math/big"
-	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/ws"
 )
 
@@ -67,10 +67,7 @@ func scaledInt(t *testing.T, v string, decimals int64) string {
 
 func openDB(t *testing.T) *sql.DB {
 	t.Helper()
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db, err := store.Open(url)
 	if err != nil {
 		t.Fatal(err)

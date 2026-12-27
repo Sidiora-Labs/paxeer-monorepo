@@ -29,6 +29,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/source"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 var recoveryTables = []string{"positions_current", "orders", "spot_orders", "account_margin", "user_stats", "user_pnl_daily", "market_stats_rolling", "leaderboard", "spot_token_seen", "market_snapshots", "protocol_snapshots", "keeper_cycles", "spot_leaderboard", "spot_account_legs"}
@@ -44,7 +45,7 @@ func recoveryIndexer(db *sql.DB, holder string) *Indexer {
 
 func recoveryDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := store.Open(requireEnv(t, testDatabaseEnv))
+	db, err := store.Open(testnode.DatabaseURL(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +222,7 @@ func TestRecoveryRefoldAndRestart(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := store.Open(requireEnv(t, testDatabaseEnv))
+	reopened, err := store.Open(testnode.DatabaseURL(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +443,7 @@ func TestRecoveryFollowerRecovery(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := store.Open(requireEnv(t, testDatabaseEnv))
+	reopened, err := store.Open(testnode.DatabaseURL(t))
 	if err != nil {
 		t.Fatal(err)
 	}

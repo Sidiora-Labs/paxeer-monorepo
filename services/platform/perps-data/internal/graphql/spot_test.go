@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,6 +16,7 @@ import (
 	graphql "github.com/graph-gophers/graphql-go"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 var (
@@ -215,10 +215,7 @@ func spotMovementJSON(id, block int64, kind, token, amount string) string {
 }
 
 func TestSpotResolvers(t *testing.T) {
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("TestSpotResolvers requires PERPS_DATA_TEST_DATABASE_URL")
-	}
+	url := testnode.DatabaseURL(t)
 	db, err := store.Open(url)
 	if err != nil {
 		t.Fatal(err)

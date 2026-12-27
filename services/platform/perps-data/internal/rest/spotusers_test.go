@@ -10,7 +10,6 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -26,6 +25,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 //go:embed spot_board_schema.sql
@@ -231,10 +231,7 @@ func spotMux(s *SpotUsers) *http.ServeMux {
 // spot tokens of 0x1025 (getRegisteredTokens): USDL, PAX and SID.
 func spotNode(t *testing.T) (*ethclient.Client, spotTokenSet) {
 	t.Helper()
-	url := os.Getenv("PERPS_DATA_TEST_RPC")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_RPC is unset")
-	}
+	url := testnode.Endpoint(t, "PERPS_DATA_TEST_RPC")
 	client, err := ethclient.DialContext(context.Background(), url)
 	if err != nil {
 		t.Fatal(err)

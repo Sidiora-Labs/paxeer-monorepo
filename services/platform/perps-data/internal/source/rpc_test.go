@@ -8,7 +8,6 @@ import (
 	"io"
 	"math/big"
 	"net/http"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 
 	perpsabi "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps/abi"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 // observer passes every request to the node and records its URL and method;
@@ -66,10 +66,7 @@ func (o *observer) take() []observed {
 
 func testRPCURL(t *testing.T) string {
 	t.Helper()
-	u := os.Getenv("PERPS_DATA_TEST_RPC")
-	if u == "" {
-		t.Fatal("PERPS_DATA_TEST_RPC is required: the revert classification runs against the node's own responses")
-	}
+	u := testnode.Endpoint(t, "PERPS_DATA_TEST_RPC")
 	return u
 }
 

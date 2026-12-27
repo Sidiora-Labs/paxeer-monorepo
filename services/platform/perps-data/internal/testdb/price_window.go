@@ -8,20 +8,17 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/url"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/lib/pq"
 )
 
 func Open(t *testing.T) *sql.DB {
 	t.Helper()
-	raw := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if raw == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	raw := testnode.DatabaseURL(t)
 	u, err := url.Parse(raw)
 	if err != nil {
 		t.Fatal(err)

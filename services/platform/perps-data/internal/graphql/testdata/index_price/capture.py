@@ -134,7 +134,7 @@ def collect_query(name, code=perps, values=env):
 
 window_expr = re.search(r"columns\[i\] = (.*?)(?=\n\s*})", perps, re.S)[1]
 bound_expr = re.search(r"bounds\[i\] = (.*?)(?=\n\s*columns\[i\])", perps, re.S)[1]
-windows = ["5 minutes", "30 minutes", "1 hour", "4 hours", "24 hours", "3 days", "7 days", "30 days"]
+windows = ["5 minutes", "30 minutes", "1 hour", "4 hours", "24 hours", "72 hours", "168 hours", "720 hours"]
 window_envs = [{**env, "w": w, "markBlock": f"mark_{i}", "indexBlock": f"index_{i}"} for i, w in enumerate(windows)]
 env["joined"] = ", ".join(expression(window_expr, values) for values in window_envs)
 env["bounds_joined"] = ", ".join(expression(bound_expr, values) for values in window_envs)

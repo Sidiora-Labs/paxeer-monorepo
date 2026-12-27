@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math/big"
-	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/source"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 var (
@@ -50,13 +50,10 @@ func registry(t *testing.T, state decode.StateReader) *decode.Registry {
 	return r
 }
 
-// node returns the RPC pool of PERPS_DATA_TEST_RPC and refuses without it.
+// node returns the RPC pool of PERPS_DATA_TEST_RPC.
 func node(t *testing.T) *source.RPC {
 	t.Helper()
-	url := os.Getenv("PERPS_DATA_TEST_RPC")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_RPC is required: the spot order lookups run eth_call against a node")
-	}
+	url := testnode.Endpoint(t, "PERPS_DATA_TEST_RPC")
 	rpc, err := source.NewRPC(context.Background(), source.RPCOptions{URLs: []string{url}})
 	if err != nil {
 		t.Fatal(err)

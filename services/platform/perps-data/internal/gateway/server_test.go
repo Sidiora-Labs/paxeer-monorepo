@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,16 +29,16 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/rest"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/ws"
 )
 
 const (
-	testDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
-	testRPCEnv      = "PERPS_DATA_TEST_RPC"
-	testChain       = 125
-	testSecret      = "gateway-test-secret-of-at-least-32-bytes"
-	testAccount     = "0x00000000000000000000000000000000000000a1"
-	frameDeadline   = 15 * time.Second
+	testRPCEnv    = "PERPS_DATA_TEST_RPC"
+	testChain     = 125
+	testSecret    = "gateway-test-secret-of-at-least-32-bytes"
+	testAccount   = "0x00000000000000000000000000000000000000a1"
+	frameDeadline = 15 * time.Second
 	// unmountedBody is the answer of the ServeMux to a path no route matches.
 	unmountedBody = "404 page not found\n"
 )
@@ -424,14 +423,8 @@ func TestGatewayOrigin(t *testing.T) {
 }
 
 func TestGatewayServer(t *testing.T) {
-	url := os.Getenv(testDatabaseEnv)
-	if url == "" {
-		t.Fatal(testDatabaseEnv + " is unset")
-	}
-	rpcURL := os.Getenv(testRPCEnv)
-	if rpcURL == "" {
-		t.Fatal(testRPCEnv + " is unset")
-	}
+	url := testnode.DatabaseURL(t)
+	rpcURL := testnode.Endpoint(t, testRPCEnv)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 

@@ -3,6 +3,8 @@ package store
 import (
 	"testing"
 	"time"
+
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 )
 
 const accountMarginReadSQL = `SELECT balance::text, locked::text FROM perps.account_margin WHERE account = $1 AND token = $2`
@@ -156,5 +158,145 @@ func TestAccountMargin(t *testing.T) {
 		c.project()
 		c.want(accountMarginReadSQL, wantAccount, traderA.Bytes(), usdlBytes)
 		c.want(positionMarginReadSQL, wantClosed, "1")
+	})
+}
+
+func (c *chain) seedPosition(id, market, size, collateral string) {
+	c.t.Helper()
+	seed := decode.Seed{Kind: "position", ID: id, Block: c.block, Height: c.block - 1, Path: decode.LookupAtHeight,
+		Account: traderA, MarketID: market, IsLong: true, SizeUSD: size,
+		Position: &decode.PositionSeed{CollateralUSD: collateral + "000000000000", CollateralAmount: collateral,
+			CollateralToken: USDL, EntryPrice: "60000", Leverage: "10000000000000000000"}}
+	if err := writeSeeds(c.ctx, c.tx, Block{Number: c.block}, []decode.Seed{seed}); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+func TestSeededAccountMargin(t *testing.T) {
+	db := testDB(t)
+	migrate(t, db)
+	start := func(t *testing.T) *chain {
+		c := newChain(t, db)
+		c.next(100, time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC))
+		c.blockRow(c.block, c.at)
+		c.seedPosition("1", "0", "9000000", "30")
+		c.adl("1", traderA, "1000000")
+		return c
+	}
+	advance := func(c *chain) {
+		c.next(c.block+1, c.at.Add(time.Second))
+		c.blockRow(c.block, c.at)
+	}
+	check := func(c *chain, amount string) {
+		c.t.Helper()
+		c.want("SELECT balance::text FROM perps.account_margin WHERE account=$1 AND token=$2", []string{amount}, traderA.Bytes(), usdlBytes)
+		c.want(positionMarginReadSQL, []string{amount + "000000000000", amount, "open"}, "1")
+	}
+
+	t.Run("transfer_fee_settlement_reduction", func(t *testing.T) {
+		c := start(t)
+		c.project()
+		check(c, "30")
+		advance(c)
+		c.transferred(traderB, traderA, "8")
+		c.project()
+		check(c, "38")
+		advance(c)
+		c.fee("1", traderA, 0, "3000000000000", "3")
+		c.project()
+		check(c, "35")
+		advance(c)
+		c.settled("1", traderA, "1000000", "-1000000000001", "0", "0", "0")
+		c.project()
+		check(c, "33")
+		advance(c)
+		c.adl("1", traderA, "2000000")
+		c.project()
+		check(c, "33")
+		c.want("SELECT size_usd::text FROM perps.positions_current WHERE position_id=1", []string{"6000000"})
+	})
+	t.Run("deposit_replaces_seed", func(t *testing.T) {
+		c := start(t)
+		c.project()
+		advance(c)
+		c.deposited(traderA, "5", "44")
+		c.fee("1", traderA, 0, "2000000000000", "2")
+		c.project()
+		check(c, "42")
+	})
+	t.Run("two_position_shares", func(t *testing.T) {
+		c := start(t)
+		c.seedPosition("2", "1", "5000000", "15")
+		c.adl("2", traderA, "1000000")
+		c.transferred(traderB, traderA, "3")
+		c.project()
+		c.want("SELECT balance::text FROM perps.account_margin WHERE account=$1", []string{"48"}, traderA.Bytes())
+		c.want(positionMarginReadSQL, []string{"32000000000000", "32", "open"}, "1")
+		c.want(positionMarginReadSQL, []string{"16000000000000", "16", "open"}, "2")
+	})
+	t.Run("subsequent_open_is_account_snapshot", func(t *testing.T) {
+		c := start(t)
+		c.project()
+		advance(c)
+		c.opened("2", traderA, "1", "8000000", "70000", "50")
+		c.project()
+		c.want("SELECT balance::text FROM perps.account_margin WHERE account=$1", []string{"50"}, traderA.Bytes())
+		for _, id := range []string{"1", "2"} {
+			c.want(positionMarginReadSQL, []string{"25000000000000", "25", "open"}, id)
+		}
+	})
+	t.Run("same_block_changes_and_duplicate_read", func(t *testing.T) {
+		c := start(t)
+		c.transferred(traderB, traderA, "7")
+		c.project()
+		check(c, "37")
+		advance(c)
+		c.seedPosition("1", "0", "8000000", "37")
+		c.fee("1", traderA, 0, "2000000000000", "2")
+		c.project()
+		check(c, "35")
+		c.want("SELECT block::text, collateral_amount::text FROM perps.projection_seeds WHERE id=1", []string{"100", "30"})
+	})
+	t.Run("same_block_snapshot_wins", func(t *testing.T) {
+		c := start(t)
+		c.deposited(traderA, "3", "43")
+		c.project()
+		check(c, "43")
+	})
+	t.Run("prior_transfers_already_in_seed", func(t *testing.T) {
+		c := newChain(t, db)
+		c.next(99, time.Unix(1000, 0))
+		c.transferred(traderB, traderA, "9")
+		c.project()
+		advance(c)
+		c.seedPosition("1", "0", "9000000", "30")
+		c.adl("1", traderA, "1000000")
+		c.project()
+		check(c, "30")
+	})
+	t.Run("rebuild_and_rollback_after_seed", func(t *testing.T) {
+		c := start(t)
+		c.project()
+		advance(c)
+		c.transferred(traderB, traderA, "7")
+		c.project()
+		advance(c)
+		c.deposited(traderA, "8", "45")
+		c.project()
+		if err := Rebuild(c.ctx, c.tx, 101, 102); err != nil {
+			t.Fatal(err)
+		}
+		check(c, "45")
+		recovery, err := CaptureRecovery(c.ctx, c.tx, 102, 102)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = c.tx.Exec("DELETE FROM perps.collateral_events WHERE block=102; DELETE FROM perps.blocks WHERE number=102"); err != nil {
+			t.Fatal(err)
+		}
+		if err = Rebuild(c.ctx, c.tx, 102, 102, recovery); err != nil {
+			t.Fatal(err)
+		}
+		check(c, "37")
 	})
 }

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testdb"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/lib/pq"
 )
 
@@ -210,10 +210,7 @@ func newestObservationSeed(t *testing.T, ctx context.Context, db *sql.DB, anchor
 }
 
 func TestNewestObservationReadsStayBounded(t *testing.T) {
-	raw := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if raw == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is required")
-	}
+	raw := testnode.DatabaseURL(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	db := retentionDatabase(t, ctx, raw)
@@ -432,19 +429,19 @@ FROM perps.mark_prices
 UNION ALL
 SELECT market_id, index_price, block, block_time, tx_index, log_index, sub
 FROM perps.index_prices WHERE kind = 'aggregate' AND index_price IS NOT NULL) x
-        WHERE x.market_id = m.market_id AND x.block_time <= $1::timestamptz - interval '3 days'
+        WHERE x.market_id = m.market_id AND x.block_time <= $1::timestamptz - interval '72 hours'
         ORDER BY x.block DESC, x.tx_index DESC, x.log_index DESC, x.sub DESC LIMIT 1), (SELECT (l.index_price - x.index_price) / NULLIF(x.index_price, 0) FROM (SELECT market_id, index_price, block, block_time, tx_index, log_index, sub
 FROM perps.mark_prices
 UNION ALL
 SELECT market_id, index_price, block, block_time, tx_index, log_index, sub
 FROM perps.index_prices WHERE kind = 'aggregate' AND index_price IS NOT NULL) x
-        WHERE x.market_id = m.market_id AND x.block_time <= $1::timestamptz - interval '7 days'
+        WHERE x.market_id = m.market_id AND x.block_time <= $1::timestamptz - interval '168 hours'
         ORDER BY x.block DESC, x.tx_index DESC, x.log_index DESC, x.sub DESC LIMIT 1), (SELECT (l.index_price - x.index_price) / NULLIF(x.index_price, 0) FROM (SELECT market_id, index_price, block, block_time, tx_index, log_index, sub
 FROM perps.mark_prices
 UNION ALL
 SELECT market_id, index_price, block, block_time, tx_index, log_index, sub
 FROM perps.index_prices WHERE kind = 'aggregate' AND index_price IS NOT NULL) x
-        WHERE x.market_id = m.market_id AND x.block_time <= $1::timestamptz - interval '30 days'
+        WHERE x.market_id = m.market_id AND x.block_time <= $1::timestamptz - interval '720 hours'
         ORDER BY x.block DESC, x.tx_index DESC, x.log_index DESC, x.sub DESC LIMIT 1)
 FROM perps.markets m
 JOIN LATERAL (SELECT x.index_price FROM (SELECT market_id, index_price, block, block_time, tx_index, log_index, sub
@@ -485,4 +482,42 @@ func TestQuietMarketPlans(t *testing.T) {
 	testdb.SeedQuietMarkets(t, db, now.Add(-24*time.Hour))
 	testdb.CheckAggregatePlan(t, db, latestPricesSQL)
 	testdb.CheckAggregatePlan(t, db, orderlyPriceChangesSQL(), now)
+}
+
+func TestPriceChangesElapsedWindows(t *testing.T) {
+	db := testdb.Open(t)
+	for _, tc := range []struct {
+		zone string
+		day  int
+	}{{"UTC", 30}, {"Europe/Berlin", 30}, {"America/New_York", 9}} {
+		t.Run(tc.zone, func(t *testing.T) {
+			tx, err := db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			if _, err := tx.Exec("SELECT set_config('TimeZone', $1, true)", tc.zone); err != nil {
+				t.Fatal(err)
+			}
+			end := time.Date(2026, 3, tc.day, 12, 0, 0, 0, time.UTC)
+			// Each cutoff has a price on the boundary and a different one 30 minutes later.
+			_, err = tx.Exec(`INSERT INTO perps.mark_prices
+     (block,block_hash,tx_index,log_index,sub,tx_hash,receipt_kind,block_time,emitter,kind,account,market_id,index_price,mark_price,mid_price)
+    SELECT n, decode(repeat('00',32),'hex'),0,0,0,decode(lpad(to_hex(n),64,'0'),'hex'),'tx',
+       $1::timestamptz - mins * interval '1 minute',decode(repeat('00',20),'hex'),'mark',decode(repeat('00',20),'hex'),0,price,price,price
+    FROM (VALUES (1,43200,10),(2,43170,11),(3,10080,20),(4,10050,21),
+       (5,4320,40),(6,4290,41),(7,0,80)) AS p(n,mins,price)`, end)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ignored any
+			var d3, d7, d30 float64
+			if err := tx.QueryRow(orderlyPriceChangesSQL(), end).Scan(&ignored, &ignored, &ignored, &ignored, &ignored, &ignored, &ignored, &ignored, &d3, &d7, &d30); err != nil {
+				t.Fatal(err)
+			}
+			if d3 != 1 || d7 != 3 || d30 != 7 {
+				t.Fatalf("3d/7d/30d changes = %g/%g/%g, want 1/3/7", d3, d7, d30)
+			}
+		})
+	}
 }

@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"maps"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/migrations"
 )
 
@@ -46,10 +46,7 @@ type column struct {
 // run created is dropped when the test ends.
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	raw := os.Getenv(testDatabaseEnv)
-	if raw == "" {
-		t.Fatal("TestMigrate requires " + testDatabaseEnv)
-	}
+	raw := testnode.DatabaseURL(t)
 	u, err := url.Parse(raw)
 	if err != nil {
 		t.Fatalf("parse %s: %v", testDatabaseEnv, err)

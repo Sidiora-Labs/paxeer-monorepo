@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -29,15 +28,15 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/ws"
 )
 
 const (
-	subChain       = 125
-	subSnapshotID  = "sub-5d2f9b17"
-	subDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
-	subWait        = 10 * time.Second
-	subQuiet       = 300 * time.Millisecond
+	subChain      = 125
+	subSnapshotID = "sub-5d2f9b17"
+	subWait       = 10 * time.Second
+	subQuiet      = 300 * time.Millisecond
 )
 
 var (
@@ -191,10 +190,7 @@ func (p *subPublisher) attach(t *testing.T) {
 }
 
 func TestSubscriptions(t *testing.T) {
-	url := os.Getenv(subDatabaseEnv)
-	if url == "" {
-		t.Fatal("TestSubscriptions requires " + subDatabaseEnv)
-	}
+	url := testnode.DatabaseURL(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	db, err := store.Open(url)

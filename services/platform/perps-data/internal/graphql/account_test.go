@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/ethereum/go-ethereum/common"
 	gql "github.com/graph-gophers/graphql-go"
 )
@@ -71,10 +71,7 @@ func accountTestJSON(t *testing.T, data []byte, want string) {
 }
 
 func TestAccountResolvers(t *testing.T) {
-	databaseURL := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	databaseURL := testnode.DatabaseURL(t)
 	db, err := store.Open(databaseURL)
 	if err != nil {
 		t.Fatal(err)

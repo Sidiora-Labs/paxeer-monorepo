@@ -11,7 +11,6 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -41,12 +40,12 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const (
-	testDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
-	testRPCEnv      = "PERPS_DATA_TEST_RPC"
-	testCometEnv    = "PERPS_DATA_TEST_COMET"
+	testRPCEnv   = "PERPS_DATA_TEST_RPC"
+	testCometEnv = "PERPS_DATA_TEST_COMET"
 	// scanWindow and scanWindows bound the search for venue logs on the node.
 	scanWindow  = 500
 	scanWindows = 200
@@ -56,20 +55,12 @@ const (
 var chainSubject = regexp.MustCompile(`^perps\.[0-9]+\.chain\.[a-z]+$`)
 
 type env struct {
-	db     *sql.DB
-	client *ethclient.Client
-	nc     *nats.Conn
-	js     jetstream.JetStream
-	chain  uint64
-}
-
-func requireEnv(t *testing.T, name string) string {
-	t.Helper()
-	v := os.Getenv(name)
-	if v == "" {
-		t.Fatal("TestIndexer requires " + name)
-	}
-	return v
+	db               *sql.DB
+	client           *ethclient.Client
+	nc               *nats.Conn
+	js               jetstream.JetStream
+	chain            uint64
+	rpcURL, cometURL string
 }
 
 // setup empties schema perps, applies the migrations and starts an in-process
@@ -77,7 +68,10 @@ func requireEnv(t *testing.T, name string) string {
 func setup(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.Open(requireEnv(t, testDatabaseEnv))
+	dbURL := testnode.DatabaseURL(t)
+	rpcURL := testnode.Endpoint(t, testRPCEnv)
+	cometURL := testnode.Endpoint(t, testCometEnv)
+	db, err := store.Open(dbURL)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -92,7 +86,7 @@ func setup(t *testing.T) *env {
 	if err := store.Migrate(ctx, db); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	client, err := ethclient.DialContext(ctx, requireEnv(t, testRPCEnv))
+	client, err := ethclient.DialContext(ctx, rpcURL)
 	if err != nil {
 		t.Fatalf("dial %s: %v", testRPCEnv, err)
 	}
@@ -129,14 +123,14 @@ func setup(t *testing.T) *env {
 	if _, err := js.CreateStream(ctx, cfg); err != nil {
 		t.Fatalf("create stream: %v", err)
 	}
-	return &env{db: db, client: client, nc: nc, js: js, chain: id.Uint64()}
+	return &env{db: db, client: client, nc: nc, js: js, chain: id.Uint64(), rpcURL: rpcURL, cometURL: cometURL}
 }
 
 // newIndexer builds an Indexer over the real follower, decoders, writers and
 // publisher of e.
 func (e *env) newIndexer(t *testing.T, holder string, start uint64) *Indexer {
 	t.Helper()
-	return e.newIndexerVia(t, holder, start, requireEnv(t, testRPCEnv))
+	return e.newIndexerVia(t, holder, start, e.rpcURL)
 }
 
 // newIndexerVia is newIndexer with the EVM JSON-RPC of the indexer at rpcURL.
@@ -161,7 +155,7 @@ func (e *env) newIndexerVia(t *testing.T, holder string, start uint64, rpcURL st
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
 	}
-	comet, err := source.NewComet([]string{requireEnv(t, testCometEnv)}, 2*time.Second)
+	comet, err := source.NewComet([]string{e.cometURL}, 2*time.Second)
 	if err != nil {
 		t.Fatalf("NewComet: %v", err)
 	}
@@ -247,11 +241,12 @@ func (e *env) latestLogs(t *testing.T, q ethereum.FilterQuery, n int) []ethtypes
 	if err != nil {
 		t.Fatalf("head: %v", err)
 	}
+	first := testnode.Earliest(t, e.client)
 	to := head
 	for range scanWindows {
-		from := uint64(1)
+		from := first
 		if to > scanWindow {
-			from = to - scanWindow + 1
+			from = max(first, to-scanWindow+1)
 		}
 		q.FromBlock, q.ToBlock = new(big.Int).SetUint64(from), new(big.Int).SetUint64(to)
 		logs, err := e.client.FilterLogs(ctx, q)
@@ -261,7 +256,7 @@ func (e *env) latestLogs(t *testing.T, q ethereum.FilterQuery, n int) []ethtypes
 		if len(logs) >= n {
 			return logs[len(logs)-n:]
 		}
-		if from == 1 {
+		if from == first {
 			break
 		}
 		to = from - 1
@@ -525,14 +520,16 @@ func TestIndexer(t *testing.T) {
 			t.Fatalf("node head %d is not above %d", head, behind)
 		}
 		cursor := head - behind
-		header, err := e.client.HeaderByNumber(ctx, new(big.Int).SetUint64(cursor))
-		if err != nil {
-			t.Fatalf("header %d: %v", cursor, err)
+		// The follower compares the RPC block hash to the next parent hash.
+		// Ethereum's locally computed header hash differs on this chain.
+		var block struct{ Hash common.Hash }
+		if err := e.client.Client().CallContext(ctx, &block, "eth_getBlockByNumber", "0x"+strconv.FormatUint(cursor, 16), false); err != nil || block.Hash == (common.Hash{}) {
+			t.Fatalf("block %d hash %s: %v", cursor, block.Hash, err)
 		}
-		if _, err := e.db.Exec(`INSERT INTO perps.cursors (name, height, hash, updated_at) VALUES ('head', $1, $2, now())`, int64(cursor), header.Hash().Bytes()); err != nil {
+		if _, err := e.db.Exec(`INSERT INTO perps.cursors (name, height, hash, updated_at) VALUES ('head', $1, $2, now())`, int64(cursor), block.Hash.Bytes()); err != nil {
 			t.Fatalf("insert cursor: %v", err)
 		}
-		node := &sizeRefusingNode{upstream: requireEnv(t, testRPCEnv), refuseSpan: source.MaxLogRange}
+		node := &sizeRefusingNode{upstream: e.rpcURL, refuseSpan: source.MaxLogRange}
 		proxy := httptest.NewServer(node)
 		t.Cleanup(proxy.Close)
 		ix := e.newIndexerVia(t, "catch-up-batches", 0, proxy.URL)
@@ -935,7 +932,7 @@ func TestSourceFollowerRecovery(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := store.Open(requireEnv(t, testDatabaseEnv))
+	reopened, err := store.Open(testnode.DatabaseURL(t))
 	if err != nil {
 		t.Fatal(err)
 	}

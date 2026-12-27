@@ -3,74 +3,55 @@ package perpsdata
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"regexp"
+	"os/exec"
 	"strings"
 	"testing"
 )
 
 func TestEndToEndMissingSetupFails(t *testing.T) {
 	inputs := []string{e2eDatabaseEnv, e2eRPCEnv, e2eCometEnv}
-	for _, journey := range []struct {
-		name string
-		run  func(*testing.T)
-	}{
-		{"TestEndToEnd", TestEndToEnd},
-		{"TestEndToEndChainMarkets", TestEndToEndChainMarkets},
-		{"TestEndToEndGraphQLMarkets", TestEndToEndGraphQLMarkets},
-	} {
-		for present := 0; present < (1<<len(inputs))-1; present++ {
-			t.Run(fmt.Sprintf("%s/inputs_%03b", journey.name, present), func(t *testing.T) {
-				for i, name := range inputs {
-					value := ""
-					if present&(1<<i) != 0 {
-						value = "unused-setup-input"
-					}
-					t.Setenv(name, value)
+	for _, journey := range []string{"TestEndToEnd", "TestEndToEndChainMarkets", "TestEndToEndGraphQLMarkets"} {
+		for _, strict := range []string{"0", "1"} {
+			for present := 0; present < (1<<len(inputs))-1; present++ {
+				name := fmt.Sprintf("%s/inputs_%03b", journey, present)
+				if strict == "1" {
+					name = "strict/" + name
 				}
-
-				// An independent Go test runner lets the real journey fail setup
-				// without failing its parent or requiring a subprocess or test double.
-				outputPath := filepath.Join(t.TempDir(), "setup.log")
-				output, err := os.Create(outputPath)
-				if err != nil {
-					t.Fatal(err)
-				}
-				stdout := os.Stdout
-				var runs int
-				var failed, skipped, returned bool
-				passed := func() bool {
-					os.Stdout = output
-					defer func() {
-						os.Stdout = stdout
-						if err := output.Close(); err != nil {
-							t.Errorf("close setup output: %v", err)
+				t.Run(name, func(t *testing.T) {
+					t.Setenv("PERPS_DATA_TEST_REQUIRE_NODE", strict)
+					for i, name := range inputs {
+						value := ""
+						if present&(1<<i) != 0 {
+							value = "unused-setup-input"
 						}
-					}()
-					return testing.RunTests(regexp.MatchString, []testing.InternalTest{{
-						Name: "TestEndToEndSetupProbe",
-						F: func(probe *testing.T) {
-							runs++
-							defer func() {
-								failed, skipped = probe.Failed(), probe.Skipped()
-							}()
-							journey.run(probe)
-							returned = true
-						},
-					}})
-				}()
-				if runs != 1 || passed || !failed || skipped || returned {
-					t.Fatalf("%s with inputs %03b: runs=%d passed=%t failed=%t skipped=%t returned=%t; want one fatal setup failure without a skip", journey.name, present, runs, passed, failed, skipped, returned)
-				}
-				raw, err := os.ReadFile(outputPath)
-				if err != nil {
-					t.Fatal(err)
-				}
-				want := fmt.Sprintf("%s requires %s, %s and %s to all be set", journey.name, inputs[0], inputs[1], inputs[2])
-				if !strings.Contains(string(raw), want) {
-					t.Fatalf("setup diagnostic = %q, want %q before opening any dependency", raw, want)
-				}
-			})
+						t.Setenv(name, value)
+					}
+
+					// A verbose child reports skip diagnostics even when the parent
+					// is quiet. Select only the journey, independent of -run and -skip.
+					cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.v", "-test.run=^"+journey+"$")
+					raw, err := cmd.CombinedOutput()
+					status, code := "SKIP", 0
+					if strict == "1" {
+						status, code = "FAIL", 1
+					}
+					if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != code ||
+						!strings.Contains(string(raw), "--- "+status+": "+journey+" (") {
+						t.Fatalf("expected %s and exit %d, got %v: %s", status, code, err, raw)
+					}
+					want := e2eDatabaseEnv + " is unset: provide a disposable PostgreSQL database."
+					if present&1 != 0 {
+						missing := e2eRPCEnv
+						if present&2 != 0 {
+							missing = e2eCometEnv
+						}
+						want = missing + " is unset: run tools/qualification/localnode/v6120-node.sh --env-out FILE and source FILE."
+					}
+					if !strings.Contains(string(raw), want) {
+						t.Fatalf("setup diagnostic = %q, want %q before opening any dependency", raw, want)
+					}
+				})
+			}
 		}
 	}
 }

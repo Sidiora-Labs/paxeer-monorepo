@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -33,6 +32,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/markets"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const testChainID = 125
@@ -69,11 +69,8 @@ func (r *recorder) rebuild(_ context.Context, _ *sql.Tx, a Affected) error {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{ctx: context.Background(), rpcURL: os.Getenv("PERPS_DATA_TEST_RPC"), cometURL: os.Getenv("PERPS_DATA_TEST_COMET")}
-	dbURL := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if h.rpcURL == "" || h.cometURL == "" || dbURL == "" {
-		t.Fatal("TestFollower requires PERPS_DATA_TEST_RPC, PERPS_DATA_TEST_COMET and PERPS_DATA_TEST_DATABASE_URL")
-	}
+	dbURL := testnode.DatabaseURL(t)
+	h := &harness{ctx: context.Background(), rpcURL: testnode.Endpoint(t, "PERPS_DATA_TEST_RPC"), cometURL: testnode.Endpoint(t, "PERPS_DATA_TEST_COMET")}
 	db, err := store.Open(dbURL)
 	if err != nil {
 		t.Fatalf("open: %v", err)
@@ -111,6 +108,40 @@ func (h *harness) follower(t *testing.T, start uint64, rec *recorder) *Follower 
 		t.Fatalf("follower: %v", err)
 	}
 	return f
+}
+
+func (h *harness) earliest(t *testing.T) uint64 {
+	t.Helper()
+	client, err := ethclient.Dial(h.rpcURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	return testnode.Earliest(t, client)
+}
+
+// A quiet qualification node has venue activity during bootstrap but may
+// have none near the head. Check both windows before reporting missing logs.
+func (h *harness) perpsLogs(t *testing.T, synthetic bool) (uint64, []ethtypes.Log) {
+	t.Helper()
+	head, err := h.rpc.Head(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := h.earliest(t)
+	for _, from := range []uint64{max(first, head-min(head, MaxLogRange-1)), first} {
+		res, err := h.rpc.Logs(h.ctx, FetchOptions{MonitoredAddresses: []string{strings.ToLower(PerpsModule.Hex())}, FromBlock: int64(from), ToBlock: int64(min(head, from+MaxLogRange-1)), Historical: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range res.Logs {
+			if !synthetic || l.TxHash == SyntheticHash("perps-endblock", l.BlockNumber) {
+				return l.BlockNumber, res.Logs
+			}
+		}
+	}
+	t.Fatalf("no matching 0x1015 log in the head or bootstrap windows of %d-%d (perps_endblock required: %t)", first, head, synthetic)
+	return 0, nil
 }
 
 // base is a height 40 blocks below the node head.
@@ -285,7 +316,7 @@ func TestFollower(t *testing.T) {
 
 	t.Run("filters_venue_addresses", func(t *testing.T) {
 		h := newHarness(t)
-		base := h.base(t)
+		base, _ := h.perpsLogs(t, false)
 		rec := &recorder{}
 		f := h.follower(t, base, rec)
 		watched := map[common.Address]bool{}
@@ -460,26 +491,9 @@ func TestFollower(t *testing.T) {
 
 	t.Run("synthetic_receipt_check", func(t *testing.T) {
 		h := newHarness(t)
-		head, err := h.rpc.Head(h.ctx)
-		if err != nil {
-			t.Fatalf("head: %v", err)
-		}
-		res, err := h.rpc.Logs(h.ctx, FetchOptions{MonitoredAddresses: []string{strings.ToLower(PerpsModule.Hex())}, FromBlock: int64(head - MaxLogRange + 1), ToBlock: int64(head), Historical: true})
-		if err != nil {
-			t.Fatalf("logs: %v", err)
-		}
-		var height uint64
-		for _, l := range res.Logs {
-			if l.TxHash == SyntheticHash("perps-endblock", l.BlockNumber) {
-				height = l.BlockNumber
-				break
-			}
-		}
-		if height == 0 {
-			t.Fatalf("no perps_endblock receipt in %d-%d", head-MaxLogRange+1, head)
-		}
+		height, window := h.perpsLogs(t, true)
 		var logs []ethtypes.Log
-		for _, l := range res.Logs {
+		for _, l := range window {
 			if l.BlockNumber == height {
 				logs = append(logs, l)
 			}
@@ -583,13 +597,10 @@ func TestFollower(t *testing.T) {
 		}
 		var created uint64
 		var pointer common.Address
-		for to := head; to > 0 && created == 0; {
-			from := uint64(1)
-			if to > MaxLogRange {
-				from = to - MaxLogRange + 1
-			}
+		for from := h.earliest(t); from <= head && created == 0; {
+			to := min(head, from+MaxLogRange-1)
 			res, err := h.rpc.Logs(h.ctx, FetchOptions{MonitoredAddresses: []string{strings.ToLower(SpotVault.Hex())}, FromBlock: int64(from), ToBlock: int64(to), Historical: true})
-			to = from - 1
+			from = to + 1
 			if err != nil {
 				t.Fatalf("logs: %v", err)
 			}

@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,13 +23,13 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/httpx"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/migrations"
 )
 
 const (
-	testDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
-	testRPCEnv      = "PERPS_DATA_TEST_RPC"
-	seedFile        = "0005_markets_seed.sql"
+	testRPCEnv = "PERPS_DATA_TEST_RPC"
+	seedFile   = "0005_markets_seed.sql"
 )
 
 type row struct {
@@ -50,10 +49,7 @@ type row struct {
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	url := os.Getenv(testDatabaseEnv)
-	if url == "" {
-		t.Fatalf("%s requires %s", t.Name(), testDatabaseEnv)
-	}
+	url := testnode.DatabaseURL(t)
 	db, err := store.Open(url)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -71,10 +67,7 @@ func testDB(t *testing.T) *sql.DB {
 
 func testClient(t *testing.T) *ethclient.Client {
 	t.Helper()
-	url := os.Getenv(testRPCEnv)
-	if url == "" {
-		t.Fatalf("%s requires %s", t.Name(), testRPCEnv)
-	}
+	url := testnode.Endpoint(t, testRPCEnv)
 	client, err := ethclient.Dial(url)
 	if err != nil {
 		t.Fatalf("dial %s: %v", testRPCEnv, err)

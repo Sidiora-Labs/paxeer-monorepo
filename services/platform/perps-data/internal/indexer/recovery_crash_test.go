@@ -59,14 +59,14 @@ func newCrashPostgres(t *testing.T) *crashPostgres {
 	t.Helper()
 	bins, _ := filepath.Glob("/usr/lib/postgresql/*/bin/initdb")
 	if len(bins) == 0 {
-		t.Skip("private PostgreSQL binaries absent")
+		t.Fatal("private PostgreSQL binaries absent")
 	}
 	dir := t.TempDir()
 	p := &crashPostgres{data: filepath.Join(dir, "data"), log: filepath.Join(dir, "postgres.log"), bin: filepath.Dir(bins[len(bins)-1])}
 	if os.Geteuid() == 0 {
 		a, err := user.Lookup("postgres")
 		if err != nil {
-			t.Skip("postgres service account absent")
+			t.Fatal("postgres service account absent")
 		}
 		uid, _ := strconv.ParseUint(a.Uid, 10, 32)
 		gid, _ := strconv.ParseUint(a.Gid, 10, 32)
