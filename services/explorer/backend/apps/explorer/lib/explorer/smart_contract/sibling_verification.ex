@@ -167,7 +167,7 @@ defmodule Explorer.SmartContract.SiblingVerification do
     end
   rescue
     error ->
-      Logger.warning("Sibling verification for #{key.address_hash} deferred: #{inspect(error.__struct__)}")
+      Logger.warning("Sibling verification deferred: #{inspect(error.__struct__)}")
       :retry
   end
 

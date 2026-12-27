@@ -92,15 +92,8 @@ defmodule BlockScoutWeb.API.RPC.RPCTranslator do
         |> Controller.render(:error, error: "Unknown module")
         |> halt()
 
-      {:error, error} ->
-        APILogger.error(fn ->
-          redacted_query_string = redact_apikey(conn.query_string)
-
-          [
-            "Error while calling RPC action #{action} in module #{module} with query string #{redacted_query_string}",
-            inspect(error, limit: :infinity, printable_limit: :infinity)
-          ]
-        end)
+      {:error, _} ->
+        APILogger.error("Error while calling RPC action")
 
         conn
         |> put_status(500)

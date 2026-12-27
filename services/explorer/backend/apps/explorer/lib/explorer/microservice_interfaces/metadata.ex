@@ -109,13 +109,8 @@ defmodule Explorer.MicroserviceInterfaces.Metadata do
       {:ok, %{body: body, status_code: 200}} ->
         body |> Jason.decode() |> parsing_function.()
 
-      {_, error} ->
-        Logger.error(fn ->
-          [
-            "Error while sending request to Metadata microservice url: #{url}, params: #{inspect(params)}: ",
-            inspect(error)
-          ]
-        end)
+      {_, _} ->
+        Logger.error("Failed to request metadata")
 
         {:error, @request_error_msg}
     end
@@ -126,28 +121,16 @@ defmodule Explorer.MicroserviceInterfaces.Metadata do
       {:ok, %{body: body, status_code: 200}} ->
         {200, body |> Jason.decode() |> parsing_function.()}
 
-      {_, %{body: body, status_code: status_code} = error} ->
-        old_truncate = Application.get_env(:logger, :truncate)
-        Logger.configure(truncate: :infinity)
-
-        Logger.error(fn ->
-          [
-            "Error while sending request to Metadata microservice url: #{url}: ",
-            inspect(error, limit: :infinity, printable_limit: :infinity)
-          ]
-        end)
-
-        Logger.configure(truncate: old_truncate)
+      {_, %{body: body, status_code: status_code}} ->
+        Logger.error("Failed to request metadata")
 
         case Jason.decode(body) do
           {:ok, response_json} -> {status_code, response_json}
           {:error, _} -> {status_code, %{error: @request_error_msg}}
         end
 
-      {:error, reason} ->
-        Logger.error(fn ->
-          ["Error while sending request to Metadata microservice url: #{url}: ", inspect(reason)]
-        end)
+      {:error, _} ->
+        Logger.error("Failed to request metadata")
 
         {500, %{error: @request_error_msg}}
     end

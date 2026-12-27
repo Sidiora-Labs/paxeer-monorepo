@@ -324,10 +324,10 @@ defmodule Explorer.SmartContract.Solidity.Publisher do
 
     case ok_or_error do
       {:ok, _} ->
-        Logger.info("Solidity smart-contract #{address_hash} successfully published")
+        Logger.info("Solidity smart-contract successfully published")
 
-      {:error, error} ->
-        Logger.error("Solidity smart-contract #{address_hash} failed to publish: #{inspect(error)}")
+      {:error, _} ->
+        Logger.error("Solidity smart-contract failed to publish")
     end
 
     ok_or_error
@@ -348,7 +348,7 @@ defmodule Explorer.SmartContract.Solidity.Publisher do
         verification_with_files?
       )
 
-    Logger.error("Solidity smart-contract verification #{address_hash} failed because of the error #{inspect(error)}")
+    Logger.error("Solidity smart-contract verification failed")
 
     %{changeset | action: :insert}
   end

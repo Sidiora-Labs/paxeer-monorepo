@@ -83,9 +83,17 @@ defmodule Explorer.ThirdPartyIntegrations.UniversalProxy do
   @spec api_request(map()) ::
           {any(), integer()} | {:ok, pid()} | :ignore | {:error, {:already_started, pid()} | (reason :: term())}
   def api_request(proxy_params) do
-    proxy_params
-    |> parse_proxy_params()
-    |> api_request_inner()
+    if configured?() do
+      proxy_params
+      |> parse_proxy_params()
+      |> api_request_inner()
+    else
+      {nil, 200}
+    end
+  end
+
+  defp configured? do
+    Enum.any?([config_json(), config_url()], &(is_binary(&1) and String.trim(&1) != ""))
   end
 
   defp api_request_inner(%{config_error: error}) when is_binary(error), do: {"Invalid config: #{error}", 422}
@@ -103,8 +111,8 @@ defmodule Explorer.ThirdPartyIntegrations.UniversalProxy do
            HttpClient.request(method, url, headers, body, recv_timeout: @recv_timeout) do
       {Helper.decode_json(body), status}
     else
-      err ->
-        Logger.error(fn -> ["#{@unexpected_error}: ", inspect(err)] end)
+      _ ->
+        Logger.error(@unexpected_error)
         {@unexpected_error, 500}
     end
   end
@@ -366,17 +374,17 @@ defmodule Explorer.ThirdPartyIntegrations.UniversalProxy do
   end
 
   defp config do
-    case config_json() do
-      config_string when is_binary(config_string) ->
-        safe_parse_config_string(config_string)
+    cond do
+      not configured?() ->
+        %{}
 
-      _ ->
+      is_binary(config_json()) and String.trim(config_json()) != "" ->
+        safe_parse_config_string(config_json())
+
+      true ->
         case :persistent_term.get(@cache_name, nil) do
-          config_string when not is_nil(config_string) ->
-            safe_parse_config_string(config_string)
-
-          nil ->
-            fetch_config_from_url()
+          nil -> fetch_config_from_url()
+          cached -> safe_parse_config_string(cached)
         end
     end
   end
@@ -518,32 +526,15 @@ defmodule Explorer.ThirdPartyIntegrations.UniversalProxy do
   """
   @spec websocket_proxies() :: [{String.t(), String.t()}]
   def websocket_proxies do
-    if Mix.env() == :test do
-      []
-    else
-      config =
-        case config() do
-          {:error, _} -> %{}
-          valid_config -> valid_config
-        end
+    case config() do
+      %{"platforms" => platforms} = config ->
+        for platform_id <- Map.keys(platforms),
+            %{url: url} = parse_proxy_params(config, %{"platform_id" => platform_id}),
+            valid_websocket_url?(url),
+            do: {platform_id, url}
 
-      if is_nil(config["platforms"]) do
+      _ ->
         []
-      else
-        config["platforms"]
-        |> Map.keys()
-        |> Enum.reduce([], fn platform_id, acc ->
-          proxy_params = parse_proxy_params(%{"platform_id" => platform_id})
-
-          # credo:disable-for-next-line Credo.Check.Refactor.Nesting
-          if valid_websocket_url?(proxy_params.url) do
-            [{platform_id, proxy_params.url} | acc]
-          else
-            acc
-          end
-        end)
-        |> Enum.reverse()
-      end
     end
   end
 

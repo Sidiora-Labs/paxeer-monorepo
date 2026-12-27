@@ -34,6 +34,9 @@ defmodule BlockScoutWeb.Application do
     def start(_type, _args) do
       opts = [strategy: :one_for_one, name: BlockScoutWeb.Supervisor, max_restarts: 1_000]
 
+      Logger.add_translator({BlockScoutWeb.Plug.Logger, :translate})
+      :logger.add_primary_filter(:unmatched_topic, {&BlockScoutWeb.Plug.Logger.filter_topic/2, nil})
+      :telemetry.attach(__MODULE__, [:phoenix, :channel_joined], &BlockScoutWeb.Plug.Logger.channel_joined/4, nil)
       RateLimitConfigHelper.store_rate_limit_config()
 
       if Application.get_env(:nft_media_handler, :standalone_media_worker?) do

@@ -45,7 +45,7 @@ defmodule BlockScoutWeb.API.V2.TransactionController do
 
   require Logger
 
-  alias BlockScoutWeb.API.V2.RestrictedAccessHelper
+  alias BlockScoutWeb.API.V2.{RestrictedAccessHelper, StoredTrace}
   alias BlockScoutWeb.AccessHelper
   alias BlockScoutWeb.API.V2.{BlobView, Ethereum.DepositController, Ethereum.DepositView}
   alias BlockScoutWeb.API.V2.PaxeerX.{FeedView, PriceUpdateList}
@@ -58,14 +58,14 @@ defmodule BlockScoutWeb.API.V2.TransactionController do
   alias Explorer.Chain.Beacon.Deposit, as: BeaconDeposit
   alias Explorer.Chain.Beacon.Reader, as: BeaconReader
   alias Explorer.Chain.Cache.Counters.{NewPendingTransactionsCount, Transactions24hCount, TransactionsCount}
-  alias Explorer.Chain.{Hash, Transaction}
+  alias Explorer.Chain.{Hash, InternalTransaction, Transaction}
+  alias Explorer.Chain.Block
   alias Explorer.Chain.Optimism.TransactionBatch, as: OptimismTransactionBatch
   alias Explorer.Chain.PaxeerX.{PriceFeed, PriceUpdate}
   alias Explorer.Chain.PolygonZkevm.Reader, as: PolygonZkevmReader
   alias Explorer.Chain.Scroll.Reader, as: ScrollReader
   alias Explorer.Chain.Token.Instance
   alias Explorer.Chain.ZkSync.Reader, as: ZkSyncReader
-  alias Indexer.Fetcher.OnDemand.FirstTrace, as: FirstTraceOnDemand
   alias Indexer.Fetcher.OnDemand.NeonSolanaTransactions, as: NeonSolanaTransactions
 
   action_fallback(BlockScoutWeb.API.V2.FallbackController)
@@ -461,7 +461,7 @@ defmodule BlockScoutWeb.API.V2.TransactionController do
           |> json(linked_transactions)
 
         {:error, reason} ->
-          Logger.error("Fetching external linked transactions failed: #{inspect(reason)}")
+          Logger.error("Fetching external linked transactions failed")
 
           conn
           |> put_status(500)
@@ -681,6 +681,9 @@ defmodule BlockScoutWeb.API.V2.TransactionController do
     end
   end
 
+  # The same indexing response is permanent outside this brief window near the chain tip.
+  @trace_indexing_window 100
+
   operation :raw_trace,
     summary: "Get step-by-step execution trace for a specific transaction",
     description:
@@ -694,6 +697,13 @@ defmodule BlockScoutWeb.API.V2.TransactionController do
            type: :string,
            enum: ["Error while raw trace fetching"]
          }},
+      service_unavailable:
+        {"Trace is not ready yet", "application/json",
+         %OpenApiSpex.Schema{
+           type: :object,
+           properties: %{message: %OpenApiSpex.Schema{type: :string}},
+           required: [:message]
+         }},
       ok: {"Raw execution trace for the specified transaction.", "application/json", Schemas.Transaction.RawTrace},
       not_found: NotFoundResponse.response(),
       unprocessable_entity: JsonErrorResponse.response()
@@ -706,25 +716,67 @@ defmodule BlockScoutWeb.API.V2.TransactionController do
   def raw_trace(conn, %{transaction_hash_param: transaction_hash_string} = params) do
     with {:ok, transaction, _transaction_hash} <- validate_transaction(transaction_hash_string, params) do
       if is_nil(transaction.block_number) do
-        conn
-        |> put_status(200)
-        |> render(:raw_trace, %{internal_transactions: []})
+        render(conn, :raw_trace, raw_traces: [])
       else
-        FirstTraceOnDemand.maybe_trigger_fetch(transaction, @api_true)
-
-        case Chain.fetch_transaction_raw_traces(transaction) do
-          {:ok, raw_traces} ->
-            conn
-            |> put_status(200)
-            |> render(:raw_trace, %{raw_traces: raw_traces})
-
-          {:error, error} ->
-            Logger.error("Raw trace fetching failed: #{inspect(error)}")
-            {500, "Error while raw trace fetching"}
-        end
+        fetch_raw_trace(conn, transaction)
       end
     end
   end
+
+  defp fetch_raw_trace(conn, transaction) do
+    case Chain.fetch_transaction_raw_traces(transaction) do
+      {:ok, traces} ->
+        render(conn, :raw_trace, raw_traces: traces)
+
+      {:error, reason} ->
+        case trace_error(reason) do
+          kind when kind in [:pruned, :indexing] ->
+            stored_trace(conn, transaction, kind)
+
+          :other ->
+            Logger.error("Raw trace fetching failed: " <> EthereumJSONRPC.trace_error_summary(reason))
+            {500, "Error while raw trace fetching"}
+        end
+
+      :ignore ->
+        Logger.error("Raw trace fetching is unsupported")
+        {500, "Error while raw trace fetching"}
+    end
+  end
+
+  defp stored_trace(conn, transaction, kind) do
+    frames = InternalTransaction.stored_trace(transaction.hash, @api_true)
+
+    case StoredTrace.call_tree(frames) do
+      {:ok, tree} ->
+        render(conn, :raw_trace, raw_traces: tree)
+
+      :incomplete ->
+        if kind == :indexing and
+             Block.fetch_max_block_number(@api_true) - transaction.block_number <= @trace_indexing_window do
+          conn
+          |> put_status(:service_unavailable)
+          |> put_resp_header("retry-after", "2")
+          |> json(%{message: "Trace is not ready yet"})
+        else
+          conn |> put_status(:not_found) |> json(%{message: "Trace is no longer available"})
+        end
+    end
+  end
+
+  defp trace_error([reason]), do: trace_error(reason)
+  defp trace_error(%{message: message}), do: trace_error(message)
+  defp trace_error(%{"message" => message}), do: trace_error(message)
+
+  defp trace_error(message) when is_binary(message) do
+    cond do
+      message =~ ~r/requested height \d+ has been pruned/i -> :pruned
+      message =~ ~r/transaction indexing is in progress/i -> :indexing
+      true -> :other
+    end
+  end
+
+  defp trace_error(_), do: :other
 
   operation :token_transfers,
     summary: "List token transfers within a specific transaction",

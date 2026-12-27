@@ -1254,15 +1254,10 @@ config :explorer, Explorer.Utility.RateLimiter,
       else: Explorer.Utility.Hammer.ETS
     )
 
-universal_proxy_config_url =
-  ConfigHelper.parse_url_env_var(
-    "UNIVERSAL_PROXY_CONFIG_URL",
-    "https://raw.githubusercontent.com/blockscout/backend-configs/refs/heads/main/universal-proxy-config.json"
-  )
-
+universal_proxy_config_url = ConfigHelper.parse_url_env_var("UNIVERSAL_PROXY_CONFIG_URL")
 universal_proxy_config = System.get_env("UNIVERSAL_PROXY_CONFIG")
 
-if System.get_env("UNIVERSAL_PROXY_CONFIG_URL") && universal_proxy_config do
+if universal_proxy_config_url && universal_proxy_config do
   raise "UNIVERSAL_PROXY_CONFIG_URL and UNIVERSAL_PROXY_CONFIG are both set; choose only one"
 end
 

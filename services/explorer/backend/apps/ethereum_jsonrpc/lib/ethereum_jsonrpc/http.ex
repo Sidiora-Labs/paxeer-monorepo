@@ -118,20 +118,7 @@ defmodule EthereumJSONRPC.HTTP do
     case length(batch) do
       # it can't be made any smaller
       1 ->
-        old_truncate = Application.get_env(:logger, :truncate)
-        Logger.configure(truncate: :infinity)
-
-        Logger.error(fn ->
-          [
-            "413 Request Entity Too Large returned from single request batch. Cannot shrink batch further. ",
-            "The actual batched request was ",
-            "#{inspect(batch)}. ",
-            "The actual response of the method was ",
-            "#{inspect(response)}."
-          ]
-        end)
-
-        Logger.configure(truncate: old_truncate)
+        Logger.error("Single JSON-RPC request failed and cannot be split further")
 
         {:error, response}
 
@@ -150,26 +137,17 @@ defmodule EthereumJSONRPC.HTTP do
     response_body = Keyword.fetch!(response, :body)
 
     with {:error, _} <- Jason.decode(response_body) do
+      request_url = named_arguments |> Keyword.fetch!(:request) |> Keyword.fetch!(:url)
+
       case Keyword.fetch!(response, :status_code) do
         # CloudFlare protected server return HTML errors for 502, so the JSON decode will fail
         502 ->
-          request_url =
-            named_arguments
-            |> Keyword.fetch!(:request)
-            |> Keyword.fetch!(:url)
-
           {:error, {:bad_gateway, request_url}}
 
-        _ ->
-          named_arguments
-          |> DecodeError.exception()
-          |> DecodeError.message()
-          |> Logger.error()
-
-          request_url =
-            named_arguments
-            |> Keyword.fetch!(:request)
-            |> Keyword.fetch!(:url)
+        status ->
+          Logger.error(
+            "Failed to decode Ethereum JSONRPC response (status code: #{status}, url: #{DecodeError.redact_url(request_url)})"
+          )
 
           {:error, {:bad_response, request_url}}
       end

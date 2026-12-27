@@ -243,8 +243,8 @@ defmodule Indexer.Fetcher.OnDemand.TokenBalance do
 
           [params | acc]
 
-        {{:error, error}, request}, acc ->
-          Logger.error("Error while fetching token balances: #{inspect(error)}, request: #{inspect(request)}")
+        {{:error, _}, _}, acc ->
+          Logger.error("Error while fetching token balances")
           acc
       end)
 
@@ -334,21 +334,8 @@ defmodule Indexer.Fetcher.OnDemand.TokenBalance do
     |> Map.put(:value_fetched_at, DateTime.utc_now())
   end
 
-  defp prepare_updated_balance({{:error, error}, ctb}, block_number) do
-    error_message =
-      if ctb.token_id do
-        "Error on updating current token #{to_string(ctb.token_contract_address_hash)} balance for address #{to_string(ctb.address_hash)} and token id #{to_string(ctb.token_id)} at block number #{block_number}: "
-      else
-        "Error on updating current token #{to_string(ctb.token_contract_address_hash)} balance for address #{to_string(ctb.address_hash)} at block number #{block_number}: "
-      end
-
-    Logger.warning(fn ->
-      [
-        error_message,
-        inspect(error)
-      ]
-    end)
-
+  defp prepare_updated_balance({{:error, _}, _}, _) do
+    Logger.warning("Error updating current token balance")
     nil
   end
 

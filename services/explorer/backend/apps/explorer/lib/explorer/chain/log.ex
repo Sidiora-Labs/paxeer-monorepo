@@ -271,7 +271,7 @@ defmodule Explorer.Chain.Log do
 
   @spec find_and_decode([map()], __MODULE__.t(), Hash.t()) ::
           {:error, any} | {:ok, ABI.FunctionSelector.t(), any}
-  def find_and_decode(abi, log, transaction_hash) do
+  def find_and_decode(abi, log, _transaction_hash) do
     # For events, the method_id (signature) is 32 bytes, whereas for methods and
     # errors it is 4 bytes. To avoid complications with different sizes, we
     # always take only the first 4 bytes of the hash.
@@ -289,14 +289,8 @@ defmodule Explorer.Chain.Log do
       {:ok, alter_inputs_names(selector), alter_mapping_names(mapping)}
     end
   rescue
-    e ->
-      Logger.warning(fn ->
-        [
-          "Could not decode input data for log from transaction hash: ",
-          Hash.to_iodata(transaction_hash),
-          Exception.format(:error, e, __STACKTRACE__)
-        ]
-      end)
+    _ ->
+      Logger.warning("Could not decode input data for log")
 
       {:error, :could_not_decode}
   end

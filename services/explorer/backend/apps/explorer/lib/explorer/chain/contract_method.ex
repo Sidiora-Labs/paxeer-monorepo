@@ -9,7 +9,7 @@ defmodule Explorer.Chain.ContractMethod do
   use Explorer.Schema
 
   alias Explorer.{Chain, Repo}
-  alias Explorer.Chain.{Data, Hash, MethodIdentifier, SmartContract}
+  alias Explorer.Chain.{Data, MethodIdentifier, SmartContract}
 
   typed_schema "contract_methods" do
     field(:identifier, MethodIdentifier)
@@ -19,7 +19,7 @@ defmodule Explorer.Chain.ContractMethod do
     timestamps()
   end
 
-  def upsert_from_abi(abi, address_hash) do
+  def upsert_from_abi(abi, _address_hash) do
     {successes, errors} =
       abi
       |> Enum.reject(fn selector ->
@@ -36,9 +36,7 @@ defmodule Explorer.Chain.ContractMethod do
       end)
 
     if !Enum.empty?(errors) do
-      Logger.error(fn ->
-        ["Error parsing some abi elements at ", Hash.to_iodata(address_hash), ": ", Enum.intersperse(errors, "\n")]
-      end)
+      Logger.error("Failed to parse #{length(errors)} ABI elements")
     end
 
     # Enforce ContractMethod ShareLocks order (see docs: sharelocks.md)

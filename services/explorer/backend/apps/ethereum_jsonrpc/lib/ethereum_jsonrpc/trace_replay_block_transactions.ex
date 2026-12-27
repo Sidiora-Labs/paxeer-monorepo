@@ -2,7 +2,6 @@ defmodule EthereumJSONRPC.TraceReplayBlockTransactions do
   @moduledoc """
   Methods for processing the data from `trace_replayTransaction` and `trace_replayBlockTransactions` JSON RPC methods
   """
-  require Logger
   import EthereumJSONRPC, only: [id_to_params: 1, integer_to_quantity: 1, json_rpc: 2, request: 1]
 
   def fetch_first_trace(transactions_params, json_rpc_named_arguments, traces_module)
@@ -33,7 +32,6 @@ defmodule EthereumJSONRPC.TraceReplayBlockTransactions do
              ]}
 
           {:error, error} ->
-            Logger.error(inspect(error))
             {:error, error}
         end
 
@@ -41,8 +39,10 @@ defmodule EthereumJSONRPC.TraceReplayBlockTransactions do
         {:error, :econnrefused}
 
       {:error, [error]} ->
-        Logger.error(inspect(error))
         {:error, error}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -71,7 +71,6 @@ defmodule EthereumJSONRPC.TraceReplayBlockTransactions do
         {:ok, Map.get(response, "trace", [])}
 
       {:error, error} ->
-        Logger.error(inspect(error))
         {:error, error}
     end
   end

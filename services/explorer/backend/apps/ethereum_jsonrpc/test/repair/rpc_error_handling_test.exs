@@ -76,22 +76,25 @@ defmodule EthereumJSONRPC.RPCErrorHandlingTest do
       gzip_enabled?: false
     )
 
-    args = http_endpoint("upstream logger-secret logger-api-secret " <> String.duplicate("x", 30_000), 503)
+    args = http_endpoint("upstream logger-body-secret " <> String.duplicate("x", 30_000), 503)
     options = args[:transport_options]
     url = hd(options[:urls]) <> "/logger-path-secret?key=logger-query-secret#logger-fragment-secret"
     args = Keyword.put(args, :transport_options, Keyword.put(options, :urls, [url]))
 
     log =
       capture_log(fn ->
-        assert {:error, {:bad_response, ^url}} = EthereumJSONRPC.json_rpc(request(), args)
+        request = %{request() | params: ["logger-lookup-secret"]}
+        assert {:error, {:bad_response, ^url}} = EthereumJSONRPC.json_rpc(request, args)
       end)
 
     assert log =~ "Failed to decode Ethereum JSONRPC response"
     assert log =~ "status code: 503"
-    assert log =~ "upstream"
+    assert log =~ hd(options[:urls]) <> "/[redacted]"
+    refute log =~ "upstream"
     assert byte_size(log) < 6_000
 
-    for secret <- ~w(logger-secret logger-api-secret logger-path-secret logger-query-secret logger-fragment-secret) do
+    for secret <-
+          ~w(logger-secret logger-api-secret logger-path-secret logger-query-secret logger-fragment-secret logger-body-secret logger-lookup-secret) do
       refute log =~ secret
     end
   end

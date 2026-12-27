@@ -9,10 +9,14 @@ defmodule Explorer.ThirdPartyIntegrations.UniversalProxyTest do
   setup :verify_on_exit!
 
   setup do
+    original = Application.get_env(:explorer, UniversalProxy, [])
+    Application.put_env(:explorer, UniversalProxy, config_url: "https://example.invalid/config")
     :persistent_term.erase(:universal_proxy_config)
     System.put_env("UNIVERSAL_PROXY_TEST_PLATFORM_API_KEY", "test_api_key")
 
     on_exit(fn ->
+      Application.put_env(:explorer, UniversalProxy, original)
+      :persistent_term.erase(:universal_proxy_config)
       System.put_env("UNIVERSAL_PROXY_TEST_PLATFORM_API_KEY", "")
     end)
 
@@ -602,10 +606,6 @@ defmodule Explorer.ThirdPartyIntegrations.UniversalProxyTest do
         config_json: Jason.encode!(inline_config),
         config_url: nil
       )
-
-      on_exit(fn ->
-        Application.delete_env(:explorer, Explorer.ThirdPartyIntegrations.UniversalProxy)
-      end)
 
       proxy_params = UniversalProxy.parse_proxy_params(%{"platform_id" => "test_platform"})
 

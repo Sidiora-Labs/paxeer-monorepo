@@ -551,7 +551,6 @@ defmodule EthereumJSONRPC.Filecoin do
   ]
   """
 
-  require Logger
 
   import EthereumJSONRPC, only: [id_to_params: 1, integer_to_quantity: 1, json_rpc: 2, request: 1]
 
@@ -611,7 +610,6 @@ defmodule EthereumJSONRPC.Filecoin do
         {:ok, Enum.filter(response, &(&1["transactionHash"] == transaction_hash_string))}
 
       {:error, error} ->
-        Logger.error(inspect(error))
         {:error, error}
     end
   end

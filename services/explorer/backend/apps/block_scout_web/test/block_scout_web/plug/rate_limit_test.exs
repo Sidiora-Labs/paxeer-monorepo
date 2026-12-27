@@ -1,6 +1,8 @@
 defmodule BlockScoutWeb.Plug.RateLimitTest do
   use BlockScoutWeb.ConnCase, async: false
 
+  setup_all {BlockScoutWeb.RateLimitClock, :freeze}
+
   setup do
     # Store original config
     original_config = :persistent_term.get(:rate_limit_config)
