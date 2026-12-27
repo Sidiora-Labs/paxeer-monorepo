@@ -50,9 +50,10 @@ func (profileStorageDriver) Open(string) (driver.Conn, error) {
 }
 
 type profileStorageConn struct {
-	memory *profileStorageMemory
-	tx     bool
-	undo   []func()
+	memory     *profileStorageMemory
+	tx         bool
+	seqscanOff bool
+	undo       []func()
 }
 
 func (c *profileStorageConn) Prepare(string) (driver.Stmt, error) {
@@ -68,6 +69,7 @@ func (c *profileStorageConn) BeginTx(ctx context.Context, _ driver.TxOptions) (d
 	}
 	c.memory.mu.Lock()
 	c.tx = true
+	c.seqscanOff = false
 	return c, nil
 }
 func (c *profileStorageConn) Commit() error {
@@ -294,6 +296,11 @@ func (c *profileStorageConn) ExecContext(ctx context.Context, query string, name
 		if !c.tx {
 			return nil, errors.New("advisory lock requires transaction")
 		}
+	case q == "SET LOCAL enable_seqscan = off", q == "SET LOCAL enable_seqscan = on":
+		if !c.tx {
+			return nil, errors.New("local planner setting requires transaction")
+		}
+		c.seqscanOff = strings.HasSuffix(q, "off")
 	case strings.HasPrefix(q, "UPDATE perps.delivery_outbox SET state='pending'"):
 		for key, r := range c.memory.outboxPending {
 			if r["state"] == "quarantined" && r["failure_class"] == "transient" && !r["available_at"].(time.Time).After(time.Now()) {
@@ -460,6 +467,18 @@ func (c *profileStorageConn) QueryContext(ctx context.Context, query string, nam
 	q := profileStorageSQL(query)
 	a := profileStorageArgs(named)
 	switch {
+	case q == "SHOW enable_seqscan":
+		setting := "on"
+		if c.tx && c.seqscanOff {
+			setting = "off"
+		}
+		return profileStorageResult(1, []driver.Value{setting}), nil
+	case q == "SELECT remaining_size_usd, order_type, limit_price FROM perps.orders WHERE order_id = $1 FOR UPDATE":
+		r := c.memory.tables["orders"][profileStorageString(a[0])]
+		if r == nil {
+			return profileStorageResult(3), nil
+		}
+		return profileStorageResult(3, []driver.Value{r["remaining_size_usd"], r["order_type"], r["limit_price"]}), nil
 	case strings.HasPrefix(q, "WITH f0 AS (INSERT INTO"):
 		out := profileStorageResult(4)
 		matches := profileStorageFactCTE.FindAllStringSubmatch(q, -1)
@@ -498,7 +517,7 @@ func (c *profileStorageConn) QueryContext(ctx context.Context, query string, nam
 			}
 		}
 		return out, nil
-	case strings.HasPrefix(q, "WITH barrier AS ("):
+	case strings.HasPrefix(q, "WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS at), candidates AS MATERIALIZED (") && strings.Contains(q, "barrier AS ("):
 		out := profileStorageResult(7)
 		now := time.Now()
 		for _, r := range c.outbox() {
@@ -521,7 +540,7 @@ func (c *profileStorageConn) QueryContext(ctx context.Context, query string, nam
 			out.values = append(out.values, []driver.Value{v["event_id"], v["subject"], v["envelope"], v["perps_seq"], v["fence"], v["attempts"], false})
 		}
 		return out, nil
-	case strings.HasPrefix(q, "UPDATE perps.delivery_outbox o SET state=CASE WHEN"):
+	case strings.HasPrefix(q, "WITH valid AS MATERIALIZED ( SELECT o.event_id,o.perps_seq,o.failure_class,") && strings.Contains(q, "FROM valid WHERE NOT exhausted"):
 		ids, err := profileStorageArray(a[0])
 		if err != nil {
 			return nil, err
@@ -599,12 +618,6 @@ func (c *profileStorageConn) QueryContext(ctx context.Context, query string, nam
 			return profileStorageResult(1), nil
 		}
 		return profileStorageResult(1, []driver.Value{r["height"]}), nil
-	case strings.HasPrefix(q, "SELECT remaining_size_usd FROM perps.orders"):
-		r := c.memory.tables["orders"][profileStorageString(a[0])]
-		if r == nil {
-			return profileStorageResult(1), nil
-		}
-		return profileStorageResult(1, []driver.Value{r["remaining_size_usd"]}), nil
 	case strings.HasPrefix(q, "SELECT order_id::text, is_long,"):
 		out := profileStorageResult(4)
 		for _, r := range c.memory.tables["orders"] {
@@ -622,7 +635,7 @@ func (c *profileStorageConn) QueryContext(ctx context.Context, query string, nam
 			}
 		}
 		return out, nil
-	case strings.HasPrefix(q, "WITH windows (window, since)"):
+	case strings.HasPrefix(q, "WITH previous AS ( SELECT time FROM perps.blocks ORDER BY number DESC OFFSET 1 LIMIT 1 ), windows (window, span)"):
 		if len(c.memory.tables["leaderboard"]) != 0 {
 			return nil, errors.New("fixture only supports empty account leaderboard")
 		}
@@ -691,20 +704,33 @@ func (c *profileStorageConn) QueryContext(ctx context.Context, query string, nam
 		}
 		return out, nil
 	case strings.HasPrefix(q, "SELECT block, tx_index, log_index, sub, kind, order_id::text,"):
-		out := profileStorageResult(14)
+		out := profileStorageResult(15)
 		for _, table := range []string{"order_events", "fills"} {
 			for _, r := range c.memory.tables[table] {
 				if profileStorageInt(r["block"]) != profileStorageInt(a[0]) || profileStorageInt(r["tx_index"]) != profileStorageInt(a[1]) || profileStorageInt(r["log_index"]) != profileStorageInt(a[2]) {
 					continue
 				}
-				v := []driver.Value{r["block"], r["tx_index"], r["log_index"], r["sub"], r["kind"], "0", r["market_id"], nil, nil, nil, nil, nil, nil, nil}
+				v := []driver.Value{r["block"], r["tx_index"], r["log_index"], r["sub"], r["kind"], "0", r["market_id"], r["order_type"], nil, nil, nil, nil, nil, nil, nil}
 				if table == "fills" {
-					v[7] = r["taker_is_long"]
-					v[10], v[11], v[12], v[13] = r["maker_order_id"], r["taker_order_id"], r["price"], r["size_usd"]
+					v[8] = r["taker_is_long"]
+					v[11], v[12], v[13], v[14] = r["maker_order_id"], r["taker_order_id"], r["price"], r["size_usd"]
 				} else {
-					v[5], v[7], v[8], v[9] = r["order_id"], r["is_long"], r["size_usd"], r["limit_price"]
+					v[5], v[8], v[9], v[10] = r["order_id"], r["is_long"], r["size_usd"], r["limit_price"]
 				}
 				out.values = append(out.values, v)
+			}
+		}
+		return out, nil
+	case strings.HasPrefix(q, "WITH mark_bound AS MATERIALIZED ("):
+		// The profile only writes fills, so neither price source has a baseline.
+		if len(c.memory.tables["mark_prices"]) != 0 || len(c.memory.tables["index_prices"]) != 0 {
+			return nil, errors.New("fixture does not support price history")
+		}
+		out := profileStorageResult(4)
+		for _, m := range markets.Seed {
+			id := strconv.FormatUint(m.ID, 10)
+			if len(a) == 2 || a[2] == id {
+				out.values = append(out.values, []driver.Value{id, nil, nil, false})
 			}
 		}
 		return out, nil
@@ -717,7 +743,7 @@ func (c *profileStorageConn) QueryContext(ctx context.Context, query string, nam
 
 func (c *profileStorageConn) marketRecords(q string, a []driver.Value) driver.Rows {
 	rest := strings.Contains(q, "COALESCE(s.volume_24h, 0)")
-	n := 12
+	n := 13
 	if rest {
 		n = 20
 	}
@@ -734,8 +760,9 @@ func (c *profileStorageConn) marketRecords(q string, a []driver.Value) driver.Ro
 		s := c.memory.tables["market_stats_rolling"][id]
 		vol24, vol7, vol30 := "0", "0", "0"
 		trades := int64(0)
-		var updated, change driver.Value
+		var updated, change, lastPrice driver.Value
 		if s != nil {
+			lastPrice = profileStorageDecimal(s["last_price"], profileStorageString(a[0]))
 			vol24 = profileStorageDecimal(s["volume_24h"], profileStorageString(a[0]))
 			vol7 = profileStorageDecimal(s["volume_7d"], profileStorageString(a[0]))
 			vol30 = profileStorageDecimal(s["volume_30d"], profileStorageString(a[0]))
@@ -763,7 +790,7 @@ func (c *profileStorageConn) marketRecords(q string, a []driver.Value) driver.Ro
 		if rest {
 			out.values = append(out.values, []driver.Value{id, r["symbol"], r["name"], change, vol24, vol7, vol30, trades, "0", "0", nil, nil, nil, nil, nil, nil, profileStorageDecimal(volume, profileStorageString(a[0])), contracts.FloatString(18), "0", "0"})
 		} else {
-			out.values = append(out.values, []driver.Value{id, r["symbol"], r["name"], vol7, vol30, trades, change, updated, contracts.FloatString(18), "0", nil, nil})
+			out.values = append(out.values, []driver.Value{id, r["symbol"], r["name"], vol7, vol30, trades, change, updated, contracts.FloatString(18), "0", nil, nil, lastPrice})
 		}
 	}
 	return out

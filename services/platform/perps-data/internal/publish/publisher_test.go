@@ -31,12 +31,12 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery/natsdriver"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const (
-	testDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
-	chain           = 125
-	market          = 7
+	chain  = 125
+	market = 7
 	// restrictedUser may publish anywhere but on the fill subject.
 	restrictedUser, restrictedPassword = "restricted", "restricted-password"
 )
@@ -451,10 +451,7 @@ func padded(t *testing.T, policy delivery.Policy, block uint64, size int) event 
 // the server.
 func testDatabase(t *testing.T) string {
 	t.Helper()
-	dsn := os.Getenv(testDatabaseEnv)
-	if dsn == "" {
-		t.Fatalf("%s requires %s pointing to PostgreSQL with CREATE DATABASE permission", t.Name(), testDatabaseEnv)
-	}
+	dsn := testnode.DatabaseURL(t)
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
 		var err error
 		if dsn, err = pq.ParseURL(dsn); err != nil {

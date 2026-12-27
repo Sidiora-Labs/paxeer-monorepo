@@ -2,7 +2,6 @@ package graphql
 
 import (
 	"context"
-	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -11,13 +10,11 @@ import (
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/freshness"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 func TestMarketMarginTiers(t *testing.T) {
-	databaseURL := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	databaseURL := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, databaseURL)
 	if _, err := db.Exec(`DELETE FROM perps.market_tiers;
 DELETE FROM perps.markets;
@@ -109,10 +106,7 @@ INSERT INTO perps.market_tiers
 }
 
 func TestMarketConfigFields(t *testing.T) {
-	databaseURL := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	databaseURL := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, databaseURL)
 	if _, err := db.Exec(`DELETE FROM perps.markets;
 INSERT INTO perps.markets (market_id, name, symbol, oracle_symbol, sz_decimals, px_decimals,

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +17,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 	_ "github.com/lib/pq"
 
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/migrations"
 )
 
@@ -39,10 +39,7 @@ const (
 
 func openDB(t *testing.T) *sql.DB {
 	t.Helper()
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db, err := sql.Open("postgres", url)
 	if err != nil {
 		t.Fatal(err)

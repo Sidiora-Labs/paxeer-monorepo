@@ -21,6 +21,7 @@ import (
 
 	spotabi "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/spot/abi"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const (
@@ -49,9 +50,9 @@ type chainflowBook struct {
 // stop-limit sell at the best two bids and a stop-loss at the third bid on 0x1023.
 func seedSpotRestingOrders(t *testing.T) {
 	t.Helper()
-	origin := requireEnv(t, "FEED_ORIGIN", "the spot seed reads the Chainflow order book of the feed origin")
+	rpcURL := testnode.Endpoint(t, "PERPS_DATA_TEST_RPC")
+	origin := testnode.FeedOrigin(t)
 	keyFile := requireEnv(t, "PERPS_DATA_TEST_SEED_KEY_FILE", "the spot seed signs its orders with a funded test account")
-	rpcURL := requireEnv(t, "PERPS_DATA_TEST_RPC", "the spot seed places its orders on a node")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

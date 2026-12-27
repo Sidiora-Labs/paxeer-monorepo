@@ -54,7 +54,7 @@ var factTables = []factTable{
 	{"vaults", []string{"created"}, []string{"user:a", "vault:a"}, []string{"unique (user)"}},
 	{"collateral_events", []string{"deposited", "withdrawn", "transferred_out", "transferred_in"},
 		[]string{"account_arg:a", "amount:u", "new_balance:u", "from_account:a", "to_account:a"}, []string{"(kind, block)"}},
-	{"order_events", []string{"placed", "options", "cancelled", "expired", "triggered", "executed"},
+	{"order_events", []string{"placed", "trigger_rejected", "options", "cancelled", "expired", "triggered", "executed"},
 		[]string{"order_id:u", "user:a", "market_id:u", "order_type:u8", "is_long:b", "trigger_price:u", "size_usd:u", "time_in_force:u8", "reduce_only:b", "limit_price:u", "acceptable_price:u", "deadline:u64", "cloid:b16", "mark_price:u", "position_id:u", "execution_price:u"},
 		[]string{"(order_id, block)", "(market_id, block)", "(user, block)"}},
 	{"fills", []string{"fill"},
@@ -89,7 +89,10 @@ var factTables = []factTable{
 	{"feed_keys", []string{"registered", "revoked"},
 		[]string{"validator:a", "feed_account:a", "pub_key:bytes", "previous_feed_account:a"}, []string{"(validator, block)"}},
 	{"index_prices", []string{"aggregate", "skipped"},
-		[]string{"market_id:u", "index_price:u", "mark_price:u", "basis:s", "timestamp_ms:u", "sources:u", "required:u"}, []string{"(market_id, block)"}},
+		[]string{"market_id:u", "index_price:u", "mark_price:u", "basis:s", "timestamp_ms:u", "sources:u", "required:u"},
+		[]string{"(market_id, block)", "(block_time, row_id) WHERE kind IN ('aggregate', 'skipped')",
+			"(market_id, block DESC, tx_index DESC, log_index DESC, sub DESC) INCLUDE (row_id)",
+			"(market_id, (date_trunc('minute', block_time AT TIME ZONE 'UTC')), block DESC, tx_index DESC, log_index DESC, sub DESC) INCLUDE (row_id, block_time) WHERE kind = 'aggregate'"}},
 	{"spot_swaps", []string{"market_order", "native_swap", "simple_swap"},
 		[]string{"user:a", "stablecoin:a", "token:a", "stablecoin_amount:u", "token_amount:u", "is_buy:b", "token_other:a", "native_amount:u", "native_is_input:b", "token_in:a", "token_out:a", "amount_in:u", "amount_out:u", "execution_price:u"},
 		[]string{"(token, block)", "(user, block)"}},
@@ -115,7 +118,7 @@ var factTables = []factTable{
 		[]string{"(decoded, block)", "(failure_class, block)"}},
 	{"protocol_events", nil,
 		[]string{"event_name:raw:text NOT NULL", "market_id:u", "args:raw:jsonb NOT NULL"},
-		[]string{"(event_name, block)", "(market_id, block)"}},
+		[]string{"(event_name, block)", "(market_id, block)", "(block_time, row_id) WHERE event_name IN ('pricefeed_aggregate', 'pricefeed_aggregate_skipped')"}},
 	{"tx_actions", nil,
 		[]string{"action:raw:text NOT NULL", "symbol:raw:text", "side:raw:text", "price:u", "size:u"},
 		[]string{"(block DESC, tx_index DESC, log_index DESC)", "(account, block DESC)", "(symbol, block DESC)"}},
@@ -179,7 +182,7 @@ func (s *schema) indexSet(tableName string) []string {
 
 var (
 	createTable    = regexp.MustCompile(`(?s)^CREATE TABLE perps\.(\w+) \((.*)\)$`)
-	createIndex    = regexp.MustCompile(`^CREATE (UNIQUE )?INDEX (\w+) ON perps\.(\w+) (\(.*?\)(?: WHERE .+)?)$`)
+	createIndex    = regexp.MustCompile(`^CREATE (UNIQUE )?INDEX (\w+) ON perps\.(\w+) (\(.*?\)(?: INCLUDE \(.*?\))?(?: WHERE .+)?)$`)
 	createView     = regexp.MustCompile(`(?s)^CREATE VIEW perps\.(\w+) AS\n(.*)$`)
 	replaceView    = regexp.MustCompile(`(?s)^CREATE OR REPLACE VIEW perps\.(\w+) AS\n(.*)$`)
 	createDomain   = regexp.MustCompile(`^CREATE DOMAIN perps\.(\w+) AS (.*)$`)
@@ -216,6 +219,16 @@ func splitStatements(sql string) ([]string, error) {
 			}
 		case sql[i] == '\'':
 			quote = "'"
+		case strings.HasPrefix(sql[i:], "--"):
+			// Skip leading documentation before interpreting quotes or semicolons.
+			end := strings.IndexByte(sql[i:], '\n')
+			if end < 0 {
+				end = len(sql) - i
+			}
+			if strings.TrimSpace(sql[start:i]) == "" {
+				start = i + end
+			}
+			i += end - 1
 		case sql[i] == '$':
 			if tag := dollarTag.FindString(sql[i:]); tag != "" {
 				quote = tag
@@ -285,8 +298,16 @@ func loadSchema(t *testing.T) *schema {
 		if err != nil {
 			t.Fatalf("%s: %v", file, err)
 		}
-		for _, stmt := range stmts {
-			stmt = strings.TrimSpace(stmt)
+		for i := 0; i < len(stmts); i++ {
+			stmt := strings.TrimSpace(stmts[i])
+			// A constraint replacement may also span two consecutive ALTERs.
+			if table, _, ok := strings.Cut(stmt, " DROP CONSTRAINT "); ok && i+1 < len(stmts) {
+				next := strings.Join(strings.Fields(stmts[i+1]), " ")
+				if strings.HasPrefix(next, table+" ADD CONSTRAINT ") {
+					stmt += "," + strings.TrimPrefix(next, table)
+					i++
+				}
+			}
 			if stmt == "" || stmt == createSchema || createFunction.MatchString(stmt) || createTrigger.MatchString(stmt) || revoke.MatchString(stmt) {
 				continue
 			}
@@ -308,7 +329,7 @@ func loadSchema(t *testing.T) *schema {
 				s.tables[m[1]] = tb
 				continue
 			}
-			if m := createIndex.FindStringSubmatch(stmt); m != nil {
+			if m := createIndex.FindStringSubmatch(strings.Join(strings.Fields(stmt), " ")); m != nil {
 				s.indexes = append(s.indexes, index{name: m[2], table: m[3], columns: strings.ReplaceAll(m[4], `"`, ""), unique: m[1] != ""})
 				continue
 			}
@@ -449,6 +470,13 @@ func (s *schema) replaceCheck(tableName, dropped, added, check, colName string) 
 	i := slices.IndexFunc(tb.columns, func(c column) bool { return c.name == colName })
 	if i < 0 {
 		return fmt.Errorf("alter perps.%s names unknown column %q", tableName, colName)
+	}
+	// Migration 0001 declares kind checks at table scope.
+	for j, constraint := range tb.constraints {
+		if strings.HasPrefix(constraint, "CHECK ("+colName+" IN (") {
+			tb.constraints[j] = check
+			return nil
+		}
 	}
 	def := tb.columns[i].def
 	before, _, ok := strings.Cut(def, " CHECK ("+colName+" IN (")

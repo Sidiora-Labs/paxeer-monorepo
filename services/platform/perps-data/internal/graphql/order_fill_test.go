@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const (
@@ -122,10 +122,7 @@ func checkOrderFillStream(t *testing.T, db *sql.DB, account common.Address, want
 
 func TestOrderFillTaker(t *testing.T) {
 
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	schema, err := NewSchema(db)
 	if err != nil {
@@ -140,10 +137,7 @@ func TestOrderFillTaker(t *testing.T) {
 
 func TestOrderFillMaker(t *testing.T) {
 
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	schema, err := NewSchema(db)
 	if err != nil {
@@ -170,10 +164,7 @@ func TestOrderFillMaker(t *testing.T) {
 
 func TestOrderFillUnfilledCancellation(t *testing.T) {
 
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	schema, err := NewSchema(db)
 	if err != nil {
@@ -198,10 +189,7 @@ func TestOrderFillUnfilledCancellation(t *testing.T) {
 
 func TestOrderFillOrderIsolation(t *testing.T) {
 
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	schema, err := NewSchema(db)
 	if err != nil {
@@ -229,10 +217,7 @@ func TestOrderFillOrderIsolation(t *testing.T) {
 
 func TestOrderFillZeroPrice(t *testing.T) {
 
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	schema, err := NewSchema(db)
 	if err != nil {
@@ -254,10 +239,7 @@ func TestOrderFillZeroPrice(t *testing.T) {
 
 func TestOrderFillStream(t *testing.T) {
 
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	schema, err := NewSchema(db)
 	if err != nil {
@@ -280,10 +262,7 @@ func TestOrderFillStream(t *testing.T) {
 
 func TestOrderFillStateProjection(t *testing.T) {
 
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	schema, err := NewSchema(db)
 	if err != nil {

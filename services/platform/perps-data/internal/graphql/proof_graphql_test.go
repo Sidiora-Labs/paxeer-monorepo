@@ -37,15 +37,13 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/gateway"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 func TestProofGraphqlProducerTransportConsumer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	databaseURL := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is required (a dedicated test database)")
-	}
+	databaseURL := testnode.DatabaseURL(t)
 	databaseURL = proofGraphqlDatabase(t, ctx, databaseURL)
 	db, err := store.Open(databaseURL)
 	if err != nil {

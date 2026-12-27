@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,6 +18,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/publish"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/lib/pq"
 	"github.com/nats-io/nats.go"
@@ -78,10 +78,7 @@ func retentionDatabase(t *testing.T, ctx context.Context, raw string) *sql.DB {
 }
 
 func TestPriceRetentionQueriesAndSubscriptions(t *testing.T) {
-	raw := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if raw == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is required")
-	}
+	raw := testnode.DatabaseURL(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	db := retentionDatabase(t, ctx, raw)

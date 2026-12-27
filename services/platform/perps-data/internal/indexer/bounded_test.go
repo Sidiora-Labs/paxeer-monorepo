@@ -7,23 +7,20 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/lib/pq"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
 func boundedIndexerDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv(testDatabaseEnv)
-	if dsn == "" {
-		t.Fatal("PostgreSQL required: " + testDatabaseEnv)
-	}
+	dsn := testnode.DatabaseURL(t)
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
 		var err error
 		dsn, err = pq.ParseURL(dsn)

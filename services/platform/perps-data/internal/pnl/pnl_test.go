@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -20,9 +19,8 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/bigint"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/pnl"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
-
-const testDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
 
 var (
 	perpsAddress = common.HexToAddress("0x0000000000000000000000000000000000001015")
@@ -64,10 +62,7 @@ func blockHash(block int64) []byte {
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	url := os.Getenv(testDatabaseEnv)
-	if url == "" {
-		t.Fatalf("TestPnl requires %s pointing to a dedicated PostgreSQL database with permission to drop and recreate the perps schema", testDatabaseEnv)
-	}
+	url := testnode.DatabaseURL(t)
 	db, err := store.Open(url)
 	if err != nil {
 		t.Fatalf("Open: %v", err)

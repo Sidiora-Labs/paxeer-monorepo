@@ -25,9 +25,8 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/pnl"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
-
-const operationsDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
 
 var (
 	opTrader     = common.HexToAddress("0x00000000000000000000000000000000000000a1")
@@ -511,10 +510,7 @@ func assertSelected(t *testing.T, path string, sel selection, v any) {
 
 func operationsDB(t *testing.T) *sql.DB {
 	t.Helper()
-	url := os.Getenv(operationsDatabaseEnv)
-	if url == "" {
-		t.Fatal(operationsDatabaseEnv + " is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db, err := store.Open(url)
 	if err != nil {
 		t.Fatal(err)

@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +19,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/httpx"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const (
@@ -33,10 +33,7 @@ const (
 // migrations seed the market records, so BTC exists and DOGE does not.
 func serverDB(t *testing.T) *sql.DB {
 	t.Helper()
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset: portal tests require a PostgreSQL database allowing perps schema recreation and migrations")
-	}
+	url := testnode.DatabaseURL(t)
 	db, err := store.Open(url)
 	if err != nil {
 		t.Fatal(err)
@@ -56,10 +53,7 @@ func serverDB(t *testing.T) *sql.DB {
 // run, so no consumer is attached and its readiness answers 503.
 func gatewayServer(t *testing.T, db *sql.DB) *httptest.Server {
 	t.Helper()
-	rpcURL := os.Getenv("PERPS_DATA_TEST_RPC")
-	if rpcURL == "" {
-		t.Fatal("PERPS_DATA_TEST_RPC is unset: portal gateway tests require a chain 125 node RPC URL")
-	}
+	rpcURL := testnode.Endpoint(t, "PERPS_DATA_TEST_RPC")
 	node, err := ethclient.DialContext(t.Context(), rpcURL)
 	if err != nil {
 		t.Fatal(err)

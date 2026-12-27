@@ -31,6 +31,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 var sourceFixtureAccount = common.HexToAddress("0x2091")
@@ -245,10 +246,7 @@ func sourceFixtureIndexer(t *testing.T, db *sql.DB, url, holder string, logger *
 // This proof uses the real PostgreSQL store. A service-free store backend is
 // outside this task's scope; the task record keeps that prerequisite explicit.
 func sourceFixtureFollowerRecovery(t *testing.T) {
-	dsn := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Fatal("production recovery needs the existing PostgreSQL fixture; no service-free store backend exists")
-	}
+	dsn := testnode.DatabaseURL(t)
 	db, err := store.Open(dsn)
 	if err != nil {
 		t.Fatal(err)

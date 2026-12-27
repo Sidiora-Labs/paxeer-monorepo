@@ -2,9 +2,11 @@ package loadtest
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -14,10 +16,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/nats-io/nats.go"
 
+	priceabi "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pricefeed/abi"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery/natsdriver"
@@ -171,18 +176,67 @@ func assertProductionTrades(t *testing.T, base string, symbols []string, rounds 
 	}
 }
 
+// profilePriceFeed permits only the gateway's two background reads. The
+// fixture has no price observations, so each price tuple is all zeros.
+func profilePriceFeed(t *testing.T) *httptest.Server {
+	t.Helper()
+	contract, err := abi.JSON(strings.NewReader(priceabi.JSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]*big.Int, len(markets.Seed))
+	for i, market := range markets.Seed {
+		ids[i] = new(big.Int).SetUint64(market.ID)
+	}
+	prices, err := contract.Pack("getPrices", ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     json.RawMessage
+			Method string
+			Params []json.RawMessage
+		}
+		var call struct {
+			To    common.Address
+			Input string
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/" || json.NewDecoder(r.Body).Decode(&req) != nil ||
+			req.Method != "eth_call" || len(req.Params) != 2 || string(req.Params[1]) != `"latest"` ||
+			json.Unmarshal(req.Params[0], &call) != nil || call.To != decode.PricefeedAddress {
+			t.Errorf("unexpected node request %s %s", r.URL, req.Method)
+			http.Error(w, "unexpected node request", http.StatusBadRequest)
+			return
+		}
+		var result []byte
+		switch call.Input {
+		case hexutil.Encode(contract.Methods["getParams"].ID):
+			result = make([]byte, 10*32)
+			binary.BigEndian.PutUint64(result[len(result)-8:], 20000)
+		case hexutil.Encode(prices):
+			result = make([]byte, (2+len(ids)*6)*32)
+			binary.BigEndian.PutUint64(result[24:], 32)
+			binary.BigEndian.PutUint64(result[56:], uint64(len(ids)))
+		default:
+			t.Errorf("unexpected pricefeed call %s", call.Input)
+			http.Error(w, "unexpected call", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": hexutil.Encode(result)}); err != nil {
+			t.Error(err)
+		}
+	}))
+}
+
 func TestLoadProductionProfile(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	db, memory := profileStorageDatabase(t)
 	seedBooks(t, ctx, db)
 	nc, _ := broker(t, ctx)
-	// The profile serves only database-backed perps routes. A local HTTP peer
-	// refuses unexpected node use and proves no live RPC dependency is hidden.
-	rpcServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Errorf("unexpected node request %s", r.URL)
-		http.Error(w, "no node calls in perps profile", http.StatusBadRequest)
-	}))
+	rpcServer := profilePriceFeed(t)
 	t.Cleanup(rpcServer.Close)
 	node, err := ethclient.DialContext(ctx, rpcServer.URL)
 	if err != nil {
@@ -262,7 +316,8 @@ func TestLoadAtomicBlock(t *testing.T) {
 			}
 		}
 		makerRow := memory.tables["orders"][strconv.FormatInt(orderID(m, m), 10)]
-		want := strconv.Itoa(999+m) + e18
+		// One dollar at 1000 consumes (999-m)/1000 dollars at the bid.
+		want := fmt.Sprintf("%d%03d000000000000000", 999+m, 1+m)
 		if profileStorageString(makerRow["remaining_size_usd"]) != want {
 			t.Fatalf("market %d maker size %v want %s", m, makerRow["remaining_size_usd"], want)
 		}

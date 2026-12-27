@@ -1274,3 +1274,32 @@ func testProjectionLeaderboardExpiry(t *testing.T) {
 avg_hold_time_seconds::text, open_positions::text FROM perps.leaderboard WHERE "window" = 'all' AND account = $1`,
 		[]string{"1", "90", "600", "3", "66.6667", "7200", "1"}, traderA.Bytes())
 }
+
+func TestMarketStatsElapsedWindows(t *testing.T) {
+	db := testDB(t)
+	migrate(t, db)
+	for _, tc := range []struct {
+		zone string
+		day  int
+	}{{"UTC", 30}, {"Europe/Berlin", 30}, {"America/New_York", 9}} {
+		t.Run(tc.zone, func(t *testing.T) {
+			c := newChain(t, db)
+			if _, err := c.tx.Exec("SELECT set_config('TimeZone', $1, true)", tc.zone); err != nil {
+				t.Fatal(err)
+			}
+			end := time.Date(2026, 3, tc.day, 12, 0, 0, 0, time.UTC)
+			// Fills exactly at a cutoff expire. Those half an hour later survive
+			// even when the spring clock change shortened a local calendar day.
+			for i, age := range []time.Duration{720 * time.Hour, 720*time.Hour - 30*time.Minute, 168 * time.Hour, 168*time.Hour - 30*time.Minute} {
+				c.next(uint64(100+i), end.Add(-age))
+				c.blockRow(c.block, c.at)
+				c.fill("0", "0", "0", traderA, traderB, "60000", fmt.Sprint(1<<i))
+				c.project()
+			}
+			c.next(104, end)
+			c.blockRow(c.block, end)
+			c.project()
+			c.want("SELECT volume_7d::text, volume_30d::text FROM perps.market_stats_rolling WHERE market_id=0", []string{"8", "14"})
+		})
+	}
+}

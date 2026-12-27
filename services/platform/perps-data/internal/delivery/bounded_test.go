@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -14,15 +13,13 @@ import (
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/lib/pq"
 )
 
 func boundedDatabase(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv(testDatabaseEnv)
-	if dsn == "" {
-		t.Fatal("PostgreSQL required: " + testDatabaseEnv)
-	}
+	dsn := testnode.DatabaseURL(t)
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
 		var err error
 		dsn, err = pq.ParseURL(dsn)

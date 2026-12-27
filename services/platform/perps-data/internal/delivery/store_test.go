@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,6 +22,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const (
@@ -288,10 +288,7 @@ func ackPending(t *testing.T, ctx context.Context, c jetstream.Consumer) int {
 }
 
 func TestDeliveryStore(t *testing.T) {
-	url := os.Getenv(testDatabaseEnv)
-	if url == "" {
-		t.Fatal("TestDeliveryStore requires " + testDatabaseEnv)
-	}
+	url := testnode.DatabaseURL(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	db, err := store.Open(url)
@@ -1080,10 +1077,7 @@ func streamState(t *testing.T, ctx context.Context, s jetstream.Stream) jetstrea
 }
 
 func TestStore(t *testing.T) {
-	dsn := os.Getenv(testDatabaseEnv)
-	if dsn == "" {
-		t.Fatal("TestStore requires " + testDatabaseEnv)
-	}
+	dsn := testnode.DatabaseURL(t)
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
 		var err error
 		dsn, err = pq.ParseURL(dsn)
@@ -1114,7 +1108,7 @@ func TestStore(t *testing.T) {
 	t.Run("monotonic_seq", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		db, err := store.Open(os.Getenv(testDatabaseEnv))
+		db, err := store.Open(testnode.DatabaseURL(t))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -38,6 +37,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/source"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
 	gethrpc "github.com/ethereum/go-ethereum/rpc"
@@ -190,7 +190,7 @@ VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (number) DO UPDATE SET time = EXCLUD
 		require.NoError(t, Refresh(ctx, db, client))
 		// Close and reopen the SQL consumer after the producer commits.
 		require.NoError(t, db.Close())
-		db, err = store.Open(os.Getenv(testDatabaseEnv))
+		db, err = store.Open(testnode.DatabaseURL(t))
 		require.NoError(t, err)
 		rows := readRows(t, db)
 		require.Len(t, rows, 18)

@@ -44,6 +44,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 func proofWebsocketExec(t *testing.T, db *sql.DB, query string, args ...any) {
@@ -73,10 +74,7 @@ func proofWebsocketFact(t *testing.T, db *sql.DB, table, kind string, block, log
 func TestProofWebsocketProducerTransportConsumer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	databaseURL := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is required")
-	}
+	databaseURL := testnode.DatabaseURL(t)
 	db, err := store.Open(databaseURL)
 	if err != nil {
 		t.Fatal(err)
@@ -327,10 +325,7 @@ console.log(JSON.stringify({epoch,topics:topics.length,connections:2}));
 func TestMarketsNullableSnapshotsReachMountedView(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	databaseURL := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is required")
-	}
+	databaseURL := testnode.DatabaseURL(t)
 	db, err := store.Open(databaseURL)
 	if err != nil {
 		t.Fatal(err)

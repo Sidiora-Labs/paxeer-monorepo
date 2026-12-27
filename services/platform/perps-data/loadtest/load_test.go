@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,14 +30,14 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const (
-	testDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
-	testRPCEnv      = "PERPS_DATA_TEST_RPC"
-	testChain       = 125
-	testSecret      = "loadtest-secret-of-at-least-32-bytes!"
-	testSockets     = 2000
+	testRPCEnv  = "PERPS_DATA_TEST_RPC"
+	testChain   = 125
+	testSecret  = "loadtest-secret-of-at-least-32-bytes!"
+	testSockets = 2000
 	// headBlock is the head cursor of the seeded books; the fills follow it.
 	headBlock = 10
 	// levelsPerSide resting orders per side and market, more than the 20
@@ -176,14 +175,14 @@ func (tr *trader) round(ctx context.Context) error {
 	block := int64(headBlock) + tr.block + 1
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	b := store.Block{Number: uint64(block), Hash: common.BytesToHash(hash32(block, -1, 0)),
-		ParentHash: common.BytesToHash(hash32(block-1, -1, 0)), Time: now, TxCount: 1}
+		ParentHash: common.BytesToHash(hash32(block-1, -1, 0)), Time: now, Proposer: strings.Repeat("AB", 20), TxCount: 1}
 	tx, err := tr.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO perps.blocks (number, hash, parent_hash, time, proposer, tx_count) VALUES ($1,$2,$3,$4,$5,$6)`,
-		block, b.Hash.Bytes(), b.ParentHash.Bytes(), now, "loadtest", b.TxCount); err != nil {
+		block, b.Hash.Bytes(), b.ParentHash.Bytes(), now, b.Proposer, b.TxCount); err != nil {
 		return err
 	}
 	if err := store.WriteBlock(ctx, tx, b, tr.roundRows(block, now)); err != nil {
@@ -220,10 +219,7 @@ func startLoadPublisher(t *testing.T, ctx context.Context, db *sql.DB, nc *nats.
 }
 
 func TestLoadProfileServedSymbols(t *testing.T) {
-	dbURL := os.Getenv(testDatabaseEnv)
-	if dbURL == "" {
-		t.Fatal(testDatabaseEnv + " is unset")
-	}
+	dbURL := testnode.DatabaseURL(t)
 	ctx := context.Background()
 	db, err := store.Open(dbURL)
 	if err != nil {
@@ -343,14 +339,8 @@ func TestLoadProfileServedSymbols(t *testing.T) {
 }
 
 func TestLoadProfile(t *testing.T) {
-	dbURL := os.Getenv(testDatabaseEnv)
-	if dbURL == "" {
-		t.Fatal(testDatabaseEnv + " is unset")
-	}
-	rpcURL := os.Getenv(testRPCEnv)
-	if rpcURL == "" {
-		t.Fatal(testRPCEnv + " is unset")
-	}
+	dbURL := testnode.DatabaseURL(t)
+	rpcURL := testnode.Endpoint(t, testRPCEnv)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 

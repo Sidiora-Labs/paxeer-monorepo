@@ -24,6 +24,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/publish"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 func transportBudgetEnvelope(t *testing.T, id, kind string, size int, policy delivery.Policy) delivery.Envelope {
@@ -99,10 +100,7 @@ func TestTransportHeaderBudget(t *testing.T) {
 
 func transportBudgetDatabase(t *testing.T, ctx context.Context) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv(testDatabaseEnv)
-	if dsn == "" {
-		t.Fatal("repair proof requires " + testDatabaseEnv)
-	}
+	dsn := testnode.DatabaseURL(t)
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
 		var err error
 		dsn, err = pq.ParseURL(dsn)

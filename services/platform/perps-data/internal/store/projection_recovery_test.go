@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"testing"
 	"time"
 
@@ -25,6 +24,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/source"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 type projectionProducer struct {
@@ -68,10 +68,7 @@ func newProjectionProducer(t *testing.T, db *sql.DB, state ...decode.StateReader
 func (p *projectionProducer) reopen() {
 	c := p.c
 	c.t.Helper()
-	raw := os.Getenv(testDatabaseEnv)
-	if raw == "" {
-		c.t.Fatal(testDatabaseEnv + " is required")
-	}
+	raw := testnode.DatabaseURL(c.t)
 	dsn, err := url.Parse(raw)
 	if err != nil {
 		c.t.Fatalf("parse %s: %v", testDatabaseEnv, err)

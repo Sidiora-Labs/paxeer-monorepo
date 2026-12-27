@@ -1,16 +1,14 @@
 package graphql
 
 import (
-	"os"
 	"testing"
 	"time"
+
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 func TestOrderFlags(t *testing.T) {
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	now := time.Now().UTC().Truncate(time.Second)
 	seedPerps(t, db, now)

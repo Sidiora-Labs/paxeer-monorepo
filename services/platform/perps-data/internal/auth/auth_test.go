@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,11 +19,11 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 const (
-	testDatabaseEnv = "PERPS_DATA_TEST_DATABASE_URL"
-	testSecret      = "perps-auth-test-secret-0123456789abcdef"
+	testSecret = "perps-auth-test-secret-0123456789abcdef"
 	// accountsTableSQL is the perps.auth_challenges shape of the data services
 	// contract, created only when migrations/0004_accounts.sql is not embedded yet.
 	accountsTableSQL = `CREATE TABLE IF NOT EXISTS perps.auth_challenges (
@@ -59,10 +58,7 @@ type result struct {
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	url := os.Getenv(testDatabaseEnv)
-	if url == "" {
-		t.Fatal("TestAuth requires " + testDatabaseEnv)
-	}
+	url := testnode.DatabaseURL(t)
 	db, err := store.Open(url)
 	if err != nil {
 		t.Fatalf("Open: %v", err)

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"os"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -22,6 +21,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/pnl"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 var (
@@ -345,10 +345,7 @@ func TestSnapshotCrossingBlock(t *testing.T) {
 }
 
 func TestVaultBalanceHistoryAggregatesAccounts(t *testing.T) {
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	const (
 		usdl100 = "100000000"
@@ -381,10 +378,7 @@ func TestVaultBalanceHistoryAggregatesAccounts(t *testing.T) {
 }
 
 func TestPerpsResolvers(t *testing.T) {
-	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("PERPS_DATA_TEST_DATABASE_URL is unset")
-	}
+	url := testnode.DatabaseURL(t)
 	db := openPerpsDB(t, url)
 	now := time.Now().UTC().Truncate(time.Second)
 	b100, b101, b102 := seedPerps(t, db, now)
@@ -557,7 +551,7 @@ func TestPerpsResolvers(t *testing.T) {
 
 	t.Run("collateralTokens", func(t *testing.T) {
 		var queries atomic.Int64
-		cs := countingSchema(t, os.Getenv("PERPS_DATA_TEST_DATABASE_URL"), &queries)
+		cs := countingSchema(t, testnode.DatabaseURL(t), &queries)
 		check(t, cs, `{ collateralTokens { tokenAddress decimals isActive } }`,
 			fmt.Sprintf(`{"collateralTokens":[{"tokenAddress":%q,"decimals":6,"isActive":true}]}`, usdl))
 		if queries.Load() != 0 {

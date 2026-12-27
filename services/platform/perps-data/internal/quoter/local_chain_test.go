@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/config"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/testnode"
 )
 
 type dryQuoteEvidence struct {
@@ -44,11 +45,23 @@ type localQuoteEvidence struct {
 	TransactionBound  int                `json:"transactionBound"`
 }
 
-func TestLocalChainMarketOrderFillsAgainstTheQuotes(t *testing.T) {
-	endpoint, key := os.Getenv("PERPS_DATA_TEST_RPC"), os.Getenv("LOCAL_NODE_KEY")
-	if endpoint == "" || key == "" {
-		t.Skip("PERPS_DATA_TEST_RPC and LOCAL_NODE_KEY select a funded local chain")
+func localChainInputs(t *testing.T) (string, string) {
+	t.Helper()
+	return localNodeInputs(t, "PERPS_DATA_TEST_RPC")
+}
+
+func localNodeInputs(t *testing.T, address string) (string, string) {
+	t.Helper()
+	endpoint := testnode.Endpoint(t, address)
+	key := os.Getenv("LOCAL_NODE_KEY")
+	if key == "" {
+		t.Fatal("LOCAL_NODE_KEY is unset: the quoter needs a funded account from tools/qualification/localnode/v6120-node.sh.")
 	}
+	return endpoint, key
+}
+
+func TestLocalChainMarketOrderFillsAgainstTheQuotes(t *testing.T) {
+	endpoint, key := localChainInputs(t)
 	runLocalChainQuotes(t, endpoint, key)
 }
 
