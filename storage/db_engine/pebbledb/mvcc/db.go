@@ -449,7 +449,13 @@ func (db *Database) writeBatch(b *Batch) error {
 	return nil
 }
 
-func (db *Database) ApplyChangesetAsync(version int64, changesets []*proto.NamedChangeSet) (_err error) {
+func (db *Database) ApplyChangesetAsync(version int64, changesets []*proto.NamedChangeSet) error {
+	return db.ApplyChangesetWithWAL(proto.ChangelogEntry{Version: version, Changesets: changesets}, changesets, true)
+}
+
+// ApplyChangesetWithWAL logs the recovery record before publishing the local
+// batch. In split history the record includes both stores' changes.
+func (db *Database) ApplyChangesetWithWAL(entry proto.ChangelogEntry, changesets []*proto.NamedChangeSet, async bool) (_err error) {
 	startTime := time.Now()
 	defer func() {
 		otelMetrics.applyChangesetAsyncLatency.Record(
@@ -463,19 +469,16 @@ func (db *Database) ApplyChangesetAsync(version int64, changesets []*proto.Named
 			int64(len(db.pendingChanges)),
 		)
 	}()
-	// Write to WAL
 	if db.streamHandler != nil {
-		entry := proto.ChangelogEntry{
-			Version: version,
-		}
-		entry.Changesets = changesets
-		entry.Upgrades = nil
-		err := db.streamHandler.Write(entry)
-		if err != nil {
+		if err := db.streamHandler.Write(entry); err != nil {
 			return err
 		}
 	}
-	// Add to pending changes first
+	version := entry.Version
+	if !async {
+		db.WaitForPendingWrites()
+		return db.ApplyChangesetSync(version, changesets)
+	}
 	db.pendingChanges <- VersionedChangesets{
 		Version:    version,
 		Changesets: changesets,

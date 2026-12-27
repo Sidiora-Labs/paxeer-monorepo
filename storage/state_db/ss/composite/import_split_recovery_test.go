@@ -160,7 +160,10 @@ func splitRecoveryHistory(t *testing.T, initialVersion int64) []proto.ChangelogE
 		changesets := []*proto.NamedChangeSet{{Name: "bank", Changeset: proto.ChangeSet{Pairs: []*proto.KVPair{
 			{Key: []byte{0x01, byte(version)}, Value: []byte{byte(version), 0xff}},
 		}}}}
-		if version != 3 {
+		if version == 3 {
+			// Explicitly attest an empty EVM block in the full recovery log.
+			changesets = append(changesets, &proto.NamedChangeSet{Name: "evm"})
+		} else {
 			changesets = append(changesets, &proto.NamedChangeSet{Name: "evm", Changeset: proto.ChangeSet{Pairs: []*proto.KVPair{
 				{Key: []byte{0x15, byte(version)}, Value: []byte{0x00, byte(version)}},
 			}}})
