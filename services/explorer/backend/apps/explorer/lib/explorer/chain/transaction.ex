@@ -1749,6 +1749,9 @@ defmodule Explorer.Chain.Transaction do
         {:ok, result} ->
           result
 
+        {:exit, {%DBConnection.ConnectionError{} = error, stack}} ->
+          reraise error, stack
+
         {:exit, reason} ->
           raise "Query fetching address transactions terminated: #{inspect(reason)}"
 

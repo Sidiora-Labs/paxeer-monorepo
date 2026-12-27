@@ -69,6 +69,44 @@ defmodule BlockScoutWeb.API.V2.PageReadsTest do
     end
   end
 
+  @tag :capture_log
+  test "a parallel preload losing its connection is retryable", %{conn: conn} do
+    previous = Process.info(self(), :trap_exit)
+
+    with_mock Explorer.Chain, [:passthrough],
+      indexed_ratio_blocks: fn _ ->
+        # Ecto propagates a failed parallel preload by exiting with its reason.
+        [{:exit, reason}] =
+          Task.async_stream([1], fn _ -> raise DBConnection.ConnectionError, message: "busy" end)
+          |> Enum.to_list()
+
+        exit(reason)
+      end do
+      response = get(conn, @status)
+      assert response.status == 503
+      assert get_resp_header(response, "retry-after") == ["1"]
+      assert Process.info(self(), :trap_exit) == previous
+    end
+  end
+
+  @tag :capture_log
+  test "a connection failure in an address query task remains retryable", %{conn: conn} do
+    address = insert(:address)
+
+    with_mock Repo, [:passthrough],
+      all: fn
+        %Ecto.Query{from: %{source: {"transactions", _}}} ->
+          raise DBConnection.ConnectionError, message: "busy"
+
+        query ->
+          :meck.passthrough([query])
+      end do
+      response = get(conn, "/api/v2/addresses/#{address.hash}/transactions")
+      assert response.status == 503
+      assert get_resp_header(response, "retry-after") == ["1"]
+    end
+  end
+
   test "block lists keep both counts null when submissions are unavailable", %{conn: conn} do
     block = insert(:block)
 
