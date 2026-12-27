@@ -49,8 +49,9 @@ interface Network {
   head: number;
   transaction: () => typeof original | null | Promise<typeof original>;
   block: (height: number) => Array<typeof original>;
+  blockNumber?: (height: string) => string | null;
   receipt: (id: string) => Receipt | Promise<Receipt>;
-  count: () => string;
+  count: (height: number | 'latest') => string | Promise<string>;
 }
 
 function network() {
@@ -65,9 +66,9 @@ function network() {
     switch (method) {
       case 'eth_blockNumber': return numberToHex(rpc.head);
       case 'eth_getTransactionByHash': return rpc.transaction();
-      case 'eth_getBlockByNumber': return { number: params[0], transactions: rpc.block(Number(params[0])) };
+      case 'eth_getBlockByNumber': return { number: rpc.blockNumber ? rpc.blockNumber(params[0]) : params[0], transactions: rpc.block(Number(params[0])) };
       case 'eth_getTransactionReceipt': return rpc.receipt(params[0]);
-      case 'eth_getTransactionCount': return rpc.count();
+      case 'eth_getTransactionCount': return rpc.count(params[1] === 'latest' ? 'latest' : Number(params[1]));
       default: throw new Error(method);
     }
   });
@@ -115,12 +116,13 @@ test.each([
   [ 'original success', '0x1', confirmedText ],
   [ 'original revert', '0x0', revertedText ],
 ])('%s', async(_, status, text) => {
-  const { rpc } = network();
+  const { rpc, request } = network();
   rpc.receipt = () => receipt(hash, status);
   const { onSettle } = show();
   await advance();
   check(text, hash);
   expect(onSettle).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledOnce();
 });
 
 test.each([
@@ -293,35 +295,53 @@ test('leaving the page stops pending reads', async() => {
   expect(onSettle).not.toHaveBeenCalled();
 });
 
-async function spendNonce(rpc: Network, step = 3) {
-  rpc.count = () => '0x8';
-  const { onSettle } = show();
+async function advanceToSearch(rpc: Network, latest: number, delay = 0) {
   await advance();
-  for (let i = 0; i < 3; i++) {
-    expect(onSettle).not.toHaveBeenCalled();
+  if (delay) await advance(delay);
+  for (const height of [ rpc.head + 3, rpc.head + 6, latest ]) {
     await advance(2_000);
-    rpc.head += step;
+    rpc.head = height;
     await advance(1_000);
   }
+}
+
+async function spendNonce(rpc: Network, latest = rpc.head + 9, delay = 0) {
+  const { onSettle } = show();
+  await advanceToSearch(rpc, latest, delay);
   return onSettle;
+}
+
+function searchReads(request: ReturnType<typeof network>['request']) {
+  const reads = request.mock.calls.map(([ call ]) => call);
+  const start = reads.findIndex(({ method, params }) => method === 'eth_getTransactionCount' && params[1] !== 'latest');
+  expect(start).toBeGreaterThan(0);
+  const checks = reads.slice(0, start).filter(({ method }) => method === 'eth_getTransactionCount');
+  expect(checks.map(({ params }) => params)).toEqual(Array(3).fill([ from, 'latest' ]));
+  const search = reads.slice(start);
+  expect(search.length).toBeLessThanOrEqual(32);
+  return search;
 }
 
 test('three spaced missing receipts and a spent nonce show replacement without a guessed link', async() => {
   const { rpc, request } = network();
+  rpc.count = () => '0x8';
   const onSettle = await spendNonce(rpc);
-  const counts = request.mock.calls.filter(([ { method } ]) => method === 'eth_getTransactionCount');
-  expect(counts.map(([ { params } ]) => params)).toEqual(Array(3).fill([ from, 'latest' ]));
   check(uncertainReplacementText);
   expect(onSettle).toHaveBeenCalledOnce();
+  const reads = searchReads(request);
+  expect(reads.at(-1)?.params).toEqual([ from, '0x0' ]);
 });
 
-test.each([
+const replacements = [
   { name: 'fee change', tx: repriced, status: '0x1', text: confirmedText },
   { name: 'reverted fee change', tx: repriced, status: '0x0', text: revertedText },
   { name: 'cancellation', tx: cancelled, status: '0x1', text: cancelledText },
   { name: 'different call', tx: replaced, status: '0x1', text: replacedText },
-])('$name mined just before the first observed block', async({ tx, status, text }) => {
+];
+
+test.each(replacements)('$name mined just before the first observed block', async({ tx, status, text }) => {
   const { rpc } = network();
+  rpc.count = (height) => height === 'latest' || height >= 15 ? '0x8' : '0x7';
   rpc.block = (height) => height === 15 ? [ { ...cancelled, nonce: '0x6' }, { ...replaced, from: original.to }, tx ] : [];
   rpc.receipt = (id) => id === otherHash ? receipt(otherHash, status) : null;
   const onSettle = await spendNonce(rpc);
@@ -329,19 +349,160 @@ test.each([
   expect(onSettle).toHaveBeenCalledOnce();
 });
 
-test('the search after the third nonce check is limited to 20 blocks', async() => {
+function minedCall(offset = 300, tx = cancelled, status = '0x1') {
   const { rpc, request } = network();
-  const onSettle = await spendNonce(rpc, 10);
-  const reads = request.mock.calls.map(([ call ]) => call);
-  const lastCount = reads.map(({ method }) => method).lastIndexOf('eth_getTransactionCount');
-  const blocks = reads.slice(lastCount + 1).filter(({ method }) => method === 'eth_getBlockByNumber');
-  expect(blocks).toHaveLength(20);
+  rpc.head = 10_000;
+  const mined = rpc.head + offset;
+  const latest = Math.max(rpc.head, mined) + 10;
+  rpc.count = (height) => height === 'latest' || height >= mined ? '0x8' : '0x7';
+  rpc.block = (height) => height === mined ? [ { ...tx, nonce: '0x6' }, { ...tx, from: original.to }, tx ] : [];
+  rpc.receipt = (id) => id === otherHash ? { ...receipt(otherHash, status), blockNumber: numberToHex(mined) } : null;
+  return { rpc, request, mined, latest };
+}
+
+describe.each([
+  { offset: 300, reads: 13 },
+  { offset: 2_000, reads: 15 },
+  { offset: -300, reads: 20 },
+])('mined $offset blocks from the first observed height', ({ offset, reads: expectedReads }) => {
+  test.each(replacements)('$name', async({ tx, status, text }) => {
+    const { rpc, request, mined, latest } = minedCall(offset, tx, status);
+    const onSettle = await spendNonce(rpc, latest, offset > 0 ? 60_000 : 0);
+    check(text, otherHash);
+    expect(onSettle).toHaveBeenCalledOnce();
+    const reads = searchReads(request);
+    expect(reads).toHaveLength(expectedReads);
+    expect(reads[0].params).toEqual([ from, numberToHex(9_999) ]);
+    expect(reads.filter(({ method }) => method === 'eth_getBlockByNumber').map(({ params }) => params)).toEqual([ [ numberToHex(mined), true ] ]);
+  });
+});
+
+test('matches a cancellation even when both addresses have different casing', async() => {
+  const upper = `0x${ 'A'.repeat(40) }`;
+  const { rpc, latest } = minedCall(300, { ...cancelled, from: upper, to: upper });
+  const onSettle = await spendNonce(rpc, latest);
+  check(cancelledText, otherHash);
+  expect(onSettle).toHaveBeenCalledOnce();
+});
+
+test('uses the highest available height when the newest counts are not available', async() => {
+  const { rpc, request, latest, mined } = minedCall();
+  const count = rpc.count;
+  rpc.count = (height) => {
+    if (height !== 'latest' && height > mined) throw new Error('block not found');
+    return count(height);
+  };
+  const onSettle = await spendNonce(rpc, latest);
+  check(cancelledText, otherHash);
+  expect(onSettle).toHaveBeenCalledOnce();
+  expect(searchReads(request).some(({ params }) => params[1] === numberToHex(latest))).toBe(true);
+});
+
+test('keeps the general message when no available height shows a spent nonce', async() => {
+  const { rpc, request, latest, mined } = minedCall();
+  rpc.count = (height) => {
+    if (height === 'latest') return '0x8';
+    if (height >= mined) throw new Error('block not found');
+    return '0x7';
+  };
+  const onSettle = await spendNonce(rpc, latest);
   check(uncertainReplacementText);
+  expect(onSettle).toHaveBeenCalledOnce();
+  const reads = searchReads(request);
+  expect(reads.some(({ params }) => params[1] === numberToHex(mined - 1))).toBe(true);
+  expect(reads.every(({ method }) => method === 'eth_getTransactionCount')).toBe(true);
+});
+
+test.each([ 'error', 'invalid count', 'decreasing count', 'missing transaction', 'missing block number' ])('search stops on %s', async(fault) => {
+  const { rpc, request, latest, mined } = minedCall();
+  const count = rpc.count;
+  rpc.count = (height) => {
+    if (height !== 'latest' && height >= 10_000 && height < latest) {
+      if (fault === 'error') throw new Error('Read failed');
+      if (fault === 'invalid count') return '0x20000000000000';
+      if (fault === 'decreasing count') return '0x6';
+    }
+    return count(height);
+  };
+  if (fault === 'missing transaction') rpc.block = () => [ { ...cancelled, nonce: '0x6' }, { ...cancelled, from: original.to } ];
+  if (fault === 'missing block number') rpc.blockNumber = (height) => Number(height) === mined ? null : height;
+  const onSettle = await spendNonce(rpc, latest);
+  check(uncertainReplacementText);
+  expect(onSettle).toHaveBeenCalledOnce();
+  expect(searchReads(request).some(({ method }) => method === 'eth_getTransactionReceipt')).toBe(false);
+});
+
+test('stops when the nonce was already spent throughout the 5,000 block lookback', async() => {
+  const { rpc, request, latest } = minedCall(-5_100);
+  const onSettle = await spendNonce(rpc, latest);
+  check(uncertainReplacementText);
+  expect(onSettle).toHaveBeenCalledOnce();
+  const heights = searchReads(request).map(({ params }) => Number(params[1]));
+  expect(Math.min(...heights)).toBe(4_999);
+});
+
+test('finds a cancellation at the far edge of the lookback', async() => {
+  const { rpc, request, latest } = minedCall(-5_000);
+  const onSettle = await spendNonce(rpc, latest);
+  check(cancelledText, otherHash);
+  expect(onSettle).toHaveBeenCalledOnce();
+  expect(searchReads(request)).toHaveLength(25);
+});
+
+test('bounds the entire search even across a very large gap', async() => {
+  const { rpc, request, latest } = minedCall(2 ** 36);
+  const watch = client.watchBlockNumber;
+  client.watchBlockNumber = (options) => watch({ ...options, emitMissed: false });
+  const onSettle = await spendNonce(rpc, latest);
+  check(uncertainReplacementText);
+  expect(onSettle).toHaveBeenCalledOnce();
+  expect(searchReads(request).every(({ method }) => method === 'eth_getTransactionCount')).toBe(true);
+});
+
+test.each([
+  [ 'success', '0x1', confirmedText ],
+  [ 'revert', '0x0', revertedText ],
+])('late original %s uses its own receipt', async(_, status, text) => {
+  const { rpc, request, latest, mined } = minedCall(300, original);
+  const block = rpc.block;
+  rpc.block = (height) => {
+    if (height === mined) rpc.receipt = () => ({ ...receipt(hash, status), blockNumber: numberToHex(mined) });
+    return block(height);
+  };
+  const onSettle = await spendNonce(rpc, latest);
+  check(text, hash);
+  expect(onSettle).toHaveBeenCalledOnce();
+  expect(searchReads(request).at(-1)?.params).toEqual([ hash ]);
+});
+
+test('unmount during a historical count stops the retry without a second settlement', async() => {
+  const { rpc, request, latest } = minedCall();
+  rpc.receipt = () => receipt(thirdHash);
+  const { unmount, onSettle } = show();
+  await advance();
+  check(unknownText, hash);
+  expect(onSettle).toHaveBeenCalledOnce();
+  rpc.receipt = () => null;
+  const count = rpc.count;
+  rpc.count = (height) => {
+    if (height !== 'latest' && height >= 10_000 && height < latest) {
+      return new Promise((resolve) => setTimeout(() => resolve('0x7'), 500));
+    }
+    return count(height);
+  };
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+  await advanceToSearch(rpc, latest);
+  expect(searchReads(request).at(-1)?.method).toBe('eth_getTransactionCount');
+  expect(screen.getByRole('link').getAttribute('href')).toBe(`/tx/${ hash }`);
+  unmount();
+  const reads = request.mock.calls.length;
+  await advance(15_000);
+  expect(request).toHaveBeenCalledTimes(reads);
   expect(onSettle).toHaveBeenCalledOnce();
 });
 
 test('a lagging receipt can still confirm after two advanced counts', async() => {
-  const { rpc } = network();
+  const { rpc, request } = network();
   rpc.count = () => '0x8';
   const { onSettle } = show();
   await advance();
@@ -356,6 +517,8 @@ test('a lagging receipt can still confirm after two advanced counts', async() =>
   await advance(3_000);
   check(confirmedText, hash);
   expect(onSettle).toHaveBeenCalledOnce();
+  const counts = request.mock.calls.filter(([ { method } ]) => method === 'eth_getTransactionCount');
+  expect(counts.map(([ { params } ]) => params)).toEqual([ [ from, 'latest' ], [ from, 'latest' ] ]);
 });
 
 test('read failures are inconclusive and checking again cannot settle twice', async() => {
