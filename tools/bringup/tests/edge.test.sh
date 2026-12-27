@@ -95,7 +95,7 @@ check edge_stream_machine 'grep -qxF "	machine.paxeer.network 10.20.0.7:9454;" "
 check edge_stream_index 'grep -qxF "	index.paxeer.network 10.20.0.7:9420;" "$stream/443.conf" && grep -qxF "	listen 443;" "$stream/443.conf"'
 check edge_stream_root 'grep -qxF "stream {" "$work/nginx/modules-enabled/99-edge-stream.conf"'
 check edge_no_stream_site '[ ! -e "$site/machine.paxeer.network.conf" ] && [ ! -e "$site/kernel.paxeer.network.conf" ] && [ ! -e "$site/index.paxeer.network.conf" ]'
-check edge_rpc_pool '[ "$(grep -c "^	server 127.0.0.1:187[0-9]* max_fails=2 fail_timeout=10s; # api[0-9]*.mainnet-beta.paxeer.network$" "$site/api-mainnet-beta.paxeer.network.conf")" -eq "$(wc -w <<<"$pool")" ]'
+check edge_rpc_pool '[ "$(grep -c "^	server 127.0.0.1:187[0-9]* max_fails=0; # api[0-9]*.mainnet-beta.paxeer.network$" "$site/api-mainnet-beta.paxeer.network.conf")" -eq "$(wc -w <<<"$pool")" ]'
 # The same decoder used by check-live consumes the actual produced manifest
 # and sites. It independently verifies every member's TLS identity and roots.
 { cat "$work/nginx/edge/manifest"; echo '@@sites';
@@ -111,7 +111,7 @@ status=0
 check edge_render_kernel '[ "$status" -eq 0 ] && [ "$(grep -c "^	kernel.paxeer.network 10.20.0.7:" "$work/render.out")" -eq 5 ]'
 echo api2.mainnet-beta.paxeer.network >"$work/nginx/edge/rpc-down"
 "${run[@]}" EDGE_NGINX_DIR="$work/nginx" "$here/edge.sh" render api-mainnet-beta.paxeer.network >"$work/rpc.out" 2>&1 || true
-check edge_render_rpc_down 'grep -qxF "	server 127.0.0.1:18702 max_fails=2 fail_timeout=10s down; # api2.mainnet-beta.paxeer.network" "$work/rpc.out"'
+check edge_render_rpc_down 'grep -qxF "	server 127.0.0.1:18702 max_fails=0 down; # api2.mainnet-beta.paxeer.network" "$work/rpc.out"'
 rm -f "$work/nginx/edge/rpc-down"
 
 printf 'bad.paxeer.network\ttunnel\thost:443\t-\n' >"$work/bad-apps"

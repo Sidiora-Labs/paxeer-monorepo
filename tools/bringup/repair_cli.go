@@ -67,6 +67,10 @@ func runRepairInspector(ctx context.Context, args []string, input io.Reader, out
 		if len(args) != 9 {
 			return true, invalid
 		}
+		oldTx := os.Getenv("EDGE_RPC_OLD_TX")
+		if oldTx != "" && oldTx != "1" {
+			return true, errors.New("EDGE_RPC_OLD_TX must be empty or 1")
+		}
 		pool, e := os.ReadFile(args[7])
 		if e != nil {
 			return true, e
@@ -75,7 +79,7 @@ func runRepairInspector(ctx context.Context, args []string, input io.Reader, out
 		if e != nil {
 			return true, e
 		}
-		return true, RenderEdgeRPC(output, args[1], strings.Fields(string(pool)), strings.Fields(string(down)), args[3], args[4], args[5], args[2] == "tls", args[6] == "1")
+		return true, RenderEdgeRPC(output, args[1], strings.Fields(string(pool)), strings.Fields(string(down)), args[3], args[4], args[5], args[2] == "tls", args[6] == "1", oldTx == "1")
 	case "edge-ramp":
 		if len(args) != 2 {
 			return true, invalid

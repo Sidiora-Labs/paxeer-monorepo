@@ -98,7 +98,7 @@ func serviceRecoveryEdgeRender(t *testing.T, s *EdgeState, rows []EdgeRoute, poo
 		var site bytes.Buffer
 		var e error
 		if row.Mode == "rpc" {
-			e = RenderEdgeRPC(&site, row.Name, pool, down, "/var/www/certbot", "/etc/letsencrypt/live", "127.0.0.53", true, false)
+			e = RenderEdgeRPC(&site, row.Name, pool, down, "/var/www/certbot", "/etc/letsencrypt/live", "127.0.0.53", true, false, false)
 		} else {
 			e = RenderEdgeHTTP(&site, row, "/var/www/certbot", "/etc/letsencrypt/live", "127.0.0.53", true, false)
 		}
@@ -270,8 +270,16 @@ func TestEdgeConcurrentStateMutation(t *testing.T) {
 	if e != nil || !os.SameFile(inode, after) {
 		t.Fatal("mutation lock inode replaced by state rollback")
 	}
-	serviceRecoveryWire(t, "edge.sh", `exec 8>"$nginx_dir/.edge-operation.lock"`, `flock -x 8`, `cmd_set() {`+"\n\tedge_recover", `cmd_rpc_health() {`+"\n\tedge_recover", `cmd_rerender()`, "inherited mutation lock")
-	if strings.Contains(string(serviceRecoveryRead(t, "edge.sh")), "rpc-health.lock") {
+	serviceRecoveryWire(t, "edge.sh", `exec 8>"$nginx_dir/.edge-operation.lock"`, `flock -x 8`, `cmd_set() {`+"\n\tedge_recover", `cmd_rerender()`, "inherited mutation lock")
+	script := string(serviceRecoveryRead(t, "edge.sh"))
+	// Report-only sampling skips recovery. Writers must lock before reading the pool.
+	_, health, found := strings.Cut(script, "cmd_rpc_health() {")
+	health, _, closed := strings.Cut(health, "\n}")
+	beforePool, _, readsPool := strings.Cut(health, `"$rpc_pool"`)
+	if !found || !closed || !readsPool || !strings.Contains(beforePool, `if [ "$report_only" != 1 ]; then edge_recover; fi`) {
+		t.Fatal("RPC health writer must recover under the operation lock before reading the pool")
+	}
+	if strings.Contains(script, "rpc-health.lock") {
 		t.Fatal("cron still has a separate mutation lock")
 	}
 	serviceRecoveryWire(t, "edge-sync.sh", `flock -x 8`, `8>%q`)

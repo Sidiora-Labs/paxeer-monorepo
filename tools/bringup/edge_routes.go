@@ -292,16 +292,34 @@ func EdgeRouteContract(row EdgeRoute, sites string) ([]string, error) {
 	}
 	site := matching[0]
 	if row.Mode == "rpc" {
-		if e = edgeDirective(site, "proxy_pass", "http://edge_rpc_pool"); e != nil {
-			return nil, e
-		}
 		pools, e := edgeBlocks(sites, "upstream edge_rpc_pool")
 		if e != nil || len(pools) != 1 {
 			return nil, errors.New("rendered RPC pool absent or ambiguous")
 		}
-		member := regexp.MustCompile(`(?m)^\s*server (127\.0\.0\.1:[0-9]+) max_fails=2 fail_timeout=10s( down)?; # ([a-z0-9.-]+)\s*$`)
+		// During a rolling update the reader may see the previous direct site.
+		policy := "max_fails=0"
+		target := "http://edge_rpc_pool"
+		helper := strings.Contains(sites, "edge_rpc_old_tx") || strings.Contains(sites, "$edge_rpc_target")
+		if helper {
+			if strings.Count(sites, edgeRPCHelper) != 1 || !strings.Contains(site, edgeRPCViaHelper) {
+				return nil, errors.New("rendered RPC helper absent or ambiguous")
+			}
+			target = "http://$edge_rpc_target"
+		} else if strings.Contains(pools[0], "max_fails=2 fail_timeout=10s") {
+			policy = "max_fails=2 fail_timeout=10s"
+		} else if !strings.Contains(site, edgeRPCDirect) {
+			return nil, errors.New("rendered RPC retry policy")
+		}
+		if e = edgeDirective(site, "proxy_pass", target); e != nil {
+			return nil, e
+		}
+		member := regexp.MustCompile(`(?m)^\s*server (127\.0\.0\.1:[0-9]+) ` + policy + `( down)?; # ([a-z0-9.-]+)\s*$`)
+		members := member.FindAllStringSubmatch(pools[0], -1)
+		if len(members) != len(regexp.MustCompile(`(?m)^\s*server\s`).FindAllString(pools[0], -1)) {
+			return nil, errors.New("invalid RPC pool member")
+		}
 		var active []string
-		for _, m := range member.FindAllStringSubmatch(pools[0], -1) {
+		for _, m := range members {
 			var hops []string
 			for _, s := range servers {
 				if regexp.MustCompile(`(?m)^\s*listen ` + regexp.QuoteMeta(m[1]) + `;`).MatchString(s) {
@@ -385,7 +403,57 @@ func SelectRampRoute(rows []EdgeRoute, name string) (EdgeRoute, error) {
 	return found[0], nil
 }
 
-func RenderEdgeRPC(w io.Writer, name string, pool, down []string, webroot, certDir, resolver string, tls, shared bool) error {
+// Only the inner pool may retry a POST, and only for a 503 from a hop
+// that never completed its connection to the member.
+const edgeRPCUnsent = `
+# 1 when no TLS connection to the member was finished: the call never left this host.
+map $upstream_connect_time $edge_rpc_unsent {
+	default 0;
+	'~^[-,: ]*$' 1;
+}
+`
+
+const edgeRPCDirect = `		proxy_pass http://edge_rpc_pool;
+		proxy_http_version 1.1;
+		proxy_next_upstream http_503 non_idempotent;
+		proxy_next_upstream_tries 0;
+		proxy_next_upstream_timeout 12s;
+`
+
+const edgeRPCViaHelper = `		proxy_pass http://$edge_rpc_target;
+		proxy_http_version 1.1;
+		proxy_next_upstream error timeout http_502 http_503 http_504;
+		proxy_next_upstream_tries 0;
+`
+
+const edgeRPCHelper = `
+map $http_upgrade $edge_rpc_target {
+	default edge_rpc_pool;
+	'' edge_rpc_old_tx;
+}
+
+# The helper first; when it cannot be connected to, the pool directly. nginx never sends a POST a second time.
+upstream edge_rpc_old_tx {
+	server 127.0.0.1:18690 max_fails=0;
+	server 127.0.0.1:18691 backup;
+}
+
+# The pool for the helper, with the same rules as the public name.
+server {
+	listen 127.0.0.1:18691;
+	client_max_body_size 16m;
+
+	location / {
+` + edgeRPCDirect + `		proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+		proxy_set_header X-Real-IP $http_x_real_ip;
+		proxy_set_header Connection "";
+		proxy_read_timeout 3600s;
+		proxy_send_timeout 3600s;
+	}
+}
+`
+
+func RenderEdgeRPC(w io.Writer, name string, pool, down []string, webroot, certDir, resolver string, tls, shared, oldTx bool) error {
 	r := EdgeRoute{name, "rpc", "-", "443", "rpc", "-"}
 	if e := r.Validate(); e != nil {
 		return e
@@ -416,14 +484,31 @@ func RenderEdgeRPC(w io.Writer, name string, pool, down []string, webroot, certD
 		if disabled[host] {
 			flag = " down"
 		}
-		fmt.Fprintf(w, "\tserver 127.0.0.1:%d max_fails=2 fail_timeout=10s%s; # %s\n", 18701+i, flag, host)
+		fmt.Fprintf(w, "\tserver 127.0.0.1:%d max_fails=0%s; # %s\n", 18701+i, flag, host)
 	}
 	fmt.Fprint(w, "\tkeepalive 32;\n}\n\nmap $http_upgrade $edge_rpc_connection {\n\tdefault upgrade;\n\t'' '';\n}\n")
+	fmt.Fprint(w, edgeRPCUnsent)
+	public := edgeRPCDirect
+	if oldTx {
+		fmt.Fprint(w, edgeRPCHelper)
+		public = edgeRPCViaHelper
+	}
 	for i, host := range pool {
 		fmt.Fprintf(w, `
 server {
 	listen 127.0.0.1:%d;
+	client_max_body_size 16m;
+	proxy_connect_timeout 5s;
+	proxy_intercept_errors on;
+	error_page 502 503 504 = @edge_rpc_failed;
 	resolver %s valid=30s ipv6=off;
+
+	location @edge_rpc_failed {
+		if ($edge_rpc_unsent) {
+			return 503;
+		}
+		return 502;
+	}
 
 	location / {
 		set $edge_rpc_member %s;
@@ -463,11 +548,7 @@ server {
 	client_max_body_size 16m;
 
 	location / {
-		proxy_pass http://edge_rpc_pool;
-		proxy_http_version 1.1;
-		proxy_next_upstream error timeout http_502 http_503 http_504;
-		proxy_next_upstream_tries 3;
-		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+%s		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 		proxy_set_header X-Forwarded-Host $host;
 		proxy_set_header X-Forwarded-Proto $scheme;
 		proxy_set_header X-Real-IP $remote_addr;
@@ -477,6 +558,6 @@ server {
 		proxy_send_timeout 3600s;
 	}
 }
-`, listen, name, certDir, name, certDir, name)
+`, listen, name, certDir, name, certDir, name, public)
 	return e
 }
