@@ -14,7 +14,10 @@ import { isRewardClaimRejected, validatedRewardClaim } from './reward-claim-stat
 
 type RecoveryStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export function releaseRejectedRewardClaim(storage: RecoveryStorage, key: string, reservation: string, error: unknown): void {
-  if ((spendRefusal(error) || isRewardClaimRejected(error)) && storage.getItem(key) === reservation) storage.removeItem(key);
+  if (!spendRefusal(error) && !isRewardClaimRejected(error)) return;
+  try {
+    if (storage.getItem(key) === reservation) storage.removeItem(key);
+  } catch { /* Keep the reservation and propagate the wallet result. */ }
 }
 export type RewardClaimAuthority = Pick<RuntimeAuthority, 'revision' | 'expiresAt' | 'network'>;
 export type RewardClaimClient = Pick<WalletPublicClient, 'getChainId' | 'getBlock' | 'getTransaction' | 'getTransactionReceipt'>;

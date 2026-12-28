@@ -1,4 +1,5 @@
 'use client';
+import { SpendHint, useSpendField } from '@/ui/providers/spend-limits';
 import { formatUtc } from '@/utils/utc';
 import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 import { permissionText } from '@/widgets/trading/permit-preference';
@@ -97,11 +98,12 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
                       ? { kind: 'quote-pending' }
                       : { kind: 'ready', side, tokenSymbol };
 
+  const withField = useSpendField(t.setAmount);
   const onAction = () => {
     if (action.kind === 'connect' || action.kind === 'sign-in') { openAuthModal('trade'); return; }
     if (action.kind === 'switch-network') { void t.switchToPaxeer(); return; }
     if (action.kind === 'quote-refresh') { t.retryQuote(); return; }
-    void t.handleTrade();
+    void withField(t.handleTrade);
   };
 
   const handleTrade = t.handleTrade;
@@ -115,13 +117,13 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
       fired.current = key;
       setArmed(null);
       setInstantNote(null);
-      void handleTrade();
+      void withField(handleTrade);
       return;
     }
     if (action.kind === 'quote-pending' || action.kind === 'enter-amount') return;
     setArmed(null);
     setInstantNote(`Instant trade paused: ${actionLabel(action).toLowerCase()}.`);
-  }, [armed, side, t.amount, action.kind, handleTrade, spendSymbol]);
+  }, [armed, side, t.amount, action.kind, handleTrade, spendSymbol, withField]);
   useEffect(() => {
     if (!armed) return;
     const timer = window.setTimeout(() => { setArmed(null); setInstantNote('Instant trade cancelled: no price within 15 seconds. Try again.'); }, ARM_TIMEOUT_MS);
@@ -166,6 +168,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
           <AmountInput look="field" onBlur={t.hasAmount ? t.warmIntent : undefined} amount={t.amount} onChange={value => { setArmed(null); t.setAmount(value); }} inputDecimals={t.inputDecimals} inputSymbol={t.isBuy ? 'USDL' : tokenSymbol} errorCode={t.amountError} />
+          {t.isBuy && <SpendHint amount={t.amount} set={t.setAmount} confirm={() => void withField(t.handleTrade, true)} disabled={action.kind !== 'ready'} />}
           {t.isBuy ? (
             <div role="group" aria-label="Preset USDL amounts" className="grid grid-cols-4 gap-2"
               onPointerDown={t.warmIntent} onFocus={t.warmIntent}>

@@ -47,6 +47,7 @@ function embedded(fetchImpl: typeof fetch, address: `0x${string}` = sender) {
 }
 let wallet: ReturnType<typeof embedded>;
 let account: string = sender;
+let connectedChain = 125;
 const quote = [1000n, 100n, 1n, 1n, 0n, 0n, 0n, pool, sender];
 vi.mock('@/core/network/contracts', async load => ({
   ...await load<typeof import('@/core/network/contracts')>(),
@@ -54,7 +55,7 @@ vi.mock('@/core/network/contracts', async load => ({
 }));
 vi.mock('wagmi', async original => ({
   ...await original<typeof import('wagmi')>(),
-  useAccount: () => ({ address: account, isConnected: true, chainId: 125 }),
+  useAccount: () => ({ address: account, isConnected: true, chainId: connectedChain }),
   useWalletClient: () => ({ data: wallet }), usePublicClient: () => client, useSwitchChain: () => ({}),
 }));
 vi.mock('@/core/wallet-sdk/runtime', () => ({ useWalletRuntime: () => ({ sessions, session: { sessionEpoch: 1 } }) }));
@@ -69,6 +70,7 @@ vi.mock('@/hooks/market/use-token-metadata', () => ({ useTokenMetadata: () => ({
 afterEach(() => {
   pendingSwaps.clear();
   account = sender;
+  connectedChain = 125;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -296,6 +298,7 @@ test('swap resumes the accepted batch only for its account', async () => {
     expect(other).toHaveBeenCalledWith(expect.objectContaining({ method: 'wallet_sendCalls' }), expect.anything());
     wallet = first;
     account = sender;
+  connectedChain = 125;
     await render();
     expect(status).toHaveBeenCalledWith('mine');
     expect(current().recovered).toBe('unknown');
@@ -528,3 +531,67 @@ test('trade recovery keeps a batch replaced during a sequential spend refusal', 
     journey.close();
   }
 });
+
+test.each(['remount', 'account', 'chain', 'reverted', 'different record', 'replacement'])(
+  'direct swap with readable storage survives %s until a terminal receipt', async path => {
+    wallet = embedded(async () => refused());
+    const send = vi.spyOn(wallet, 'request').mockImplementation(async ({ method }) => {
+      if (method !== 'eth_sendTransaction') throw new Error(method);
+      return zeroHash;
+    });
+    const receipt = { transactionHash: zeroHash, blockHash: zeroHash, blockNumber: 42n,
+      status: path === 'reverted' ? 'reverted' : 'success' };
+    let settle!: (value: typeof receipt) => void;
+    const open = new Promise<typeof receipt>(resolve => { settle = resolve; });
+    const lookup = vi.spyOn(client, 'getTransactionReceipt').mockImplementation(() => open);
+    const submit = async (current: () => ReturnType<typeof useSwapQuoteExecution>) => {
+      expect(localStorage.getItem(swapKey)).toBeNull();
+      await act(async () => current().requestSwap());
+      expect(current().txHash).toBe(zeroHash);
+      expect(localStorage.getItem(swapKey)).toBeNull();
+      if (path === 'different record') localStorage.setItem(swapKey, otherBatch);
+    };
+    const resume = async (current: () => ReturnType<typeof useSwapQuoteExecution>) => {
+      await act(async () => current().requestSwap());
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(current().txHash).toBe(zeroHash);
+      expect(current().isPending).toBe(true);
+      expect(current().recovered).not.toBe('unknown');
+      expect(lookup).toHaveBeenCalledWith({ hash: zeroHash });
+      if (path === 'replacement') {
+        const hash = `0x${'1'.repeat(64)}` as const;
+        vi.spyOn(client, 'getTransaction').mockResolvedValueOnce({
+          ...await client.getTransaction(), hash, to: sender, input: '0x',
+        } as Awaited<ReturnType<typeof client.getTransaction>>);
+        lookup.mockResolvedValueOnce({ ...receipt, transactionHash: hash });
+        await act(async () => current().swapRecovery.inspectReplacement(hash));
+        expect(current().swapRecovery.state).toBe('cancelled');
+      } else {
+        await act(async () => settle(receipt));
+        expect(current().swapRecovery.receipt).toEqual(receipt);
+      }
+      expect(pendingSwaps.has(swapKey)).toBe(false);
+      const other = path === 'different record';
+      expect(localStorage.getItem(swapKey)).toBe(other ? otherBatch : null);
+      expect(current().isPending).toBe(other);
+      await act(async () => current().requestSwap());
+      expect(send).toHaveBeenCalledTimes(other ? 1 : 2);
+    };
+    if (path === 'chain' || path === 'account') {
+      await withSwap(false, async (current, render) => {
+        await submit(current);
+        if (path === 'chain') connectedChain = 1;
+        else account = pool;
+        await render();
+        expect(current().txHash).toBeUndefined();
+        account = sender;
+        connectedChain = 125;
+        await render();
+        await resume(current);
+      });
+    } else {
+      await withSwap(false, submit);
+      await withSwap(false, resume);
+    }
+  },
+);

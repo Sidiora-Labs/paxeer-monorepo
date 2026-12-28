@@ -24,3 +24,26 @@ test('a refused launch releases the signing reservation and can be reviewed agai
     await fixture.close();
   }
 });
+
+test('failed launch cleanup preserves both the refusal and the admitted intent', async () => {
+  const fixture = await creationWireFixture();
+  const { controller, storage } = fixture;
+  try {
+    const draft = creationWireDraft();
+    await controller.reviewDraft(draft);
+    await controller.approve();
+    await controller.reviewDraft(draft);
+    const send = vi.spyOn(fixture.wallet, 'writeContract').mockRejectedValue(
+      new PaxeerWalletError('Daily limit reached.', 'spend_daily_limit', 403),
+    );
+    vi.spyOn(storage, 'releaseUnsent').mockRejectedValue(new Error('storage denied'));
+    expect(await controller.create().catch(plainLaunchError)).toBe('Daily limit reached. Nothing was sent.');
+    expect(controller.state.message).toBe('Daily limit reached. Nothing was sent.');
+    expect(controller.state.attempt?.state).toBe('signing_locked');
+    expect(await storage.history()).toHaveLength(1);
+    await expect(controller.create()).rejects.toThrow();
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    await fixture.close();
+  }
+});

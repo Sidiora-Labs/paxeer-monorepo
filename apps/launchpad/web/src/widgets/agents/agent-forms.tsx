@@ -1,8 +1,11 @@
 'use client';
 
+import { SpendHint } from '@/ui/providers/spend-limits';
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
+import { dollars, paymentLimit } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
 import { formatUtc } from '@/utils/utc';
 import { useEffect, useState } from 'react';
-import { formatUnits, type Address } from 'viem';
+import { formatUnits, parseUnits, type Address } from 'viem';
 import { Button, FormField, Panel, SelectPill, NoticeBar } from '@/ui/primitives';
 import type { CreatedAgentKey, ClaimInstructions } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk/agent-crypto';
 import { parseAgentClaim, prepareAgentClaim, supportsAgentKeyCreation } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk/agent-crypto';
@@ -76,7 +79,8 @@ export function AgentEnrollment({ ownerId, busy, hasKey, onCreate, onClaim }: {
   </div>;
 }
 
-export function AgentTransferForm({ kind, balances, owner, busy, onSend }: {
+export function AgentTransferForm({ kind, balances, owner, busy, onSend, refusal }: {
+  refusal?: { asset: AgentAsset; input: string; error: unknown };
   kind: 'fund' | 'sweep'; balances: AgentBalances | null; owner: Address; busy: boolean;
   onSend: (asset: AgentAsset, amount: string) => void;
 }) {
@@ -85,6 +89,8 @@ export function AgentTransferForm({ kind, balances, owner, busy, onSend }: {
   const selected = balances ? agentAsset(asset, balances) : null;
   let error = '';
   if (selected && amount) { try { agentAmount(amount, selected.decimals, selected.balance); } catch (cause) { error = cause instanceof Error ? cause.message : 'Check the amount.'; } }
+  const rejected = kind === 'fund' && refusal?.asset === asset && refusal.input === amount ? refusal.error : undefined;
+  const limit = paymentLimit(rejected);
   const title = kind === 'fund' ? 'Fund from embedded wallet' : 'Sweep to your wallet';
   return <Panel aria-labelledby={`agent-${kind}-title`} className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-3">
     <h3 id={`agent-${kind}-title`} className="text-base font-semibold">{title}</h3>
@@ -92,6 +98,16 @@ export function AgentTransferForm({ kind, balances, owner, busy, onSend }: {
     <form className="flex flex-col gap-3" onSubmit={event => { event.preventDefault(); if (selected && amount && !error && !busy) onSend(asset, amount); }}>
       <SelectPill<AgentAsset> label={`${kind === 'fund' ? 'Funding' : 'Sweep'} asset`} value={asset} onChange={value => { setAsset(value); setAmount(''); }} options={[{ value: 'native', label: 'PAX' }, { value: 'quote', label: 'USDL' }]} size="md" disabled={busy} />
       <FormField id={`agent-${kind}-amount`} label={`${kind === 'fund' ? 'Funding' : 'Sweep'} amount`} error={error} helper={selected ? `Available: ${formatUnits(selected.balance, selected.decimals)} ${selected.symbol}. PAX is also needed for network fees.` : 'Balances are unavailable. Refresh before sending.'} inputProps={{ value: amount, onChange: event => setAmount(event.target.value), inputMode: 'decimal', autoComplete: 'off', maxLength: 80, disabled: busy || !selected }} />
+      {kind === 'fund' && selected && (rejected ? <div role="alert" className="space-y-2 rounded-sm bg-surface-2 p-3 text-sm text-text">
+        <p>{limit?.message ?? spendRefusal(rejected)}</p>
+        {limit && limit.amount > 0 && <Button type="button" size="sm" variant="secondary" disabled={busy}
+          onClick={() => {
+            // Scale the actual native payment by the wallet's valuation, rounding down in base units.
+            const raw = agentAmount(amount, selected.decimals);
+            const adjusted = raw * parseUnits(String(limit.maximum), 18) / parseUnits(String(limit.amount), 18);
+            setAmount(formatUnits(adjusted, selected.decimals));
+          }}>Set to {dollars(limit.maximum)}</Button>}
+      </div> : asset === 'quote' && <SpendHint amount={amount} set={setAmount} decimals={selected.decimals} disabled={busy} />)}
       <Button type="submit" variant={kind === 'fund' ? 'primary' : 'secondary'} className={kind === 'fund' ? agentActionClass : undefined} disabled={busy || !selected || !amount || !!error}>{kind === 'fund' ? 'Fund agent' : 'Sweep amount'}</Button>
     </form>
   </Panel>;

@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { encodeFunctionData, getAddress, keccak256, stringToHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import FeesRouter from '@/core/network/abis/FeesRouter.json';
 import { accountEpoch, clearAccountSession, installAccountSession, requireAccount, type AccountSession } from '../profile/account-transport';
 import { prepareRewardClaim } from './rewards-view';
 import { RewardClaimRecovery, useRewardClaimRecovery, type RewardClaimContext } from './reward-claim-recovery';
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
+import { PaxeerWalletError } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk/types';
 import { rewardClaimFixture, type RewardClaimFixture } from './reward-claim.fixture';
 
 let fixture: RewardClaimFixture;
@@ -323,4 +325,22 @@ test('rejects preparation for a different NFT before reserving a send', async ()
   const active = new RewardClaimRecovery(localStorage, scope, () => context, fixture.client);
   await expect(active.broadcast('creator:2', fixture.prepared, fixture.provider)).rejects.toThrow('Reward identity mismatch');
   expect(active.restore()).toBeNull();
+});
+
+test.each(['getItem', 'removeItem'] as const)('failed reward %s preserves refusal and reservation', async method => {
+  const active = recovery();
+  const send = vi.fn(() => {
+    vi.spyOn(Storage.prototype, method).mockImplementation(() => { throw new Error('storage denied'); });
+    throw new PaxeerWalletError('Limit reached.', 'spend_tx_limit', 403);
+  });
+  fixture.state.onSend = send;
+  try {
+    const result = await active.broadcast('creator:1', fixture.prepared, fixture.provider).catch(spendRefusal);
+    expect(result).toBe('Limit reached. Nothing was sent.');
+  } finally {
+    vi.restoreAllMocks();
+  }
+  expect(active.restore()?.rewardId).toBe('creator:1');
+  await expect(active.broadcast('creator:1', fixture.prepared, fixture.provider)).rejects.toThrow('Reconcile');
+  expect(send).toHaveBeenCalledTimes(1);
 });

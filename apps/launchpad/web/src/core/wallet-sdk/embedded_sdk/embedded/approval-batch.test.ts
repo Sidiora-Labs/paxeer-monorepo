@@ -215,3 +215,26 @@ test('finished receipts survive losing access to session storage', async () => {
     { transactionHash: hash(1) }, { transactionHash: hash(2) },
   ] });
 });
+
+test.each([1, 2])('spending refusal on leg %i clears the reservation and permits a fresh order', async leg => {
+  const { start, status, state, sendTransaction, sent } = backend();
+  const error = new PaxeerWalletError('Price unavailable', 'spend_price_unavailable', 503, {});
+  const id = leg === 2 ? (await start()).id : undefined;
+  state.included = 1;
+  sendTransaction.mockRejectedValueOnce(error);
+  await expect(id ? status(id) : start()).rejects.toMatchObject({ code: 4001 });
+  expect(sendTransaction).toHaveBeenCalledTimes(leg);
+  expect(sent).toHaveLength(leg - 1);
+  // A keeps terminal history. Only the pointer and its finished record may remain.
+  const keys = Object.keys(localStorage);
+  expect(keys).toHaveLength(2);
+  const pointer = keys.find(key => !key.includes(':paxeer-'))!;
+  const finished = localStorage.getItem(pointer);
+  expect(JSON.parse(localStorage.getItem(pointer + ':' + finished)!)).toMatchObject({
+    id: finished, dispatching: false, status: leg === 1 ? 400 : 600,
+    hashes: leg === 1 ? [] : [hash(1)],
+  });
+  expect(sessionStorage.length).toBe(0);
+  expect((await start()).id).not.toBe(finished);
+  expect(sendTransaction).toHaveBeenCalledTimes(leg + 1);
+});

@@ -1,6 +1,7 @@
 'use client';
 import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 
+import { useSpendField } from '@/ui/providers/spend-limits';
 import { explorerTransactionUrl } from '@/core/explorer';
 import { useEffect, useMemo, useState } from 'react';
 import { formatUnits } from 'viem';
@@ -87,6 +88,7 @@ export default function TransferPanel() {
     catch (failure) { if (!scope.signal.aborted) setError(plainTransferError(failure)); }
     finally { if (!scope.signal.aborted) setPending(false); }
   };
+  const withField = useSpendField(setAmount);
   const submit = async () => {
     if (!transfer || !review || !history || pending) return;
     if (recipient.trim().toLowerCase() !== review.recipient.toLowerCase() || !asset || assetKey(asset) !== assetKey(review.assetRef) || parseAssetAmount(asset, amount).toString() !== review.amountRaw) { setReview(undefined); setError('Details changed, review again'); return; }
@@ -120,7 +122,7 @@ export default function TransferPanel() {
     {asset.kind === 'native' && !hash && <button type="button" disabled={pending} className="border border-transparent rounded-sm bg-surface-2 px-3 py-2 disabled:opacity-50" onClick={() => { void maximum(); }}>Max</button>}
     {!hash && <button disabled={pending || !wallet || !history} className="border border-transparent rounded-sm bg-surface-2 px-3 py-2 disabled:opacity-50" onClick={() => { void preview(); }}>Review</button>}
     {!history && <p role="alert">Withdrawals are off on this device because browser storage is blocked.</p>}
-    {currentReview && !hash && <div className="space-y-2 rounded-sm bg-surface-2 p-3"><h4>Confirm withdrawal</h4><p className="break-all">From: {currentReview.wallet}</p><p className="break-all">Recipient: {currentReview.recipient}</p><p>Network: Paxeer</p><p>Amount: {formatAssetAmount(currentReview.assetRef, currentReview.amountRaw)}</p><p>Network fee: {formatAssetAmount(nativePAX, currentReview.gasEstimateRaw)}</p><p className="text-2xs">Double-check the recipient. Your wallet will ask you to approve.</p><button disabled={pending || Date.now() >= currentReview.expiresAt} className="rounded-sm bg-accent px-3 py-2 font-bold text-on-accent disabled:opacity-50" onClick={() => { void submit(); }}>Approve transfer in wallet</button></div>}
+    {currentReview && !hash && <div className="space-y-2 rounded-sm bg-surface-2 p-3"><h4>Confirm withdrawal</h4><p className="break-all">From: {currentReview.wallet}</p><p className="break-all">Recipient: {currentReview.recipient}</p><p>Network: Paxeer</p><p>Amount: {formatAssetAmount(currentReview.assetRef, currentReview.amountRaw)}</p><p>Network fee: {formatAssetAmount(nativePAX, currentReview.gasEstimateRaw)}</p><p className="text-2xs">Double-check the recipient. Your wallet will ask you to approve.</p><button disabled={pending || Date.now() >= currentReview.expiresAt} className="rounded-sm bg-accent px-3 py-2 font-bold text-on-accent disabled:opacity-50" onClick={() => { void withField(submit); }}>Approve transfer in wallet</button></div>}
     {hash && <div className="space-y-2"><p role="status" className="break-all">{result?.state === 'confirmed_success' ? 'Withdrawal confirmed.' : result?.state === 'confirmed_reverted' ? 'Withdrawal failed, no funds moved.' : 'Sent! Waiting for confirmation.'} <a className="underline" target="_blank" rel="noreferrer" href={explorerTransactionUrl(hash) ?? undefined}>{hash}</a></p>{currentReview && <p className="break-all">{finished ? 'Amount' : 'Sending'} {formatAssetAmount(currentReview.assetRef, currentReview.amountRaw)} to {currentReview.recipient}</p>}{finished && <button type="button" disabled={pending} className="border border-transparent rounded-sm bg-surface-2 px-3 py-2 disabled:opacity-50" onClick={() => { setDraft(value => value + 1); setHash(undefined); setReview(undefined); setError(undefined); setAmount(''); }}>New withdrawal</button>}</div>}
     {recovery?.account === session.account && <ul aria-label="Withdrawals" className="space-y-2">{recovery.entries.map(entry => <li className="break-all rounded-lg bg-surface-2 p-2" key={entry.attempt.txHash}><a href={explorerTransactionUrl(entry.attempt.txHash) ?? undefined} target="_blank" rel="noreferrer">{entry.attempt.txHash}</a><p>{entry.state === 'confirmed_success' ? 'Confirmed' : entry.state === 'confirmed_reverted' ? 'Failed, no funds moved' : entry.error ? "Can't confirm yet, check the explorer" : 'Pending'}</p>{entry.state === 'confirmed_success' && entry.confirmedTransfer && <p>Sent {formatAssetAmount(entry.confirmedTransfer.asset, entry.confirmedTransfer.amountRaw)} to {entry.confirmedTransfer.recipient}</p>}</li>)}</ul>}
     {pending && <p role="status">Check your wallet...</p>}{error && <p role="alert">{error}</p>}

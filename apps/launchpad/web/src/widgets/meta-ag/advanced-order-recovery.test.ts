@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, symlinkSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,8 @@ import {
   decodeFunctionData,
   encodeFunctionData,
 } from 'viem';
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
+import { PaxeerWalletError } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk/types';
 import type { AdvancedAction } from './action-recovery';
 import {
   createAdvancedProvider,
@@ -645,3 +647,22 @@ test(
   advanced_qualification_paths_reject_changed_or_nonregular_inputs.name,
   advanced_qualification_paths_reject_changed_or_nonregular_inputs,
 );
+
+test.each(['getItem', 'removeItem'] as const)('failed cancellation %s preserves refusal and blocks another signature', async method => {
+  const { peer, provider } = await setup(true);
+  const active = await provider.order(4n, 'stop', 40n);
+  vi.spyOn(peer.publicClient, 'simulateContract').mockResolvedValue({ request: {}, result: undefined } as never);
+  vi.spyOn(peer.publicClient, 'estimateContractGas').mockResolvedValue(100000n);
+  const write = vi.spyOn(peer.walletClient, 'writeContract').mockImplementation(async () => {
+    vi.spyOn(peer.storage, method).mockImplementation(() => { throw new Error('storage denied'); });
+    throw new PaxeerWalletError('Limit reached.', 'spend_tx_limit', 403);
+  });
+  try {
+    expect(await provider.cancel(active).catch(spendRefusal)).toBe('Limit reached. Nothing was sent.');
+    vi.mocked(peer.storage[method]).mockRestore();
+    await expect(provider.cancel(active)).rejects.toThrow('Cancellation signature outcome is unresolved');
+    expect(write).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});

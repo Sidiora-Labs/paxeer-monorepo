@@ -1,5 +1,6 @@
 'use client';
 import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
+import { useSpendField } from '@/ui/providers/spend-limits';
 import { flushSync } from 'react-dom';
 import { usePriceInput } from './use-price-input';
 import { boundedRead, canReadPrice, onPriceVisibility, priceUnavailable } from './transaction-controls/quote-refresh';
@@ -326,6 +327,7 @@ export function useTradePanel({poolAddress, buyPresets, snapshotReady = true}:Us
   }, [press, quote, slippageBps, transactionError, priceError, isPending, prepared, funded, handleTrade]);
   // Reuse a completed, account-bound instant quote in the click task.
   // Cold presets and approvals follow the normal review flow.
+  const withPresetField = useSpendField(setAmount);
   const tryInstantBuy = (value: string) => {
     const inputRaw = parseAmount(value, 6).parsedRaw;
     if (!snapshotReady || !journey || !route?.isBuy || !inputRaw || inputRaw <= 0n || !walletReady ||
@@ -334,7 +336,7 @@ export function useTradePanel({poolAddress, buyPresets, snapshotReady = true}:Us
     const preset = journey.selectPreset({ ...route, inputRaw });
     if (!preset) return false;
     setTransactionError(null);
-    void (async () => {
+    void withPresetField(async () => {
       try {
         const scope = session.capture();
         const order = await journey.prepareOrder(preset, slippageBps, allowance ?? 0n, scope.signal);
@@ -343,7 +345,7 @@ export function useTradePanel({poolAddress, buyPresets, snapshotReady = true}:Us
       } catch (error) {
         setTransactionError(transactionFailure(error));
       }
-    })();
+    });
     return true;
   };
   const setSlippageBps=useCallback((bps:number)=>{if(!Number.isInteger(bps)||bps<1||bps>5000)return;setSlippage(bps);try{localStorage.setItem('sidiora:slippage:125',String(bps));}catch{}},[]);

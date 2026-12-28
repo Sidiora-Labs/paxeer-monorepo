@@ -104,8 +104,27 @@ export class PaxeerWalletError extends Error {
     public readonly code: string,
     public readonly status?: number,
     public readonly detail?: unknown,
+    public readonly retryAfter?: string | null,
   ) {
     super(message);
     this.name = "PaxeerWalletError";
   }
 }
+
+export interface SpendLimits {
+  applies: boolean;
+  per_tx_usd: string;
+  daily_usd: string;
+  used_today_usd: string;
+  free_today_usd: string;
+  confirm: "email" | "none";
+}
+
+export interface Challenge {
+  id: string;
+  expires_at: string;
+  sent_to: string;
+  attempts: number;
+}
+
+export type Confirmation = { id: string; code: string };

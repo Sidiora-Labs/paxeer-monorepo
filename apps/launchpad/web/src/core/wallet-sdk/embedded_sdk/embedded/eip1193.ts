@@ -21,6 +21,7 @@
  * survive a full reload — every method re-reads the session from the SDK.
  */
 
+import { cancelPayment, withSpendLimits } from "./spend";
 import { rememberAnswer } from "./send-receipt";
 import { onOrderMined, onOrderReview, orderMined } from "./order-review";
 import { approvalBatches, type ApprovalDeployment } from "./approval-batch";
@@ -88,6 +89,7 @@ export function createPaxeerEIP1193Provider(
     nonceWaitTimeoutMs > 60_000
   )
     throw new Error("nonceWaitTimeoutMs must be an integer from 1 to 60000");
+  const owner = {};
   const pending = new Map<string, { hash: Hex; nonce?: number }>();
   const stopMined = onOrderMined((chain, hash) => {
     if (chain !== chainId) return;
@@ -547,7 +549,8 @@ export function createPaxeerEIP1193Provider(
       if (assigned) await waitForPrevious(address, binding);
       binding.assertCurrent();
       applyFees(tx);
-      const response = await wallet.sendTransaction(tx, binding);
+      const response = await withSpendLimits(wallet, owner, binding, tx, code =>
+        code ? wallet.sendTransaction(tx, binding, code) : wallet.sendTransaction(tx, binding));
       binding.assertCurrent();
       checkResponse(response, address, true);
       if (!/^0x[0-9a-fA-F]{64}$/.test(response.tx_hash))
@@ -616,10 +619,12 @@ export function createPaxeerEIP1193Provider(
       if (session && cachedIdentity?.userId === session.user.id) {
         if (cachedIdentity.accessToken === session.access_token) return;
         if (event === "TOKEN_REFRESHED") {
+          cancelPayment(owner);
           cachedIdentity = { ...cachedIdentity, sampledAt: undefined, accessToken: session.access_token, epoch: ++principalEpoch };
           return;
         }
       }
+      cancelPayment(owner);
       const epoch = ++principalEpoch;
       const before = cachedIdentity;
       cachedIdentity = null;
@@ -728,7 +733,8 @@ export function createPaxeerEIP1193Provider(
         case "eth_signTransaction": {
           const { address, binding } = await signerContext();
           const tx = transactionRequest(args, address);
-          const response = await wallet.signTransaction(tx, binding);
+          const response = await withSpendLimits(wallet, owner, binding, tx, code =>
+            code ? wallet.signTransaction(tx, binding, code) : wallet.signTransaction(tx, binding));
           binding.assertCurrent();
           checkResponse(response, address, true);
           const signed = parseTransaction(response.signed_tx);
@@ -770,7 +776,8 @@ export function createPaxeerEIP1193Provider(
           const typedData = typedDataRequest(args[1]);
           const { address, binding } = await signerContext();
           requireAccount(args[0], address);
-          const response = await wallet.signTypedData(typedData, binding);
+          const response = await withSpendLimits(wallet, owner, binding, typedData, code =>
+            code ? wallet.signTypedData(typedData, binding, code) : wallet.signTypedData(typedData, binding));
           binding.assertCurrent();
           checkResponse(response, address);
           const signature = signatureField(response.signature);
@@ -836,6 +843,7 @@ export function createPaxeerEIP1193Provider(
     },
 
     destroy(): void {
+      cancelPayment(owner);
       destroyed = true;
       principalEpoch += 1;
       stopReview();

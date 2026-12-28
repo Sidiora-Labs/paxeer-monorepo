@@ -1,9 +1,15 @@
 import { PaxeerWalletError } from './embedded_sdk/embedded/sdk/types';
 
+// EIP-1193 callers also need to recognize a cancelled confirmation through viem.
+export class SpendRefusal extends Error {
+  readonly code = 4001;
+}
+
 /** Only the embedded wallet can establish a pre-signing refusal. viem wraps it in cause. */
 export function spendRefusal(error: unknown): string | undefined {
   const seen = new Set<unknown>();
   while (error && typeof error === 'object' && !seen.has(error)) {
+    if (error instanceof SpendRefusal) return error.message + ' Nothing was sent.';
     if (error instanceof PaxeerWalletError && error.code.startsWith('spend_')) {
       // The SDK synthesizes a transport message when the response omits one.
       const message = error.detail === undefined ? error.message : (error.detail as { message?: unknown } | null)?.message;

@@ -1,4 +1,5 @@
 import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
+import { confirmingPayment } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
 import { tradeSendError, UnclearTrade } from '../trade-copy';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { encodeFunctionData, erc20Abi, maxUint256, numberToHex, type Address, type Hex, type WalletClient } from 'viem';
@@ -91,7 +92,11 @@ export async function checkAtomic(wallet: WalletClient, from: Address, id: strin
     const result = await Promise.race([
       wallet.request({ method: 'wallet_getCallsStatus', params: [id] }, { retryCount: 0 }),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(pendingMessage)), 5000);
+        const timeout = () => {
+          if (sequential && confirmingPayment()) timer = setTimeout(timeout, 5000);
+          else reject(new Error(pendingMessage));
+        };
+        timer = setTimeout(timeout, 5000);
       }),
     ]).finally(() => clearTimeout(timer)).catch(error => {
       // The embedded wallet can dispatch the second call during this status read.

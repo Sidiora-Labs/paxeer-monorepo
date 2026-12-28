@@ -4,6 +4,9 @@
 // PaxPort wallet iframe; it must evaluate before the wagmi config so the
 // injected connector sees the bridged provider as window.ethereum.
 import '@/core/iframe-bridge-init';
+import { usePathname } from 'next/navigation';
+import { useAccount } from 'wagmi';
+import { SpendProvider } from './spend-limits';
 import { useMemo, type ReactNode } from 'react';
 import { cookieStorage, createConfig, createStorage, http, WagmiProvider, type State } from 'wagmi';
 import { injected } from 'wagmi/connectors';
@@ -75,13 +78,16 @@ function PrivateFixtureWeb3Provider({
 
 function RuntimeProviders({ children }: { children: ReactNode }) {
   const { authority } = useRuntimeAuthority();
+  const { connector, address } = useAccount();
+  const pathname = usePathname();
+  const wallet = connector?.id === 'paxeer-embedded' && address ? getPaxeerWallet() : null;
 
   return (
     <WalletRuntimeProvider authority={authority?.network}>
       <TradeExecutionProvider deployment={authority?.tradeDeployment}>
         <PrincipalCacheBarrier>
           <ToastProvider />
-          {children}
+          <SpendProvider wallet={wallet} scope={pathname + address + connector?.uid}>{children}</SpendProvider>
         </PrincipalCacheBarrier>
       </TradeExecutionProvider>
     </WalletRuntimeProvider>

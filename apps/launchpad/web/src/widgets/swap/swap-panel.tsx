@@ -1,5 +1,6 @@
 'use client';
 import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
+import { SpendHint, useSpendField, useSpendReview } from '@/ui/providers/spend-limits';
 import { useTradeExecutionDeployment } from '../trading/transaction-controls/deployment-context';
 import { receiptTiming } from '@/core/chain-timing';
 import { launchpadGeometry } from '@/app/presentation-tokens';
@@ -365,7 +366,7 @@ export function readSwapQuote(raw: unknown) {
 }
 
 // Keep this page's accepted work across panel remounts even when storage fails.
-export const pendingSwaps = new Map<string, string | { hash: Hash; approval?: string }>();
+export const pendingSwaps = new Map<string, string | { hash: Hash; approval?: string; cleanupPending: boolean }>();
 
 function finishSwapRecovery(key: string, expected?: string | null) {
   if (expected && pendingSwaps.get(key) === expected) pendingSwaps.delete(key);
@@ -410,10 +411,11 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     const timer = setInterval(() => setClock(Date.now()), 500);
     return () => clearInterval(timer);
   }, [enabled]);
+  const reviewing = useSpendReview();
   const debouncedAmountIn = useDebouncedValue(amountIn, 250);
   const { data: quoteRaw, error: readQuoteError, refetch: refreshQuote, isSuccess: quoteSuccess, isFetching: quoteFetching, dataUpdatedAt: quoteUpdatedAt } = useReadQuoterQuoteMultihop(
     { tokenIn, tokenOut, amountIn: debouncedAmountIn },
-    enabled && debouncedAmountIn > 0n,
+    enabled && !reviewing && debouncedAmountIn > 0n,
   );
   // A quote is a read: it needs no account, so signed out the same read stands as an estimate.
   // Only a connected wallet may act on it.
@@ -438,6 +440,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
   const unresolved = recovered === 'approval' || recovered === 'batch' || recovered === 'unknown';
   // Trades on either leg's pool wake the existing receipt check.
   const swapRecovery = useOptimisticReceipt(homeTxHash ? undefined : txHash, { poolAddresses: [poolIn, poolOut] });
+  const directPending = swapRecovery.isPending && !!recoveryKey && typeof pendingSwaps.get(recoveryKey) === 'object';
   useEffect(() => {
     if (!recoveryKey || !txHash || homeTxHash || swapRecovery.isPending) return;
     const pending = pendingSwaps.get(recoveryKey);
@@ -451,7 +454,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     setApprovalHash(undefined);
     setTxHash(typeof pending === 'object' ? pending.hash : undefined);
     setHomeApprovalReceipt(undefined);
-    if (pending) setRecovered('unknown');
+    if (pending && (typeof pending === 'string' || pending.cleanupPending)) setRecovered('unknown');
     if (typeof pending === 'object') return;
     if (!recoveryKey || !address || !chainId || !root || !wallet || submitting.current) return;
     const controller = new AbortController();
@@ -493,7 +496,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     void resume();
     return () => controller.abort();
   }, [address, chainId, recoveryKey, root, wallet, recheck, recoveryHome]);
-  const snapshot = { approval, isConnected, isPending: unresolved || homePending || !!homeRecovery, address, tokenIn, tokenOut, amountIn, slippageBps, chainId };
+  const snapshot = { approval, isConnected, isPending: unresolved || directPending || homePending || !!homeRecovery, address, tokenIn, tokenOut, amountIn, slippageBps, chainId };
   const latest = useRef(snapshot);
   latest.current = snapshot;
   const mounted = useRef(true);
@@ -623,10 +626,10 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
       localStorage.setItem(recoveryKey, text);
     };
     const finish = (hash?: Hash) => {
-      if (finishSwapRecovery(recoveryKey, submitted)) {
-        if (hash) pendingSwaps.set(recoveryKey, { hash, approval: submitted });
-        setRecovered('unknown');
-      }
+      const cleanupPending = !!finishSwapRecovery(recoveryKey, submitted);
+      // A direct payment has no batch ID. Keep watching it even when storage was empty.
+      if (hash) pendingSwaps.set(recoveryKey, { hash, approval: cleanupPending ? submitted : undefined, cleanupPending });
+      if (cleanupPending) setRecovered('unknown');
     };
     try {
       const approve = approvalCall(tokenIn, LAUNCHPAD_ADDRESS, atomic ? amountIn : undefined);
@@ -722,7 +725,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     recovered, retryPending: () => setRecheck(value => value + 1),
     requestSwap, permit, exactPermits, permitReady: !!permit && !!cachedPermit(permit, value), signingPermit, atomic, sequential, checking, approvalHash, homeTxHash, homeReceipt, homeApprovalReceipt, homeError,
     swapRecovery, homeRecovery, retryHomeReceipt: () => { if (homeRecovery) void checkHomeReceipt(homeRecovery); },
-    isPending: unresolved || homePending || !!homeRecovery, txHash: homeTxHash ?? txHash,
+    isPending: snapshot.isPending, txHash: homeTxHash ?? txHash,
   };
 }
 
@@ -858,8 +861,10 @@ export default function SwapPanel() {
 
   const quoteUnavailable = canQuote && (!quote || minAmountOut === 0n);
 
+  const price = tokenIn && ['USDL', 'USDC', 'USDT'].includes(tokenIn.symbol) ? 1 : tokenIn?.price ?? 0;
+  const withField = useSpendField(setAmountIn, price, tokenInDec);
   const actionInFlight = useRef(false);
-  const handleSwap = async () => {
+  const handleSwap = async (email = false) => {
     if (!isConnected) { openAuthModal('trade'); return; }
     if (actionInFlight.current) return;
     actionInFlight.current = true;
@@ -868,7 +873,7 @@ export default function SwapPanel() {
       if (!home || homeLoading) return;
       if (chainId !== home.chainId) { await switchToHome(); return; }
       if (!canQuote || isPending || insufficientBalance || allowancePending || balIn === null || allowanceError || balInError || tokenInDecError || tokenOutDecError) return;
-      await requestSwap();
+      await withField(requestSwap, email);
     } catch (error) { setActionError(plainTradeError(homeChainMessage(error))); }
     finally { actionInFlight.current = false; }
   };
@@ -948,6 +953,8 @@ export default function SwapPanel() {
               onMaxClick={handleMaxIn}
             />
 
+            <SpendHint amount={amountIn} set={setAmountIn} price={price} decimals={tokenInDec}
+              confirm={() => void handleSwap(true)} disabled={buttonDisabled} />
             {/* Switch: sits on the seam between the two fields */}
             <div data-swap-seam className="relative z-10 flex h-1 items-center justify-center">
               <IconButton label="Switch tokens" icon={<ArrowDownUp />} variant="raised" size="md" onClick={handleFlip} className="border-4 border-surface-1 bg-surface-3 hover:bg-surface-hover" />

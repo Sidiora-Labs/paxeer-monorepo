@@ -20,6 +20,9 @@ import {
 import {
   PaxeerWalletError,
   type ChainInfo,
+  type Challenge,
+  type Confirmation,
+  type SpendLimits,
   type PaxeerWalletConfig,
   type PublicWallet,
   type SendTxResponse,
@@ -189,15 +192,26 @@ export class PaxeerWallet {
     );
   }
 
+  spendLimits(): Promise<SpendLimits> {
+    return this.callJson("GET", "/v1/wallet/spend-limits");
+  }
+
+  requestCode(payment: TxRequest | TypedDataPayload, expected: SigningSession): Promise<Challenge> {
+    return this.callJson("POST", "/v1/wallet/spend-confirmations",
+      "primaryType" in payment ? { typed_data: payment } : { tx: serialize(payment) },
+      expected);
+  }
+
   /** Sign a transaction without broadcasting. Returns serialized signed tx hex. */
   signTransaction(
     tx: TxRequest,
     expected?: SigningSession,
+    confirmation?: Confirmation,
   ): Promise<SignTxResponse> {
     return this.callJson<SignTxResponse>(
       "POST",
       "/v1/wallet/sign",
-      { tx: serialize(tx) },
+      { tx: serialize(tx), confirmation },
       expected,
     );
   }
@@ -206,11 +220,12 @@ export class PaxeerWallet {
   sendTransaction(
     tx: TxRequest,
     expected?: SigningSession,
+    confirmation?: Confirmation,
   ): Promise<SendTxResponse> {
     return this.callJson<SendTxResponse>(
       "POST",
       "/v1/wallet/send",
-      { tx: serialize(tx) },
+      { tx: serialize(tx), confirmation },
       expected,
     );
   }
@@ -231,11 +246,12 @@ export class PaxeerWallet {
   signTypedData(
     typedData: TypedDataPayload,
     expected?: SigningSession,
+    confirmation?: Confirmation,
   ): Promise<SignTypedDataResponse> {
     return this.callJson<SignTypedDataResponse>(
       "POST",
       "/v1/wallet/sign-typed-data",
-      { typedData },
+      { typedData, confirmation },
       expected,
     );
   }
@@ -382,7 +398,7 @@ export class PaxeerWallet {
         typeof payload === "object" && payload && "message" in payload
           ? String((payload as { message: unknown }).message)
           : `request failed: ${res.status}`;
-      throw new PaxeerWalletError(message, code, res.status, payload);
+      throw new PaxeerWalletError(message, code, res.status, payload, res.headers?.get("retry-after"));
     }
     return payload as T;
   }
