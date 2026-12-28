@@ -10,7 +10,7 @@ defmodule Explorer.Market.Source.OneCoinSource do
     available_supply: Decimal.new(10_000_000),
     total_supply: Decimal.new(10_000_000_000),
     btc_value: Decimal.new(1),
-    last_updated: Timex.now(),
+    last_updated: nil,
     name: "",
     market_cap: Decimal.new(10_000_000),
     tvl: Decimal.new(100_500_000),
@@ -34,13 +34,13 @@ defmodule Explorer.Market.Source.OneCoinSource do
   def native_coin_fetching_enabled?, do: true
 
   @impl Source
-  def fetch_native_coin, do: {:ok, @coin}
+  def fetch_native_coin, do: {:ok, %{@coin | last_updated: Timex.now()}}
 
   @impl Source
   def secondary_coin_fetching_enabled?, do: true
 
   @impl Source
-  def fetch_secondary_coin, do: {:ok, @coin}
+  def fetch_secondary_coin, do: fetch_native_coin()
 
   @impl Source
   def tokens_fetching_enabled?, do: true

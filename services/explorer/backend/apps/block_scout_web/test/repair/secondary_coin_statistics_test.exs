@@ -36,6 +36,7 @@ defmodule BlockScoutWeb.API.V2.SecondaryCoinStatisticsTest do
     )
 
     Application.put_env(:explorer, Coin,
+      clock: fn -> DateTime.to_unix(~U[2026-01-02 00:00:00Z]) end,
       store: :ets,
       enabled: true,
       enable_consolidation: false,
