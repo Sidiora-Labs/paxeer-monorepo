@@ -285,7 +285,10 @@ async function probeBandwidth(probeUrl, timeoutMs, mode) {
   const samples = [];
   const rounds = mode === "browser" ? 3 : 1;
   for (let i = 0; i < rounds; i++) {
-    const { bps, partial } = await probeBody(probeUrl, timeoutMs);
+    const { bps, partial } = await probeBody(probeUrl, timeoutMs).catch((error) => {
+      if (error?.name !== "AbortError" && error?.name !== "TimeoutError") throw error;
+      throw new Error("Your line is too slow to measure, or it stopped. Try again.", { cause: error });
+    });
     samples.push(bps);
     if (partial) break;
   }

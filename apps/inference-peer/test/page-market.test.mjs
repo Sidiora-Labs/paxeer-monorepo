@@ -13,6 +13,10 @@ import { ScriptedRuntime } from "../tests/scripted_model.mjs";
 import { fixedIdentity, manifest, RoomHost, roomId } from "./host-signal.mjs";
 import { hash, host, id, market, marketFixture, offerFor } from "./market-fixture.mjs";
 
+// Some WebKit versions cannot iterate a response body.
+delete ReadableStream.prototype[Symbol.asyncIterator];
+delete ReadableStream.prototype.values;
+
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 
 async function until(done, reason) {

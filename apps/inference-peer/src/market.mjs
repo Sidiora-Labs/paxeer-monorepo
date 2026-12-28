@@ -81,12 +81,20 @@ async function rpc(url, method, params, signal) {
     await response.body?.cancel();
     throw new Error("Chain read refused");
   }
+  const reader = response.body.getReader();
   const chunks = [];
   let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size > 2 * maximum) throw new Error("Oversized chain read");
-    chunks.push(chunk);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 2 * maximum) throw new Error("Oversized chain read");
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel();
+    reader.releaseLock();
   }
   const reply = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(join(chunks)));
   if (reply.jsonrpc !== "2.0" || reply.id !== 1 || reply.error || reply.result == null)

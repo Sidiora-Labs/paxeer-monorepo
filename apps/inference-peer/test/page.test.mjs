@@ -801,6 +801,9 @@ async function empty_status_lines_take_no_room(t) {
   assert.doesNotMatch(style, /--announcement-size/);
   page.showError(new Error("Host unavailable"));
   assert.equal(document.getElementById("error").textContent, "Host unavailable");
+  // A DOMException carries a number as its code.
+  page.showError(new DOMException("The request stopped", "AbortError"));
+  assert.equal(document.getElementById("error").textContent, "The request stopped");
   page.showError(new Error(""));
   assert.ok(document.getElementById("error").matches(":empty"));
 }

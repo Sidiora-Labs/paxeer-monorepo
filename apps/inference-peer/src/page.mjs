@@ -183,7 +183,7 @@ export class PeerPage {
   showError(error) {
     this.#text(
       "error",
-      error instanceof Error ? (error.code ?? error.message) : String(error),
+      typeof error?.code === "string" ? error.code : (error?.message ?? String(error)),
     );
   }
 

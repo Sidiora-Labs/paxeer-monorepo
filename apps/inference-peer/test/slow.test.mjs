@@ -50,3 +50,19 @@ for (const [name, size, close, accept] of [
     else await assert.rejects(result);
   });
 }
+
+test("a line too slow to measure is told in words", { timeout: 20000 }, async (t) => {
+  for (const sent of [null, 4096]) {
+    const server = createServer((_, response) => {
+      if (sent === null) return;
+      response.writeHead(200, { "content-length": 1024 * 1024 });
+      response.write(Buffer.alloc(sent));
+    });
+    await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    await assert.rejects(
+      measureDevice({ mode: "browser", navigator: {}, probeUrl: `http://127.0.0.1:${server.address().port}/probe` }),
+      { message: "Your line is too slow to measure, or it stopped. Try again." },
+    );
+  }
+});
