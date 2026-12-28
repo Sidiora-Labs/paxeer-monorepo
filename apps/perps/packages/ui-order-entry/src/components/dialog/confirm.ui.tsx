@@ -38,7 +38,12 @@ import { SymbolBadge } from "../symbolBadge";
 import { getLimitPriceWarning } from "./limitPriceWarningRules";
 import { LimitPriceWarningText } from "./limitPriceWarning";
 
+import { PriceGapWarning } from "../PriceGapWarning";
+import { MIN_PRESS_INTERVAL, usePriceGap } from "../../hooks/usePriceGap";
+
 type OrderConfirmDialogProps = {
+  gapPressedAt?: number;
+  gapVisible?: boolean;
   order: PaxeerNetworkOrder & {
     native_quote_review?: {
       boundPrice: number;
@@ -59,7 +64,9 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   const { quote, quote_dp, base_dp } = symbolInfo;
   const { side, order_type, order_type_ext, level, symbol } = order;
   const orderMarginMode = (order as { margin_mode?: MarginMode }).margin_mode;
-  const { regionBlocked, regionReason } = useRegionBlock(order.reduce_only ? "reduce" : "open");
+  const { regionBlocked, regionReason } = useRegionBlock(
+    order.reduce_only ? "reduce" : "open",
+  );
   const { t } = useTranslation();
   const liveMarkPrice = useMarkPriceBySymbol(symbol);
   const limitPriceWarning = getLimitPriceWarning({
@@ -68,6 +75,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
     orderPrice: order.order_price,
     markPrice: liveMarkPrice || (order as { markPrice?: number }).markPrice,
   });
+  const gap = usePriceGap(symbol, side, limitPriceWarning, props.gapVisible);
   const [{ rows: positions }] = usePositionStream(symbol);
   const position = useMemo(
     () =>
@@ -448,6 +456,12 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
         )}
         onClick={() => {
           if (blocked) return;
+          if (
+            props.gapPressedAt !== undefined &&
+            gap?.adverse &&
+            Date.now() - props.gapPressedAt < MIN_PRESS_INTERVAL
+          )
+            return;
           cue("confirm");
           onConfirm();
         }}
@@ -543,6 +557,9 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
       {orderConfirmCheckbox}
 
       <PauseWarning symbol={symbol} position={!!positionQty} />
+      {gap && (
+        <PriceGapWarning key={`${symbol}:${side}:${gap.above}`} gap={gap} />
+      )}
       {buttons}
     </>
   );

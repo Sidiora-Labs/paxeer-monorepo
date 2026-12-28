@@ -206,6 +206,14 @@ export const orderEntry = {
     "Your balance covers at most {{maxQty}} {{base}} at {{leverage}}x.",
   "orderEntry.maxQty.zero": "There is no balance to trade with.",
   "orderEntry.maxQty.use": "Use {{maxQty}} {{base}}",
+  "orderEntry.priceGap.above":
+    "The price here is {{percent}} percent above the market price",
+  "orderEntry.buyAnyway.above":
+    "Buy anyway, {{percent}} percent above the market price",
+  "orderEntry.priceGap.below":
+    "The price here is {{percent}} percent below the market price",
+  "orderEntry.sellAnyway.below":
+    "Sell anyway, {{percent}} percent below the market price",
   "orderEntry.limitPriceWarning.unavailable":
     "The market price is unavailable, so this limit price cannot be compared.",
   "orderEntry.limitPriceWarning.crossing":

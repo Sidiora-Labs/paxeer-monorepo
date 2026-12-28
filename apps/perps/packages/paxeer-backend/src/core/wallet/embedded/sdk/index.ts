@@ -21,6 +21,7 @@ import {
 } from "@supabase/supabase-js";
 import {
   PaxeerWalletError,
+  WalletSpendRefusal,
   type ChainInfo,
   type PaxeerWalletConfig,
   type PublicWallet,
@@ -265,6 +266,20 @@ export class PaxeerWallet {
       payload = await res.json();
     } catch {
       payload = null;
+    }
+
+    if (
+      payload &&
+      typeof payload === "object" &&
+      "error" in payload &&
+      typeof payload.error === "string" &&
+      payload.error.startsWith("spend_")
+    ) {
+      throw new WalletSpendRefusal(
+        payload.error,
+        res.status,
+        "message" in payload ? payload.message : undefined,
+      );
     }
 
     if (!res.ok) {

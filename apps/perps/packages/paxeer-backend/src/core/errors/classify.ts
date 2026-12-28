@@ -15,6 +15,7 @@ import { decodeErrorResult, isHex, type Hex } from "viem";
 import { FetchPolicyError } from "../net/fetch";
 import {
   networkTookNothing,
+  walletSpendRefusal,
   SubmissionPreflightError,
   WalletSendTimeoutError,
 } from "./submission";
@@ -653,6 +654,13 @@ export function classifyError(
   raw: unknown,
   ctx?: ErrorContext,
 ): UserFacingError {
+  const refusal = walletSpendRefusal(raw);
+  if (refusal) {
+    return {
+      ...makeError("WALLET_SPEND_REFUSED", ctx, refusal),
+      message: refusal.message,
+    };
+  }
   if (isUserFacingError(raw)) {
     if (ctx === undefined || ctx === raw.context) return raw;
     return {
