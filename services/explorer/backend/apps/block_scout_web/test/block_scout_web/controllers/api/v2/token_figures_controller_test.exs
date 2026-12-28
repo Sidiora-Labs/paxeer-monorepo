@@ -21,6 +21,7 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
     "poolAddress" => @pool,
     "spotPriceWad" => "1854482896240760",
     "txCount24h" => "39",
+    "volume24hRaw" => "5056271093",
     "watermark" => @watermark,
     "windowEnd" => "2026-12-28T06:49:00Z",
     "sourceUpperPosition" => %{"height" => "122"}
@@ -33,7 +34,8 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
     pairs = if context[:wrapped], do: [[@flip, "PAX"]], else: []
 
     config = [
-      {:explorer, Explorer.Market.Source, [native_coin_source: Chainflow, secondary_coin_source: Chainflow]},
+      {:explorer, Explorer.Market.Source,
+       [native_coin_source: Chainflow, secondary_coin_source: Chainflow, tokens_source: Chainflow]},
       {:explorer, Chainflow, [base_url: base, coin_symbol: "PAX", secondary_coin_symbol: "SID", tokens: pairs]},
       {:explorer, Coin, [store: :ets, enabled: true, table_name: :figures_test_quotes]},
       {:tesla, :adapter, Tesla.Adapter.Mint}
@@ -48,6 +50,8 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
     :ets.new(:figures_test_quotes, [:set, :named_table, :public])
 
     for {secondary, price} <- [{false, "2.93"}, {true, "0.35"}] do
+      :ets.insert(:figures_test_quotes, {{:received, secondary}, @now - 1})
+
       :ets.insert(
         :figures_test_quotes,
         {secondary,
@@ -55,6 +59,7 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
            Token.null()
            | fiat_value: Decimal.new(price),
              available_supply: Decimal.new(80),
+             volume_24h: Decimal.new(999),
              market_cap: Decimal.new(100),
              last_updated: DateTime.from_unix!(@now)
          }}
@@ -106,6 +111,24 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
   end
 
   defp reply(%{request_path: "/api/sid/history"} = conn, :sid_down), do: resp(conn, 503, "")
+
+  defp reply(%{request_path: "/api/" <> _} = conn, :window) do
+    case fetch_query_params(conn).query_params["resolution"] do
+      "1" ->
+        reply_json(conn, %{
+          s: "ok",
+          t: [@now - 3960, @now - 3600, @now - 2760],
+          o: [1, 1, 1],
+          h: [3, 3, 3],
+          l: [1, 1, 1],
+          c: ["0.25", "0.5", "0.3"],
+          v: [10, 20, 30]
+        })
+
+      _ ->
+        reply_json(conn, %{s: "ok", t: [1_798_434_000], o: [1], h: [3], l: [1], c: [2], v: [999]})
+    end
+  end
 
   defp reply(%{request_path: "/api/" <> _} = conn, _) do
     reply_json(conn, %{s: "ok", t: [1_798_437_600], o: [1], h: [3], l: [1], c: [2], v: [999]})
@@ -236,7 +259,7 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
     eventually(fn -> map_size(:sys.get_state(TokenFigures).tasks) == 0 end)
     before_reads = calls(state)
     conn = get(build_conn(), "/api/v2/market/tokens")
-    assert get_resp_header(conn, "cache-control") == ["public, max-age=15"]
+    assert get_resp_header(conn, "cache-control") == ["public, max-age=5"]
     assert %{"items" => items, "updated_at" => @now} = json_response(conn, 200)
     assert length(items) == 4
     assert Enum.uniq_by(items, & &1["address"]) == items
@@ -248,7 +271,7 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
           {stored, nil}
         ] do
       response = get(build_conn(), "/api/v2/tokens/#{address}/overview")
-      assert get_resp_header(response, "cache-control") == ["public, max-age=15"]
+      assert get_resp_header(response, "cache-control") == ["public, max-age=5"]
       row = json_response(response, 200)
       assert row["price_usd"] == price
       [item] = Enum.filter(items, &(&1["address"] == row["address"]))
@@ -261,6 +284,145 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
     assert overview(stored)["price_source"] == nil
     assert calls(state) == before_reads
     assert %{"message" => "Not found"} = get(build_conn(), "/api/v2/tokens/#{@pool}/overview") |> json_response(404)
+  end
+
+  test "only launchpad figures carry recorded volume", %{stored: stored} do
+    ready()
+    assert %{"items" => items} = get(build_conn(), "/api/v2/market/tokens") |> json_response(200)
+
+    for row <- items do
+      expected = if row["symbol"] == "FLIP", do: "5056.271093"
+      assert %{"volume_24h_usd" => ^expected} = row
+      assert %{"volume_24h_usd" => ^expected} = overview(row["address"])
+    end
+
+    assert %{"observed_at" => nil, "price_usd" => nil} = overview(stored)
+
+    assert %{
+             "observed_at" => @now,
+             "source_observed_at" => nil,
+             "price_1h_ago_at" => nil,
+             "price_1h_ago_usd" => nil,
+             "hours_24h" => nil
+           } = overview(@flip)
+  end
+
+  @tag off: true
+  test "token and token list hide earlier feed volume before the next refresh" do
+    old = :persistent_term.get(:market_token_fetcher_enabled, false)
+    :persistent_term.put(:market_token_fetcher_enabled, true)
+    on_exit(fn -> :persistent_term.put(:market_token_fetcher_enabled, old) end)
+    {:ok, hash} = Explorer.Chain.Hash.Address.cast(@sid)
+    token = Explorer.Repo.get!(Explorer.Chain.Token, hash)
+    token |> Ecto.Changeset.change(volume_24h: Decimal.new(999)) |> Explorer.Repo.update!()
+    assert %{"volume_24h" => nil} = get(build_conn(), "/api/v2/tokens/#{@sid}") |> json_response(200)
+    assert %{"items" => items} = get(build_conn(), "/api/v2/tokens") |> json_response(200)
+    assert %{"volume_24h" => nil} = Enum.find(items, &(&1["symbol"] == "SID"))
+
+    insert(:token_transfer,
+      transaction: insert(:transaction),
+      token_contract_address: Explorer.Repo.preload(token, :contract_address).contract_address
+    )
+
+    query = """
+    query ($hash: AddressHash!) {
+      token_transfers(token_contract_address_hash: $hash, first: 1) {
+        edges { node { token { symbol volume_24h } } }
+      }
+    }
+    """
+
+    response = post(build_conn(), "/api/v1/graphql", query: query, variables: %{"hash" => @sid})
+
+    assert [%{"node" => %{"token" => %{"symbol" => "SID", "volume_24h" => nil}}}] =
+             get_in(json_response(response, 200), ["data", "token_transfers", "edges"])
+  end
+
+  @tag mode: :window, off: true
+  test "the last completed minute before a gap sets the price, time and change", %{server: server, state: state} do
+    eventually(fn -> map_size(:sys.get_state(server).tasks) == 0 end)
+
+    assert %{"price_1h_ago_usd" => "0.25", "price_1h_ago_at" => close, "change_1h" => "40", "hours_24h" => 1} =
+             overview(@sid)
+
+    assert close == @now - 3900
+
+    refresh_quote(server, state, @now + 660, "0.4", nil)
+    assert %{"price_1h_ago_usd" => "0.5", "price_1h_ago_at" => next_close, "change_1h" => "-20"} = overview(@sid)
+    assert next_close == @now - 3540
+    refresh_quote(server, state, @now + 661, "0.4", nil)
+    assert %{"price_1h_ago_usd" => nil, "price_1h_ago_at" => nil, "change_1h" => nil} = overview(@sid)
+
+    refresh_quote(server, state, @now + 900, "0.37", nil)
+    assert %{"price_1h_ago_usd" => "0.3", "hours_24h" => 1} = overview(@sid)
+    refresh_quote(server, state, @now + 901, "0.37", nil)
+
+    assert %{
+             "price_usd" => "0.37",
+             "price_1h_ago_usd" => nil,
+             "price_1h_ago_at" => nil,
+             "change_1h" => nil,
+             "hours_24h" => nil
+           } = overview(@sid)
+  end
+
+  @tag mode: :missing
+  test "the quote timer publishes a receipt without a pool poll", %{server: server, state: state} do
+    eventually(fn -> map_size(:sys.get_state(server).tasks) == 0 end)
+    before_reads = calls(state)
+    assert Enum.count(before_reads, &String.starts_with?(&1, "/v2/")) == 2
+    assert %{"observed_at" => received, "source_observed_at" => @now, "updated_at" => @now} = overview(@sid)
+    assert received == @now - 1
+
+    set_quote(@now, "0.42", @now - 2)
+    Agent.update(state, &%{&1 | now: @now + 10})
+    started = System.monotonic_time(:millisecond)
+
+    eventually(
+      fn ->
+        {:ok, body} = TokenFigures.read({:overview, @sid})
+        Jason.decode!(body)["price_usd"] == "0.42"
+      end,
+      850
+    )
+
+    assert System.monotonic_time(:millisecond) - started <= 10_000
+    assert %{"items" => items} = get(build_conn(), "/api/v2/market/tokens") |> json_response(200)
+
+    assert %{"observed_at" => @now, "price_usd" => "0.42", "source_observed_at" => source_time} =
+             Enum.find(items, &(&1["symbol"] == "SID"))
+
+    assert source_time == @now - 2
+
+    refresh_quote(server, state, @now + 15, "0.42", source_time)
+    assert overview(@sid)["observed_at"] == @now + 15
+    refresh_quote(server, state, @now + 20, "0.42", nil)
+    good = overview(@sid)
+    assert good["source_observed_at"] == nil
+    assert good["observed_at"] == @now + 20
+    assert good["updated_at"] == @now + 20
+    refresh_quote(server, state, @now + 25, nil, nil)
+    assert overview(@sid) == good
+    refresh_quote(server, state, @now + 921, nil, nil)
+    assert %{"price_usd" => nil, "observed_at" => nil, "source_observed_at" => nil} = overview(@sid)
+    assert calls(state) == before_reads
+  end
+
+  defp set_quote(received, price, source_time) do
+    coin = %{
+      Token.null()
+      | fiat_value: price && Decimal.new(price),
+        last_updated: source_time && DateTime.from_unix!(source_time)
+    }
+
+    :ets.insert(:figures_test_quotes, [{true, coin}, {{:received, true}, received}])
+  end
+
+  defp refresh_quote(server, state, now, price, source_time) do
+    Agent.update(state, &%{&1 | now: now})
+    set_quote(now, price, source_time)
+    send(server, :quotes)
+    :sys.get_state(server)
   end
 
   @tag off: true, wrapped: true
@@ -350,7 +512,8 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
       assert %{"resolution" => "1h", "items" => [row], "first_t" => first} = json_response(response, 200)
       assert first <= row["t"]
       if address == String.upcase(@flip), do: assert(first == 1_797_292_800)
-      if address != String.upcase(@flip), do: assert(row["v"] == nil)
+      assert get_resp_header(response, "cache-control") == ["public, max-age=15"]
+      if address != String.upcase(@flip), do: assert(%{"v" => nil} = row)
     end
 
     assert %{"items" => [], "first_t" => nil} =

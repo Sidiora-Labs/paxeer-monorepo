@@ -9,7 +9,8 @@ defmodule Explorer.Market.TokenFigures do
   alias Explorer.Market.TokenFigures.{Budget, Catalog, History, Launchpad, Trades, Values}
 
   @empty Map.new(
-           ~w(price_usd change_1h change_24h change_7d market_cap_usd fdv_usd volume_24h_usd
+           ~w(price_usd price_1h_ago_usd price_1h_ago_at observed_at source_observed_at hours_24h
+    change_1h change_24h change_7d market_cap_usd fdv_usd volume_24h_usd
     liquidity_usd circulating_supply trades_24h high_24h_usd low_24h_usd price_source updated_at about links)a,
            &{&1, nil}
          )
@@ -54,6 +55,7 @@ defmodule Explorer.Market.TokenFigures do
     }
 
     send(self(), :catalog)
+    send(self(), :quotes)
     send(self(), :poll)
     send(self(), :history)
     send(self(), :detail)
@@ -105,29 +107,38 @@ defmodule Explorer.Market.TokenFigures do
     {:noreply, start(state, :catalog, &Catalog.load/0)}
   end
 
+  def handle_info(:quotes, state) do
+    Process.send_after(self(), :quotes, 5_000)
+    now = state.clock.()
+
+    quotes =
+      Enum.reduce(state.feeds, state.quotes, fn {address, feed}, acc ->
+        received = Catalog.received(feed)
+        coin = Catalog.quote(feed)
+        time = Values.unix(coin.last_updated) || received
+
+        if Values.string(coin.fiat_value) && time && now - time < 900 && received == Catalog.received(feed) do
+          Map.put(acc, address, {coin, time, received})
+        else
+          acc
+        end
+      end)
+      |> fresh_quotes(now)
+
+    if quotes == state.quotes, do: {:noreply, state}, else: {:noreply, publish(%{state | quotes: quotes})}
+  end
+
   def handle_info(:poll, state) do
     Process.send_after(self(), :poll, 30_000)
     now = state.clock.()
     pools = Map.filter(state.pools, fn {_, pool} -> now - pool.seen < 900 end)
-
-    quotes =
-      Enum.reduce(state.feeds, state.quotes, fn {address, feed}, acc ->
-        coin = Catalog.quote(feed)
-        time = Values.unix(coin.last_updated) || Catalog.received(feed)
-
-        cond do
-          Values.string(coin.fiat_value) && time && now - time < 900 -> Map.put(acc, address, {coin, time})
-          match?({_, t} when now - t < 900, acc[address]) -> acc
-          true -> Map.delete(acc, address)
-        end
-      end)
 
     details =
       Map.filter(state.details, fn {{_, address}, _} ->
         Map.has_key?(pools, address) or Map.has_key?(state.feeds, address)
       end)
 
-    state = publish(%{state | pools: pools, quotes: quotes, details: details})
+    state = publish(%{state | pools: pools, details: details})
 
     case state.opts[:api_url] do
       url when is_binary(url) and url != "" -> {:noreply, start(state, :pools, fn -> Launchpad.refresh(url) end)}
@@ -348,11 +359,18 @@ defmodule Explorer.Market.TokenFigures do
   # A successful stats poll with the same last trade also confirms the cached series.
   defp detail(state, pool, kind, address, now) do
     data = state.details[{kind, address}]
-    if data && ((pool && pool.position == data.position) || now - data.seen < 900), do: data
+    if data && ((pool && pool.position == data.position) || now - data.seen <= 900), do: data
+  end
+
+  defp fresh_quotes(quotes, now) do
+    Map.filter(quotes, fn {_, {_, time, received}} ->
+      now - time < 900 and (is_nil(received) or now - received < 900)
+    end)
   end
 
   defp publish(state) do
     now = state.clock.()
+    state = %{state | quotes: fresh_quotes(state.quotes, now)}
 
     entries =
       Enum.map(state.catalog, fn {address, token} ->
@@ -390,18 +408,11 @@ defmodule Explorer.Market.TokenFigures do
 
         {row, spark} =
           cond do
-            state.quotes[address] ->
-              {quote, time} = state.quotes[address]
-              figures = Catalog.figures(token, quote, time)
-              {row, spark} = summarize(Map.merge(row, figures), hours, now, :chainflow)
-
-              change =
-                if minutes && now - minutes.seen < 900, do: History.minute_change(minutes.rows, row.price_usd, now)
-
-              {%{row | change_1h: change || row.change_1h}, spark}
-
             state.feeds[address] ->
-              {row, []}
+              quote = state.quotes[address]
+              row = if quote, do: Map.merge(row, Catalog.figures(token, quote)), else: row
+              {row, spark} = summarize(row, hours, now, :chainflow)
+              {Map.merge(row, History.minute_figures(minutes, row.price_usd, now)), spark}
 
             pool && pool.usd ->
               figures = Launchpad.figures(pool, token)
@@ -435,7 +446,7 @@ defmodule Explorer.Market.TokenFigures do
     state
   end
 
-  defp summarize(row, %{rows: rows, seen: seen}, now, source) when source == :launchpad or now - seen < 900 do
+  defp summarize(row, %{rows: rows, seen: seen}, now, source) when source == :launchpad or now - seen <= 900 do
     {spark, summary} = Map.pop(History.summary(rows, row.price_usd, row.created_at, now, source), :spark)
     {Map.merge(row, summary), spark}
   end

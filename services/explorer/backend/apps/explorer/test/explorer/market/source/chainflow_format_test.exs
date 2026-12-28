@@ -80,7 +80,7 @@ defmodule Explorer.Market.Source.ChainflowFormatTest do
     assert pax.image_url == context.base_url <> "/pax.png"
     assert Decimal.equal?(pax.fiat_value, "2.5")
     assert Decimal.equal?(pax.market_cap, 123_456)
-    assert Decimal.equal?(pax.volume_24h, "987.65")
+    assert is_nil(pax.volume_24h)
     assert Decimal.equal?(pax.available_supply, 777)
     assert Decimal.equal?(pax.total_supply, 999)
     assert pax.last_updated == ~U[2026-01-02 00:00:00Z]
@@ -94,7 +94,7 @@ defmodule Explorer.Market.Source.ChainflowFormatTest do
     assert sid.image_url == context.base_url <> "/sid.png"
     assert Decimal.equal?(sid.fiat_value, 4)
     assert Decimal.equal?(sid.market_cap, 654_321)
-    assert Decimal.equal?(sid.volume_24h, "987.65")
+    assert is_nil(sid.volume_24h)
     assert Decimal.equal?(sid.available_supply, 777)
     assert Decimal.equal?(sid.total_supply, 999)
     assert sid.last_updated == pax.last_updated
@@ -113,7 +113,7 @@ defmodule Explorer.Market.Source.ChainflowFormatTest do
     assert is_nil(wrapped.volume_24h)
     assert Decimal.equal?(secondary.fiat_value, 4)
     assert Decimal.equal?(secondary.circulating_market_cap, 654_321)
-    assert Decimal.equal?(secondary.volume_24h, "987.65")
+    assert is_nil(secondary.volume_24h)
   end
 
   test "all history requests retain the history route and carry the key", %{key: key} do

@@ -23,6 +23,14 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresController do
       nullable: true,
       description: "Whether contract code is verified. Null for native or unknown status."
     },
+    hours_24h: %Schema{
+      type: :integer,
+      minimum: 0,
+      maximum: 24,
+      nullable: true,
+      description:
+        "Full UTC hours with their own candle in the previous 24 completed hours. Null outside PAX and SID or without hourly data read in the last 15 minutes."
+    },
     price_source: %Schema{
       type: :string,
       nullable: true,
@@ -34,25 +42,35 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresController do
     holders: "Current holder count, null for native or if not counted.",
     trades_24h: "Launchpad trades in 24 hours, null without a current pool index.",
     created_at: "Pool creation or contract creation time in Unix seconds, null if unknown.",
-    updated_at: "Figure observation time in Unix seconds, null without a quote."
+    observed_at: "Unix seconds when the explorer last received a usable price. Null without a current price.",
+    source_observed_at:
+      "Price timestamp in Unix seconds supplied by the price service. Null if absent, expired or from a launchpad pool.",
+    price_1h_ago_at: "End of the minute candle in Unix seconds. Null exactly when price_1h_ago_usd is null.",
+    updated_at: "Source observation time in Unix seconds with receipt time as fallback. Null without a quote."
   }
   @amounts %{
     name: "Explorer name, null if unknown.",
     symbol: "Explorer ticker, null if unknown.",
     icon_url: "Explorer icon, null if unavailable.",
     price_usd: "Current USD price per coin, null for unsupported quotes or expired data.",
+    price_1h_ago_usd:
+      "USD close of the last minute candle ending at or before one hour ago, used for change_1h. Null outside PAX and SID, if absent or over 10 minutes early, or if minute data is over 15 minutes old.",
     stored_price_usd: "Undated USD price in the token record, null if absent or a current source is used.",
     change_1h: "One-hour percentage change, null without a reliable baseline or current index.",
     change_24h: "24-hour percentage change, null without a reliable baseline or current index.",
     change_7d: "Seven-day percentage change, null before seven days or without a prior close or current index.",
     market_cap_usd: "Circulating valuation in USD, null if unknown or unverified.",
     fdv_usd: "Total supply valuation in USD, null if unknown or unverified.",
-    volume_24h_usd: "24-hour USD volume, null if unknown or the pool index is behind.",
-    liquidity_usd: "Real pool USD balance counted once, null without a supported pool.",
+    volume_24h_usd:
+      "24-hour USD volume from recorded launchpad trades only, never from a price service. Null without trade records or a current index.",
+    liquidity_usd:
+      "USD balance of a supported launchpad pool, null without one. Always null for PAX and SID because their prices index fixed baskets without a backing pool.",
     total_supply: "Total supply in whole coins, null if unknown.",
     circulating_supply: "Circulating whole coins, null if unknown.",
-    high_24h_usd: "Highest USD high of the last 24 hourly buckets, null without trades or current data.",
-    low_24h_usd: "Lowest USD low of the last 24 hourly buckets, null without trades or current data."
+    high_24h_usd:
+      "Highest USD price in the last 24 hourly buckets, including the current PAX or SID quote. Null without recent candles.",
+    low_24h_usd:
+      "Lowest USD price in the last 24 hourly buckets, including the current PAX or SID quote. Null without recent candles."
   }
   @common @fields
           |> Map.merge(
@@ -103,7 +121,7 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresController do
   )
 
   def overview(conn, %{address_hash_param: address}),
-    do: respond(conn, TokenFigures.read({:overview, String.downcase(address)}))
+    do: respond(conn, TokenFigures.read({:overview, String.downcase(address)}), 5)
 
   operation(:tokens,
     summary: "List PAX and ERC-20 token figures",
@@ -133,7 +151,7 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresController do
     ]
   )
 
-  def tokens(conn, _), do: respond(conn, TokenFigures.read(:list))
+  def tokens(conn, _), do: respond(conn, TokenFigures.read(:list), 5)
 
   @ohlc Map.new([o: "First trade", h: "Highest", l: "Lowest", c: "Last trade"], fn {key, label} ->
           {key, %Schema{type: :string, description: "#{label} price in USD."}}
@@ -307,16 +325,18 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresController do
     end
   end
 
-  defp respond(conn, {:ok, body}) do
+  defp respond(conn, result, max_age \\ 15)
+
+  defp respond(conn, {:ok, body}, max_age) do
     conn
-    |> put_resp_header("cache-control", "public, max-age=15")
+    |> put_resp_header("cache-control", "public, max-age=#{max_age}")
     |> put_resp_content_type("application/json")
     |> send_resp(200, body)
   end
 
-  defp respond(conn, :busy) do
+  defp respond(conn, :busy, _) do
     conn |> put_resp_header("retry-after", "60") |> put_status(503) |> json(%{message: "Service unavailable"})
   end
 
-  defp respond(_, error), do: error
+  defp respond(_, error, _), do: error
 end

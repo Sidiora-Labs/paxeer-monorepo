@@ -56,7 +56,13 @@ defmodule BlockScoutWeb.Schemas.API.V2.Token do
         type: %Schema{allOf: [Type], nullable: true},
         holders_count: General.IntegerStringNullable,
         exchange_rate: General.FloatStringNullable,
-        volume_24h: General.FloatStringNullable,
+        volume_24h: %Schema{
+          type: :string,
+          pattern: General.float_pattern(),
+          nullable: true,
+          description:
+            "24-hour USD volume from recorded trades only, never from a price service. Null without trade records."
+        },
         total_supply: General.IntegerStringNullable,
         icon_url: General.URLNullable,
         circulating_market_cap: General.FloatStringNullable,

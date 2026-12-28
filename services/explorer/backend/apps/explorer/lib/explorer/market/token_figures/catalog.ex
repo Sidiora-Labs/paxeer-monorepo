@@ -194,7 +194,7 @@ defmodule Explorer.Market.TokenFigures.Catalog do
   end
 
   # As in Chainflow.fetch_tokens/2 only the unit price is shared with PAX.
-  def wrapper_figures(row, {coin, time}) do
+  def wrapper_figures(row, {coin, time, received}) do
     price = string(coin.fiat_value)
     valuation = if row.total_supply, do: string(Decimal.mult(price, row.total_supply))
 
@@ -204,6 +204,8 @@ defmodule Explorer.Market.TokenFigures.Catalog do
         price_source: "chainflow",
         stored_price_usd: nil,
         updated_at: time,
+        observed_at: received,
+        source_observed_at: unix(coin.last_updated),
         market_cap_usd: valuation,
         fdv_usd: valuation
     }
@@ -217,7 +219,7 @@ defmodule Explorer.Market.TokenFigures.Catalog do
   def quote(:native), do: Market.get_coin_exchange_rate()
   def quote(:secondary), do: Market.get_secondary_coin_exchange_rate()
 
-  def figures(token, quote, timestamp) do
+  def figures(token, {quote, timestamp, received}) do
     native? = token.address == "native"
     total = token.total_supply || string(quote.total_supply)
     price = string(quote.fiat_value)
@@ -234,11 +236,13 @@ defmodule Explorer.Market.TokenFigures.Catalog do
       price_usd: price,
       price_source: "chainflow",
       updated_at: timestamp,
+      observed_at: received,
+      source_observed_at: unix(quote.last_updated),
       circulating_supply: string(quote.available_supply),
       total_supply: total,
       market_cap_usd: string(cap),
       fdv_usd: string(fdv),
-      volume_24h_usd: string(quote.volume_24h),
+      volume_24h_usd: nil,
       icon_url: token.icon_url || quote.image_url,
       stored_price_usd: nil
     }

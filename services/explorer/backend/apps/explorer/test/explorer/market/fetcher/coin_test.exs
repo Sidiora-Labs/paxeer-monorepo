@@ -97,6 +97,19 @@ defmodule Explorer.Market.Fetcher.CoinTest do
       assert [false: ^expected_token] = :ets.lookup(Coin.table_name(), false)
     end
 
+    test "a failed or empty response leaves the last usable quote and its receipt together", %{state: state} do
+      coin = %{Token.null() | fiat_value: Decimal.new("0.35")}
+      :ets.insert(Coin.table_name(), [{true, coin}, {{:received, true}, 100}])
+
+      for result <- [{:error, :unavailable}, {:ok, Token.null()}] do
+        ref = make_ref()
+        fetching = %{state | tasks: %{ref => true}}
+        assert {:noreply, _} = Coin.handle_info({ref, {result, true}}, fetching)
+        assert Explorer.Market.TokenFigures.Catalog.received(:secondary) == 100
+        assert Coin.get_secondary_coin_exchange_rate() == coin
+      end
+    end
+
     test "with failed fetch", %{state: state} do
       expect(TestSource, :fetch_native_coin, fn -> {:ok, Token.null()} end)
       set_mox_global()

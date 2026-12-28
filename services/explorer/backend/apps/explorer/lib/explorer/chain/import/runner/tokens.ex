@@ -265,7 +265,7 @@ defmodule Explorer.Chain.Import.Runner.Tokens do
           fiat_value: fragment("COALESCE(EXCLUDED.fiat_value, ?)", token.fiat_value),
           circulating_market_cap:
             fragment("COALESCE(EXCLUDED.circulating_market_cap, ?)", token.circulating_market_cap),
-          volume_24h: fragment("COALESCE(EXCLUDED.volume_24h, ?)", token.volume_24h),
+          volume_24h: fragment("EXCLUDED.volume_24h"),
           icon_url: fragment("COALESCE(?, EXCLUDED.icon_url)", token.icon_url),
           decimals: fragment("COALESCE(?, EXCLUDED.decimals)", token.decimals),
           inserted_at: fragment("LEAST(?, EXCLUDED.inserted_at)", token.inserted_at),
@@ -308,7 +308,9 @@ defmodule Explorer.Chain.Import.Runner.Tokens do
   defp should_update?(_new_token, nil, _fields_to_replace), do: true
 
   defp should_update?(new_token, existing_token, fields_to_replace) do
-    new_token_params = Map.take(new_token, fields_to_replace)
+    # A nil volume is omitted from changes on a new struct. Compare it on
+    # market refreshes even if the price and all other fields stayed the same.
+    new_token_params = new_token |> Map.put_new(:volume_24h, nil) |> Map.take(fields_to_replace)
 
     Enum.reduce_while(new_token_params, false, fn {key, value}, _acc ->
       if Map.get(existing_token, key) == value do

@@ -104,6 +104,23 @@ defmodule Explorer.Market.TokenFiguresTest do
     assert young.change_7d == nil
   end
 
+  test "only distinct completed hours contribute to coverage" do
+    hour = History.step(@now, 3600)
+    row = fn offset -> %{t: hour + offset * 3600, h: "3", l: "1", c: "2"} end
+    rows = Enum.map(-24..-1, row)
+    count = fn data -> History.summary(data, "2", nil, hour + 1, :chainflow).hours_24h end
+    assert count.(rows) == 24
+    assert count.([row.(-25) | List.delete_at(rows, 6)] ++ [row.(-1), row.(0)]) == 23
+    assert count.([row.(0)]) == 0
+  end
+
+  test "the latest quote extends the hourly range only when candles exist" do
+    rows = [%{t: History.step(@now, 3600), h: "3", l: "1", c: "2"}]
+    assert %{high_24h_usd: "4", low_24h_usd: "1"} = History.summary(rows, "4", nil, @now, :chainflow)
+    assert %{high_24h_usd: "3", low_24h_usd: "0.5"} = History.summary(rows, "0.5", nil, @now, :chainflow)
+    assert %{high_24h_usd: nil, low_24h_usd: nil} = History.summary([], "4", nil, @now, :chainflow)
+  end
+
   test "a sliding minute reserves refresh capacity and honours growing rate limit pauses" do
     full =
       Enum.reduce(

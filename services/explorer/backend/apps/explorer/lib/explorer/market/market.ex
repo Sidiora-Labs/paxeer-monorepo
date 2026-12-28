@@ -138,6 +138,14 @@ defmodule Explorer.Market do
     :persistent_term.get(@tokens_key, false)
   end
 
+  # Earlier market imports can still be visible until the next token refresh.
+  @spec token_volume_24h(Decimal.t() | nil) :: Decimal.t() | nil
+  def token_volume_24h(nil), do: nil
+
+  def token_volume_24h(volume) do
+    unless Explorer.Market.Source.tokens_source() == Explorer.Market.Source.Chainflow, do: volume
+  end
+
   @spec history_fetcher_enabled?() :: boolean()
   defp history_fetcher_enabled? do
     :persistent_term.get(@history_key, false)

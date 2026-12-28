@@ -52,8 +52,7 @@ defmodule Explorer.Market.Source.Chainflow do
            {:ok, hash} <- Address.cast(address),
            %ChainToken{} = token <- Repo.get(ChainToken, hash),
            {:ok, quote} <- fetch_coin(symbol, token_supply(token)) do
-        # A native quote supplies a wrapper's unit price only. Its market-wide
-        # volume and circulating supply belong to the underlying coin.
+        # A native quote supplies only the wrapper's unit price.
         native? = symbol == config(:coin_symbol)
 
         params = %{
@@ -62,7 +61,7 @@ defmodule Explorer.Market.Source.Chainflow do
           fiat_value: quote.fiat_value,
           circulating_market_cap:
             if(native?, do: multiply(quote.fiat_value, token_supply(token)), else: quote.market_cap),
-          volume_24h: unless(native?, do: quote.volume_24h)
+          volume_24h: nil
         }
 
         {:cont, {:ok, [params | tokens]}}
@@ -109,7 +108,7 @@ defmodule Explorer.Market.Source.Chainflow do
            total_supply: Source.to_decimal(market_data["total_supply"]),
            market_cap:
              Source.to_decimal(get_in(market_data, ["market_cap", "usd"])) || multiply(fiat_value, market_cap_supply),
-           volume_24h: Source.to_decimal(get_in(market_data, ["total_volume", "usd"])),
+           volume_24h: nil,
            last_updated: Source.maybe_get_date(market_data["last_updated"])
        }}
     end

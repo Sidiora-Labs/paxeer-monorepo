@@ -149,6 +149,7 @@ defmodule Explorer.Market.TokenFigures.Launchpad do
       created_at: pool.created || token.created_at,
       price_usd: scaled(s["spotPriceWad"], 18),
       price_source: "launchpad",
+      observed_at: pool[:seen],
       stored_price_usd: nil,
       updated_at: if(quiet, do: pool.observed, else: unix(s["watermark"]["observedAt"])),
       change_1h: if(current, do: change_bps(s, quiet, "1h", "1h")),

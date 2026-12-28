@@ -89,11 +89,11 @@ defmodule Explorer.Market.Fetcher.Coin do
   end
 
   defp handle_result({:ok, coin}, secondary_coin?, state) do
+    received = System.system_time(:second)
     coin = if secondary_coin?, do: coin, else: add_coin_info_from_db(coin)
 
-    if config(:store) == :ets do
-      # Keep receipt time separate when the quote provider omits its timestamp.
-      :ets.insert(table_name(), [{secondary_coin?, coin}, {{:received, secondary_coin?}, System.system_time(:second)}])
+    if config(:store) == :ets and not is_nil(coin.fiat_value) do
+      :ets.insert(table_name(), [{secondary_coin?, coin}, {{:received, secondary_coin?}, received}])
     end
 
     if !secondary_coin? do

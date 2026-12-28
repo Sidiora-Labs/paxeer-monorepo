@@ -99,17 +99,20 @@ defmodule Explorer.Market.TokenFigures.History do
 
     week = now - 7 * @day
 
+    range =
+      if source == :chainflow and recent != [] and price != nil, do: [%{h: price, l: price} | recent], else: recent
+
     common = %{
       spark: spark,
-      high_24h_usd: extreme(recent, :h, &Decimal.max/2),
-      low_24h_usd: extreme(recent, :l, &Decimal.min/2),
+      high_24h_usd: extreme(range, :h, &Decimal.max/2),
+      low_24h_usd: extreme(range, :l, &Decimal.min/2),
       change_7d: if(is_nil(created) or created <= week, do: change(price, close(rows, week)))
     }
 
     case source do
       :chainflow ->
         Map.merge(common, %{
-          change_1h: change(price, close(rows, now)),
+          hours_24h: completed_hours(rows, now),
           change_24h: change(price, close(rows, now - @day + @hour))
         })
 
@@ -118,12 +121,28 @@ defmodule Explorer.Market.TokenFigures.History do
     end
   end
 
-  def minute_change(rows, price, now) do
-    case rows |> Enum.take_while(&(&1.t <= now - @hour)) |> List.last() do
-      nil -> nil
-      base -> change(price, base.c)
+  defp completed_hours(rows, now) do
+    finish = step(now, @hour)
+
+    rows
+    |> Enum.filter(&(&1.t >= finish - @day and &1.t < finish))
+    |> MapSet.new(&step(&1.t, @hour))
+    |> MapSet.size()
+  end
+
+  def minute_figures(%{rows: rows, seen: seen}, price, now) when now - seen <= 900 do
+    target = now - @hour
+
+    case rows |> Enum.take_while(&(&1.t + 60 <= target)) |> List.last() do
+      %{t: t, c: base} when target - (t + 60) <= 600 ->
+        %{price_1h_ago_usd: base, price_1h_ago_at: t + 60, change_1h: change(price, base)}
+
+      _ ->
+        %{}
     end
   end
+
+  def minute_figures(_, _, _), do: %{}
 
   def older_closes(row, spark, %{rows: rows}, now) when is_integer(now) do
     week = now - 7 * @day

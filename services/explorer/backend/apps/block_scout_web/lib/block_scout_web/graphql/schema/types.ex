@@ -273,7 +273,11 @@ defmodule BlockScoutWeb.GraphQL.Schema.Types do
     field(:holder_count, :integer)
     field(:circulating_market_cap, :decimal)
     field(:icon_url, :string)
-    field(:volume_24h, :decimal)
+
+    field :volume_24h, :decimal do
+      resolve(fn token, _, _ -> {:ok, Explorer.Market.token_volume_24h(token.volume_24h)} end)
+    end
+
     field(:contract_address_hash, :address_hash)
   end
 

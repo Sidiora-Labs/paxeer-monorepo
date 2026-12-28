@@ -136,35 +136,70 @@ defmodule Explorer.Market.Source.ChainflowTest do
     assert Decimal.equal?(native.fiat_value, "2.5")
     assert Decimal.equal?(native.market_cap, Decimal.mult(Chain.circulating_supply(), "2.5"))
     assert native.last_updated == ~U[2026-01-02 00:00:00Z]
-    assert Decimal.equal?(native.volume_24h, 120)
+    assert is_nil(native.volume_24h)
     assert native.tvl == nil
     assert {:ok, secondary} = Chainflow.fetch_secondary_coin()
     assert secondary.symbol == "SID"
     assert Decimal.equal?(secondary.fiat_value, 4)
     assert Decimal.equal?(secondary.available_supply, Decimal.div(sid.total_supply, Decimal.new("1000000000000000000")))
     assert Decimal.equal?(secondary.market_cap, 1600)
+    assert is_nil(secondary.volume_24h)
   end
 
   test "a native market cap and volume never cross into the wrapper", %{data: data} do
     Agent.update(data, &Map.put(&1, :cap, "2270000000"))
     assert {:ok, native} = Chainflow.fetch_native_coin()
     assert Decimal.equal?(native.market_cap, 2_270_000_000)
-    assert Decimal.equal?(native.volume_24h, 120)
+    assert is_nil(native.volume_24h)
     assert {:ok, _, false, [wrapper]} = Chainflow.fetch_tokens(nil, 1)
     assert Decimal.equal?(wrapper.circulating_market_cap, 625)
     assert is_nil(wrapper.volume_24h)
   end
 
-  test "token intervals import WPAX and SID prices, scaled market caps and volume", context do
+  test "token intervals import WPAX and SID prices and scaled market caps without volume", context do
     state = token_state()
     assert {:noreply, state} = TokenFetcher.handle_info({:fetch, 0}, state)
-    assert_token(context.wpax, "2.5", 625, nil)
-    assert_token(context.sid, 4, 1600, 120)
+    assert_token(context.wpax, "2.5", 625)
+    assert_token(context.sid, 4, 1600)
     Agent.update(context.data, &%{&1 | pax: "3", sid: "5", volume: "240"})
     assert {:noreply, _} = TokenFetcher.handle_info({:fetch, 0}, state)
-    assert_token(context.wpax, 3, 750, nil)
-    assert_token(context.sid, 5, 2000, 240)
+    assert_token(context.wpax, 3, 750)
+    assert_token(context.sid, 5, 2000)
     assert Repo.get!(ChainToken, context.wpax.contract_address_hash).symbol == "WPAX"
+  end
+
+  test "a market refresh clears volume even when the price did not change", %{sid: sid, wpax: wpax} do
+    assert {:noreply, state} = TokenFetcher.handle_info({:fetch, 0}, token_state())
+
+    for volume <- [120, 240] do
+      for token <- [sid, wpax] do
+        token |> Ecto.Changeset.change(volume_24h: Decimal.new(volume)) |> Repo.update!()
+        assert Decimal.equal?(Repo.reload!(token).volume_24h, volume)
+      end
+
+      assert {:noreply, _} = TokenFetcher.handle_info({:fetch, 0}, state)
+
+      for {token, price} <- [{sid, "4"}, {wpax, "2.5"}] do
+        stored = Repo.reload!(token)
+        assert is_nil(stored.volume_24h)
+        assert stored.name == token.name
+        assert Decimal.equal?(stored.decimals, token.decimals)
+        assert Decimal.equal?(stored.fiat_value, price)
+      end
+
+      metadata = %{
+        contract_address_hash: sid.contract_address_hash,
+        type: sid.type,
+        symbol: "SID#{volume}",
+        volume_24h: volume
+      }
+
+      assert {:ok, _} = Chain.import(%{tokens: %{params: [metadata]}})
+      stored = Repo.reload!(sid)
+      assert stored.symbol == metadata.symbol
+      assert is_nil(stored.volume_24h)
+      assert Decimal.equal?(stored.fiat_value, 4)
+    end
   end
 
   test "token batches resume and restart after the final batch" do
@@ -285,11 +320,11 @@ defmodule Explorer.Market.Source.ChainflowTest do
     %TokenFetcher{source: Chainflow, max_batch_size: 2, interval: 60_000, refetch_interval: 60_000}
   end
 
-  defp assert_token(token, price, cap, volume) do
+  defp assert_token(token, price, cap) do
     stored = Repo.get!(ChainToken, token.contract_address_hash)
     assert Decimal.equal?(stored.fiat_value, price)
     assert Decimal.equal?(stored.circulating_market_cap, cap)
-    if volume, do: assert(Decimal.equal?(stored.volume_24h, volume)), else: assert(is_nil(stored.volume_24h))
+    assert is_nil(stored.volume_24h)
   end
 
   defp restore(app, key, nil), do: Application.delete_env(app, key)

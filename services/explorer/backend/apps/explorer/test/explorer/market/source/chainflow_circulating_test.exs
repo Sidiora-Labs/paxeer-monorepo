@@ -221,7 +221,7 @@ defmodule Explorer.Market.Source.ChainflowCirculatingTest do
     row = Repo.get!(ChainToken, context.sid.contract_address_hash)
     assert Decimal.equal?(row.fiat_value, 4)
     assert_decimal(row.circulating_market_cap, cap)
-    assert Decimal.equal?(row.volume_24h, 120)
+    assert is_nil(row.volume_24h)
 
     assert {:ok, [point]} = Chainflow.fetch_secondary_coin_price_history(2)
     assert point.secondary_coin
