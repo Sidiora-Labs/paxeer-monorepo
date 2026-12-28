@@ -1,4 +1,5 @@
 'use client';
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { useEffect, useRef, useState } from 'react';
 import { BaseError, InvalidParamsRpcError, TransactionRejectedRpcError, UserRejectedRequestError, encodeFunctionData } from 'viem';
 import type { Order, TransactionRequest } from '../../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
@@ -10,6 +11,8 @@ import { userFacingMessage } from '@/core/user-facing-error';
 export class OrderCancellationUnavailableError extends Error {}
 
 export function cancellationReviewFailure(error: unknown, invoked: boolean, hash: string | null): { unresolved: boolean; message: string } {
+  const refusal = !hash && spendRefusal(error);
+  if (refusal) return { unresolved: false, message: refusal };
   const rejected = error instanceof BaseError && error.walk(cause => cause instanceof UserRejectedRequestError || cause instanceof TransactionRejectedRpcError || cause instanceof InvalidParamsRpcError);
   const unresolved = hash !== null || (invoked && !rejected);
   return { unresolved, message: unresolved ? 'The cancellation outcome is unresolved. Check its status before trying another cancellation.' : rejected ? 'The wallet did not accept the cancellation. You can try again or keep your order.' : userFacingMessage(error) };

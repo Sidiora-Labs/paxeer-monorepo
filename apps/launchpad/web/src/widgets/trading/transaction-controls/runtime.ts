@@ -1,7 +1,8 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { reviewOrder } from '@/core/wallet-sdk/embedded_sdk/embedded/order-review';
 import { canReadPrice, maxAge, onPriceVisibility, priceUnavailable, renewAfter, retryPriceRead } from './quote-refresh';
 import { cachedPermit, forgetPermit, permitValue, permitRouterAbi, readPermit, signPermit } from './permit';
-import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchOptions, withOrderGas } from "./order-wallet";
+import { BatchFailed, checkAtomic, finishRecovery, loadBatch, parseBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchOptions, withOrderGas } from "./order-wallet";
 import { getAddress, maxUint256, encodeFunctionData, erc20Abi, type Hash } from 'viem';
 import type { AccountScope } from '@/core/wallet-sdk/session';
 import { isWalletRefusal, unclearTrade, UnclearTrade } from '../trade-copy';
@@ -214,8 +215,10 @@ export class TradeJourney {
   async resumeBatch() {
     if (this.closed || this.state.batch !== 'pending' || !this.provider.walletClient) return;
     this.patch({ batch: 'checking' });
+    let record: string | null = null;
     try {
-      const batch = loadBatch(this.storage, this.batchKey, this.provider.deployment.router);
+      record = this.storage.getItem(this.batchKey);
+      const batch = parseBatch(record, this.provider.deployment.router);
       if (!batch || batch.action === 'swap') throw new Error('Missing batch');
       const hash = await checkAtomic(this.provider.walletClient, getAddress(this.account), batch.id, this.closing.signal, batch.sequential);
       if (this.closed) return;
@@ -226,17 +229,17 @@ export class TradeJourney {
         if (!batch.sequential) this.provider.atomicCalls.set(hash, batch.call.data);
         await this.register(hash, batch.action, fingerprint);
       }
-      this.finishBatch();
+      this.finishBatch(record);
     } catch (error) {
       if (error instanceof BatchFailed) {
-        this.finishBatch();
+        this.finishBatch(record);
         this.patch({ quoteError: error.message });
       } else this.patch({ batch: 'pending' });
     }
   }
-  private finishBatch() {
+  private finishBatch(record?: string | null) {
     if (!this.state.storageError) {
-      try { this.storage.removeItem(this.batchKey); }
+      try { return this.patch({ batch: finishRecovery(this.storage, this.batchKey, record) }); }
       catch { this.patch({ storageError: 'Unable to clear batch storage.' }); }
     }
     this.patch({ batch: undefined });
@@ -746,6 +749,7 @@ export class TradeJourney {
           throw new Error('Refresh the order price.');
         let inspection = !needsApproval && review ? review.info : await check(scope, needsApproval);
         let hash: Hash;
+        let record: string | undefined;
         if (mode) {
           try {
             const calls = batch.gas
@@ -754,11 +758,15 @@ export class TradeJourney {
             hash = await sendAtomic(wallet, account, calls, id => {
               const batch: BatchRecord = { id, action: context.isBuy ? 'buy' : 'sell', call: trade, sequential };
               this.patch({ batch: 'checking' });
-              try { this.storage.setItem(this.batchKey, JSON.stringify(batch)); }
+              try {
+                const text = JSON.stringify(batch);
+                this.storage.setItem(this.batchKey, text);
+                record = text;
+              }
               catch { this.patch({ storageError: 'Batch sent. Local recovery storage unavailable. Check wallet activity.' }); }
             }, sequential, 'trade');
           } catch (error) {
-            if (error instanceof BatchFailed) this.finishBatch();
+            if (error instanceof BatchFailed) this.finishBatch(record);
             else if (this.state.batch) this.patch({ batch: 'pending' });
             throw error;
           }
@@ -802,7 +810,7 @@ export class TradeJourney {
           this.direct.add(hash);
         }
         const attempt = await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
-        if (mode) this.finishBatch();
+        if (mode) this.finishBatch(record);
         return attempt;
       } finally {
         signingAccounts.delete(this.account.toLowerCase());
@@ -943,7 +951,7 @@ export class TradeJourney {
         );
       } catch (error) {
         // Keep the original quote transition independent of the displayed warning.
-        if (isWalletRefusal(error instanceof UnclearTrade ? error.cause : error)) {
+        if (spendRefusal(error) || isWalletRefusal(error instanceof UnclearTrade ? error.cause : error)) {
           if (this.context && executableQuote(quote, this.context, Date.now())) {
             this.patch({
               quote,
@@ -1077,6 +1085,8 @@ export class TradeJourney {
   }
 }
 export function failureReason(error: unknown): string {
+  const refusal = spendRefusal(error);
+  if (refusal) return refusal;
   if (error instanceof UnclearTrade) return unclearTrade;
   if (isWalletRefusal(error)) return 'User rejected the request.';
   if (error instanceof Error) {

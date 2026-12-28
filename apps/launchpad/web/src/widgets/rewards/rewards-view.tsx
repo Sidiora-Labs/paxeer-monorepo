@@ -1,4 +1,5 @@
 'use client';
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { explorerTransactionUrl } from '@/core/explorer';
 import { useArrival } from '@/core/referrals/arrival';
 import { InvitedBy, InviteRow, type ReferralBinding } from '@/core/referrals/invite-row';
@@ -274,6 +275,11 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    console.error('[rewards claim]',e);
    let saved;
    try{saved=recovery.restore();}catch(error){console.error('[rewards saved claim unavailable]',error);}
+   const refusal = !saved && spendRefusal(e);
+   if (refusal) {
+    if (!scope.signal.aborted) setClaim({ ...attempt, kind: 'failed', error: refusal });
+    return;
+   }
    const rejected=isRewardClaimRejected(e)&&!saved;
    if (e instanceof ClaimCheckError) failure = e.message;
    else if (e instanceof AccountApiError) failure = e.status === 401 || e.status === 403

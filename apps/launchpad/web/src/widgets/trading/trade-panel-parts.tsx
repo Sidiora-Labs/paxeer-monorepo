@@ -9,7 +9,7 @@ import { Avatar, Button, NoticeBar, SegmentedControl, Toggle } from '@/ui/primit
 import { formatTokenAmount, formatUsdl, safeFixed } from '@/utils/format';
 import { cn } from '@/lib/utils';
 import type { JourneyState } from './transaction-controls/runtime';
-import { plainTradeError } from './trade-copy';
+import { plainTradeError, type TradeError } from './trade-copy';
 import { actionFailed, grantFailed } from './transaction-controls/order-wallet';
 
 export const BUY_PRESETS = ['25', '100', '250'] as const;
@@ -485,7 +485,7 @@ export function quoteActionState({ quoteUnavailable, quoteRequesting, balancesFr
 }
 
 export function TradeQuoteNotices({ priceMoved, staleQuoteCause, error, onRefresh }: {
-  priceMoved: boolean; staleQuoteCause?: 'aged' | 'moved'; error: string | null | undefined; onRefresh: () => void;
+  priceMoved: boolean; staleQuoteCause?: 'aged' | 'moved'; error: TradeError | null | undefined; onRefresh: () => void;
 }) {
   return (
     <>

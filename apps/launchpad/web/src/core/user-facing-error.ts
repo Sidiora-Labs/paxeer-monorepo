@@ -1,3 +1,4 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 /**
  * One place that turns transport codes, HTTP failures and SDK operation
  * markers into plain wording for people using the app.
@@ -157,6 +158,8 @@ export function isNotFoundError(error: unknown): boolean {
  * and `HttpError(503)` both read as sentences.
  */
 export function userFacingMessage(error: unknown, fallback: string = plainCopy.generic): string {
+  const refusal = spendRefusal(error);
+  if (refusal) return refusal;
   if (error instanceof UserFacingError) return error.userMessage;
   if (typeof error === 'string') return plainText(error, fallback);
   if (typeof error !== 'object' || error === null) return fallback;

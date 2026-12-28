@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { PaxeerWalletError } from './sdk/types';
 import { afterEach, expect, test, vi } from 'vitest';
 import { encodeFunctionData, maxUint256, parseAbi, toHex, type Hex } from 'viem';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
@@ -62,7 +63,7 @@ function backend(fixtureDeployment?: import('./approval-batch').ApprovalDeployme
   return { state, sent, sendTransaction, open, ...open() };
 }
 
-afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); });
 
 test('only advertises sequential approval and action on Paxeer and rejects invalid pairs before sending', async () => {
   const { provider, start, sendTransaction } = backend();
@@ -161,4 +162,56 @@ test('a private chain only admits grants and orders pinned to its own router and
   await status(id);
   expect(await status(id)).toMatchObject({ status: 200 });
   expect(sent.map(tx => tx.to)).toEqual([usdl, router]);
+});
+
+test('a spend 503 releases an approval batch at either signing step', async () => {
+  const { start, status, state, sendTransaction } = backend();
+  const refusal = new PaxeerWalletError('Price unavailable.', 'spend_price_unavailable', 503);
+  sendTransaction.mockRejectedValueOnce(refusal);
+  await expect(start()).rejects.toBe(refusal);
+  expect(sendTransaction).toHaveBeenCalledTimes(1);
+  const next = await start();
+  state.included = 1;
+  sendTransaction.mockRejectedValueOnce(refusal);
+  await expect(status(next.id)).rejects.toBe(refusal);
+  expect(sendTransaction).toHaveBeenCalledTimes(3);
+  expect((await start()).id).not.toBe(next.id);
+});
+
+test('a spend refusal preserves a replacement session commitment', async () => {
+  const { start, sendTransaction } = backend();
+  const refusal = new PaxeerWalletError('Limit reached.', 'spend_tx_limit', 403);
+  sendTransaction.mockImplementationOnce(async () => {
+    sessionStorage.setItem(sessionStorage.key(0)!, 'replacement');
+    throw refusal;
+  });
+  await expect(start()).rejects.toBe(refusal);
+  expect(sessionStorage.getItem(sessionStorage.key(0)!)).toBe('replacement');
+});
+
+const denied = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
+
+test.each(['save', 'read', 'remove'])('a failed storage %s cannot mask a spend refusal', async failure => {
+  const { start, sendTransaction } = backend();
+  const refusal = new PaxeerWalletError('Limit reached.', 'spend_tx_limit', 403);
+  sendTransaction.mockImplementationOnce(async () => {
+    if (failure === 'save') vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+    if (failure === 'read') vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(denied);
+    if (failure === 'remove') vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(denied);
+    throw refusal;
+  });
+  await expect(start()).rejects.toBe(refusal);
+  expect(sendTransaction).toHaveBeenCalledTimes(1);
+});
+
+test('finished receipts survive losing access to session storage', async () => {
+  const { start, status, state } = backend();
+  const { id } = await start();
+  state.included = 1;
+  await status(id);
+  state.included = 2;
+  vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(denied);
+  expect(await status(id)).toMatchObject({ status: 200, receipts: [
+    { transactionHash: hash(1) }, { transactionHash: hash(2) },
+  ] });
 });

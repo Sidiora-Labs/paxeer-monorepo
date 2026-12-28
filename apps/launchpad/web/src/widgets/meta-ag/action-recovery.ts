@@ -1,3 +1,4 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import {
   BaseError,
   UserRejectedRequestError,
@@ -171,7 +172,7 @@ export class AdvancedActionRecovery {
               cause instanceof InvalidParamsRpcError,
           );
         try {
-          if (confirmed) {
+          if (confirmed || spendRefusal(error)) {
             const stored = new PendingAttemptStore(this.storage, account).load();
             if (
               !stored.corrupt &&

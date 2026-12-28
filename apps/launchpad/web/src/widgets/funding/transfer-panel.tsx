@@ -1,4 +1,5 @@
 'use client';
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 
 import { explorerTransactionUrl } from '@/core/explorer';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,7 +10,9 @@ import { checkedCommittedHead, WalletTransferHistoryV2, type WalletTransferRecov
 import { WalletTransfer, type TransferReview } from './transfer';
 
 /** Plain wording for transfer failures; the raw reason is logged, never shown. */
-function plainTransferError(failure: unknown): string {
+export function plainTransferError(failure: unknown): string {
+  const refusal = spendRefusal(failure);
+  if (refusal) return refusal;
   const text = failure instanceof Error ? failure.message : '';
   console.error('[withdraw] failed', failure);
   if (/insufficient pax/i.test(text)) return 'Not enough PAX to cover the network fee';

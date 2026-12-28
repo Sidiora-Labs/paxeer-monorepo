@@ -1,4 +1,5 @@
 'use client';
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { useAccount, usePublicClient } from 'wagmi';
@@ -436,6 +437,8 @@ export function usePreparedTransaction(request: TransactionRequest | null, inten
       setState({ kind: 'pending', tx, hash });
     } catch (error) {
       console.error('[bounty signing]', error);
+      const refusal = !hash && spendRefusal(error);
+      if (refusal) return setState({ kind: 'failed', tx: reviewed.tx, error: refusal });
       const text = message(error, 'Signing failed');
       const rejected = /reject|denied|cancel/i.test(text) && hash === null;
       if (invoked && !rejected) setState({ kind: 'uncertain', tx: reviewed.tx, hash, error: 'Something went wrong. Check your wallet activity before trying again' });

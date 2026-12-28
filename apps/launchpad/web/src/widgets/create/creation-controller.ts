@@ -1,3 +1,4 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { receiptFacts, type ReceiptFacts } from './receipt-facts';
 import { maxUint256 } from 'viem';
 import { BatchFailed } from '../trading/transaction-controls/order-wallet';
@@ -331,7 +332,7 @@ export class CreationController {
         );
       this.set({
         message:
-          error instanceof Error ? error.message : 'Launch action failed.',
+          spendRefusal(error) ?? (error instanceof Error ? error.message : 'Launch action failed.'),
       });
       throw error;
     } finally {
@@ -579,7 +580,8 @@ export class CreationController {
           );
         } catch (error) {
           await saving?.catch(() => {});
-          if (error instanceof KnownCapabilityAdmissionError || error instanceof BatchFailed ||
+          const refusal = spendRefusal(error);
+          if (refusal || error instanceof KnownCapabilityAdmissionError || error instanceof BatchFailed ||
               (!attempt.batchId && purchaseSubmissionError(error) instanceof KnownPurchaseNotSubmittedError)) {
             await this.storage.releaseUnsent(attempt);
             if (staging) {
@@ -591,7 +593,7 @@ export class CreationController {
               phase: 'review',
               ...(error instanceof BatchFailed && order?.sequential ? { reviewed: undefined } : {}),
               approvalStage: undefined,
-              message: error instanceof Error ? error.message : 'Wallet rejected creation. No transaction was submitted.',
+              message: refusal ?? (error instanceof Error ? error.message : 'Wallet rejected creation. No transaction was submitted.'),
             });
             throw error;
           }

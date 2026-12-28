@@ -22,7 +22,7 @@ import { TransactionStatus } from './transaction-controls/transaction-status';
 import type { JourneyState } from './transaction-controls/runtime';
 import { TradeSettingsPopover } from './trade-settings-popover';
 import { useTradePanel } from './use-trade-panel';
-import { plainTradeError } from './trade-copy';
+import { plainTradeError, type TradeError } from './trade-copy';
 import {
   TradeSidePair,
   AmountInput,
@@ -159,7 +159,7 @@ function floorForDisplay(raw: bigint, decimals: number): bigint {
 
 export function tradePreviewState({ validAmount, tradeReady, quote, staleQuote, approvalError, signedIn, deploymentUnavailable }: {
   validAmount: boolean; tradeReady: boolean; quote: QuoteEnvelope | undefined; staleQuote: QuoteEnvelope | undefined;
-  approvalError: string | null | undefined; signedIn: boolean; deploymentUnavailable: boolean;
+  approvalError: TradeError | null | undefined; signedIn: boolean; deploymentUnavailable: boolean;
 }) {
   return { loading: validAmount && !quote && !staleQuote && !approvalError && tradeReady, showError: !!approvalError && (signedIn || !deploymentUnavailable) };
 }

@@ -1,3 +1,4 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 /**
  * Plain-language copy for the buy/sell panel.
  *
@@ -18,6 +19,7 @@ export class UnclearTrade extends Error {
 
 // Only classify errors at a trade send. A transport cancellation alone says nothing about consent.
 export function tradeSendError(error: unknown) {
+  if (spendRefusal(error)) return error;
   const seen = new Set<unknown>();
   let current = error;
   while (current && !seen.has(current)) {
@@ -73,8 +75,12 @@ const rules: ReadonlyArray<readonly [RegExp, string]> = [
   [/balance/i, "Your balance can't load right now"],
 ];
 
+// Keep verified wallet copy separate from untrusted extension strings.
+export type TradeError = string | { spend: string };
+
 /** One plain sentence for a trade-panel failure; '' stays ''. */
-export function plainTradeError(text: string | null | undefined, fallback: string = GENERIC_TRADE_ERROR): string {
+export function plainTradeError(text: TradeError | null | undefined, fallback: string = GENERIC_TRADE_ERROR): string {
+  if (text && typeof text === 'object') return text.spend;
   if (text === unclearTrade) return unclearTrade;
   if (!text) return '';
   if (isWalletRefusal(text)) return 'You cancelled in your wallet';

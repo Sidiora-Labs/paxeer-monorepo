@@ -1,3 +1,4 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { revertReason } from './launch-revert';
 import { launchData, previewBuy, simulateLaunch, verifyLaunchBuy, type LaunchBuy } from './launch-order';
 import type { LaunchAttempt } from './creation-storage';
@@ -28,6 +29,8 @@ export class KnownPurchaseNotSubmittedError extends Error {
  constructor(message:string,readonly cause:unknown){super(message);this.name='KnownPurchaseNotSubmittedError';}
 }
 export function purchaseSubmissionError(error:unknown):unknown {
+ const refusal = spendRefusal(error);
+ if (refusal) return new KnownPurchaseNotSubmittedError(refusal, error);
  let cause:unknown=error;for(let depth=0;depth<8&&cause&&typeof cause==='object';depth++){const known=cause as {code?:unknown;name?:unknown;cause?:unknown};if(known.code===4001||known.name==='UserRejectedRequestError')return new KnownPurchaseNotSubmittedError('Wallet rejected purchase. No transaction was submitted.',error);cause=known.cause;}return error;
 }
 export function creationFunding(read:FundingRead) {

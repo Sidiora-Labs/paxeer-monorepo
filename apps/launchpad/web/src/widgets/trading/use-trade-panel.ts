@@ -1,4 +1,5 @@
 'use client';
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { flushSync } from 'react-dom';
 import { usePriceInput } from './use-price-input';
 import { boundedRead, canReadPrice, onPriceVisibility, priceUnavailable } from './transaction-controls/quote-refresh';
@@ -23,7 +24,7 @@ import { TradeJourney,failureReason,type JourneyState } from './transaction-cont
 import { contextKey,executableQuote,minimumOutput,parseAmount,type TradeContext } from './transaction-controls/domain';
 import type { TradeToastData } from './trade-toast';
 import { getPaxeerRpcUrl } from '@/core/rpc';
-import { isWalletRefusal } from './trade-copy';
+import { isWalletRefusal, type TradeError } from './trade-copy';
 import { approveHomeChainTrade, ensureHomeChain, homeChainClient, homeChainMessage, homeChainOfPool, homeBalanceReader, homeTradeFill, marketWalletChain, submitHomeChainTrade } from '../trade/home-chain';
 export const LAUNCHPAD_DEFAULT_DECIMALS=6;
 export interface UseTradePanelArgs{poolAddress:string; buyPresets?: readonly string[]; snapshotReady?: boolean}
@@ -39,10 +40,16 @@ export function currentTradeQuote(state: Pick<JourneyState, 'quote' | 'staleQuot
   const priceMoved = staleQuoteCause === 'moved';
   return { quote, staleQuote, priceMoved, staleQuoteCause };
 }
+function transactionFailure(error: unknown): TradeError {
+  const spend = spendRefusal(error);
+  if (spend) return { spend };
+  return isWalletRefusal(error) ? failureReason(error) : homeChainMessage(error);
+}
+
 export function useTradePanel({poolAddress, buyPresets, snapshotReady = true}:UseTradePanelArgs){
   const {address,isConnected,chainId}=useAccount();const {switchChainAsync}=useSwitchChain();const publicClient=usePublicClient({chainId:125});const {data:walletClient}=useWalletClient();const queryClient=useQueryClient();
   const exactPermits = useExactPermits();
-  const [isBuy,setIsBuy]=useState(true),[amount,setAmount]=useState(''),[slippageBps,setSlippage]=useState(100),[transactionError,setTransactionError]=useState<string|null>(null),[toastData,setToastData]=useState<TradeToastData|null>(null);
+  const [isBuy,setIsBuy]=useState(true),[amount,setAmount]=useState(''),[slippageBps,setSlippage]=useState(100),[transactionError,setTransactionError]=useState<TradeError|null>(null),[toastData,setToastData]=useState<TradeToastData|null>(null);
   const [refresh,setRefresh]=useState(0),[clock,setClock]=useState(Date.now());
   const [journey,setJourney]=useState<TradeJourney|null>(null);
   const [switching,setSwitching]=useState(false),[switchError,setSwitchError]=useState<string|null>(null);
@@ -302,7 +309,7 @@ export function useTradePanel({poolAddress, buyPresets, snapshotReady = true}:Us
       }
       trackEvent('trade_submitted',{side:isBuy?'buy':'sell'});
     }catch(error){
-      setTransactionError(isWalletRefusal(error)?failureReason(error):homeChainMessage(error));
+      setTransactionError(transactionFailure(error));
     }finally{
       if (needsApproval && !journey.pending) refreshAllowance(v => v + 1);
       if(needsApproval&&!prepared?.atomic)journey.requote();
@@ -334,7 +341,7 @@ export function useTradePanel({poolAddress, buyPresets, snapshotReady = true}:Us
         await order.submit(scope);
         trackEvent('trade_submitted', { side: 'buy' });
       } catch (error) {
-        setTransactionError(isWalletRefusal(error) ? failureReason(error) : homeChainMessage(error));
+        setTransactionError(transactionFailure(error));
       }
     })();
     return true;

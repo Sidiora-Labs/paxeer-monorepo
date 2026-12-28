@@ -1,3 +1,4 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import {
   decodeFunctionData, encodeFunctionData, erc20Abi, isAddress, isHash, keccak256,
   maxUint256, parseAbi, stringToHex, type Address, type Hex,
@@ -83,6 +84,13 @@ export function approvalBatches(
   function save(key: string, batch: Batch) {
     localStorage.setItem(key + ':' + batch.id, JSON.stringify(batch));
   }
+  function release(key: string, batch: Batch) {
+    live.delete(batch.id);
+    try {
+      if (localStorage.getItem(key) === batch.id && sessionStorage.getItem(key) === commitment(key, batch))
+        sessionStorage.removeItem(key);
+    } catch { /* Cleanup cannot change a terminal wallet result. */ }
+  }
   function load(key: string, id: string): Batch {
     const batch = JSON.parse(localStorage.getItem(key + ':' + id) ?? 'null');
     if (!batch || batch.id !== id || !Array.isArray(batch.hashes) || !batch.hashes.every(isHash) ||
@@ -99,8 +107,15 @@ export function approvalBatches(
     try {
       batch.hashes.push(await send({ to: call.to, data: call.data, chainId: 125 }, signer.address, signer.binding));
     } catch (error) {
-      if (!refused(error)) return; // Ambiguous submission stays reserved.
+      const spend = spendRefusal(error);
+      if (!spend && !refused(error)) return; // Ambiguous submission stays reserved.
       batch.status = batch.hashes.length ? 600 : 400;
+      if (spend) {
+        batch.dispatching = false;
+        try { save(key, batch); } catch { /* The prior reservation still prevents replay. */ }
+        release(key, batch);
+        throw error;
+      }
     }
     batch.dispatching = false;
     save(key, batch);
@@ -172,10 +187,7 @@ export function approvalBatches(
       const batch = load(key, id);
       await advance(key, batch, signer);
       signer.binding.assertCurrent();
-      if (batch.status !== 100) {
-        live.delete(id);
-        if (localStorage.getItem(key) === id) sessionStorage.removeItem(key);
-      }
+      if (batch.status !== 100) release(key, batch);
       return { version: '2.0.0', id, chainId: '0x7d', atomic: false, status: batch.status, receipts: batch.receipts };
     });
   }

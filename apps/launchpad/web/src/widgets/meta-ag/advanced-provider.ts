@@ -1,3 +1,4 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import {
   BaseError,
   InvalidParamsRpcError,
@@ -1226,7 +1227,7 @@ export async function createAdvancedProvider(options: AdvancedProviderOptions) {
           cause instanceof TransactionRejectedRpcError ||
           cause instanceof InvalidParamsRpcError
         );
-        if (rejected && options.attempts.getItem(signingKey) === reservation)
+        if ((rejected || spendRefusal(error)) && options.attempts.getItem(signingKey) === reservation)
           options.attempts.removeItem(signingKey);
         throw error;
       }

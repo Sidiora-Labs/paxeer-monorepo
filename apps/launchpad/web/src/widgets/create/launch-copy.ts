@@ -1,3 +1,4 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { revertReasons } from './launch-revert';
 /**
  * Plain-language copy for everything the creation flow reports back to the user.
@@ -152,6 +153,8 @@ export function plainLaunchStatus(message: string | undefined): string {
 
 /** One plain sentence for any failure in the creation flow. The original detail goes to the console. */
 export function plainLaunchError(cause: unknown, fallback: string = GENERIC_LAUNCH_ERROR): string {
+  const refusal = spendRefusal(cause);
+  if (refusal) return refusal;
   const text = rawText(cause);
   let current: unknown = cause;
   for (let depth = 0; depth < 8 && current && typeof current === 'object'; depth++) {

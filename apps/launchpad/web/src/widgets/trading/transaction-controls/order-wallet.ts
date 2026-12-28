@@ -1,3 +1,4 @@
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { tradeSendError, UnclearTrade } from '../trade-copy';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { encodeFunctionData, erc20Abi, maxUint256, numberToHex, type Address, type Hex, type WalletClient } from 'viem';
@@ -92,7 +93,12 @@ export async function checkAtomic(wallet: WalletClient, from: Address, id: strin
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error(pendingMessage)), 5000);
       }),
-    ]).finally(() => clearTimeout(timer));
+    ]).finally(() => clearTimeout(timer)).catch(error => {
+      // The embedded wallet can dispatch the second call during this status read.
+      const refusal = sequential && spendRefusal(error);
+      if (refusal) throw new BatchFailed(refusal, { cause: error });
+      throw error;
+    });
     signal?.throwIfAborted();
     if (result.status !== 100) {
       if (Number(result.chainId) !== 125 || result.id !== id) throw new Error('Wallet batch identity mismatch.');
@@ -125,11 +131,22 @@ export interface BatchRecord {
   sequential?: boolean;
 }
 export function loadBatch(storage: Pick<Storage, 'getItem'>, key: string, router: Address): BatchRecord | undefined {
-  const raw = storage.getItem(key);
+  return parseBatch(storage.getItem(key), router);
+}
+
+export function parseBatch(raw: string | null, router: Address): BatchRecord | undefined {
   if (!raw) return;
   const batch = JSON.parse(raw);
   if ((batch?.sequential !== undefined && typeof batch.sequential !== 'boolean') || typeof batch?.id !== 'string' || !batch.id || batch.id.length > 4096 ||
       !['buy','sell','swap'].includes(batch.action) || batch.call?.to?.toLowerCase() !== router.toLowerCase() ||
       !/^0x(?:[0-9a-f]{2}){4,4096}$/i.test(batch.call.data)) throw new Error('Corrupt batch storage');
   return batch;
+}
+
+// A different tab may have replaced the recovery record while the wallet was open.
+export function finishRecovery(storage: Pick<Storage, 'getItem' | 'removeItem'>, key: string, expected?: string | null) {
+  const current = storage.getItem(key);
+  if (current === null) return;
+  if (current !== expected) return 'pending';
+  storage.removeItem(key);
 }
