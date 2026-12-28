@@ -1,4 +1,13 @@
 import { HttpRequestError, TimeoutError } from "viem";
+import { WalletSpendRefusal } from "../wallet/embedded/sdk/types";
+
+/** viem wraps wallet errors in RPC and contract execution errors. */
+export function walletSpendRefusal(error: unknown) {
+  for (let depth = 0; depth < 12 && error instanceof Error; depth++) {
+    if (error instanceof WalletSpendRefusal) return error;
+    error = error.cause;
+  }
+}
 
 /** Errors whose phase is known by the submission pipeline. */
 export class SubmissionPreflightError extends Error {

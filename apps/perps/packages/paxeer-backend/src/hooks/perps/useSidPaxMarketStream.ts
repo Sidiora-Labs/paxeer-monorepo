@@ -18,7 +18,7 @@ import {
 } from "@paxeer-network/paxeer-backend/core/net/venueStream";
 import { gatewayUrls } from "@paxeer-network/paxeer-backend/core/network/gateway";
 import { fundingRateFromJsonNumber } from "@paxeer-network/paxeer-backend/core/perps/fundingRate";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 /* ══════════════════════════════════════════════════════════════════════
    Dedicated market stream for order books, trades and stats on
@@ -180,6 +180,30 @@ const PING_INTERVAL = 25_000;
 
 const streams = new Map<string, SymbolStream>();
 
+// Passive readers never open a socket or keep an idle stream alive.
+const bookObservers = new Set<() => void>();
+
+function observeBooks(notify: () => void) {
+  bookObservers.add(notify);
+  return () => {
+    bookObservers.delete(notify);
+  };
+}
+
+export function useObservedBookPrice(symbol: string, side: "asks" | "bids") {
+  return useSyncExternalStore(
+    observeBooks,
+    () => streams.get(symbol)?.orderbook?.[side][0]?.price,
+    () => undefined,
+  );
+}
+
+function publishBook(stream: SymbolStream, book: SidPaxOrderbook | null) {
+  stream.orderbook = book;
+  stream.subsOrderbook.forEach((cb) => cb(book));
+  bookObservers.forEach((notify) => notify());
+}
+
 function ensureStream(symbol: string): SymbolStream | null {
   // SSR guard — WebSocket only exists in the browser.
   if (typeof window === "undefined") return null;
@@ -294,8 +318,7 @@ function connect(symbol: string, s: SymbolStream) {
         typeof msg.ts === "number" ? msg.ts : Date.now(),
       );
       if (!book) return;
-      s.orderbook = { asks: book.asks, bids: book.bids, ts: book.ts };
-      s.subsOrderbook.forEach((cb) => cb(s.orderbook));
+      publishBook(s, { asks: book.asks, bids: book.bids, ts: book.ts });
       return;
     }
 
@@ -340,10 +363,9 @@ function connect(symbol: string, s: SymbolStream) {
 
   const onDisconnect = () => {
     if (s.disposed) return;
-    s.orderbook = null;
     s.trades = [];
     s.statsData = null;
-    s.subsOrderbook.forEach((cb) => cb(null));
+    publishBook(s, null);
     s.subsTrades.forEach((cb) => cb([]));
     s.subsStats.forEach((cb) => cb(null));
     if (s.pingTimer) {
@@ -373,8 +395,7 @@ async function resyncBook(symbol: string, s: SymbolStream) {
     if (json.success !== true || s.disposed || s.orderbook !== null) return;
     const book = parseVenueBook(json.data, Date.now());
     if (!book) return;
-    s.orderbook = { asks: book.asks, bids: book.bids, ts: book.ts };
-    s.subsOrderbook.forEach((cb) => cb(s.orderbook));
+    publishBook(s, { asks: book.asks, bids: book.bids, ts: book.ts });
   } catch {
     /* the subscribe snapshot restores the book */
   }
@@ -407,6 +428,7 @@ function releaseIfIdle(symbol: string, s: SymbolStream) {
     s.ws?.close(1000, "no-subscribers");
     s.ws = null;
     streams.delete(symbol.toUpperCase());
+    bookObservers.forEach((notify) => notify());
   }, 15000);
 }
 

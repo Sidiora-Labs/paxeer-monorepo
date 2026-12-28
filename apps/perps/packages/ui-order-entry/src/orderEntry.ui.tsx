@@ -46,6 +46,8 @@ import {
 } from "./components/additional/additionalInfo";
 import { PinButton } from "./components/additional/pinButton";
 import { AdvancedTPSLResult } from "./components/advancedTPSLResult";
+import { useGapConsent, usePriceGap } from "./hooks/usePriceGap";
+import { PriceGapWarning } from "./components/PriceGapWarning";
 import { orderConfirmDialogId } from "./components/dialog/confirm.ui";
 import {
   openNativeConfirmWindow,
@@ -191,6 +193,13 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
   const [needConfirm, setNeedConfirm] = useLocalStorage(
     "paxeerNetwork_order_confirm",
     true,
+  );
+  const gap = usePriceGap(symbol, side, limitPriceWarning);
+  const consent = useGapConsent(
+    formattedOrder,
+    gap,
+    needConfirm,
+    props.currentPosition,
   );
   // the Sounds setting of Settings; this form's own sound switch shows it
   const [feelSound, setFeelSound] = useLocalStorage(
@@ -338,6 +347,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     if (!canStartOrderSubmit(submitInFlightRef.current, props.isMutating)) {
       return;
     }
+    if (!consent.allowPress()) return;
+    const gapPressedAt =
+      consent.required && needConfirm ? Date.now() : undefined;
     submitInFlightRef.current = true;
     const isScaledOrder = formattedOrder.order_type === OrderType.SCALED;
     const quantityAtPress = formattedOrder.order_quantity;
@@ -518,6 +530,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           return modal.show(orderConfirmDialogId, {
             order: confirmOrder,
             symbolInfo,
+            gapPressedAt,
+            gapVisible: !!gap,
           });
         }
         cue("confirm");
@@ -912,10 +926,21 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
             maxQty={maxQty}
           />
 
+          {gap && <PriceGapWarning key={symbol} gap={gap} />}
           <OrderEntrySubmitSectionInjectabled
             reduceOnly={formattedOrder.reduce_only}
             currentPosition={props.currentPosition}
-            buttonLabel={buttonLabel}
+            gapArmed={consent.armed}
+            buttonLabel={
+              consent.armed && gap
+                ? t(
+                    side === OrderSide.BUY
+                      ? "orderEntry.buyAnyway.above"
+                      : "orderEntry.sellAnyway.below",
+                    { percent: gap.percent },
+                  )
+                : buttonLabel
+            }
             side={side}
             canTrade={props.canTrade}
             isMutating={props.isMutating}

@@ -73,3 +73,26 @@ export class PaxeerWalletError extends Error {
     this.name = "PaxeerWalletError";
   }
 }
+
+export const SPEND_REFUSAL_FALLBACK =
+  "Not sent. This wallet's safety limit stopped it.";
+
+/** The wallet declined before signing. Keep only customer copy, never the response body. */
+export class WalletSpendRefusal extends PaxeerWalletError {
+  readonly submissionPhase = "preflight" as const;
+
+  constructor(code: string, status: number, message: unknown) {
+    const text =
+      typeof message === "string"
+        ? message
+            .replace(/<[^<>]*>/g, "")
+            .replace(/[<>]/g, "")
+            .trim()
+        : "";
+    super(
+      Array.from(text).slice(0, 200).join("") || SPEND_REFUSAL_FALLBACK,
+      code,
+      status,
+    );
+  }
+}

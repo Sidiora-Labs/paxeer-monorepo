@@ -20,6 +20,7 @@ export type ErrorCode =
   // ── Wallet / signing ────────────────────────────────────────────────
   | "WALLET_NOT_CONNECTED"
   | "WALLET_USER_REJECTED"
+  | "WALLET_SPEND_REFUSED"
   | "WALLET_WRONG_NETWORK"
   | "WALLET_INSUFFICIENT_FUNDS"
   | "WALLET_PROVIDER_UNAVAILABLE"

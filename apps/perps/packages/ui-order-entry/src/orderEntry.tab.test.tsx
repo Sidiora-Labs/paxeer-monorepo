@@ -27,7 +27,12 @@ const snapshot = {
   address: "connected",
   freeCollateral: 100,
   markets: [
-    { symbol: "BTC", mark_price: 10 },
+    {
+      symbol: "BTC",
+      mark_price: 10,
+      index_price: 10,
+      price_updated_at: Date.now(),
+    },
     { symbol: "ETH", mark_price: 20 },
   ],
   positions: [],
@@ -69,6 +74,12 @@ vi.mock("@paxeer-network/paxeer-backend/nativeTrading", () => ({
   nativeOrderFunding: () => ({ source: "margin", requiredAmount: 1n }),
   prepareNativeQuote: async () => ({ id: "quote", plan: {} }),
 }));
+vi.mock(
+  "@paxeer-network/paxeer-backend/hooks/perps/useSidPaxMarketStream",
+  () => ({
+    useObservedBookPrice: () => undefined,
+  }),
+);
 vi.mock("@paxeer-network/paxeer-backend/core/net/realtime", () => ({
   isPageActive: () => true,
 }));
@@ -78,6 +89,7 @@ vi.mock("@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats", () => ({
   readClosedStateAt: async () => ({ positions: [], freeCollateral: 100 }),
 }));
 vi.mock("@paxeer-network/paxeer-backend/marketPause", () => ({
+  marketPause: () => false,
   useMarketPause: () => false,
   canReduceAtLimit: () => false,
   isLimitReduction: () => false,
@@ -216,6 +228,7 @@ async function openTab() {
     ...(await import("../../hooks/src/useLocalStorage")),
     ...(await import("../../hooks/src/useBoolean")),
     ...(await import("../../hooks/src/slippage")),
+    ...(await import("../../hooks/src/limitPriceWarningRules")),
     useEventEmitter: () => events,
     usePaxeerNetworkContext: () => ({}),
     useTrack: () => ({}),
@@ -274,6 +287,8 @@ const total = "order_total_input";
 const title = () => screen.getByRole("heading").textContent;
 
 beforeEach(() => {
+  snapshot.markets[0].index_price = 10;
+  snapshot.markets[0].price_updated_at = Date.now();
   isMobile = true;
   vi.stubGlobal("React", React);
   vi.stubGlobal(
@@ -374,6 +389,7 @@ it("keeps the displayed and submitted limit across another tab's edit and a mark
 it.each(["reversal", "native reversal", "chart"])(
   "sends the form limit on a %s with a previously mounted handler",
   async (path) => {
+    snapshot.markets[0].index_price = 9;
     const tab = await openTab();
     tab.book();
     change(type, OrderType.MARKET);
@@ -641,3 +657,33 @@ it.each(["0", "3", '"0.25"', "-1", "4", "broken"])(
     expect(screen.getByText(shown)).toBeTruthy();
   },
 );
+
+it("closes from the position row in one press during a price gap", async () => {
+  snapshot.markets[0].index_price = 9;
+  const tab = await openTab();
+  tab.book();
+  change(type, OrderType.MARKET);
+  const close = vi.fn(async () => true);
+  vi.doMock(
+    "../../ui-positions/src/components/positions/positionsRowContext",
+    () => ({
+      usePositionsRowContext: () => ({
+        position: { symbol: btc, position_qty: 5, mark_price: 10 },
+        quantity: "5",
+        type: OrderType.MARKET,
+        onSubmit: close,
+      }),
+    }),
+  );
+  vi.doMock("../../ui-positions/src/provider/symbolContext", () => ({
+    useSymbolContext: () => ({ base_dp: 4, quote_dp: 2 }),
+  }));
+  const { useClosePositionScript } =
+    await import("../../ui-positions/src/components/positions/closePosition/closePosition.script");
+  const { result } = renderHook(() => useClosePositionScript({}));
+  await act(async () => {
+    await result.current.onDoubleConfirm();
+  });
+  expect(close).toHaveBeenCalledOnce();
+  expect(result.current.dialogOpen).toBe(false);
+});

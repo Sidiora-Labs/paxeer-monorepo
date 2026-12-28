@@ -26,6 +26,7 @@ import {
   SubmissionPreflightError,
   markNotSent,
   networkTookNothing,
+  walletSpendRefusal,
   WalletSendTimeoutError,
   isSubmissionTransportError,
 } from "@paxeer-network/paxeer-backend/core/errors/submission";
@@ -865,6 +866,8 @@ async function sendContract(
       ...(params.value ? { value: params.value } : {}),
     } as any);
   } catch (error) {
+    const refusal = walletSpendRefusal(error);
+    if (refusal) throw refusal;
     if (hasCauseOf(error, TimeoutError))
       throw new WalletSendTimeoutError(error);
     if (networkTookNothing(error)) throw markNotSent(error);

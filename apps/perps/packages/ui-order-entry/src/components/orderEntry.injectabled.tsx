@@ -94,6 +94,7 @@ export type OrderEntryQuantitySliderProps = {
 export type OrderEntrySubmitSectionProps = {
   reduceOnly?: boolean;
   currentPosition?: number;
+  gapArmed?: boolean;
   buttonLabel: string;
   side: OrderSide;
   canTrade: boolean;

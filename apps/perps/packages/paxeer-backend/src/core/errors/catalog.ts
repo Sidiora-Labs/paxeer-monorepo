@@ -13,6 +13,7 @@
    ══════════════════════════════════════════════════════════════════════ */
 
 import type { ErrorCode, UserFacingError } from "./types";
+import { SPEND_REFUSAL_FALLBACK } from "../wallet/embedded/sdk/types";
 
 type CatalogEntry = Omit<UserFacingError, "context" | "cause" | "fingerprint">;
 
@@ -35,6 +36,15 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
     severity: "info",
     isReportable: false,
     isRetryable: true,
+  },
+  WALLET_SPEND_REFUSED: {
+    code: "WALLET_SPEND_REFUSED",
+    title: "Wallet safety limit",
+    message: SPEND_REFUSAL_FALLBACK,
+    suggestedFix: null,
+    severity: "warning",
+    isReportable: false,
+    isRetryable: false,
   },
   WALLET_WRONG_NETWORK: {
     code: "WALLET_WRONG_NETWORK",
