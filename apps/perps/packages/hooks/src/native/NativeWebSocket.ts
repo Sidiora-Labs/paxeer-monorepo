@@ -106,7 +106,11 @@ export class NativeWebSocket extends EventEmitter {
       stopPoll = this.streams.subscribeNativeOrderbook(
         toNativeSymbol(symbol),
         (book) => {
-          if (!book) return;
+          if (!book) {
+            // The per-symbol stream reports socket loss separately from an empty book.
+            if (active) options.onClose?.();
+            return;
+          }
           emit({
             symbol,
             snapshot: true,

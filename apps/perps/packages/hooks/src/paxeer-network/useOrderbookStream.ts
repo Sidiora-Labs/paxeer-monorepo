@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { SDKError } from "@paxeer-network/types";
-import { Decimal } from "@paxeer-network/utils";
+import { Decimal, getOrderBookSpread } from "@paxeer-network/utils";
 import { PaxeerNetworkContext } from "../paxeerNetworkContext";
 import { useEventEmitter } from "../useEventEmitter";
 import { useLocalStorage } from "../useLocalStorage";
@@ -34,7 +34,7 @@ const asksSortFn = (a: OrderBookItem, b: OrderBookItem) => a[0] - b[0];
 const bidsSortFn = (a: OrderBookItem, b: OrderBookItem) => b[0] - a[0];
 
 const isNumber = (val: unknown): val is number => {
-  return typeof val === "number" && !Number.isNaN(val);
+  return typeof val === "number" && Number.isFinite(val);
 };
 
 export const getPriceKey = (
@@ -240,6 +240,14 @@ const EMPTY_TICK_SIZES: Record<PropertyKey, string> = {};
 const EMPTY_SYMBOL_DEPTHS: Record<PropertyKey, number[]> = {};
 const EMPTY_DEPTH_PREFERENCES: Record<string, number> = {};
 
+const RECONNECT_VEIL_DELAY_MS = 2000;
+
+type BookState = {
+  symbol: string;
+  data: OrderbookData;
+  status: "loading" | "ready" | "reconnecting";
+};
+
 const INIT_DATA: OrderbookData = {
   asks: [],
   bids: [],
@@ -260,18 +268,20 @@ export const useOrderbookStream = (
   const level = options?.level ?? 10;
   const padding = options?.padding ?? true;
 
-  const symbolRef = useRef<string>(symbol);
-
-  symbolRef.current = symbol;
-
   const {
     defaultOrderbookTickSizes: DEFAULT_TICK_SIZES = EMPTY_TICK_SIZES,
     defaultOrderbookSymbolDepths: DEFAULT_SYMBOL_DEPTHS = EMPTY_SYMBOL_DEPTHS,
   } = useContext(PaxeerNetworkContext);
 
-  const [data, setData] = useState<OrderbookData>(initial);
-  const [isLoading, setIsLoading] = useState(true);
-  // const [level, setLevel] = useState(() => options?.level ?? 10);
+  const [book, setBook] = useState<BookState>({
+    symbol,
+    data: initial,
+    status: "loading",
+  });
+  // A market can change a render before the old subscription is released.
+  const data = book.symbol === symbol ? book.data : INIT_DATA;
+  const status = book.symbol === symbol ? book.status : "loading";
+  const isLoading = status !== "ready";
 
   const config = useSymbolsInfo()[symbol];
 
@@ -281,7 +291,7 @@ export const useOrderbookStream = (
   );
 
   // markPrice, lastPrice
-  const prevMiddlePrice = useRef<number>(0);
+  const prevMiddlePrice = useRef<number>(NaN);
 
   const tick = config("quote_tick");
 
@@ -324,90 +334,100 @@ export const useOrderbookStream = (
 
   const eventEmitter = useEventEmitter();
 
-  // const orderbookRequest =
-
   useEffect(() => {
-    let needRequestFullOrderbook = true;
-    setIsLoading(true);
+    let active = true;
+    let requestPending = true;
+    let hasSnapshot = false;
+    setBook((prev) =>
+      prev.symbol === symbol
+        ? prev
+        : { symbol, data: INIT_DATA, status: "loading" },
+    );
 
-    let fullOrderBookUpdateSub: any;
+    const receive = (message: any, full: boolean) => {
+      const { data: frame } = message;
+      if (!active || frame.symbol !== symbol) return;
+      const { asks, bids, prevTs } = frame;
+      const ts = frame.ts ?? message.ts;
+      if (full) {
+        requestPending = false;
+        orderbooksService.setFullOrderbook(symbol, { asks, bids, ts });
+        hasSnapshot = true;
+      } else {
+        orderbooksService.updateOrderbook(
+          symbol,
+          { asks, bids, ts, prevTs },
+          () => {},
+        );
+        if (!hasSnapshot) return;
+      }
+      const raw = orderbooksService.getRawOrderbook(symbol);
+      setBook({
+        symbol,
+        data: { asks: raw.asks, bids: raw.bids },
+        status: "ready",
+      });
+    };
 
-    const orderBookUpdateSub = ws.subscribe(
-      {
-        event: "subscribe",
-        topic: `${symbol}@orderbookupdate`,
-      },
+    const unsubscribe = ws.subscribe(
+      { event: "subscribe", topic: `${symbol}@orderbookupdate` },
       {
         formatter: (message) => message,
-        onMessage: (message: any) => {
-          const { data: wsData } = message;
-          const ts = wsData.ts ?? message.ts;
-          const { symbol, asks, bids, prevTs } = wsData;
-          // Effect cleanup releases the old symbol's subscription.
-          if (symbolRef.current !== symbol) {
-            return;
-          }
-          if (wsData.snapshot === true) {
-            orderbooksService.setFullOrderbook(symbol, { asks, bids, ts });
-            setIsLoading(false);
-          } else {
-            orderbooksService.updateOrderbook(
-              symbol,
-              { asks, bids, ts, prevTs },
-              () => {
-                needRequestFullOrderbook = true;
-              },
-            );
-          }
-
-          const data = orderbooksService.getRawOrderbook(symbol);
-          if (!data) return;
-          setData({ bids: data.bids, asks: data.asks });
+        onMessage: (message) =>
+          receive(message, message.data.snapshot === true),
+        onClose: () => {
+          if (!active) return;
+          // The native stream resubscribes on every open. Only a fresh full
+          // frame can restore this book, even if the old request replies late.
+          requestPending = false;
+          hasSnapshot = false;
+          orderbooksService.resetOrderBook(symbol);
+          setBook((prev) =>
+            prev.status === "ready"
+              ? { ...prev, status: "reconnecting" }
+              : prev,
+          );
         },
       },
     );
 
-    if (needRequestFullOrderbook) {
-      setIsLoading(true);
-
-      fullOrderBookUpdateSub = ws.onceSubscribe(
+    // A cached snapshot can arrive synchronously during subscribe.
+    const stopRequest: unknown =
+      requestPending &&
+      ws.onceSubscribe(
         {
           event: "request",
           id: `${symbol}@orderbook`,
-          params: {
-            type: "orderbook",
-            symbol: symbol,
-          },
+          params: { type: "orderbook", symbol },
         },
         {
           formatter: (message) => message,
-          onMessage: (message: any) => {
-            // when current symbol is not the same as the ws symbol, skip update data
-            const { symbol, asks, bids, ts } = message.data;
-            if (symbolRef.current !== symbol) {
-              return;
-            }
-            orderbooksService.setFullOrderbook(symbol, { asks, bids, ts });
-            const data = orderbooksService.getRawOrderbook(symbol);
-            setData({ bids: data.bids, asks: data.asks });
-
-            setIsLoading(false);
+          onMessage: (message) => {
+            if (requestPending) receive(message, true);
           },
         },
       );
-      needRequestFullOrderbook = false;
-    }
 
     return () => {
-      // unsubscribe
-      orderBookUpdateSub?.();
-      fullOrderBookUpdateSub?.();
+      active = false;
+      unsubscribe?.();
+      if (typeof stopRequest === "function") stopRequest();
       orderbooksService.resetOrderBook(symbol);
-      setData(INIT_DATA);
     };
-  }, [symbol]);
+  }, [symbol, ws]);
 
-  // const {data:markPrices} = useMarkPricesStream();
+  // Invalidate the quote immediately. Delay only the veil over retained rows.
+  useEffect(() => {
+    if (status !== "reconnecting") return;
+    const timer = setTimeout(() => {
+      setBook((prev) =>
+        prev.symbol === symbol && prev.status === "reconnecting"
+          ? { ...prev, status: "loading" }
+          : prev,
+      );
+    }, RECONNECT_VEIL_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [status, symbol]);
 
   const { data: markPrice } = useMarkPrice(symbol);
 
@@ -424,24 +444,25 @@ export const useOrderbookStream = (
     eventEmitter.emit("orderbook:update", reducedData);
   }, [reducedData]);
 
+  // Keep the grouped order-entry event unchanged. The display also needs
+  // the original best prices, before depth grouping adjusts crossed asks.
+  const spread = useMemo(
+    () =>
+      isLoading
+        ? null
+        : getOrderBookSpread(reducedData.asks, reducedData.bids, data),
+    [isLoading, reducedData, data],
+  );
+
   const middlePrice = useMemo(() => {
-    let asksFrist = 0;
-    let bidsFirst = 0;
-
-    if (data.asks.length > 0) {
-      asksFrist = reducedData.asks?.[reducedData.asks.length - 1]?.[0];
-    }
-
-    if (data.bids.length > 0) {
-      bidsFirst = data.bids[0][0];
-    }
-
-    if (!isNumber(asksFrist) || !isNumber(bidsFirst) || !ticker) {
-      return 0;
-    }
-
-    return [asksFrist, bidsFirst, ticker["24h_close"]].sort()[1];
-  }, [ticker?.["24h_close"], data]);
+    if (typeof spread !== "number") return NaN;
+    if (spread === 0) return data.bids[0][0];
+    const close = ticker?.["24h_close"];
+    if (!isNumber(close) || close <= 0) return NaN;
+    const ask = reducedData.asks[reducedData.asks.length - 1][0];
+    const bid = data.bids[0][0];
+    return [ask, bid, close].sort((a, b) => a - b)[1];
+  }, [spread, ticker?.["24h_close"], reducedData, data]);
 
   useEffect(() => {
     prevMiddlePrice.current = middlePrice;
@@ -452,6 +473,7 @@ export const useOrderbookStream = (
       asks: reducedData.asks.slice(-level),
       bids: reducedData.bids.slice(0, level),
       markPrice: markPrice,
+      spread,
       middlePrice: [prevMiddlePrice.current, middlePrice],
     },
     {
@@ -459,6 +481,7 @@ export const useOrderbookStream = (
       depth: depth as number,
       allDepths: depths,
       isLoading,
+      showLoading: status === "loading",
       onItemClick,
     },
   ];

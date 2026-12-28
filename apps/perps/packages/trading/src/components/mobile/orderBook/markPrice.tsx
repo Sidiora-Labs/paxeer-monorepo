@@ -1,5 +1,7 @@
 import { FC } from "react";
+import { useTranslation } from "@paxeer-network/i18n";
 import { Flex } from "@paxeer-network/ui";
+import type { OrderBookSpread } from "@paxeer-network/utils";
 import { MarkPriceView } from "../../base/orderBook/markPrice";
 import { MiddlePriceView } from "../../base/orderBook/midPriceView";
 import { useOrderBookContext } from "../../base/orderBook/orderContext";
@@ -7,9 +9,12 @@ import { useOrderBookContext } from "../../base/orderBook/orderContext";
 interface MarkPriceProps {
   markPrice: number;
   lastPrice: number[];
+  spread: OrderBookSpread;
 }
 
 export const MarkPrice: FC<MarkPriceProps> = (props) => {
+  const { t } = useTranslation();
+  const { spread } = props;
   const { symbolInfo } = useOrderBookContext();
   const { quote_dp } = symbolInfo;
 
@@ -23,6 +28,13 @@ export const MarkPrice: FC<MarkPriceProps> = (props) => {
       <MiddlePriceView
         markPrice={props.markPrice}
         lastPrice={props.lastPrice}
+        unavailable={
+          typeof spread === "string"
+            ? t(`trading.orderBook.${spread}`)
+            : spread === null
+              ? "–"
+              : undefined
+        }
         quote_dp={quote_dp}
         className="oui-text-sm"
         iconSize={14}

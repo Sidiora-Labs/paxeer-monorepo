@@ -41,8 +41,10 @@ export const useOrderBookScript = (props: {
   const { base, quote, quote_dp } = getBasicSymbolInfo(symbolInfo);
   // const counter = useRef(0);
 
-  const [data, { onDepthChange, isLoading, onItemClick, depth, allDepths }] =
-    useOrderbookStream(symbol, undefined, { level });
+  const [
+    data,
+    { onDepthChange, showLoading, isLoading, onItemClick, depth, allDepths },
+  ] = useOrderbookStream(symbol, undefined, { level });
 
   // useEffect(() => {
   //   counter.current = 0;
@@ -169,13 +171,14 @@ export const useOrderBookScript = (props: {
     bids: data?.bids,
     markPrice: data?.markPrice,
     lastPrice: data?.middlePrice,
+    spread: data?.spread,
     depths,
     selDepth,
     /** Canonical API / route symbol (do not reconstruct from base+quote). */
     symbol,
     base,
     quote,
-    isLoading,
+    isLoading: showLoading ?? isLoading,
     onItemClick,
     cellHeight,
     onDepthChange,

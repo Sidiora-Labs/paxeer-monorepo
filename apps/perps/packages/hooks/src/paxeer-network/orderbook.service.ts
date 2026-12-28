@@ -174,6 +174,7 @@ class OrderbookService {
   }
 
   public resetOrderBook(symbol: string) {
+    this.deleteBufferedOrderBookUpdates(symbol);
     this.rawOrderBook[symbol] = defaultRawOrderBook;
   }
 }

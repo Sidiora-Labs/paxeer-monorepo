@@ -14,6 +14,10 @@ import {
   VectorIcon,
 } from "@paxeer-network/ui";
 import { MarketPrice } from "@paxeer-network/ui/marketPause";
+import {
+  resolveOrderBookSpread,
+  type OrderBookSpread,
+} from "@paxeer-network/utils";
 import { BasicSymbolInfo } from "../../../types/types";
 import { BuySellRatioBar, BuySellRatio } from "../../base/orderBook";
 import {
@@ -33,6 +37,7 @@ export interface OrderBookProps {
   bids: any[];
   markPrice: number;
   lastPrice: number[];
+  spread?: OrderBookSpread;
   onItemClick?: (item: number[]) => void;
   depths?: string[];
   activeDepth?: string;
@@ -118,7 +123,11 @@ export const OrderBook: FC<OrderBookProps> = (props) => {
               : "oui-min-h-[calc(10*var(--oui-row-book)+6rem)]",
           )}
         >
-          <MarkPrice lastPrice={lastPrice} markPrice={markPrice} />
+          <MarkPrice
+            lastPrice={lastPrice}
+            markPrice={markPrice}
+            spread={resolveOrderBookSpread(props)}
+          />
           <Header quote={quote} base={base} />
           {/* Bids on the left and asks on the right, best prices at the top,
               meeting at the centre. Asks arrive highest first, so their list is

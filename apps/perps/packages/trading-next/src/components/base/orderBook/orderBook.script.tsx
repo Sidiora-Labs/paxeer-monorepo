@@ -64,8 +64,10 @@ export const useOrderBookScript = (props: {
           : DEFAULT_CELL_HEIGHT,
     };
   }, [height, showBuySellRatio, isMobile]);
-  const [data, { onDepthChange, isLoading, onItemClick, depth, allDepths }] =
-    useOrderbookStream(symbol, undefined, { level });
+  const [
+    data,
+    { onDepthChange, showLoading, isLoading, onItemClick, depth, allDepths },
+  ] = useOrderbookStream(symbol, undefined, { level });
   const pendingOrders = usePendingOrderStream(symbol);
 
   const selDepth = useMemo(() => {
@@ -150,13 +152,14 @@ export const useOrderBookScript = (props: {
     bids: data?.bids,
     markPrice: data?.markPrice,
     lastPrice: data?.middlePrice,
+    spread: data?.spread,
     depths,
     selDepth,
     /** Canonical API / route symbol (do not reconstruct from base+quote). */
     symbol,
     base,
     quote,
-    isLoading,
+    isLoading: showLoading ?? isLoading,
     onItemClick,
     cellHeight,
     onDepthChange,
