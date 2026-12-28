@@ -139,6 +139,12 @@ defmodule Explorer.Market.Source.Chainflow do
     end
   end
 
+  @doc "Fetches an OHLC history range using the configured market and authentication."
+  def candles(feed, resolution, from, to) do
+    symbol = config(if(feed == :native, do: :coin_symbol, else: :secondary_coin_symbol))
+    request(symbol, "history", %{symbol: symbol, resolution: resolution, from: from, to: to})
+  end
+
   defp fetch_history(previous_days, secondary_coin?) do
     symbol = config(if(secondary_coin?, do: :secondary_coin_symbol, else: :coin_symbol))
     now = DateTime.to_unix(DateTime.utc_now())

@@ -132,6 +132,7 @@ defmodule BlockScoutWeb.Routers.ApiRouter do
   scope "/v2", as: :api_v2 do
     pipe_through(:api_v2)
     get("/openapi", OpenApiSpex.Plug.RenderSpec, [])
+    get("/market/tokens", V2.TokenFiguresController, :tokens)
 
     scope "/search" do
       get("/", V2.SearchController, :search)

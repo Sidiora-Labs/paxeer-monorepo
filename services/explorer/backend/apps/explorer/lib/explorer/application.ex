@@ -145,6 +145,7 @@ defmodule Explorer.Application do
         configure_mode_dependent_process(Explorer.Market.Fetcher.Token, :indexer),
         configure_mode_dependent_process(Explorer.Market.Fetcher.History, :indexer),
         configure_mode_dependent_process(Explorer.Market, :api),
+        configure_mode_dependent_process(Explorer.Market.TokenFigures, :api),
         configure(Explorer.ChainSpec.GenesisData),
         configure(Explorer.Chain.Cache.Counters.ContractsCount),
         configure(Explorer.Chain.Cache.Counters.NewContractsCount),

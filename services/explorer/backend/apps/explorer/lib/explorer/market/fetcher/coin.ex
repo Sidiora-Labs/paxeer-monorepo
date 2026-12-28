@@ -92,7 +92,8 @@ defmodule Explorer.Market.Fetcher.Coin do
     coin = if secondary_coin?, do: coin, else: add_coin_info_from_db(coin)
 
     if config(:store) == :ets do
-      :ets.insert(table_name(), {secondary_coin?, coin})
+      # Keep receipt time separate when the quote provider omits its timestamp.
+      :ets.insert(table_name(), [{secondary_coin?, coin}, {{:received, secondary_coin?}, System.system_time(:second)}])
     end
 
     if !secondary_coin? do

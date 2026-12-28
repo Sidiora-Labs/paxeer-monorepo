@@ -661,6 +661,11 @@ config :explorer, Explorer.Market.Source.DIA,
   coin_address_hash: System.get_env("MARKET_DIA_COIN_ADDRESS_HASH"),
   secondary_coin_address_hash: System.get_env("MARKET_DIA_SECONDARY_COIN_ADDRESS_HASH")
 
+config :explorer, Explorer.Market.TokenFigures,
+  enabled: ConfigHelper.chain_type() == :paxeer_x and config_env() != :test,
+  api_url: ConfigHelper.parse_http_url_env_var("MARKET_LAUNCHPAD_API_URL"),
+  metadata_url: ConfigHelper.parse_http_url_env_var("MARKET_LAUNCHPAD_METADATA_URL")
+
 config :explorer, Explorer.Market.Source.Chainflow,
   api_key: System.get_env("MARKET_CHAINFLOW_API_KEY"),
   coin_id: System.get_env("MARKET_CHAINFLOW_COIN_ID", "paxeer"),
