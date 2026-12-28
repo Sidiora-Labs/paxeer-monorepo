@@ -28,6 +28,43 @@ const dispatches = new Set<string>();
 export function dispatchingPayment(id: string) { return dispatches.has(id); }
 type Rpc = (method: string, params: unknown) => Promise<unknown>;
 
+export const STATUS_TIMEOUT_MS = 5000;
+// Leave the page a second to receive a pending result, even with a queued lock.
+function statusDeadline() {
+  const budget = STATUS_TIMEOUT_MS - 1000;
+  const until = performance.now() + budget;
+  const expired = new Error('Wallet read expired.');
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(expired), budget);
+  });
+  function check() {
+    if (performance.now() >= until) throw expired;
+  }
+  return {
+    expired, check,
+    wait: <T>(work: Promise<T>) => Promise.race([work, timeout]),
+    finish: () => clearTimeout(timer),
+  };
+}
+
+const batchPrefix = 'paxeer:125:batch:';
+const stopped = new Set<string>();
+// Revoke only this tab's matching intent. Keep its proof so a subsequent
+// receipt check can settle the approval without authorizing an order.
+export function stopApprovalBatch(id: string) {
+  if (!/^paxeer-[\da-f-]{36}$/.test(id)) return;
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (!key.startsWith(batchPrefix) || localStorage.getItem(key) !== id) continue;
+      const proof = sessionStorage.getItem(key);
+      if (proof && isHash(proof)) sessionStorage.setItem(key, 'stopped:' + proof);
+    }
+  } catch {
+    stopped.add(id);
+  }
+}
+
 const router = parseAbi([
   'function buy(address,uint256,uint256,uint256)',
   'function sell(address,uint256,uint256,uint256)',
@@ -85,7 +122,7 @@ export function approvalBatches(
 ) {
   const live = new Map<string, Signer>();
   const keyFor = ({ address, binding }: Signer) =>
-    'paxeer:125:batch:' + keccak256(stringToHex(JSON.stringify([binding.userId, address])));
+    batchPrefix + keccak256(stringToHex(JSON.stringify([binding.userId, address])));
   const commitment = (key: string, batch: Batch) =>
     keccak256(stringToHex(JSON.stringify([key, batch.id, batch.started, batch.calls, ...(batch.reviewFirst ? [true] : [])])));
   function save(key: string, batch: Batch) {
@@ -93,8 +130,11 @@ export function approvalBatches(
   }
   function release(key: string, batch: Batch) {
     live.delete(batch.id);
+    stopped.delete(batch.id);
     try {
-      if (localStorage.getItem(key) === batch.id && sessionStorage.getItem(key) === commitment(key, batch))
+      const proof = commitment(key, batch);
+      const stored = sessionStorage.getItem(key);
+      if (localStorage.getItem(key) === batch.id && (stored === proof || stored === 'stopped:' + proof))
         sessionStorage.removeItem(key);
     } catch { /* Cleanup cannot change a terminal wallet result. */ }
   }
@@ -183,22 +223,24 @@ export function approvalBatches(
       return { id };
     });
   }
-  async function advance(key: string, batch: Batch, signer: Signer) {
+  async function advance(key: string, batch: Batch, signer: Signer, deadline: ReturnType<typeof statusDeadline>) {
     if (batch.dispatching || batch.status !== 100) return;
     const hash = batch.hashes[batch.receipts.length];
     if (!hash) return;
-    const receipt = await rpc('eth_getTransactionReceipt', [hash]) as Receipt | null;
+    const receipt = await deadline.wait(rpc('eth_getTransactionReceipt', [hash])) as Receipt | null;
+    deadline.check();
     if (!receipt || !isHash(receipt.blockHash) || !/^0x[\da-f]+$/i.test(receipt.blockNumber) ||
         receipt.transactionHash !== hash || !['0x0', '0x1'].includes(receipt.status)) return;
     const first = batch.receipts.length === 0;
     if (first && receipt.status === '0x1') {
       const grant = batch.calls[0];
-      const [tx, block, allowance] = await Promise.all([
+      const [tx, block, allowance] = await deadline.wait(Promise.all([
         rpc('eth_getTransactionByHash', [hash]) as Promise<{from: string; to: string; input: string; hash: Hex; chainId: Hex}>,
         rpc('eth_getBlockByNumber', [receipt.blockNumber, false]) as Promise<{hash: Hex}>,
         rpc('eth_call', [{ to: grant.to, data: encodeFunctionData({ abi: erc20Abi, functionName: 'allowance',
           args: [signer.address, deployment.spender] }) }, receipt.blockNumber]),
-      ]);
+      ]));
+      deadline.check();
       if (block?.hash !== receipt.blockHash || tx?.hash !== hash || Number(tx.chainId) !== 125 ||
           !same(tx.from, signer.address) || !same(tx.to, grant.to) || !same(tx.input, grant.data)) return;
       if (typeof allowance !== 'string' || BigInt(allowance) !== maxUint256) batch.status = 500;
@@ -209,9 +251,15 @@ export function approvalBatches(
     else if (batch.status === 100) {
       // Only the originating tab may continue a recent, unchanged intent.
       // A different tab can observe it, never authorize the second send.
-      if (sessionStorage.getItem(key) !== commitment(key, batch)) return;
-      if (Date.now() - batch.started >= 30000 || Date.now() < batch.started) batch.status = 600;
+      const proof = commitment(key, batch);
+      const stored = sessionStorage.getItem(key);
+      if (stored !== proof && stored !== 'stopped:' + proof) return;
+      if (stored !== proof || stopped.has(batch.id) || signer.review?.signal.aborted ||
+          Date.now() - batch.started >= 30000 || Date.now() < batch.started) batch.status = 600;
       else {
+        // No await until dispatch has taken ownership of the send timeout.
+        deadline.check();
+        deadline.finish();
         await dispatch(key, batch, signer);
         return;
       }
@@ -220,16 +268,29 @@ export function approvalBatches(
   }
   async function status(id: unknown, current: () => Promise<Signer>) {
     if (typeof id !== 'string' || !/^paxeer-[\da-f-]{36}$/.test(id)) throw invalid();
-    const signer = live.get(id) ?? await current();
-    const key = keyFor(signer);
-    return exclusive(key, async () => {
-      signer.binding.assertCurrent();
-      const batch = load(key, id);
-      await advance(key, batch, signer);
-      signer.binding.assertCurrent();
-      if (batch.status !== 100) release(key, batch);
-      return { version: '2.0.0', id, chainId: '0x7d', atomic: false, status: batch.status, receipts: batch.receipts };
-    });
+    const deadline = statusDeadline();
+    const result = { version: '2.0.0', id, chainId: '0x7d', atomic: false };
+    let known: Receipt[] = [];
+    try {
+      const signer = live.get(id) ?? await deadline.wait(current());
+      deadline.check();
+      const key = keyFor(signer);
+      return await deadline.wait(exclusive(key, async () => {
+        deadline.check();
+        signer.binding.assertCurrent();
+        const batch = load(key, id);
+        known = batch.receipts.slice();
+        await advance(key, batch, signer, deadline);
+        signer.binding.assertCurrent();
+        if (batch.status !== 100) release(key, batch);
+        return { ...result, status: batch.status, receipts: batch.receipts };
+      }));
+    } catch (error) {
+      if (error !== deadline.expired) throw error;
+      return { ...result, status: 100, receipts: known };
+    } finally {
+      deadline.finish();
+    }
   }
   return { start, status };
 }

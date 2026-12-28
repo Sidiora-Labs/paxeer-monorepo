@@ -10,7 +10,6 @@ import { formatTokenAmount, formatUsdl, safeFixed } from '@/utils/format';
 import { cn } from '@/lib/utils';
 import type { JourneyState } from './transaction-controls/runtime';
 import { plainTradeError, type TradeError } from './trade-copy';
-import { actionFailed, grantFailed } from './transaction-controls/order-wallet';
 
 export const BUY_PRESETS = ['25', '100', '250'] as const;
 
@@ -497,7 +496,7 @@ export function TradeQuoteNotices({ priceMoved, staleQuoteCause, error, onRefres
       {error ? (
         <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={onRefresh}>{error === priceUnavailable ? 'Try again' : 'Refresh'}</Button>}>
           {plainTradeError(error).startsWith('Not enough') ? <GetUsdl /> : null}
-          {error === priceUnavailable || error === actionFailed || error === grantFailed ? error : plainTradeError(error)}
+          {error === priceUnavailable ? error : plainTradeError(error)}
         </NoticeBar>
       ) : null}
     </>

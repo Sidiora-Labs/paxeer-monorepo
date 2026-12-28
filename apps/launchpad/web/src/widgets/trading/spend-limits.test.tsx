@@ -17,7 +17,7 @@ import TransferPanel from '../funding/transfer-panel';
 import { QuickTradeCard } from '../terminal/right-rail/quick-trade-card';
 import { defaultPresets } from '../terminal/presets-store';
 import TradePanel from './trade-panel';
-import { unclearTrade } from './trade-copy';
+import { lostTrade, unclearTrade } from './trade-copy';
 
 let signer = privateKeyToAccount(generatePrivateKey());
 let address = signer.address;
@@ -36,6 +36,7 @@ const transferWallet = {
 const authority = {};
 let allowance: bigint;
 const statuses: string[] = [];
+let receiptWait: (() => Promise<void>) | undefined;
 let grant: { data: Hex; to: Hex } | undefined;
 const client = {
   transport: {}, getChainId: async () => 125, getBytecode: async () => '0x01',
@@ -159,6 +160,7 @@ beforeEach(() => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   allowance = maxUint256;
   grant = undefined;
+  receiptWait = undefined;
   statuses.length = 0;
   requests = [];
   reads.mockClear();
@@ -173,6 +175,7 @@ beforeEach(() => {
   });
   provider = createPaxeerEIP1193Provider({ wallet: sdk, chainId: 125, rpcUrl: '/rpc', fetchImpl: async (_, init) => {
     const { method, params } = JSON.parse(String(init?.body));
+    if (method === 'eth_getTransactionReceipt') await receiptWait?.();
     const rpc: Record<string, unknown> = {
       eth_getTransactionReceipt: { transactionHash: params?.[0], blockHash: zeroHash, blockNumber: '0x1', status: '0x1' },
       eth_getTransactionByHash: { hash: zeroHash, chainId: '0x7d', from: address, to: grant?.to, input: grant?.data },
@@ -315,7 +318,7 @@ test('a missing answer after the code stays uncertain and is never sent again', 
   await click('Confirm by e-mail');
   await code();
   await tick(5000);
-  expect(document.body.textContent).toContain(unclearTrade);
+  expect(document.body.textContent).toContain(lostTrade);
   expect(requests).toHaveLength(3);
 });
 test.each(['confirmation_wrong','confirmation_expired','confirmation_used','confirmation_mismatch','confirmation_unavailable',
@@ -768,7 +771,7 @@ for (const panel of ['buy', 'sell', 'swap'] as const) {
         expect(document.body.textContent).toContain('Nothing was sent.');
         expect(main(panel).disabled).toBe(false);
       } else {
-        expect(document.body.textContent).toContain(unclearTrade);
+        expect(document.body.textContent).toContain(lostTrade);
         expect(main(panel).disabled).toBe(true);
       }
       expect(paths()).toEqual(['send']);
@@ -858,3 +861,61 @@ test.each(['buy', 'sell', 'swap'] as const)('in-place account change while waiti
   expect(main(panel).disabled).toBe(false);
   expect(document.body.textContent).toContain('Nothing was sent.');
 });
+
+for (const panel of ['buy', 'quick', 'swap'] as const) {
+  test(panel + ' explains why a lost direct reply blocks the next order', async () => {
+    answer = async () => Response.json({}, { status: 503 });
+    await openPanel(panel);
+    await twice(main(panel));
+    expect(main(panel).disabled).toBe(true);
+    expect(paths()).toEqual(['send']);
+    expect(document.body.textContent).toContain('Your trade may have gone through. We’ve paused new trades so you don’t pay twice. Check your wallet activity before reloading this page.');
+  });
+
+  test(panel + ' explains a late approval without an order', async () => {
+    allowance = 0n;
+    await openPanel(panel);
+    const included = Date.now() + 30500;
+    receiptWait = async () => {
+      if (Date.now() < included) await new Promise(resolve => setTimeout(resolve, 6000));
+    };
+    await twice(main(panel));
+    await tick(32000);
+    expect.soft(document.body.textContent).toContain('Spending is still enabled, but no order was sent. Try again to send only the order.');
+    expect(paths()).toEqual(['send']);
+    expect(dialog()).toBeNull();
+    expect(main(panel).disabled).toBe(false);
+  });
+
+  test.each(['hidden', 'leave', 'account', 'chain', 'sign-out'])(panel + ' stops a pending approval on %s', async change => {
+    allowance = 0n;
+    confirm = 'email';
+    await openPanel(panel);
+    receiptWait = () => new Promise(resolve => setTimeout(resolve, 1500));
+    await twice(main(panel));
+    expect(paths()).toEqual(['send']);
+    const id = statuses[0];
+    if (change === 'hidden') {
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      visibility.mockReturnValue('visible');
+    } else if (change === 'sign-out') {
+      await act(async () => auth('SIGNED_OUT', null));
+    } else {
+      if (change === 'account') address = pool;
+      if (change === 'chain') chainId = 1;
+      await render(change === 'leave' ? null : panel === 'swap' ? <SwapPanel /> : <TradePanel poolAddress={pool} />);
+      address = signer.address;
+      chainId = 125;
+    }
+    await tick(2000);
+    expect(paths()).toEqual(['send']);
+    expect(dialog()).toBeNull();
+    receiptWait = undefined;
+    await act(async () => {
+      await provider.request({ method: 'wallet_getCallsStatus', params: [id] }).catch(() => {});
+    });
+    expect(paths()).toEqual(['send']);
+    expect(dialog()).toBeNull();
+  });
+}

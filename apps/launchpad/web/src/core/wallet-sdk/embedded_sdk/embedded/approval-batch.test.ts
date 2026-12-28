@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { PaxeerWalletError } from './sdk/types';
-import { afterEach, expect, test, vi } from 'vitest';
-import { encodeFunctionData, maxUint256, parseAbi, toHex, type Hex } from 'viem';
+import { approvalBatches } from './approval-batch';
+import { showPayments, withSpendLimits } from './spend';
+import { afterEach, onTestFinished, expect, test, vi } from 'vitest';
+import { encodeFunctionData, maxUint256, parseAbi, toHex, type Hex, type WalletClient } from 'viem';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { CORE_DEPLOYMENT as d } from '@/core/network/deployment';
-import { approvalCall } from '@/widgets/trading/transaction-controls/order-wallet';
+import { approvalCall, sendAtomic } from '@/widgets/trading/transaction-controls/order-wallet';
 import { createPaxeerEIP1193Provider } from './eip1193';
 import type { PaxeerWallet, TxRequest } from './sdk';
 
@@ -63,7 +65,7 @@ function backend(fixtureDeployment?: import('./approval-batch').ApprovalDeployme
   return { state, sent, sendTransaction, open, ...open() };
 }
 
-afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); });
 
 test('only advertises sequential approval and action on Paxeer and rejects invalid pairs before sending', async () => {
   const { provider, start, sendTransaction } = backend();
@@ -237,4 +239,129 @@ test.each([1, 2])('spending refusal on leg %i clears the reservation and permits
   expect(sessionStorage.length).toBe(0);
   expect((await start()).id).not.toBe(finished);
   expect(sendTransaction).toHaveBeenCalledTimes(leg + 1);
+});
+
+const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+function delayedBatch(slow: string, repeat = false) {
+  vi.useFakeTimers();
+  const start = Date.now();
+  const elapsed = () => Date.now() - start;
+  const signer = { address: from, binding: { userId: 'fixture', accessToken: '', assertCurrent() {} } };
+  const orders: number[] = [];
+  const dialogs: number[] = [];
+  const replies: { at: number; status: number; receipts: number }[] = [];
+  const chain = { included: true, reverted: false, slow };
+  const stop = showPayments(prompt => {
+    if (prompt) {
+      dialogs.push(elapsed());
+      prompt.cancel();
+    }
+  });
+  onTestFinished(stop);
+  async function wait(step: string) {
+    if (chain.slow !== step) return;
+    if (!repeat) chain.slow = '';
+    await delay(6000);
+  }
+  if (slow === 'lock') {
+    // Another operation owns the Web Lock until t=6000. Requests queue behind it.
+    let held = false;
+    vi.stubGlobal('navigator', { locks: { request: async (_key: string, run: () => unknown) => {
+      if (held && elapsed() < 6000) await delay(6000 - elapsed());
+      held = true;
+      return run();
+    } } });
+  }
+  const rpc = async (method: string, params: unknown) => {
+    await wait(method);
+    const [tx] = params as Hex[];
+    switch (method) {
+      case 'eth_getTransactionReceipt': return chain.included ? {
+        transactionHash: tx, blockNumber: '0x1', blockHash: hash(7),
+        status: chain.reverted && tx === hash(2) ? '0x0' : '0x1',
+      } : null;
+      case 'eth_getTransactionByHash': return { from, hash: tx, chainId: '0x7d', to: approval.to, input: approval.data };
+      case 'eth_getBlockByNumber': return { hash: hash(7) };
+      case 'eth_call': return toHex(maxUint256);
+      default: throw new Error(method);
+    }
+  };
+  const open = () => approvalBatches(rpc, async (tx, _, binding) =>
+    withSpendLimits({} as PaxeerWallet, signer, binding, tx, async () => {
+      if (tx.data === approval.data) return hash(1);
+      orders.push(elapsed());
+      if (repeat) throw new PaxeerWalletError('Limit reached', 'spend_tx_limit', 403, {
+        limit_usd: '1', amount_usd: '2', free_today_usd: '1', confirm: 'email',
+      });
+      return hash(2);
+    }));
+  let batches = open();
+  let id = '';
+  const status = async () => {
+    const result = await batches.status(id, async () => { await wait('signer'); return signer; });
+    replies.push({ at: elapsed(), status: result.status, receipts: result.receipts.length });
+    return result;
+  };
+  const wallet = {
+    chain: { id: 125 }, account: { address: from },
+    async request({ method }: { method: string }) {
+      if (method === 'wallet_getCallsStatus') return status();
+      if (method !== 'wallet_sendCalls') throw new Error(method);
+      ({ id } = await batches.start(batch.calls, signer));
+      if (slow === 'signer') batches = open();
+      return { id };
+    },
+  } as unknown as WalletClient;
+  const result = sendAtomic(wallet, from, batch.calls, undefined, true, 'trade')
+    .catch(error => error.message as string);
+  return { result, chain, replies, orders, dialogs, status, reload: () => { batches = open(); } };
+}
+
+test.each(['eth_getTransactionReceipt', 'eth_call', 'eth_getTransactionByHash', 'eth_getBlockByNumber', 'lock', 'signer'])(
+  'status deadline drops a 6000 ms %s and sends once on the next poll', async slow => {
+    const { result, orders, dialogs, replies } = delayedBatch(slow);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect.soft(replies).toEqual([{ at: 4000, status: 100, receipts: 0 }]);
+    expect(orders).toEqual([]);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect({ result: await result, orders, dialogs }).toEqual({
+      result: hash(2), orders: [slow === 'lock' ? 6000 : 4440], dialogs: [],
+    });
+    expect(replies.map(reply => reply.status)).toEqual([100, 100, 200]);
+  });
+
+test('status deadline drops every late reply, including the last one after the page gives up', async () => {
+  const { result, chain, orders, dialogs, replies, status, reload } = delayedBatch('eth_call', true);
+  await vi.advanceTimersByTimeAsync(24 * 4000 + 23 * 440);
+  expect.soft(await result).toMatch(/trade may have gone through/);
+  expect.soft(replies).toHaveLength(24);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(orders).toEqual([]);
+  expect(dialogs).toEqual([]);
+  expect(replies.every(reply => reply.receipts === 0)).toBe(true);
+  chain.slow = '';
+  reload();
+  expect(await status()).toMatchObject({ status: 600 });
+  expect(orders).toEqual([]);
+});
+
+test('an exhausted page cannot send on Check status or reload inside the 30 second window', async () => {
+  const { result, chain, orders, dialogs, status, reload } = delayedBatch('');
+  chain.included = false;
+  await vi.advanceTimersByTimeAsync(23 * 440);
+  expect(await result).toMatch(/trade may have gone through/);
+  chain.included = true;
+  reload();
+  expect(await status()).toMatchObject({ status: 600 });
+  expect(await status()).toMatchObject({ status: 600 });
+  expect({ orders, dialogs }).toEqual({ orders: [], dialogs: [] });
+});
+
+test('a mined order revert keeps the transaction failure message', async () => {
+  const { result, chain, orders } = delayedBatch('');
+  chain.reverted = true;
+  await vi.advanceTimersByTimeAsync(440);
+  expect(await result).toBe('Spending is enabled, but the transaction failed. Try again to send only the transaction.');
+  expect(orders).toEqual([0]);
 });

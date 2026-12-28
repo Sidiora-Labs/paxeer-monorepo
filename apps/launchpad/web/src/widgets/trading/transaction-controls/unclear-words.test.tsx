@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { maxUint256, type PublicClient, type WalletClient } from 'viem';
 import { pendingSwaps, useSwapQuoteExecution } from '../../swap/swap-panel';
 import { homeChainMessage } from '../../trade/home-chain';
-import { isWalletRefusal, plainTradeError } from '../trade-copy';
+import { isWalletRefusal, lostTrade, plainTradeError } from '../trade-copy';
 import { type TradeContext } from './domain';
 import { ChainTradeProvider, productionTradeDeployment } from './providers';
 import { failureReason, TradeJourney } from './runtime';
@@ -166,7 +166,7 @@ test.each(['single', 'batch', 'status'] as const)('swap panel %s', async stage =
     await act(async () => root.render(<Swap />));
     await act(async () => swap.requestSwap());
     expect(calls.at(-1)).toBe(stage === 'single' ? 'eth_sendTransaction' : stage === 'batch' ? 'wallet_sendCalls' : 'wallet_getCallsStatus');
-    expect(plainTradeError(swap.homeError)).toBe(warning);
+    expect(plainTradeError(swap.homeError)).toBe(stage === 'status' ? warning : lostTrade);
   } finally {
     await act(async () => root.unmount());
   }

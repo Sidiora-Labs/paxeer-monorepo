@@ -3,7 +3,7 @@ import { revertReason } from './launch-revert';
 import { launchData, previewBuy, simulateLaunch, verifyLaunchBuy, type LaunchBuy } from './launch-order';
 import type { LaunchAttempt } from './creation-storage';
 import { receiptTiming } from '@/core/chain-timing';
-import { BatchFailed, approvalCall, checkAtomic, sendOrder, batchMode, sendAtomic } from '../trading/transaction-controls/order-wallet';
+import { orderNotSent, BatchFailed, approvalCall, checkAtomic, sendOrder, batchMode, sendAtomic } from '../trading/transaction-controls/order-wallet';
 import { maxUint256, decodeEventLog, decodeFunctionData, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient, type WalletClient, type TransactionReceipt } from 'viem';
 import { address, hash, raw, resolveCreation, verifyCost, type Deployment, type Receipt } from './creation-domain';
 import { validateCreationDraft, type CreationDraftV2 } from './creation-storage';
@@ -50,6 +50,8 @@ class SessionPinnedTradeProvider extends ChainTradeProvider {
   await this.pinned;signal?.throwIfAborted();
  }
 }
+export const creationNotSent = 'Spending is still enabled, but the launch was not submitted. Try again to submit only the launch.';
+
 export class ChainCreationAdapter {
  readonly trade: ChainTradeProvider;
  private deploymentCheck?: Promise<void>;
@@ -190,6 +192,7 @@ export class ChainCreationAdapter {
      return await pending;
    } catch (error) {
      if (!(error instanceof BatchFailed)) throw error;
+     if (error.message === orderNotSent) throw new BatchFailed(creationNotSent, { cause: error });
      // Only diagnose a failed atomic batch after checkAtomic validates its identity.
      const result = error.cause as { atomic?: boolean; receipts?: { status: string; transactionHash: Hex; revertData?: Hex }[] } | undefined;
      const failed = result?.atomic && result.receipts?.length === 1 ? result.receipts[0] : undefined;

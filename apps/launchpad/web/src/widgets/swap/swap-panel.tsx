@@ -34,13 +34,13 @@ import { parseAmount } from '../trading/transaction-controls/domain';
 import { matchApproval, type PendingApproval } from './pending-swap';
 import { permissionText, useExactPermits } from '../trading/permit-preference';
 import { cachedPermit, forgetPermit, permitValue, permitRouterAbi, readPermit, signPermit } from '../trading/transaction-controls/permit';
-import { BatchFailed, checkAtomic, finishRecovery, parseBatch, approvalCall, sendAtomic, sendOrder, batchMode } from '../trading/transaction-controls/order-wallet';
+import { actionFailed, orderNotSent, BatchFailed, checkAtomic, finishRecovery, parseBatch, approvalCall, sendAtomic, sendOrder, batchMode } from '../trading/transaction-controls/order-wallet';
 import { transactionFingerprint } from '../trading/transaction-controls/providers';
 import { amountErrorText, PENDING_AMOUNT_CODES, tradeActionClass } from '../trading/trade-panel-parts';
 import { cn } from '@/lib/utils';
 import type { SpendReview } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
 import { pendingSwaps, orderKey, reserveOrder, rememberSwap, usePageOrder } from '../trading/transaction-controls/page-order';
-import { plainTradeError, unclearTrade, type TradeError } from '../trading/trade-copy';
+import { plainTradeError, lostTrade, type TradeError } from '../trading/trade-copy';
 import { openAuthModal } from '@/shell/auth-modal-store';
 import { createSwapNames, searchSwapTokens, swapStats, swapTokenInfo, useSwapTokenList, useSwapTokenSearch, type SwapNames, type TokenInfo } from './swap-token-source';
 
@@ -493,8 +493,9 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
         if (signal.aborted) return;
         if (error instanceof BatchFailed) {
           const spend = spendRefusal(error);
-          if (spend) setHomeError({ spend });
-          setRecovered(finishSwapRecovery(recoveryKey, text) ? 'unknown' : 'failed');
+          const action = error.message === orderNotSent || error.message === actionFailed;
+          setRecovered(finishSwapRecovery(recoveryKey, text) ? 'unknown' : action ? undefined : 'failed');
+          if (spend || action) setHomeError(spend ? { spend } : error.message);
         } else setRecovered('unknown');
       }
     };
@@ -508,6 +509,12 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
   const snapshot = { approval, isConnected, isPending: !!page?.waiting || !!page?.lost || !!page?.attempt || !!page?.batch || unresolved || directPending || homePending || !!homeRecovery, address, tokenIn, tokenOut, amountIn, slippageBps, chainId };
   const latest = useRef(snapshot);
   latest.current = snapshot;
+  const batchScope = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    batchScope.current = controller;
+    return () => controller.abort();
+  }, [recoveryKey]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -646,7 +653,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
       if (needsApproval && mode) {
         const hash = await sendAtomic(wallet, address, [approve, trade], id => {
           remember(JSON.stringify({ action: 'swap', id, call: trade, sequential }));
-        }, sequential, 'trade', review);
+        }, sequential, 'trade', review, batchScope.current?.signal);
         if (stillHere()) setTxHash(hash);
         finish();
         return;
@@ -708,7 +715,6 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
       await checkHomeReceipt(attempt);
     } catch (error) {
       const spend = spendRefusal(error);
-      if (stillHere()) setHomeError(spend ? { spend } : homeChainMessage(error));
       if (spend || error instanceof BatchFailed) {
         finish();
         if (stillHere() && sequential) void refetchAllowance?.();
@@ -717,6 +723,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
           if (submitted || localStorage.getItem(recoveryKey)) setRecovered('unknown');
         } catch { setRecovered('unknown'); }
       }
+      if (stillHere()) setHomeError(spend ? { spend } : homeChainMessage(error));
       release(error);
     }
     finally {
@@ -735,7 +742,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     quoteError: enabled && estimate && minAmountOut === 0n ? 'This amount is too small to protect against price changes. Increase it and try again.' : enabled && !estimate && !quoteFetching && amountIn === debouncedAmountIn ? (readQuoteError ? plainTradeError(readQuoteError.message) : quoteSuccess ? 'The price expired or could not be read. Refresh and try again.' : null) : null,
     refreshQuote: () => { setHomeError(null); void refreshQuote(); },
     recovered, retryPending: () => setRecheck(value => value + 1),
-    requestSwap: () => requestSwap(), submitSwap: requestSwap, permit, exactPermits, permitReady: !!permit && !!cachedPermit(permit, value), signingPermit, atomic, sequential, checking, approvalHash, homeTxHash, homeReceipt, homeApprovalReceipt, homeError: page?.lost ? unclearTrade : homeError,
+    requestSwap: () => requestSwap(), submitSwap: requestSwap, permit, exactPermits, permitReady: !!permit && !!cachedPermit(permit, value), signingPermit, atomic, sequential, checking, approvalHash, homeTxHash, homeReceipt, homeApprovalReceipt, homeError: page?.lost ? lostTrade : homeError,
     swapRecovery, homeRecovery, retryHomeReceipt: () => { if (homeRecovery) void checkHomeReceipt(homeRecovery); },
     isPending: snapshot.isPending, txHash: homeTxHash ?? txHash,
   };

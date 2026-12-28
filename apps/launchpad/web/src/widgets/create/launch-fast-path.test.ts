@@ -89,7 +89,7 @@ test('reports an allowlisted reason inside a failed router multicall', () => {
 });
 
 test('creation decodes failed wallet receipts without changing order errors', async () => {
-  const { checkAtomic, actionFailed, grantFailed } = await import('../trading/transaction-controls/order-wallet');
+  const { checkAtomic, actionFailed, grantFailed, orderNotSent } = await import('../trading/transaction-controls/order-wallet');
   const { ChainCreationAdapter } = await import('./creation-adapters');
   const tx = padHex('0x12', { size: 32 });
   const status = vi.fn();
@@ -111,5 +111,8 @@ test('creation decodes failed wallet receipts without changing order errors', as
   status.mockResolvedValue({ ...result, atomic: false });
   await expect(checkAtomic(wallet, owner, 'batch', undefined, true)).rejects.toThrow(grantFailed);
   status.mockResolvedValue({ ...result, atomic: false, status: 600, receipts: [{status: '0x1'}] });
+  await expect(checkAtomic(wallet, owner, 'batch', undefined, true)).rejects.toThrow(orderNotSent);
+  await expect(adapter.checkBatch('batch', scope, true)).rejects.toThrow('the launch was not submitted');
+  status.mockResolvedValue({ ...result, atomic: false, status: 600, receipts: [{status: '0x1'}, {status: '0x0'}] });
   await expect(checkAtomic(wallet, owner, 'batch', undefined, true)).rejects.toThrow(actionFailed);
 });

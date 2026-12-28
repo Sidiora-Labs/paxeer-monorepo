@@ -1,7 +1,7 @@
 import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
-import { dispatchingPayment } from '@/core/wallet-sdk/embedded_sdk/embedded/approval-batch';
+import { dispatchingPayment, STATUS_TIMEOUT_MS, stopApprovalBatch } from '@/core/wallet-sdk/embedded_sdk/embedded/approval-batch';
 import { reviewedRequest, type SpendReview } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
-import { tradeSendError, UnclearTrade } from '../trade-copy';
+import { actionFailed, grantFailed, orderNotSent, tradeSendError, UnclearTrade } from '../trade-copy';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { encodeFunctionData, erc20Abi, maxUint256, numberToHex, type Address, type Hex, type WalletClient } from 'viem';
 
@@ -56,7 +56,7 @@ export async function sendOrder(wallet: WalletClient, from: Address, call: Order
   }
 }
 
-export async function sendAtomic(wallet: WalletClient, from: Address, calls: OrderCall[], submitted?: (id: string) => void, sequential = false, purpose?: 'trade', review?: SpendReview) {
+export async function sendAtomic(wallet: WalletClient, from: Address, calls: OrderCall[], submitted?: (id: string) => void, sequential = false, purpose?: 'trade', review?: SpendReview, signal?: AbortSignal) {
   if (sequential && (calls.length !== 2 || !/^0x095ea7b3[0-9a-f]{128}$/i.test(calls[0].data) ||
       calls[1].data.startsWith('0x095ea7b3'))) throw new Error('Expected one spending grant and one action.');
   if (wallet.chain?.id !== 125 || wallet.account?.address.toLowerCase() !== from.toLowerCase())
@@ -72,8 +72,9 @@ export async function sendAtomic(wallet: WalletClient, from: Address, calls: Ord
   }
   try {
     submitted?.(id);
-    return await checkAtomic(wallet, from, id, undefined, sequential);
+    return await checkAtomic(wallet, from, id, sequential ? signal : undefined, sequential);
   } catch (error) {
+    if (sequential) stopApprovalBatch(id);
     // After an id, a refused status lookup cannot establish that the trade failed.
     if (purpose !== 'trade' || error instanceof BatchFailed) throw error;
     throw new UnclearTrade(error);
@@ -81,11 +82,27 @@ export async function sendAtomic(wallet: WalletClient, from: Address, calls: Ord
 }
 
 export class BatchFailed extends Error {}
-export const actionFailed = 'Spending is enabled, but the transaction failed. Try again to send only the transaction.';
-export const grantFailed = 'Spending could not be enabled. No order was placed.';
+export { actionFailed, grantFailed, orderNotSent };
 const pendingMessage = 'Batch still pending. Check wallet activity before trying again.';
 
 export async function checkAtomic(wallet: WalletClient, from: Address, id: string, signal?: AbortSignal, sequential = false) {
+  if (!sequential) return pollAtomic(wallet, from, id, signal, false);
+  const stop = () => stopApprovalBatch(id);
+  const visibility = () => { if (document.visibilityState === 'hidden') stop(); };
+  signal?.addEventListener('abort', stop);
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', visibility);
+  try {
+    return await pollAtomic(wallet, from, id, signal, true);
+  } catch (error) {
+    stop();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', stop);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibility);
+  }
+}
+
+async function pollAtomic(wallet: WalletClient, from: Address, id: string, signal: AbortSignal | undefined, sequential: boolean) {
   const attempts = sequential ? 24 : 6;
   for (let attempt = 0; attempt < attempts; attempt++) {
     signal?.throwIfAborted();
@@ -97,10 +114,10 @@ export async function checkAtomic(wallet: WalletClient, from: Address, id: strin
       wallet.request({ method: 'wallet_getCallsStatus', params: [id] }, { retryCount: 0 }),
       new Promise<never>((_, reject) => {
         const timeout = () => {
-          if (sequential && dispatchingPayment(id)) timer = setTimeout(timeout, 5000);
+          if (sequential && dispatchingPayment(id)) timer = setTimeout(timeout, STATUS_TIMEOUT_MS);
           else reject(new Error(pendingMessage));
         };
-        timer = setTimeout(timeout, 5000);
+        timer = setTimeout(timeout, STATUS_TIMEOUT_MS);
       }),
     ]).finally(() => clearTimeout(timer)).catch(error => {
       // The embedded wallet can dispatch the second call during this status read.
@@ -115,7 +132,7 @@ export async function checkAtomic(wallet: WalletClient, from: Address, id: strin
         const receipts = result.receipts ?? [];
         if (result.atomic !== false) throw new Error('Unexpected wallet batch type.');
         if (result.status === 600 && receipts[0]?.status === '0x1')
-          throw new BatchFailed(actionFailed);
+          throw new BatchFailed(receipts.length === 1 ? orderNotSent : actionFailed);
         if (result.status >= 400) throw new BatchFailed(grantFailed);
         if (result.status === 200 && receipts.length === 2 && receipts.every(r =>
             r.status === '0x1' && /^0x[0-9a-f]{64}$/i.test(r.transactionHash)) &&

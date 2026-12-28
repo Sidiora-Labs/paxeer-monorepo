@@ -779,7 +779,7 @@ export class TradeJourney {
                 record = text;
               }
               catch { this.patch({ storageError: 'Batch sent. Local recovery storage unavailable. Check wallet activity.' }); }
-            }, sequential, 'trade', intent);
+            }, sequential, 'trade', intent, sequential ? AbortSignal.any([this.closing.signal, scope.signal]) : undefined);
           } catch (error) {
             if (error instanceof BatchFailed) this.finishBatch(record);
             else if (this.state.batch) this.patch({ batch: 'pending' });
