@@ -44,6 +44,7 @@ const pendingTagRetryInterval = time.Minute
 // RPC owns one signing account and a serial transaction stream. Ambiguous
 // submissions retain the signed transaction and nonce until a receipt exists.
 type RPC struct {
+	history           lossHistory // guarded by mu
 	client            *ethclient.Client
 	key               *ecdsa.PrivateKey
 	account           common.Address

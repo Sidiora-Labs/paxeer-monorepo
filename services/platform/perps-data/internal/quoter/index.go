@@ -74,7 +74,7 @@ func (e *Engine) readFailed(ctx context.Context, s *marketRound, err error, now,
 		s.sampleRound = 0
 	}
 	result := failed(reason(err))
-	if s.readFailures >= 2 || (!s.lastPrice.Time.IsZero() && !s.lastPrice.fresh(at, e.cfg.MaxPriceAge)) {
+	if e.guard.blocked(s.health.Market) || s.readFailures >= 2 || (!s.lastPrice.Time.IsZero() && !s.lastPrice.fresh(at, e.cfg.MaxPriceAge)) {
 		s.anchor = nil
 		return errors.Join(result, e.cancelMarket(ctx, s.health.Market, now, transactions))
 	}
@@ -158,6 +158,9 @@ func (e *Engine) sampleIndex(s *marketRound, snap Snapshot, now time.Time) {
 }
 
 func (e *Engine) quotable(s *marketRound, snap Snapshot, at time.Time) bool {
+	if e.guard.blocked(snap.Market.ID) || !e.guardFresh(at) {
+		return false
+	}
 	// After an excessive lead, require a second in-tolerance round if
 	// still ahead. A clock oscillating across the limit must not churn.
 	if s.futureRound != 0 && e.roundID <= s.futureRound+1 && snap.Price.ahead(at) {

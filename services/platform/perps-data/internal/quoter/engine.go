@@ -42,6 +42,7 @@ type MarketHealth struct {
 	LastRound   time.Time      `json:"lastRound"`
 }
 type Health struct {
+	Guard                 *GuardHealth   `json:"guard,omitempty"`
 	Mode                  string         `json:"mode"`
 	LastRound             time.Time      `json:"lastRound"`
 	Markets               []MarketHealth `json:"markets"`
@@ -74,6 +75,7 @@ type marketRound struct {
 
 // Engine serializes rounds and shutdown while allowing concurrent health reads.
 type Engine struct {
+	guard            *guard
 	chain            Chain
 	cfg              config.QuoterConfig
 	maxCrossedGapBPS uint64
@@ -102,7 +104,11 @@ func New(chain Chain, q config.QuoterConfig, logger *slog.Logger) (*Engine, erro
 	q.Markets = slices.Clone(q.Markets)
 	q.LevelUSD = clone(q.LevelUSD)
 	q.MaxPositionUSD = clone(q.MaxPositionUSD)
-	return &Engine{chain: chain, cfg: q, maxCrossedGapBPS: gap, log: logger, states: map[uint64]*marketRound{}, health: Health{Mode: q.Mode, Markets: []MarketHealth{}, OrdersLeft: -1}}, nil
+	g, err := newGuard(chain, q)
+	if err != nil {
+		return nil, err
+	}
+	return &Engine{guard: g, chain: chain, cfg: q, maxCrossedGapBPS: gap, log: logger, states: map[uint64]*marketRound{}, health: Health{Guard: g.health(), Mode: q.Mode, Markets: []MarketHealth{}, OrdersLeft: -1}}, nil
 }
 func (e *Engine) state(id uint64) *marketRound {
 	s := e.states[id]
@@ -187,6 +193,7 @@ func (e *Engine) publish(now time.Time) {
 	}
 }
 func (e *Engine) observe(s *marketRound, snap Snapshot, now time.Time) {
+	e.guardIndex(s, snap, now.Add(time.Since(e.roundStarted)))
 	e.sampleIndex(s, snap, now.Add(time.Since(e.roundStarted)))
 	if e.maxCrossedGapBPS > 0 && !s.started && s.anchor == nil && len(snap.Orders) > 0 && e.quotable(s, snap, now.Add(time.Since(e.roundStarted))) {
 		e.restoreMoved(s, snap, now)
@@ -197,8 +204,11 @@ func (e *Engine) observe(s *marketRound, snap Snapshot, now time.Time) {
 	s.readFailures = 0
 	s.health.Position = snap.PositionBase.String()
 	s.health.LastRound = now
+	s.reportOrders()
+}
+func (s *marketRound) reportOrders() {
 	s.health.Orders = []RestingOrder{}
-	for _, o := range snap.Orders {
+	for _, o := range s.lastOrders {
 		side := "sell"
 		if o.Buy {
 			side = "buy"
@@ -298,6 +308,27 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 	if stopped {
 		return nil, errors.New("quoter is stopped")
 	}
+	if e.guard != nil {
+		defer e.guard.unlock()
+		e.startGuard(ctx, now)
+		if e.guard.busy {
+			// The other process owns this round, including cancellations.
+			return nil, errGuardState
+		}
+		if e.guard.blocksAll() {
+			return nil, e.drainGuard(ctx, now, &transactions)
+		}
+		defer func() {
+			if !e.guardFresh(now.Add(time.Since(started))) {
+				e.guard.resultFailed = true
+				e.log.Error("quoter guard account expired")
+				e.reportGuard()
+			}
+			if e.guard.blocksAll() {
+				_ = e.drainGuard(ctx, now, &transactions)
+			}
+		}()
+	}
 	ids := slices.Clone(e.cfg.Markets)
 	var result error
 	if len(ids) == 0 {
@@ -340,12 +371,54 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 	// An unavailable sweep falls back to one individual read per resting market.
 	initial := map[uint64]Snapshot{}
 	at := func() time.Time { return now.Add(time.Since(started)) }
+	if e.guard != nil {
+		e.guard.batch = true
+	}
 	for id, snap := range swept {
 		state := e.state(id)
 		e.observe(state, snap, now)
 		state.health.LastError = ""
 	}
+	// A hold already proved by the sweep or recovered from disk does
+	// not need a working market snapshot to cancel known account orders.
+	if e.guard != nil {
+		e.guard.batch = false
+		if e.guard.dirty {
+			e.persistGuard()
+			e.reportGuard()
+		}
+		for _, id := range ids {
+			if !e.guard.blocked(id) {
+				continue
+			}
+			if _, ok := swept[id]; !ok && !e.guard.blocksAll() {
+				if w := e.guard.state.Markets[id]; w != nil && e.guard.cfg.Clear[id].Equal(w.Since) {
+					if snap, err := e.snapshot(ctx, id); err == nil {
+						e.observe(e.state(id), snap, now)
+						if !e.guard.blocked(id) {
+							continue
+						}
+					}
+				}
+			}
+			plans[id] = nil
+			if !withOrders[id] {
+				continue
+			}
+			state := e.state(id)
+			orders := slices.DeleteFunc(slices.Clone(all), func(o Order) bool { return o.Market != id })
+			state.lastOrders = orders
+			before := transactions
+			result = errors.Join(result, e.withdrawUnsafe(ctx, state, orders, now, &transactions))
+			if transactions > before {
+				result = errors.Join(result, e.closeMarket(ctx, id, state, now, &transactions))
+			}
+		}
+	}
 	for _, id := range ids {
+		if _, ok := plans[id]; ok {
+			continue
+		}
 		snap, fromSweep := swept[id]
 		if !fromSweep && !withOrders[id] {
 			continue
@@ -608,6 +681,19 @@ func (e *Engine) Health() Health {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	h := e.health
+	if h.Guard != nil {
+		g := *h.Guard
+		g.Held = slices.Clone(g.Held)
+		if g.AsOf != nil {
+			at := *g.AsOf
+			g.AsOf = &at
+		}
+		if g.LossSince != nil {
+			at := *g.LossSince
+			g.LossSince = &at
+		}
+		h.Guard = &g
+	}
 	h.Markets = slices.Clone(h.Markets)
 	for i := range h.Markets {
 		h.Markets[i].Orders = slices.Clone(h.Markets[i].Orders)
@@ -634,6 +720,11 @@ func (e *Engine) Handler() http.Handler {
 // cancellation after the signal context has ended. An optional signal predicate
 // distinguishes a signal from cancellation caused by the health server.
 func (e *Engine) Run(ctx context.Context, stop func() bool, signal ...func() bool) error {
+	if e.guard != nil {
+		logCtx, stopLog := context.WithCancel(ctx)
+		defer stopLog()
+		go e.guardLog(logCtx)
+	}
 	ticker := time.NewTicker(e.cfg.Interval)
 	defer ticker.Stop()
 	for ctx.Err() == nil && !e.cfg.Stop && (stop == nil || !stop()) {
