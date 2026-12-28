@@ -9,6 +9,7 @@ export { windowGuard, getGlobalObject, getTimestamp } from "./window";
 export { default as dayjs } from "dayjs";
 export * from "./symbol";
 export * from "./order";
+export * from "./orderBook";
 export * from "./tpsl";
 export * from "./formatNum";
 

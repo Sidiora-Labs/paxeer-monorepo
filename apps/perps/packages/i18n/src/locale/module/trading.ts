@@ -36,6 +36,9 @@ export const trading = {
   "trading.orderBook.sum": "Sum",
   "trading.orderBook.markPrice.tooltip":
     "Obtained from a third-party oracle, the mark price is calculated as the median of three prices: the last price, the fair price based on the funding rate basis, and the fair price based on the order books.",
+  "trading.orderBook.noSellers": "No sellers",
+  "trading.orderBook.noBuyers": "No buyers",
+  "trading.orderBook.noOrders": "No orders",
   "trading.orderBook.spreadRatio.tooltip": "Spread Ratio of the ask1 and bid1.",
   "trading.orderBook.middlePrice.tooltip":
     "A stabilized reference price calculated as the median of the best bid, best ask, and 24-hour closing price.",

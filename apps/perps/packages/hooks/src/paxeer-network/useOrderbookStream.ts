@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { SDKError } from "@paxeer-network/types";
-import { Decimal } from "@paxeer-network/utils";
+import { Decimal, getOrderBookSpread } from "@paxeer-network/utils";
 import { PaxeerNetworkContext } from "../paxeerNetworkContext";
 import { useEventEmitter } from "../useEventEmitter";
 import { useLocalStorage } from "../useLocalStorage";
@@ -34,7 +34,7 @@ const asksSortFn = (a: OrderBookItem, b: OrderBookItem) => a[0] - b[0];
 const bidsSortFn = (a: OrderBookItem, b: OrderBookItem) => b[0] - a[0];
 
 const isNumber = (val: unknown): val is number => {
-  return typeof val === "number" && !Number.isNaN(val);
+  return typeof val === "number" && Number.isFinite(val);
 };
 
 export const getPriceKey = (
@@ -281,7 +281,7 @@ export const useOrderbookStream = (
   );
 
   // markPrice, lastPrice
-  const prevMiddlePrice = useRef<number>(0);
+  const prevMiddlePrice = useRef<number>(NaN);
 
   const tick = config("quote_tick");
 
@@ -424,24 +424,22 @@ export const useOrderbookStream = (
     eventEmitter.emit("orderbook:update", reducedData);
   }, [reducedData]);
 
+  // Keep the grouped order-entry event unchanged. The display also needs
+  // the original best prices, before depth grouping adjusts crossed asks.
+  const spread = useMemo(
+    () => getOrderBookSpread(reducedData.asks, reducedData.bids, data),
+    [reducedData, data],
+  );
+
   const middlePrice = useMemo(() => {
-    let asksFrist = 0;
-    let bidsFirst = 0;
-
-    if (data.asks.length > 0) {
-      asksFrist = reducedData.asks?.[reducedData.asks.length - 1]?.[0];
-    }
-
-    if (data.bids.length > 0) {
-      bidsFirst = data.bids[0][0];
-    }
-
-    if (!isNumber(asksFrist) || !isNumber(bidsFirst) || !ticker) {
-      return 0;
-    }
-
-    return [asksFrist, bidsFirst, ticker["24h_close"]].sort()[1];
-  }, [ticker?.["24h_close"], data]);
+    if (typeof spread !== "number") return NaN;
+    if (spread === 0) return data.bids[0][0];
+    const close = ticker?.["24h_close"];
+    if (!isNumber(close) || close <= 0) return NaN;
+    const ask = reducedData.asks[reducedData.asks.length - 1][0];
+    const bid = data.bids[0][0];
+    return [ask, bid, close].sort((a, b) => a - b)[1];
+  }, [spread, ticker?.["24h_close"], reducedData, data]);
 
   useEffect(() => {
     prevMiddlePrice.current = middlePrice;
@@ -452,6 +450,7 @@ export const useOrderbookStream = (
       asks: reducedData.asks.slice(-level),
       bids: reducedData.bids.slice(0, level),
       markPrice: markPrice,
+      spread,
       middlePrice: [prevMiddlePrice.current, middlePrice],
     },
     {

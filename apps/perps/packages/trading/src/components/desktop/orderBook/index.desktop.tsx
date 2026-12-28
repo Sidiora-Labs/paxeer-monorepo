@@ -3,6 +3,7 @@ import { useLocalStorage } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { EMPTY_LIST } from "@paxeer-network/types";
 import { cn, Flex, Grid, Spinner, Text, VectorIcon } from "@paxeer-network/ui";
+import type { OrderBookSpread } from "@paxeer-network/utils";
 import { BasicSymbolInfo } from "../../../types/types";
 import { BuySellRatioBar, BuySellRatio } from "../../base/orderBook";
 import {
@@ -21,6 +22,7 @@ export interface DesktopOrderBookProps {
   bids: any[];
   markPrice: number;
   lastPrice: number[];
+  spread?: OrderBookSpread;
   onItemClick?: (item: number[]) => void;
   depths: string[];
   activeDepth?: string;
@@ -135,6 +137,7 @@ export const DesktopOrderBook: FC<DesktopOrderBookProps> = (props) => {
           depth={props.activeDepth}
         />
         <DesktopMarkPrice
+          spread={props.spread}
           lastPrice={lastPrice}
           markPrice={markPrice}
           // ======================================================================

@@ -21,6 +21,7 @@ const UNDERLINE_CLASS =
 export const MiddlePriceView: FC<{
   markPrice: number;
   lastPrice: number[];
+  unavailable?: string;
   quote_dp: number;
   className?: string;
   iconSize?: number;
@@ -33,6 +34,7 @@ export const MiddlePriceView: FC<{
 const DesktopLayout: FC<{
   markPrice: number;
   lastPrice: number[];
+  unavailable?: string;
   quote_dp: number;
   className?: string;
   iconSize?: number;
@@ -41,8 +43,10 @@ const DesktopLayout: FC<{
   const { t } = useTranslation();
 
   const [prevLastPrice, middlePrice] = lastPrice;
-  const down = middlePrice < prevLastPrice;
-  const up = middlePrice > prevLastPrice;
+  const available =
+    !props.unavailable && Number.isFinite(middlePrice) && middlePrice > 0;
+  const down = available && middlePrice < prevLastPrice;
+  const up = available && middlePrice > prevLastPrice;
 
   return (
     <Tooltip
@@ -57,9 +61,15 @@ const DesktopLayout: FC<{
             className,
           )}
         >
-          <Text.numeral dp={quote_dp} intensity={98}>
-            {middlePrice}
-          </Text.numeral>
+          {available ? (
+            <Text.numeral dp={quote_dp} intensity={98}>
+              {middlePrice}
+            </Text.numeral>
+          ) : (
+            <Text className="oui-whitespace-nowrap">
+              {props.unavailable ?? "–"}
+            </Text>
+          )}
           <Box width={19}>
             {down && (
               <ArrowDownShortIcon size={iconSize} color="danger" opacity={1} />
@@ -77,6 +87,7 @@ const DesktopLayout: FC<{
 const MobileLayout: FC<{
   markPrice: number;
   lastPrice: number[];
+  unavailable?: string;
   quote_dp: number;
   className?: string;
   iconSize?: number;
@@ -86,8 +97,10 @@ const MobileLayout: FC<{
   const { t } = useTranslation();
 
   const [prevLastPrice, middlePrice] = lastPrice;
-  const down = middlePrice < prevLastPrice;
-  const up = middlePrice > prevLastPrice;
+  const available =
+    !props.unavailable && Number.isFinite(middlePrice) && middlePrice > 0;
+  const down = available && middlePrice < prevLastPrice;
+  const up = available && middlePrice > prevLastPrice;
 
   const handleTriggerClick = () => setOpen(true);
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -114,9 +127,15 @@ const MobileLayout: FC<{
             className,
           )}
         >
-          <Text.numeral dp={quote_dp} intensity={98}>
-            {middlePrice}
-          </Text.numeral>
+          {available ? (
+            <Text.numeral dp={quote_dp} intensity={98}>
+              {middlePrice}
+            </Text.numeral>
+          ) : (
+            <Text className="oui-whitespace-nowrap">
+              {props.unavailable ?? "–"}
+            </Text>
+          )}
           <Box width={19}>
             {down && (
               <ArrowDownShortIcon size={iconSize} color="danger" opacity={1} />

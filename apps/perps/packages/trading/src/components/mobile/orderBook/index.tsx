@@ -13,6 +13,10 @@ import {
   Text,
   VectorIcon,
 } from "@paxeer-network/ui";
+import {
+  getOrderBookSpread,
+  type OrderBookSpread,
+} from "@paxeer-network/utils";
 import { BasicSymbolInfo } from "../../../types/types";
 import { BuySellRatioBar, BuySellRatio } from "../../base/orderBook";
 import {
@@ -32,6 +36,7 @@ export interface OrderBookProps {
   bids: any[];
   markPrice: number;
   lastPrice: number[];
+  spread?: OrderBookSpread;
   onItemClick?: (item: number[]) => void;
   depths?: string[];
   activeDepth?: string;
@@ -107,7 +112,15 @@ export const OrderBook: FC<OrderBookProps> = (props) => {
         </Flex>
         <Header quote={quote} base={base} />
         <Asks data={props.asks} />
-        <MarkPrice lastPrice={lastPrice} markPrice={markPrice} />
+        <MarkPrice
+          lastPrice={lastPrice}
+          markPrice={markPrice}
+          spread={
+            props.spread === undefined
+              ? getOrderBookSpread(props.asks, props.bids)
+              : props.spread
+          }
+        />
         <Bids data={props.bids} />
         <DepthSelect
           depth={props.depths || EMPTY_LIST}

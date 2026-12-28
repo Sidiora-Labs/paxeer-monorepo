@@ -150,6 +150,7 @@ export const useOrderBookScript = (props: {
     bids: data?.bids,
     markPrice: data?.markPrice,
     lastPrice: data?.middlePrice,
+    spread: data?.spread,
     depths,
     selDepth,
     /** Canonical API / route symbol (do not reconstruct from base+quote). */
