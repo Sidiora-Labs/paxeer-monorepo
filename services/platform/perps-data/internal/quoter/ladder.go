@@ -56,22 +56,29 @@ func ladderWithOffset(m Market, mid *big.Int, q config.QuoterConfig, round uint6
 				ticks = ceilDiv(numerator, denominator)
 			}
 			price := new(big.Int).Mul(ticks, m.Tick)
-			if price.Sign() <= 0 {
-				continue
+			order := Order{Market: m.ID, Buy: buy, Level: level, Round: round, Cloid: ClientID(m.ID, buy, level, round), Price: price}
+			if sizeLevel(&order, m, q.LevelUSD) {
+				out = append(out, order)
 			}
-			base := new(big.Int).Quo(new(big.Int).Mul(q.LevelUSD, unit), price)
-			base.Mul(new(big.Int).Quo(base, m.Lot), m.Lot)
-			size := new(big.Int).Quo(new(big.Int).Mul(base, price), unit)
-			if base.Sign() == 0 || size.Cmp(m.MinOrderUSD) < 0 {
-				continue
-			}
-			// SizeUSD is rounded up for the ABI request so the keeper's USD -> base
-			// conversion recovers this exact lot. The stored notional is rounded down.
-			request := ceilDiv(new(big.Int).Mul(base, price), unit)
-			out = append(out, Order{Market: m.ID, Buy: buy, Level: level, Round: round, Cloid: ClientID(m.ID, buy, level, round), Price: price, SizeUSD: request, Base: base})
 		}
 	}
 	return out
+}
+
+func sizeLevel(o *Order, m Market, levelUSD *big.Int) bool {
+	if o.Price.Sign() <= 0 {
+		return false
+	}
+	base := new(big.Int).Quo(new(big.Int).Mul(levelUSD, unit), o.Price)
+	base.Mul(new(big.Int).Quo(base, m.Lot), m.Lot)
+	notional := new(big.Int).Mul(base, o.Price)
+	if base.Sign() == 0 || new(big.Int).Quo(notional, unit).Cmp(m.MinOrderUSD) < 0 {
+		return false
+	}
+	// Round the ABI request up so the keeper recovers the exact lot.
+	o.Base = base
+	o.SizeUSD = ceilDiv(notional, unit)
+	return true
 }
 
 func quoteFactor(distance uint64, buy bool, offset int64) *big.Int {

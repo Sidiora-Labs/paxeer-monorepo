@@ -92,7 +92,7 @@ func TestCarryOverRejectsExpiredAndFutureRounds(t *testing.T) {
 			c := newKeeperChain(t)
 			first, _ := testEngine(t, c, nil)
 			if kind == "future" {
-				_, err := first.Round(context.Background(), c.ctx.BlockTime().Add(time.Second))
+				_, err := first.Round(context.Background(), c.ctx.BlockTime().Add(2001*time.Millisecond))
 				require.NoError(t, err)
 			} else {
 				round(t, first, c)

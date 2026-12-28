@@ -36,6 +36,7 @@ places. Market ids include zero. Durations are whole seconds from 1 to 86400.
 | `PERPS_QUOTER_REFRESH_BPS` | `5` | Absolute index movement from the ladder's anchor that renews the ladder. |
 | `PERPS_QUOTER_INVENTORY_OFFSET_BPS` | `0` | Whole basis points. Zero keeps quotes unchanged. A positive value moves both quotes of a market toward the side that reduces its position by at most this offset. Offset plus refresh must be smaller than spread; outermost ladder distance plus offset must be at most 9999. |
 | `PERPS_QUOTER_MAX_INDEX_GAP_BPS` | `30` | Additional room outside the outer level and configured inventory offset, whole basis points from 1 to 1000. |
+| `PERPS_QUOTER_MAX_CROSSED_GAP_BPS` | `0` | Whole basis points from 0 through 1000. Zero disables moving quotes around another account's order. A positive value caps the distance of each moved level from the index and requires `PERPS_QUOTER_FILL_CROSSED=false`. |
 | `PERPS_QUOTER_FILL_CROSSED` | `false` | Exactly `true` or `false`. Allow one ordinary limit per market per round against a strictly better maker price. |
 | `PERPS_QUOTER_MAX_QUOTE_AGE_SECONDS` | `30` | Age that renews the ladder even without a price move. |
 | `PERPS_QUOTER_MAX_POSITION_USD` | `500` | Absolute position cap per market, measured at the higher of mark and index. |
@@ -92,7 +93,7 @@ to the tick. Sizes round down to the lot; levels whose resulting notional is
 below the supported venue minimum of 10 USD are omitted. Orders use the
 canonical `placeOrder` entry point with a client id and zero collateral amount.
 
-The maximum absolute distance from the current index in basis points is
+The ordinary maximum absolute distance from the current index in basis points is
 `spread + (levels - 1) * step + inventory offset setting + max index gap`.
 The comparison uses the actual tick-rounded price without truncating the
 distance. It applies to resting orders, including those found at startup,
@@ -150,7 +151,7 @@ keep its resting ladder. It keeps the orders only when all five conditions hold:
 1. The market is selected, its price is fresh and it is outside cooldown.
 2. At least one order rests; every client id decodes for this market and all
    orders carry the same round.
-3. The round's millisecond timestamp is no later than the current round and
+3. The client ID timestamp is at most two seconds ahead of the local clock and
    its age is below the quote lifetime.
 4. An integer anchor reproduces every resting order exactly once, with no
    missing or extra orders, using the current ladder settings and position cap.
@@ -212,17 +213,48 @@ placements in other markets consume the same account budget. A level that the
 account cannot cover is omitted. Dry planning also shares a conservative budget
 across markets and does not spend anticipated cancellation proceeds.
 
-A disabled market, missing or nonpositive index, unusable mark, or stale
-price withdraws quotes. Both the price record and block time must be current
-against the local clock, even if a stopped node still reports a fresh feed.
+A disabled market, missing or nonpositive index, loss of a previously valid
+mark, or stale price withdraws quotes. The feed time, block time and timestamp
+read from a resting client ID may lead the local clock by up to two seconds.
+The maximum ages and the block-to-feed age check are unchanged. After excessive
+clock lead, a still-ahead clock must be within tolerance for two rounds before
+quoting resumes. This prevents repeated replacement and withdrawal when the
+clock swings across the limit.
 One failed snapshot suspends placement. Two consecutive failures or expiry of
 the last good price trigger cancellation. Cancellation requires a responsive
 transaction path. Fresh valid reads allow recovery.
 
-An index move strictly over 10% withdraws orders and logs `quoter index jump`.
+On the first fresh observation, the engine compares the index with the mark.
+An absolute difference greater than 10% of the mark, or a zero or missing mark,
+starts the same hold as an index jump. The warning includes the mark. At exactly
+10% or closer the first round can quote. Once the hold clears, a persistent
+difference does not block quoting. If no mark has yet been available, the
+confirmed index is the risk price until a valid mark arrives.
+
+An index move strictly over 10% from the last index withdraws orders and logs
+`quoter index jump`.
 Quoting resumes on the third consecutive fresh round with no further jump,
 counting the changed observation as the first. A reversal over 10% restarts
 the count. Multiple reads in a round cannot shorten the hold.
+
+With `PERPS_QUOTER_MAX_CROSSED_GAP_BPS` positive, the engine checks whether the
+first post-only ask would cross another account's bid, or the first bid would
+cross its ask. The venue has no best-price view. Read-only post-only simulations
+at the snapshot block find the first clear tick by binary search within the gap.
+The probes use no client ID and exclude the account's own opposite orders.
+They do not submit transactions. A crossing at the last allowed tick omits that
+side. At index 1529.41, spread 25 bp, tick 0.01 and another bid at 1562.13,
+a 300 bp limit puts the first ask at 1562.14. A 100 bp limit omits the asks.
+
+Every moved ask adds the same positive tick distance to its ordinary rounded
+price. Every moved bid subtracts it. The sizes are recalculated at these prices
+and rounded down to lots. The configured gap replaces the ordinary index band
+only for the moved prices, including on the final read and while resting.
+Outer levels beyond it are omitted. The position, collateral, self-cross and
+transaction limits still apply. These orders remain post-only. The engine
+rechecks a moved side each round and uses the ordinary refresh threshold and
+quote lifetime. A price refusal during a race leaves the market eligible to
+retry next round. At zero there are no extra reads or changes to the ladder.
 
 With `PERPS_QUOTER_FILL_CROSSED=true`, a read-only post-only simulation one
 tick better than the intended limit tests for a strictly better price at the

@@ -9,7 +9,7 @@ import (
 )
 
 func (p Price) risk() *big.Int {
-	if p.Index.Cmp(p.Mark) > 0 {
+	if !valid(p.Mark) || p.Index.Cmp(p.Mark) > 0 {
 		return p.Index
 	}
 	return p.Mark
@@ -26,13 +26,35 @@ func outside(price, index *big.Int, bps uint64) bool {
 }
 
 func (e *Engine) outside(o Order, index *big.Int) bool {
+	if e.maxCrossedGapBPS != 0 {
+		if s := e.states[o.Market]; s != nil {
+			if price := s.moved[o.Cloid]; price != nil && price.Cmp(o.Price) == 0 {
+				return outside(o.Price, index, e.maxCrossedGapBPS)
+			}
+		}
+	}
 	q := e.cfg
 	return outside(o.Price, index, q.SpreadBPS+uint64(q.Levels-1)*q.StepBPS+q.InventoryOffsetBPS+q.MaxIndexGapBPS)
 }
 
 func (e *Engine) ladder(s *marketRound, snap Snapshot) []Order {
 	orders := ladderWithOffset(snap.Market, s.anchor, e.cfg, s.round, s.offset)
-	return slices.DeleteFunc(orders, func(o Order) bool { return e.outside(o, snap.Price.Index) })
+	if len(s.shifts) == 0 {
+		return slices.DeleteFunc(orders, func(o Order) bool { return e.outside(o, snap.Price.Index) })
+	}
+	kept := orders[:0]
+	for _, o := range orders {
+		if move := s.shifts[o.Buy]; move != nil {
+			o.Price = outward(o.Price, move, o.Buy)
+			if move.Sign() == 0 || outside(o.Price, snap.Price.Index, e.maxCrossedGapBPS) || !sizeLevel(&o, snap.Market, e.cfg.LevelUSD) {
+				continue
+			}
+		} else if e.outside(o, snap.Price.Index) {
+			continue
+		}
+		kept = append(kept, o)
+	}
+	return kept
 }
 
 func (e *Engine) snapshot(ctx context.Context, id uint64) (Snapshot, error) {
@@ -95,6 +117,9 @@ func (e *Engine) withdrawUnsafe(ctx context.Context, s *marketRound, orders []Or
 // The jump observation is sample one. Rereading a market within a round
 // may restart the wait but cannot supply a second confirmation.
 func (e *Engine) sampleIndex(s *marketRound, snap Snapshot, now time.Time) {
+	if snap.Price.ahead(now.Add(clockSkew)) {
+		s.futureRound = e.roundID
+	}
 	if !fresh(snap, now, e.cfg.MaxPriceAge) {
 		if s.agreeing > 0 {
 			s.sampleRound = 0
@@ -102,9 +127,19 @@ func (e *Engine) sampleIndex(s *marketRound, snap Snapshot, now time.Time) {
 		return
 	}
 	index := snap.Price.Index
-	if s.lastIndex != nil && outside(index, s.lastIndex, 1000) {
-		if s.agreeing == 0 {
-			e.log.Warn("quoter index jump", "market", snap.Market.ID, "previous", s.lastIndex.String(), "index", index.String())
+	reference := s.lastIndex
+	if reference == nil {
+		reference = snap.Price.Mark
+		s.indexOnly = !valid(reference)
+	} else if valid(snap.Price.Mark) {
+		s.indexOnly = false
+	}
+	if outside(index, reference, 1000) {
+		if s.lastIndex == nil {
+			e.log.Warn("quoter index jump", "market", snap.Market.ID, "mark", reference.String(), "index", index.String())
+			s.warned = now // This also covers the initial mark-apart warning.
+		} else if s.agreeing == 0 {
+			e.log.Warn("quoter index jump", "market", snap.Market.ID, "previous", reference.String(), "index", index.String())
 		}
 		s.agreeing = 1
 		s.anchor = nil
@@ -123,7 +158,12 @@ func (e *Engine) sampleIndex(s *marketRound, snap Snapshot, now time.Time) {
 }
 
 func (e *Engine) quotable(s *marketRound, snap Snapshot, at time.Time) bool {
-	return s.agreeing == 0 && fresh(snap, at, e.cfg.MaxPriceAge)
+	// After an excessive lead, require a second in-tolerance round if
+	// still ahead. A clock oscillating across the limit must not churn.
+	if s.futureRound != 0 && e.roundID <= s.futureRound+1 && snap.Price.ahead(at) {
+		return false
+	}
+	return s.agreeing == 0 && (valid(snap.Price.Mark) || s.indexOnly) && fresh(snap, at, e.cfg.MaxPriceAge)
 }
 
 func priceString(value *big.Int) string {

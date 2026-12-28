@@ -58,6 +58,10 @@ type marketRound struct {
 	lastPrice    Price
 	lastOrders   []Order
 	lastIndex    *big.Int
+	indexOnly    bool
+	futureRound  uint64
+	shifts       shifts
+	moved        map[[16]byte]*big.Int
 	sampleRound  uint64
 	agreeing     int
 	anchor       *big.Int
@@ -70,17 +74,18 @@ type marketRound struct {
 
 // Engine serializes rounds and shutdown while allowing concurrent health reads.
 type Engine struct {
-	chain        Chain
-	cfg          config.QuoterConfig
-	log          *slog.Logger
-	work         sync.Mutex
-	mu           sync.RWMutex
-	health       Health
-	states       map[uint64]*marketRound
-	roundID      uint64
-	roundStarted time.Time
-	generation   uint64
-	nextMarket   *uint64
+	chain            Chain
+	cfg              config.QuoterConfig
+	maxCrossedGapBPS uint64
+	log              *slog.Logger
+	work             sync.Mutex
+	mu               sync.RWMutex
+	health           Health
+	states           map[uint64]*marketRound
+	roundID          uint64
+	roundStarted     time.Time
+	generation       uint64
+	nextMarket       *uint64
 }
 
 func New(chain Chain, q config.QuoterConfig, logger *slog.Logger) (*Engine, error) {
@@ -90,10 +95,14 @@ func New(chain Chain, q config.QuoterConfig, logger *slog.Logger) (*Engine, erro
 	if err := q.Validate(); err != nil {
 		return nil, err
 	}
+	gap, err := crossedGapSetting(q.FillCrossed)
+	if err != nil {
+		return nil, err
+	}
 	q.Markets = slices.Clone(q.Markets)
 	q.LevelUSD = clone(q.LevelUSD)
 	q.MaxPositionUSD = clone(q.MaxPositionUSD)
-	return &Engine{chain: chain, cfg: q, log: logger, states: map[uint64]*marketRound{}, health: Health{Mode: q.Mode, Markets: []MarketHealth{}, OrdersLeft: -1}}, nil
+	return &Engine{chain: chain, cfg: q, maxCrossedGapBPS: gap, log: logger, states: map[uint64]*marketRound{}, health: Health{Mode: q.Mode, Markets: []MarketHealth{}, OrdersLeft: -1}}, nil
 }
 func (e *Engine) state(id uint64) *marketRound {
 	s := e.states[id]
@@ -109,6 +118,7 @@ func (e *Engine) renew(s *marketRound, snap Snapshot, now time.Time) {
 		generation = e.generation + 1
 	}
 	e.generation = generation
+	s.shifts = nil
 	s.anchor = clone(snap.Price.Index)
 	s.offset = inventoryOffset(snap.PositionBase, snap.Price.Index, e.cfg.MaxPositionUSD, e.cfg.InventoryOffsetBPS)
 	s.born = now
@@ -138,10 +148,15 @@ func (e *Engine) needsRenewal(state *marketRound, snap Snapshot, now time.Time) 
 
 // settled reports that this market needs no transaction, and the ladder it
 // keeps. It changes nothing; every other market takes the full way.
-func (e *Engine) settled(state *marketRound, snap Snapshot, at, now time.Time) ([]Order, int, bool) {
+func (e *Engine) settled(ctx context.Context, state *marketRound, snap Snapshot, at, now time.Time) ([]Order, int, bool) {
 	selected := len(e.cfg.Markets) == 0 || slices.Contains(e.cfg.Markets, snap.Market.ID)
 	if !state.started || !state.health.RestUntil.IsZero() || !selected || !e.quotable(state, snap, at) || e.needsRenewal(state, snap, now) {
 		return nil, 0, false
+	}
+	if len(state.shifts) > 0 {
+		if _, changed, err := e.bookShifts(ctx, state, snap); err != nil || changed || !e.quotable(state, snap, now.Add(time.Since(e.roundStarted))) {
+			return nil, 0, false
+		}
 	}
 	ladder := e.ladder(state, snap)
 	wanted := withinCap(ladder, snap.PositionBase, snap.Price.risk(), e.cfg.MaxPositionUSD)
@@ -173,6 +188,9 @@ func (e *Engine) publish(now time.Time) {
 }
 func (e *Engine) observe(s *marketRound, snap Snapshot, now time.Time) {
 	e.sampleIndex(s, snap, now.Add(time.Since(e.roundStarted)))
+	if e.maxCrossedGapBPS > 0 && !s.started && s.anchor == nil && len(snap.Orders) > 0 && e.quotable(s, snap, now.Add(time.Since(e.roundStarted))) {
+		e.restoreMoved(s, snap, now)
+	}
 	e.prices(s, snap, now)
 	s.lastPrice = snap.Price
 	s.lastOrders = slices.Clone(snap.Orders)
@@ -206,10 +224,17 @@ func (e *Engine) record(s *marketRound, err error, now time.Time) {
 func fresh(s Snapshot, now time.Time, maxAge time.Duration) bool {
 	return s.Market.Enabled && s.Price.fresh(now, maxAge)
 }
+
+// Allow a slow host clock without extending the lifetime of old chain data.
+const clockSkew = 2 * time.Second
+
+func (p Price) ahead(now time.Time) bool {
+	return p.Time.After(now) || p.BlockTime.After(now)
+}
+
 func (p Price) fresh(now time.Time, maxAge time.Duration) bool {
-	return p.Fresh && valid(p.Index) && valid(p.Mark) &&
-		!p.Time.After(now) && now.Sub(p.Time) <= maxAge &&
-		!p.BlockTime.After(now) && now.Sub(p.BlockTime) <= maxAge &&
+	return p.Fresh && valid(p.Index) && (valid(p.Mark) || p.Mark == nil || p.Mark.Sign() == 0) &&
+		!p.ahead(now.Add(clockSkew)) && now.Sub(p.Time) <= maxAge && now.Sub(p.BlockTime) <= maxAge &&
 		p.BlockTime.Sub(p.Time) <= maxAge
 }
 
@@ -327,7 +352,7 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 		}
 		state := e.state(id)
 		if fromSweep && len(e.unsafeOrders(state, snap, at())) == 0 {
-			if wanted, capped, ok := e.settled(state, snap, at(), now); ok {
+			if wanted, capped, ok := e.settled(ctx, state, snap, at(), now); ok {
 				plans[id] = wanted
 				positionLimited += capped
 				quiet++
@@ -418,7 +443,7 @@ markets:
 		}
 		var wanted []Order
 		if selected && e.quotable(state, snap, at()) && !cooling {
-			if starting {
+			if starting && state.anchor == nil {
 				if anchor, offset, generation, ok := e.carryOver(snap, now); ok {
 					state.anchor = anchor
 					state.offset = offset
@@ -434,6 +459,24 @@ markets:
 			}
 			if e.needsRenewal(state, snap, now) {
 				e.renew(state, snap, now)
+			}
+			if e.maxCrossedGapBPS != 0 {
+				// The snapshot may expire during the read-only search.
+				err := e.alignBook(ctx, state, snap, now)
+				if err != nil || !e.quotable(state, snap, at()) {
+					if err != nil {
+						result = errors.Join(result, e.readFailed(ctx, state, err, now, at(), &transactions))
+					} else {
+						result = errors.Join(result, e.withdrawUnsafe(ctx, state, snap.Orders, now, &transactions))
+					}
+					if transactions > marketTransactions {
+						result = errors.Join(result, e.closeMarket(ctx, id, state, now, &transactions))
+					}
+					if e.nextMarket != nil {
+						break
+					}
+					continue
+				}
 			}
 			ladder := e.ladder(state, snap)
 			wanted = withinCap(ladder, snap.PositionBase, snap.Price.risk(), e.cfg.MaxPositionUSD)

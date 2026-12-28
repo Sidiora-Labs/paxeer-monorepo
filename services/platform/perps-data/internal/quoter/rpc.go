@@ -102,6 +102,9 @@ func NewRPC(ctx context.Context, cfg *config.Config) (*RPC, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	if _, err := crossedGapSetting(cfg.Quoting.FillCrossed); err != nil {
+		return nil, err
+	}
 	if venueABIError != nil || feedABIError != nil {
 		return nil, errors.New("venue ABI is invalid")
 	}
@@ -604,15 +607,23 @@ type orderParams struct {
 // tick better than our limit crosses exactly when a strictly better maker
 // exists. Only the typed refusal proves that, never a generic RPC failure.
 func (r *RPC) WouldCross(ctx context.Context, block *big.Int, probe Order) bool {
+	crosses, _ := r.probeCross(ctx, block, probe)
+	return crosses
+}
+
+func (r *RPC) probeCross(ctx context.Context, block *big.Int, probe Order) (bool, error) {
 	if block == nil {
-		return false
+		return false, failed("invalid chain response")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	_, err := r.venue(ctx, block, "placeOrder", params(probe))
-	return err != nil && reason(err) == postOnlyWouldCrossReason
+	if err != nil && reason(err) == postOnlyWouldCrossReason {
+		return true, nil
+	}
+	return false, err
 }
 
 func params(o Order) orderParams {

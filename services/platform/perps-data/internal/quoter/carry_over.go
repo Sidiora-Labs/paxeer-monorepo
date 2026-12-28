@@ -114,7 +114,7 @@ func (e *Engine) carryOverOffset(snap Snapshot, now time.Time, offset int64) (*b
 		}
 	}
 	born := time.UnixMilli(int64(generation)).UTC()
-	if born.After(now) || now.Sub(born) >= e.cfg.MaxQuoteAge {
+	if born.After(now.Add(clockSkew)) || now.Sub(born) >= e.cfg.MaxQuoteAge {
 		return nil, 0, false
 	}
 	// Strict bounds match priceMoved, including equality at the refresh band.

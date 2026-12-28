@@ -257,9 +257,7 @@ func (e *Engine) orderGone(ctx context.Context, o Order) bool {
 // The best maker must clear the ladder limit by at least one tick. The
 // self-cross check at the original price has already excluded our orders.
 func (e *Engine) betterMaker(ctx context.Context, snap Snapshot, target Order) bool {
-	book, ok := e.chain.(interface {
-		WouldCross(context.Context, *big.Int, Order) bool
-	})
+	book, ok := e.chain.(crossingBook)
 	if !ok {
 		return false
 	}
