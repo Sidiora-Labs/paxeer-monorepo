@@ -229,7 +229,7 @@ func TestCarryOverWalkResumesAtRefusedMarket(t *testing.T) {
 	c.snapshots = nil
 	round(t, e, c)
 	require.Equal(t, uint64(2), *e.nextMarket)
-	require.Equal(t, map[uint64]int{1: 6, 2: 1}, c.snapshots)
+	require.Equal(t, map[uint64]int{0: 1, 1: 6, 2: 1}, c.snapshots)
 	require.Len(t, orders(t, c), 8)
 }
 
@@ -271,7 +271,7 @@ func TestCarryOverCancelLogsCountSubmittedTransactions(t *testing.T) {
 	round(t, e, c)
 	require.Equal(t, 3, c.cancels)
 	require.Equal(t, c.cancels, strings.Count(logs.String(), `"msg":"quoter cancel"`))
-	require.Equal(t, map[uint64]int{0: 2}, c.snapshots)
+	require.Equal(t, map[uint64]int{0: 2, 1: 1, 2: 1}, c.snapshots)
 	require.Equal(t, uint64(0), *e.nextMarket)
 	require.Len(t, e.Health().Markets[0].Orders, 1)
 	require.Len(t, e.Health().Markets[1].Orders, 4)
@@ -288,13 +288,16 @@ func TestCarryOverUnreadableMarketRespectsBound(t *testing.T) {
 	round(t, e, c)
 	e.cfg.MaxTransactionsPerRound = 2
 	c.ctx.KVStore(c.perpsKey).Delete(perpstypes.MarketKey(0))
+	_, firstErr := e.Round(context.Background(), c.ctx.BlockTime())
+	require.Error(t, firstErr)
+	require.Zero(t, c.cancels, "one failed read freezes the market")
 	logs.Reset()
 	c.snapshots = nil
 	_, err := e.Round(context.Background(), c.ctx.BlockTime())
 	require.Error(t, err)
 	require.Equal(t, 2, c.cancels)
 	require.Equal(t, 2, strings.Count(logs.String(), `"msg":"quoter cancel"`))
-	require.Equal(t, map[uint64]int{0: 2}, c.snapshots)
+	require.Equal(t, map[uint64]int{0: 2, 1: 1, 2: 1}, c.snapshots)
 	require.Equal(t, uint64(0), *e.nextMarket)
 	require.Len(t, orders(t, c), 10)
 }

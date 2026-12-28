@@ -10,21 +10,39 @@ func (e *Engine) roundLimit(id uint64, transactions int) bool {
 	if e.cfg.Mode != "live" || transactions < e.cfg.MaxTransactionsPerRound {
 		return false
 	}
-	e.nextMarket = &id
+	if e.nextMarket == nil {
+		e.nextMarket = &id
+	}
 	return true
 }
 
-func (e *Engine) closeMarket(ctx context.Context, id uint64, state *marketRound, now time.Time, changed bool) error {
-	if !changed {
+// A closing read can be the first observation of a stale or changed index.
+// Refresh the displayed book once more if it forced further cancellations.
+func (e *Engine) closeMarket(ctx context.Context, id uint64, state *marketRound, now time.Time, transactions *int) error {
+	current, err := e.snapshot(ctx, id)
+	at := now.Add(time.Since(e.roundStarted))
+	if err != nil {
+		if state.readFailures >= 2 {
+			e.record(state, err, now)
+			return failed(reason(err))
+		}
+		return e.readFailed(ctx, state, err, now, at, transactions)
+	}
+	e.observe(state, current, now)
+	if e.nextMarket != nil {
 		return nil
 	}
-	current, err := e.chain.Snapshot(ctx, id)
-	if err == nil {
-		err = validateSnapshot(current)
+	bad := e.unsafeOrders(state, current, at)
+	if len(bad) == 0 {
+		return nil
 	}
+	before := *transactions
+	if err = e.withdrawUnsafe(ctx, state, bad, now, transactions); err != nil || before == *transactions {
+		return err
+	}
+	current, err = e.snapshot(ctx, id)
 	if err != nil {
-		e.record(state, err, now)
-		return failed(reason(err))
+		return e.readFailed(ctx, state, err, now, now.Add(time.Since(e.roundStarted)), transactions)
 	}
 	e.observe(state, current, now)
 	return nil
@@ -33,7 +51,7 @@ func (e *Engine) closeMarket(ctx context.Context, id uint64, state *marketRound,
 // carryOver intersects the exact integer anchor intervals of the resting
 // prices, then checks the complete position-bounded ladder at those prices.
 func (e *Engine) carryOver(snap Snapshot, now time.Time) (*big.Int, int64, uint64, bool) {
-	start := inventoryOffset(snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD, e.cfg.InventoryOffsetBPS)
+	start := inventoryOffset(snap.PositionBase, snap.Price.Index, e.cfg.MaxPositionUSD, e.cfg.InventoryOffsetBPS)
 	if anchor, generation, ok := e.carryOverOffset(snap, now, start); ok {
 		return anchor, start, generation, true
 	}
@@ -100,9 +118,9 @@ func (e *Engine) carryOverOffset(snap Snapshot, now time.Time, offset int64) (*b
 		return nil, 0, false
 	}
 	// Strict bounds match priceMoved, including equality at the refresh band.
-	mark := new(big.Int).Mul(snap.Price.Mark, scale)
-	bandLow := new(big.Int).Add(new(big.Int).Quo(mark, new(big.Int).SetUint64(10000+e.cfg.RefreshBPS)), one)
-	bandHigh := new(big.Int).Sub(ceilDiv(mark, new(big.Int).SetUint64(10000-e.cfg.RefreshBPS)), one)
+	index := new(big.Int).Mul(snap.Price.Index, scale)
+	bandLow := new(big.Int).Add(new(big.Int).Quo(index, new(big.Int).SetUint64(10000+e.cfg.RefreshBPS)), one)
+	bandHigh := new(big.Int).Sub(ceilDiv(index, new(big.Int).SetUint64(10000-e.cfg.RefreshBPS)), one)
 	if low.Cmp(bandLow) < 0 {
 		low = bandLow
 	}
@@ -113,7 +131,7 @@ func (e *Engine) carryOverOffset(snap Snapshot, now time.Time, offset int64) (*b
 		return nil, 0, false
 	}
 	matches := func(anchor *big.Int) bool {
-		wanted := withinCap(ladderWithOffset(snap.Market, anchor, e.cfg, generation, offset), snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD)
+		wanted := withinCap(ladderWithOffset(snap.Market, anchor, e.cfg, generation, offset), snap.PositionBase, snap.Price.risk(), e.cfg.MaxPositionUSD)
 		if len(wanted) != len(snap.Orders) {
 			return false
 		}
@@ -129,9 +147,9 @@ func (e *Engine) carryOverOffset(snap Snapshot, now time.Time, offset int64) (*b
 				return false
 			}
 		}
-		return !priceMoved(anchor, snap.Price.Mark, e.cfg.RefreshBPS)
+		return !priceMoved(anchor, snap.Price.Index, e.cfg.RefreshBPS)
 	}
-	anchor := clone(snap.Price.Mark)
+	anchor := clone(snap.Price.Index)
 	if anchor.Cmp(low) < 0 {
 		anchor.Set(low)
 	}

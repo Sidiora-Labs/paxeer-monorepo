@@ -72,7 +72,7 @@ func (e *Engine) replace(ctx context.Context, id uint64, state *marketRound, sna
 	}
 	complete := true
 	for _, o := range snap.Orders {
-		if planned(o) || slices.ContainsFunc(targets, func(target Order) bool { return sameSlot(o, target) }) {
+		if !e.outside(o, snap.Price.Index) && (planned(o) || slices.ContainsFunc(targets, func(target Order) bool { return sameSlot(o, target) })) {
 			continue
 		}
 		if !cancel(o) {
@@ -111,31 +111,37 @@ func (e *Engine) replace(ctx context.Context, id uint64, state *marketRound, sna
 			current := snap
 			if live {
 				var err error
-				current, err = e.chain.Snapshot(ctx, id)
-				if err == nil {
-					err = validateSnapshot(current)
-				}
+				current, err = e.snapshot(ctx, id)
 				if err != nil {
-					e.record(state, err, now)
-					result = errors.Join(result, failed(reason(err)))
-					withdraw()
-					return limited, result
+					result = errors.Join(result, e.readFailed(ctx, state, err, now, now.Add(time.Since(started)), transactions))
+					return e.nextMarket != nil, result
 				}
 				e.observe(state, current, now)
 				resting = current.Orders
-				if !fresh(current, now.Add(time.Since(started)), e.cfg.MaxPriceAge) {
-					result = errors.Join(result, e.cancelMarket(ctx, id, now, transactions))
-					state.anchor = nil
-					state.offset = 0
+				at := now.Add(time.Since(started))
+				bad := e.unsafeOrders(state, current, at)
+				if len(bad) > 0 || !e.quotable(state, current, at) {
+					result = errors.Join(result, e.withdrawUnsafe(ctx, state, bad, now, transactions))
 					return e.nextMarket != nil, result
 				}
+			}
+			if e.outside(target, current.Price.Index) {
+				state.anchor = nil
+				return false, result
 			}
 			resting = remaining(resting)
 			current.Orders = resting
 			inPosition := fitsPosition(current, target, e.cfg.MaxPositionUSD)
 			crossing := !noSelfCross(target, current.Orders)
-			inCollateral := new(big.Int).Sub(current.FreeUSD, drySpent).Cmp(reserveUSD(target, current.Price.Mark, current.TakerFeePPM)) >= 0
+			inCollateral := new(big.Int).Sub(current.FreeUSD, drySpent).Cmp(reserveUSD(target, current.Price.risk(), current.TakerFeePPM)) >= 0
 			if (beside || len(predecessors(target)) == 0) && inPosition && !crossing && inCollateral {
+				if live && e.cfg.FillCrossed && state.takeRound != e.roundID {
+					target.Take = e.betterMaker(ctx, current, target)
+					if !e.quotable(state, current, now.Add(time.Since(started))) {
+						result = errors.Join(result, e.withdrawUnsafe(ctx, state, current.Orders, now, transactions))
+						return e.nextMarket != nil, result
+					}
+				}
 				place = true
 				break
 			}
@@ -162,7 +168,10 @@ func (e *Engine) replace(ctx context.Context, id uint64, state *marketRound, sna
 			if e.roundLimit(id, *transactions) {
 				return true, result
 			}
-			e.log.Info("quoter place", "mode", e.cfg.Mode, "order", orderText(target))
+			if target.Take {
+				state.takeRound = e.roundID
+			}
+			e.log.Info("quoter place", "mode", e.cfg.Mode, "order", orderText(target), "take", target.Take)
 			if live {
 				*transactions++
 				if err := e.chain.Place(ctx, target); err != nil {
@@ -178,7 +187,7 @@ func (e *Engine) replace(ctx context.Context, id uint64, state *marketRound, sna
 					state.health.Consecutive = 0
 				}
 			} else {
-				drySpent.Add(drySpent, reserveUSD(target, snap.Price.Mark, snap.TakerFeePPM))
+				drySpent.Add(drySpent, reserveUSD(target, snap.Price.risk(), snap.TakerFeePPM))
 				resting = append(resting, target)
 			}
 		}
@@ -243,4 +252,24 @@ func (e *Engine) orderGone(ctx context.Context, o Order) bool {
 		return false
 	}
 	return !slices.ContainsFunc(current.Orders, func(other Order) bool { return other.ID.Cmp(o.ID) == 0 })
+}
+
+// The best maker must clear the ladder limit by at least one tick. The
+// self-cross check at the original price has already excluded our orders.
+func (e *Engine) betterMaker(ctx context.Context, snap Snapshot, target Order) bool {
+	book, ok := e.chain.(interface {
+		WouldCross(context.Context, *big.Int, Order) bool
+	})
+	if !ok {
+		return false
+	}
+	probe := target
+	probe.Price = new(big.Int).Add(target.Price, snap.Market.Tick)
+	if target.Buy {
+		probe.Price.Sub(target.Price, snap.Market.Tick)
+	}
+	if !valid(probe.Price) {
+		return false
+	}
+	return book.WouldCross(ctx, snap.Block, probe)
 }

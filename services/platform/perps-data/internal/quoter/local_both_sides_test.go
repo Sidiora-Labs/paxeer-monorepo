@@ -110,11 +110,11 @@ func TestLocalChainBothSides(t *testing.T) {
 	steady, err := maker.Snapshot(ctx, steadyMarket)
 	require.NoError(t, err)
 	setPrice := func(price *big.Int) {
-		submitFixturePrice(t, ctx, fixtureEnv, maker, price, Order{Market: steadyMarket, Price: steady.Price.Mark})
+		submitFixturePrice(t, ctx, fixtureEnv, maker, price, Order{Market: steadyMarket, Price: steady.Price.Index})
 	}
 	initial, err := maker.Snapshot(ctx, 0)
 	require.NoError(t, err)
-	basePrice := clone(initial.Price.Mark)
+	basePrice := clone(initial.Price.Index)
 	setPrice(basePrice)
 
 	moveDeltas := []int64{10, -10, 15, -15, 80, -80, 8, -8}
@@ -294,13 +294,13 @@ func bookState(snapshot Snapshot) (bool, bool, bool, bool, *big.Int, *big.Int) {
 		}
 		if order.Buy {
 			bid = true
-			if !withinPriceBand(order.Price, snapshot.Price.Mark) {
+			if !withinPriceBand(order.Price, snapshot.Price.Index) {
 				bidWithin = false
 			}
 			long.Add(long, order.Base)
 		} else {
 			ask = true
-			if !withinPriceBand(order.Price, snapshot.Price.Mark) {
+			if !withinPriceBand(order.Price, snapshot.Price.Index) {
 				askWithin = false
 			}
 			short.Add(short, order.Base)

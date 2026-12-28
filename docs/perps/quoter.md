@@ -1,7 +1,7 @@
 # Perps quoter
 
-`perps-quoter` maintains a bounded ladder of post-only limit orders around the
-chain's mark price. It uses one dedicated account on chain 125. Run exactly one
+`perps-quoter` maintains a bounded ladder of limit orders around the
+pricefeed index. Orders are post-only by default. It uses one dedicated account on chain 125. Run exactly one
 quoter for that account; it reconciles and cancels all of the account's orders,
 including orders outside the configured market list when stopping.
 
@@ -9,6 +9,13 @@ The default mode is `dry`: it reads the chain and logs the intended cancellation
 and placements, and sends no transaction. Set `PERPS_QUOTER_MODE=live` explicitly
 to trade. Quoting always uses 1× leverage. It never approves tokens, deposits
 collateral, transfers collateral or withdraws funds.
+
+The index comes directly from the pricefeed aggregate. The venue copies it
+into market state before reading the book and returns it as the second value
+of `getMarkPriceDetails`. The mark also depends on the moving average of the
+midpoint minus the index and the median of bid, ask and last trade. When our
+orders dominate the book, centering on that mark feeds our old prices back
+into our next quotes. The index breaks that feedback loop.
 
 ## Configuration
 
@@ -23,14 +30,16 @@ places. Market ids include zero. Durations are whole seconds from 1 to 86400.
 | `PERPS_QUOTER_MARKETS` | `all` | All active markets, or distinct comma-separated unsigned market ids. |
 | `PERPS_QUOTER_FIRST_MARKET` | none | Market that is worked on first and looked at again after every other market with transactions. |
 | `PERPS_QUOTER_LEVELS` | `2` | Levels per side, from 1 through 16. |
-| `PERPS_QUOTER_SPREAD_BPS` | `10` | First level's distance from the mark, in basis points. |
+| `PERPS_QUOTER_SPREAD_BPS` | `10` | First level's distance from the index, in basis points. |
 | `PERPS_QUOTER_STEP_BPS` | `10` | Additional distance per level, in basis points. The outermost distance must be below 10000. |
 | `PERPS_QUOTER_LEVEL_USD` | `25` | Maximum notional of each level before lot rounding. |
-| `PERPS_QUOTER_REFRESH_BPS` | `5` | Absolute mark movement from the ladder's anchor that renews the ladder. |
+| `PERPS_QUOTER_REFRESH_BPS` | `5` | Absolute index movement from the ladder's anchor that renews the ladder. |
 | `PERPS_QUOTER_INVENTORY_OFFSET_BPS` | `0` | Whole basis points. Zero keeps quotes unchanged. A positive value moves both quotes of a market toward the side that reduces its position by at most this offset. Offset plus refresh must be smaller than spread; outermost ladder distance plus offset must be at most 9999. |
+| `PERPS_QUOTER_MAX_INDEX_GAP_BPS` | `30` | Additional room outside the outer level and configured inventory offset, whole basis points from 1 to 1000. |
+| `PERPS_QUOTER_FILL_CROSSED` | `false` | Exactly `true` or `false`. Allow one ordinary limit per market per round against a strictly better maker price. |
 | `PERPS_QUOTER_MAX_QUOTE_AGE_SECONDS` | `30` | Age that renews the ladder even without a price move. |
-| `PERPS_QUOTER_MAX_POSITION_USD` | `500` | Absolute position cap per market, measured at the current mark. |
-| `PERPS_QUOTER_MAX_PRICE_AGE_SECONDS` | `10` | Maximum age of the pricefeed timestamp. The chain must also report the price as fresh. |
+| `PERPS_QUOTER_MAX_POSITION_USD` | `500` | Absolute position cap per market, measured at the higher of mark and index. |
+| `PERPS_QUOTER_MAX_PRICE_AGE_SECONDS` | `10` | Maximum age of both the pricefeed timestamp and the block against the local clock. The chain must also report the price as fresh. |
 | `PERPS_QUOTER_INTERVAL_SECONDS` | `2` | Delay between rounds. |
 | `PERPS_QUOTER_REFUSAL_LIMIT` | `3` | Consecutive transaction refusals before the market rests, from 1 through 100. Refusals of an order by its price do not count toward the limit. |
 | `PERPS_QUOTER_COOLDOWN_SECONDS` | `30` | Rest after consecutive refusals. Refusals of an order by its price do not count toward the limit. Cancellation remains available. |
@@ -77,18 +86,30 @@ environment value containing the key.
 
 ## Bounds and reconciliation
 
-Each market round reads the market's tick and lot, mark and pricefeed timestamp,
+Each market round reads the market's tick and lot, index, mark, block time, pricefeed timestamp,
 open orders, position and account collateral. Bids round down and asks round up
 to the tick. Sizes round down to the lot; levels whose resulting notional is
 below the supported venue minimum of 10 USD are omitted. Orders use the
-canonical `placeOrder` entry point with post-only time in force, a client id and
-zero collateral amount. They cannot take liquidity on placement.
+canonical `placeOrder` entry point with a client id and zero collateral amount.
+
+The maximum absolute distance from the current index in basis points is
+`spread + (levels - 1) * step + inventory offset setting + max index gap`.
+The comparison uses the actual tick-rounded price without truncating the
+distance. It applies to resting orders, including those found at startup,
+and to every placement after the final price and account read. An order
+exactly on the boundary qualifies. A coarse tick can exclude a level.
+
+Before ordinary replacements, the engine inspects the resting markets and
+spends the shared transaction budget on unsafe cancellations first, even
+ahead of the preferred market. A market with an outstanding unsafe order
+cannot place a replacement. A large simultaneous move may need multiple
+rounds to drain the book. A failed cancellation consumes an attempt too.
 
 A round first reads every market at one block. A market whose orders already
 match its plan is done for the round; `quiet` in the `quoter round` log line
 counts these. Every other market is read again on its own before anything is
-sent for it. When this first look fails or takes longer than 30 seconds, each
-market is read on its own.
+sent for it. When the sweep fails or exceeds 30 seconds, individual reads cover
+resting markets first.
 
 Markets with transactions follow one another, so a move of all prices makes a
 round long. `PERPS_QUOTER_FIRST_MARKET` names the market that does not wait for
@@ -111,14 +132,13 @@ omissions do not add to this count.
 
 Client ids encode market, side, level and round. Reconciliation retains matching
 orders and cancels obsolete orders by client id (by order id for an order without
-a client id). An obsolete order that has a successor on the same side and level
+a client id). An in-band obsolete order that has a successor on the same side and level
 is cancelled only after the successor rests, so both sides stay quoted during a
 renewal. When prices rise the asks are replaced first, when they fall the bids.
 If a successor does not fit beside the old orders because of the position cap,
 the collateral or a self-cross, one old order at a time is cancelled to make room
-for it. A placement refused for any reason other than its price, a failed cancel
-or a failed read withdraws the remaining old orders of the market. A filled or
-partially filled ladder is renewed around the current mark. Repeating a round
+for it. A placement refused for any reason other than its price, or a failed cancel withdraws the remaining old orders of the market. A filled or
+partially filled ladder is renewed around the current index. Repeating a round
 after a refusal preserves the intended client ids. An uncertain submission
 retains its signed transaction and nonce until its receipt is resolved. When the
 node answers that no block is open, the same signed transaction is sent again up
@@ -134,10 +154,10 @@ keep its resting ladder. It keeps the orders only when all five conditions hold:
    its age is below the quote lifetime.
 4. An integer anchor reproduces every resting order exactly once, with no
    missing or extra orders, using the current ladder settings and position cap.
-5. The current mark has not moved from that anchor by the refresh threshold.
+5. Every order is within the index band and the current index has not moved from that anchor by the refresh threshold.
 
 At each renewal, the engine computes a whole basis point offset from the filled
-position divided by the position limit in base units at the renewal mark,
+position divided by the position limit in base units at the renewal index,
 capped by `PERPS_QUOTER_INVENTORY_OFFSET_BPS`. Both price factors rise for a short
 position and fall for a long position. Flat positions and limits rounded to zero
 base units use zero. The anchor and offset stay together until renewal; tick
@@ -145,7 +165,7 @@ rounding, lot rounding and level notional bounds still apply.
 
 The engine derives the anchor from the intersection of the bid and ask rounding
 intervals, using integer arithmetic and the existing snapshot. With an enabled
-offset, it first tries the offset implied by the current position and mark,
+offset, it first tries the offset implied by the current position and index,
 then neighboring whole offsets outward through the configured bound in the
 position's direction. A flat position tries only zero. The first anchor and
 offset that reproduce the complete resting ladder are retained. A successful
@@ -157,8 +177,7 @@ Each round attempts at most `PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND`
 transactions across all markets, counting cancellations and placements, including
 refusals. The range is 1 through 256; the default is eight. Each transaction waits
 for inclusion before the next is submitted, so at most one signed transaction is
-outstanding. At the first transaction refused by the bound, the round stops
-without reading another market. The next round starts at that market, walks
+outstanding. The first attempt that would exceed the budget ends the transaction walk. Subject to unsafe cancellations, the next round starts at that market, walks
 once around the list in order, and resets to the first market after a walk
 finishes without a transaction refused by the bound. The final market receives
 its closing snapshot after any transaction; unreached markets retain their last
@@ -179,7 +198,7 @@ pending tag, the quoter still waits while pending and mined counts differ.
 Transport failures, timeouts and unreadable responses remain failed chain reads.
 
 The sum of each side's resting base exposure plus the signed current position
-must fit the position cap at the current mark. Levels that would breach it are
+must fit the position cap at the higher of mark and index. Levels that would breach it are
 omitted. If a position passes the cap, orders that would grow it are withdrawn;
 the reducing side may remain. Price moves can change the dollar value of an
 existing position; the cap bounds new quoting exposure rather than liquidating
@@ -187,14 +206,35 @@ that position.
 
 Before every live placement, the account is read again. Available collateral is
 bounded by equity less initial margin, idle collateral and withdrawable
-collateral. Each new order reserves its full 1× notional at the higher of its
-limit and the mark, plus the account's taker fee. Existing reservations and
+collateral. Each new order reserves its full 1× notional at the highest of its
+limit, the mark and the index, plus the account's taker fee. Existing reservations and
 placements in other markets consume the same account budget. A level that the
 account cannot cover is omitted. Dry planning also shares a conservative budget
 across markets and does not spend anticipated cancellation proceeds.
 
-A disabled market, a stale price or an unreadable market snapshot permits only
-cancellations for that market. No buy can stand at or above the account's lowest
+A disabled market, missing or nonpositive index, unusable mark, or stale
+price withdraws quotes. Both the price record and block time must be current
+against the local clock, even if a stopped node still reports a fresh feed.
+One failed snapshot suspends placement. Two consecutive failures or expiry of
+the last good price trigger cancellation. Cancellation requires a responsive
+transaction path. Fresh valid reads allow recovery.
+
+An index move strictly over 10% withdraws orders and logs `quoter index jump`.
+Quoting resumes on the third consecutive fresh round with no further jump,
+counting the changed observation as the first. A reversal over 10% restarts
+the count. Multiple reads in a round cannot shorten the hold.
+
+With `PERPS_QUOTER_FILL_CROSSED=true`, a read-only post-only simulation one
+tick better than the intended limit tests for a strictly better price at the
+same block. Only a typed crossing refusal permits a regular good-till-cancelled
+limit at the original ladder price and size. It can fill at the resting
+maker's price and leave a remainder at the ladder limit. The book can change
+before inclusion. The same position, collateral, fee, self-cross, index and
+transaction bounds apply. A second attempt on that market in the same round
+is post-only, including on a preferred-market revisit. With the default
+setting there is no simulation and every order is post-only.
+
+No buy can stand at or above the account's lowest
 sell. Transaction refusals are logged with a sanitized venue reason and counted
 per market. A refusal with reason `PerpsPostOnlyWouldCross` is logged and counted
 in the market's total, but does not change its consecutive refusal count, start
@@ -238,6 +278,14 @@ after the signal; overlapping senders can still conflict on orders and nonces.
 time, and per market the actual resting orders, signed position in base units,
 last refusal, total and consecutive refusal counts, rest-until time and last
 read error. Planned dry orders appear in logs; health shows the actual book.
+Health and the `markets` array of the round log include `index`, `mark`,
+`markGapBps` (signed, 10000 times mark minus index divided by index),
+`bestBid` and `bestAsk` for each market. Best prices are for this account
+only. Missing prices are empty strings and an unavailable gap is zero.
+`quoter mark apart` warns when the absolute gap exceeds 50 basis points, at
+most once per ten minutes per market. `quoter mark recovered` records the
+return to 50 or less.
+
 The response also includes `transactionsLastRound`, the number of live transaction
 attempts in the last round (zero in dry mode). Readiness returns 503 before the first completed round, when rounds cease, and
 after shutdown. Shutdown also reports the verified remaining order count.

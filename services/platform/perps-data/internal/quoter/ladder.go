@@ -82,13 +82,13 @@ func quoteFactor(distance uint64, buy bool, offset int64) *big.Int {
 	return big.NewInt(factor)
 }
 
-// inventoryOffset uses filled base exposure at the renewal mark, rounded down
+// inventoryOffset uses filled base exposure at the renewal index, rounded down
 // to whole basis points and capped before applying the position's direction.
-func inventoryOffset(position, mark, capUSD *big.Int, setting uint64) int64 {
+func inventoryOffset(position, index, capUSD *big.Int, setting uint64) int64 {
 	if setting == 0 || position.Sign() == 0 {
 		return 0
 	}
-	capBase := new(big.Int).Quo(new(big.Int).Mul(capUSD, unit), mark)
+	capBase := new(big.Int).Quo(new(big.Int).Mul(capUSD, unit), index)
 	if capBase.Sign() == 0 {
 		return 0
 	}

@@ -55,7 +55,7 @@ func TestInventoryOffsetZeroKeepsEveryOrder(t *testing.T) {
 	var previous []Order
 	for _, position := range []int64{10, -10, 0} {
 		state := &marketRound{}
-		e.renew(state, Snapshot{Price: Price{Mark: mid}, PositionBase: new(big.Int).Mul(big.NewInt(position), unit)}, c.ctx.BlockTime())
+		e.renew(state, Snapshot{Price: Price{Index: mid, Mark: mid}, PositionBase: new(big.Int).Mul(big.NewInt(position), unit)}, c.ctx.BlockTime())
 		require.Zero(t, state.offset)
 		want := inventoryExpectedOrders(t, m, mid, e.cfg, state.round, 0)
 		actual := ladderWithOffset(m, state.anchor, e.cfg, state.round, state.offset)
@@ -99,7 +99,7 @@ func TestInventoryOffsetLeansAgainstThePosition(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			position := clone(tc.position)
 			state := &marketRound{}
-			e.renew(state, Snapshot{Price: Price{Mark: mid}, PositionBase: tc.position}, c.ctx.BlockTime())
+			e.renew(state, Snapshot{Price: Price{Index: mid, Mark: mid}, PositionBase: tc.position}, c.ctx.BlockTime())
 			require.Equal(t, tc.offset, state.offset)
 			require.Equal(t, position, tc.position)
 			require.Equal(t, mid, state.anchor)
@@ -113,7 +113,7 @@ func TestInventoryOffsetLeansAgainstThePosition(t *testing.T) {
 	}
 	e.cfg.MaxPositionUSD = big.NewInt(1)
 	state := &marketRound{}
-	e.renew(state, Snapshot{Price: Price{Mark: mid}, PositionBase: usd(t, "10")}, c.ctx.BlockTime())
+	e.renew(state, Snapshot{Price: Price{Index: mid, Mark: mid}, PositionBase: usd(t, "10")}, c.ctx.BlockTime())
 	require.Zero(t, state.offset, "a limit rounded to zero base units has zero offset")
 }
 

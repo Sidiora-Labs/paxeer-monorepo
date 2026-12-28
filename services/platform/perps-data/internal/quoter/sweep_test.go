@@ -232,6 +232,8 @@ func TestSweepLeavesOutAMarketWithoutASensibleAnswer(t *testing.T) {
 func TestFirstMarketIsLookedAtAgainAfterEveryOther(t *testing.T) {
 	for _, chosen := range []bool{false, true} {
 		e, s := sweepEngine(t)
+		// Keep this ordering test inside the ordinary renewal band.
+		e.cfg.MaxIndexGapBPS = 300
 		if chosen {
 			first := uint64(1)
 			e.cfg.FirstMarket = &first

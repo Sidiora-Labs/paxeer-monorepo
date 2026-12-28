@@ -3,6 +3,7 @@ package quoter
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
@@ -216,4 +217,42 @@ func TestCrossedQuoteRefusedAttemptHonorsRoundBound(t *testing.T) {
 	require.NotNil(t, e.nextMarket)
 	require.Zero(t, *e.nextMarket)
 	require.Zero(t, c.cancels)
+}
+
+func (c *keeperChain) WouldCross(_ context.Context, _ *big.Int, probe Order) bool {
+	bid, found, err := c.k.BestBid(c.ctx, probe.Market)
+	if probe.Buy {
+		ask, found, err := c.k.BestAsk(c.ctx, probe.Market)
+		return err == nil && found && ask.ToBig().Cmp(probe.Price) <= 0
+	}
+	return err == nil && found && bid.ToBig().Cmp(probe.Price) >= 0
+}
+
+func TestCrossedQuoteTakesAtMakerPriceOnlyWhenEnabled(t *testing.T) {
+	for _, buy := range []bool{false, true} {
+		for _, enabled := range []bool{false, true} {
+			t.Run(fmt.Sprintf("bid=%t/enabled=%t", buy, enabled), func(t *testing.T) {
+				c := newKeeperChain(t)
+				price := "59400"
+				if buy {
+					price = "60600"
+				}
+				maker := restCrossedOrder(t, c, buy, price)
+				e, _ := testEngine(t, c, func(q *config.QuoterConfig) { q.FillCrossed = enabled })
+				_, err := e.Round(context.Background(), c.ctx.BlockTime())
+				positions, readErr := c.k.AccountPositions(c.ctx, c.account)
+				require.NoError(t, readErr)
+				if !enabled {
+					require.ErrorContains(t, err, postOnlyWouldCrossReason)
+					require.Empty(t, positions)
+					require.Len(t, orders(t, c), 2)
+					return
+				}
+				require.Len(t, positions, 1)
+				require.Equal(t, maker.LimitPrice, positions[0].EntryPrice)
+				require.NotEqual(t, buy, positions[0].IsLong)
+				require.LessOrEqual(t, positions[0].SizeBase.ToBig().Cmp(maker.SizeBase.ToBig()), 0)
+			})
+		}
+	}
 }

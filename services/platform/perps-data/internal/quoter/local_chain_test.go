@@ -241,9 +241,9 @@ func runLocalChainQuotes(t *testing.T, endpoint, ownerKey string) {
 	for _, o := range renewed {
 		require.NotEqual(t, ask.Round, o.Round)
 		if o.Buy {
-			require.Negative(t, o.Price.Cmp(freshSnap.Price.Mark))
+			require.Negative(t, o.Price.Cmp(freshSnap.Price.Index))
 		} else {
-			require.Positive(t, o.Price.Cmp(freshSnap.Price.Mark))
+			require.Positive(t, o.Price.Cmp(freshSnap.Price.Index))
 		}
 	}
 	process.stop(t)

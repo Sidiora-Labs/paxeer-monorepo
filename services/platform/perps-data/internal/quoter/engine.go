@@ -22,8 +22,16 @@ type RestingOrder struct {
 	Price    string `json:"price"`
 	Base     string `json:"sizeBase"`
 }
+type MarketPrices struct {
+	Market     uint64  `json:"market"`
+	Index      string  `json:"index"`
+	Mark       string  `json:"mark"`
+	MarkGapBPS float64 `json:"markGapBps"`
+	BestBid    string  `json:"bestBid"`
+	BestAsk    string  `json:"bestAsk"`
+}
 type MarketHealth struct {
-	Market      uint64         `json:"market"`
+	MarketPrices
 	Orders      []RestingOrder `json:"restingOrders"`
 	Position    string         `json:"positionBase"`
 	LastRefusal string         `json:"lastRefusal,omitempty"`
@@ -42,26 +50,37 @@ type Health struct {
 	TransactionsLastRound int            `json:"transactionsLastRound"`
 }
 type marketRound struct {
-	started bool
-	anchor  *big.Int
-	offset  int64
-	born    time.Time
-	round   uint64
-	seen    map[[16]byte]bool
-	health  MarketHealth
+	started      bool
+	apart        bool
+	warned       time.Time
+	readFailures int
+	takeRound    uint64
+	lastPrice    Price
+	lastOrders   []Order
+	lastIndex    *big.Int
+	sampleRound  uint64
+	agreeing     int
+	anchor       *big.Int
+	offset       int64
+	born         time.Time
+	round        uint64
+	seen         map[[16]byte]bool
+	health       MarketHealth
 }
 
 // Engine serializes rounds and shutdown while allowing concurrent health reads.
 type Engine struct {
-	chain      Chain
-	cfg        config.QuoterConfig
-	log        *slog.Logger
-	work       sync.Mutex
-	mu         sync.RWMutex
-	health     Health
-	states     map[uint64]*marketRound
-	generation uint64
-	nextMarket *uint64
+	chain        Chain
+	cfg          config.QuoterConfig
+	log          *slog.Logger
+	work         sync.Mutex
+	mu           sync.RWMutex
+	health       Health
+	states       map[uint64]*marketRound
+	roundID      uint64
+	roundStarted time.Time
+	generation   uint64
+	nextMarket   *uint64
 }
 
 func New(chain Chain, q config.QuoterConfig, logger *slog.Logger) (*Engine, error) {
@@ -79,7 +98,7 @@ func New(chain Chain, q config.QuoterConfig, logger *slog.Logger) (*Engine, erro
 func (e *Engine) state(id uint64) *marketRound {
 	s := e.states[id]
 	if s == nil {
-		s = &marketRound{health: MarketHealth{Market: id, Orders: []RestingOrder{}, Position: "0"}}
+		s = &marketRound{health: MarketHealth{MarketPrices: MarketPrices{Market: id}, Orders: []RestingOrder{}, Position: "0"}}
 		e.states[id] = s
 	}
 	return s
@@ -90,8 +109,8 @@ func (e *Engine) renew(s *marketRound, snap Snapshot, now time.Time) {
 		generation = e.generation + 1
 	}
 	e.generation = generation
-	s.anchor = clone(snap.Price.Mark)
-	s.offset = inventoryOffset(snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD, e.cfg.InventoryOffsetBPS)
+	s.anchor = clone(snap.Price.Index)
+	s.offset = inventoryOffset(snap.PositionBase, snap.Price.Index, e.cfg.MaxPositionUSD, e.cfg.InventoryOffsetBPS)
 	s.born = now
 	s.round = generation
 	s.seen = map[[16]byte]bool{}
@@ -100,7 +119,7 @@ func (e *Engine) renew(s *marketRound, snap Snapshot, now time.Time) {
 // needsRenewal reports that the ladder no longer stands for the price, its age
 // or the orders on the book.
 func (e *Engine) needsRenewal(state *marketRound, snap Snapshot, now time.Time) bool {
-	if state.anchor == nil || now.Sub(state.born) >= e.cfg.MaxQuoteAge || priceMoved(state.anchor, snap.Price.Mark, e.cfg.RefreshBPS) {
+	if state.anchor == nil || now.Sub(state.born) >= e.cfg.MaxQuoteAge || priceMoved(state.anchor, snap.Price.Index, e.cfg.RefreshBPS) {
 		return true
 	}
 	for cloid := range state.seen {
@@ -108,7 +127,7 @@ func (e *Engine) needsRenewal(state *marketRound, snap Snapshot, now time.Time) 
 			return true
 		}
 	}
-	ladder := ladderWithOffset(snap.Market, state.anchor, e.cfg, state.round, state.offset)
+	ladder := e.ladder(state, snap)
 	for _, o := range snap.Orders {
 		if o.Round == state.round && slices.ContainsFunc(ladder, func(target Order) bool { return o.Cloid == target.Cloid && !sameOrder(o, target) }) {
 			return true
@@ -121,11 +140,11 @@ func (e *Engine) needsRenewal(state *marketRound, snap Snapshot, now time.Time) 
 // keeps. It changes nothing; every other market takes the full way.
 func (e *Engine) settled(state *marketRound, snap Snapshot, at, now time.Time) ([]Order, int, bool) {
 	selected := len(e.cfg.Markets) == 0 || slices.Contains(e.cfg.Markets, snap.Market.ID)
-	if !state.started || !state.health.RestUntil.IsZero() || !selected || !fresh(snap, at, e.cfg.MaxPriceAge) || e.needsRenewal(state, snap, now) {
+	if !state.started || !state.health.RestUntil.IsZero() || !selected || !e.quotable(state, snap, at) || e.needsRenewal(state, snap, now) {
 		return nil, 0, false
 	}
-	ladder := ladderWithOffset(snap.Market, state.anchor, e.cfg, state.round, state.offset)
-	wanted := withinCap(ladder, snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD)
+	ladder := e.ladder(state, snap)
+	wanted := withinCap(ladder, snap.PositionBase, snap.Price.risk(), e.cfg.MaxPositionUSD)
 	if len(wanted) != len(snap.Orders) {
 		return nil, 0, false
 	}
@@ -153,6 +172,11 @@ func (e *Engine) publish(now time.Time) {
 	}
 }
 func (e *Engine) observe(s *marketRound, snap Snapshot, now time.Time) {
+	e.sampleIndex(s, snap, now.Add(time.Since(e.roundStarted)))
+	e.prices(s, snap, now)
+	s.lastPrice = snap.Price
+	s.lastOrders = slices.Clone(snap.Orders)
+	s.readFailures = 0
 	s.health.Position = snap.PositionBase.String()
 	s.health.LastRound = now
 	s.health.Orders = []RestingOrder{}
@@ -180,7 +204,13 @@ func (e *Engine) record(s *marketRound, err error, now time.Time) {
 	e.log.Warn("quoter market request refused", "market", s.health.Market, "reason", r, "refusals", s.health.Refusals, "consecutive", s.health.Consecutive)
 }
 func fresh(s Snapshot, now time.Time, maxAge time.Duration) bool {
-	return s.Market.Enabled && s.Price.Fresh && valid(s.Price.Mark) && !s.Price.Time.IsZero() && !s.Price.Time.After(now) && now.Sub(s.Price.Time) <= maxAge
+	return s.Market.Enabled && s.Price.fresh(now, maxAge)
+}
+func (p Price) fresh(now time.Time, maxAge time.Duration) bool {
+	return p.Fresh && valid(p.Index) && valid(p.Mark) &&
+		!p.Time.After(now) && now.Sub(p.Time) <= maxAge &&
+		!p.BlockTime.After(now) && now.Sub(p.BlockTime) <= maxAge &&
+		p.BlockTime.Sub(p.Time) <= maxAge
 }
 
 func busyResponses(chain Chain) uint64 {
@@ -220,7 +250,9 @@ func (e *Engine) sweep(ctx context.Context, ids []uint64) ([]Order, map[uint64]S
 func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, error) {
 	e.work.Lock()
 	defer e.work.Unlock()
+	e.roundID++
 	started := time.Now()
+	e.roundStarted = started
 	busy := busyResponses(e.chain)
 	transactions := 0
 	positionLimited := 0
@@ -228,8 +260,12 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 	defer func() {
 		e.mu.Lock()
 		e.health.TransactionsLastRound = transactions
+		markets := make([]MarketPrices, len(e.health.Markets))
+		for i, h := range e.health.Markets {
+			markets[i] = h.MarketPrices
+		}
 		e.mu.Unlock()
-		e.log.Info("quoter round", "mode", e.cfg.Mode, "transactions", transactions, "busy", busyResponses(e.chain)-busy, "quiet", quiet, "position_limited", positionLimited, "seconds", time.Since(started).Seconds())
+		e.log.Info("quoter round", "markets", markets, "mode", e.cfg.Mode, "transactions", transactions, "busy", busyResponses(e.chain)-busy, "quiet", quiet, "position_limited", positionLimited, "seconds", time.Since(started).Seconds())
 	}()
 	e.mu.RLock()
 	stopped := e.health.Stopped
@@ -243,32 +279,22 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 		var err error
 		ids, err = e.chain.ActiveMarkets(ctx)
 		if err != nil {
-			return nil, failed(reason(err))
+			return nil, e.accountReadFailed(ctx, err, now, &transactions)
 		}
 	}
 	// Include markets removed from the active set so their orders are withdrawn.
 	plans := map[uint64][]Order{}
 	all, swept := e.sweep(ctx, ids)
-	for id, snap := range swept {
-		state := e.state(id)
-		wanted, capped, ok := e.settled(state, snap, now.Add(time.Since(started)), now)
-		if !ok {
-			continue
-		}
-		e.observe(state, snap, now)
-		state.health.LastError = ""
-		plans[id] = wanted
-		positionLimited += capped
-		quiet++
-	}
 	if swept == nil {
 		var err error
 		all, err = e.chain.Orders(ctx)
 		if err != nil {
-			return nil, failed(reason(err))
+			return nil, e.accountReadFailed(ctx, err, now, &transactions)
 		}
 	}
+	withOrders := map[uint64]bool{}
 	for _, o := range all {
+		withOrders[o.Market] = true
 		if !slices.Contains(ids, o.Market) {
 			ids = append(ids, o.Market)
 		}
@@ -285,6 +311,70 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 		}
 	}
 	e.nextMarket = nil
+	// Inspect every resting market before spending the budget on placements.
+	// An unavailable sweep falls back to one individual read per resting market.
+	initial := map[uint64]Snapshot{}
+	at := func() time.Time { return now.Add(time.Since(started)) }
+	for id, snap := range swept {
+		state := e.state(id)
+		e.observe(state, snap, now)
+		state.health.LastError = ""
+	}
+	for _, id := range ids {
+		snap, fromSweep := swept[id]
+		if !fromSweep && !withOrders[id] {
+			continue
+		}
+		state := e.state(id)
+		if fromSweep && len(e.unsafeOrders(state, snap, at())) == 0 {
+			if wanted, capped, ok := e.settled(state, snap, at(), now); ok {
+				plans[id] = wanted
+				positionLimited += capped
+				quiet++
+			}
+			continue
+		}
+		// Once the budget runs out, finish checking the resting markets
+		// without delaying the next round for redundant individual reads.
+		if fromSweep && e.nextMarket != nil {
+			continue
+		}
+		before := transactions
+		snap, err := e.snapshot(ctx, id)
+		if err != nil {
+			result = errors.Join(result, e.readFailed(ctx, state, err, now, at(), &transactions))
+			if fromSweep && transactions == before {
+				// The sweep already showed an unsafe order. A failed refresh cannot make it safe.
+				result = errors.Join(result, e.withdrawUnsafe(ctx, state, e.unsafeOrders(state, swept[id], at()), now, &transactions))
+			}
+			plans[id] = nil
+		} else {
+			e.observe(state, snap, now)
+			state.health.LastError = ""
+			bad := e.unsafeOrders(state, snap, at())
+			if len(bad) == 0 {
+				initial[id] = snap
+				continue
+			}
+			state.started = true
+			err = e.withdrawUnsafe(ctx, state, bad, now, &transactions)
+			if e.cfg.Mode == "dry" {
+				snap.Orders = slices.DeleteFunc(slices.Clone(snap.Orders), func(o Order) bool { return e.outside(o, snap.Price.Index) })
+				initial[id] = snap
+			}
+			result = errors.Join(result, err)
+			if err != nil || !e.quotable(state, snap, at()) {
+				plans[id] = nil
+			}
+		}
+		if transactions > before {
+			result = errors.Join(result, e.closeMarket(ctx, id, state, now, &transactions))
+		}
+	}
+	if e.nextMarket != nil {
+		e.publish(now)
+		return plans, result
+	}
 	drySpent := new(big.Int)
 	again := false
 markets:
@@ -298,33 +388,25 @@ markets:
 		state := e.state(id)
 		starting := !state.started
 		state.started = true
-		snap, err := e.chain.Snapshot(ctx, id)
-		if err == nil {
-			err = validateSnapshot(snap)
+		snap, cached := initial[id]
+		delete(initial, id)
+		var err error
+		if !cached {
+			snap, err = e.snapshot(ctx, id)
 		}
 		if err != nil {
-			e.record(state, err, now)
-			// With unreadable risk or price, only cancellations are permitted.
-			cancelErr := e.cancelMarket(ctx, id, now, &transactions)
-			result = errors.Join(result, failed(reason(err)), cancelErr)
+			result = errors.Join(result, e.readFailed(ctx, state, err, now, at(), &transactions))
 			if transactions > marketTransactions {
-				current, readErr := e.chain.Snapshot(ctx, id)
-				if readErr == nil {
-					readErr = validateSnapshot(current)
-				}
-				if readErr != nil {
-					e.record(state, readErr, now)
-					result = errors.Join(result, failed(reason(readErr)))
-				} else {
-					e.observe(state, current, now)
-				}
+				result = errors.Join(result, e.closeMarket(ctx, id, state, now, &transactions))
 			}
 			if e.nextMarket != nil {
 				break
 			}
 			continue
 		}
-		e.observe(state, snap, now)
+		if !cached {
+			e.observe(state, snap, now)
+		}
 		state.health.LastError = ""
 		selected := len(e.cfg.Markets) == 0 || slices.Contains(e.cfg.Markets, id)
 		cooling := now.Before(state.health.RestUntil)
@@ -335,7 +417,7 @@ markets:
 			state.offset = 0
 		}
 		var wanted []Order
-		if selected && fresh(snap, now.Add(time.Since(started)), e.cfg.MaxPriceAge) && !cooling {
+		if selected && e.quotable(state, snap, at()) && !cooling {
 			if starting {
 				if anchor, offset, generation, ok := e.carryOver(snap, now); ok {
 					state.anchor = anchor
@@ -353,8 +435,8 @@ markets:
 			if e.needsRenewal(state, snap, now) {
 				e.renew(state, snap, now)
 			}
-			ladder := ladderWithOffset(snap.Market, state.anchor, e.cfg, state.round, state.offset)
-			wanted = withinCap(ladder, snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD)
+			ladder := e.ladder(state, snap)
+			wanted = withinCap(ladder, snap.PositionBase, snap.Price.risk(), e.cfg.MaxPositionUSD)
 			positionLimited += len(ladder) - len(wanted)
 		} else {
 			state.anchor = nil
@@ -364,7 +446,9 @@ markets:
 		limited, err := e.replace(ctx, id, state, snap, wanted, now, started, &transactions, &positionLimited, drySpent)
 		result = errors.Join(result, err)
 		if limited {
-			result = errors.Join(result, e.closeMarket(ctx, id, state, now, transactions > marketTransactions))
+			if transactions > marketTransactions {
+				result = errors.Join(result, e.closeMarket(ctx, id, state, now, &transactions))
+			}
 			break markets
 		}
 		if now.Before(state.health.RestUntil) && e.cfg.Mode == "live" {
@@ -378,16 +462,7 @@ markets:
 			}
 			continue
 		}
-		current, err := e.chain.Snapshot(ctx, id)
-		if err == nil {
-			err = validateSnapshot(current)
-		}
-		if err != nil {
-			e.record(state, err, now)
-			result = errors.Join(result, failed(reason(err)))
-		} else {
-			e.observe(state, current, now)
-		}
+		result = errors.Join(result, e.closeMarket(ctx, id, state, now, &transactions))
 		if e.nextMarket != nil {
 			break
 		}
@@ -403,7 +478,7 @@ markets:
 }
 
 func fitsPosition(s Snapshot, target Order, capUSD *big.Int) bool {
-	capBase := new(big.Int).Quo(new(big.Int).Mul(capUSD, unit), s.Price.Mark)
+	capBase := new(big.Int).Quo(new(big.Int).Mul(capUSD, unit), s.Price.risk())
 	exposure := clone(s.PositionBase)
 	if !target.Buy {
 		exposure.Neg(exposure)
@@ -418,28 +493,13 @@ func fitsPosition(s Snapshot, target Order, capUSD *big.Int) bool {
 }
 
 func (e *Engine) cancelMarket(ctx context.Context, id uint64, now time.Time, transactions *int) error {
+	state := e.state(id)
 	orders, err := e.chain.Orders(ctx)
 	if err != nil {
-		return failed(reason(err))
+		return errors.Join(failed(reason(err)), e.withdrawUnsafe(ctx, state, state.lastOrders, now, transactions))
 	}
-	var result error
-	for _, o := range orders {
-		if o.Market != id {
-			continue
-		}
-		if e.roundLimit(id, *transactions) {
-			return result
-		}
-		e.log.Info("quoter cancel", "mode", e.cfg.Mode, "order", orderText(o))
-		if e.cfg.Mode == "live" {
-			*transactions++
-			if err := e.chain.Cancel(ctx, o); err != nil {
-				e.record(e.state(id), err, now)
-				result = errors.Join(result, failed(reason(err)))
-			}
-		}
-	}
-	return result
+	orders = slices.DeleteFunc(slices.Clone(orders), func(o Order) bool { return o.Market != id })
+	return e.withdrawUnsafe(ctx, state, orders, now, transactions)
 }
 
 // Stop ignores selection, staleness and cooldown. A successful live shutdown
@@ -492,6 +552,8 @@ func (e *Engine) Stop(ctx context.Context) (StopResult, error) {
 	if result.OrdersLeft == 0 {
 		for i := range e.health.Markets {
 			e.health.Markets[i].Orders = []RestingOrder{}
+			e.health.Markets[i].BestBid = ""
+			e.health.Markets[i].BestAsk = ""
 		}
 	}
 	e.mu.Unlock()

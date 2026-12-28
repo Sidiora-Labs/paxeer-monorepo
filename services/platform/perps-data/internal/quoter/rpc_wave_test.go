@@ -30,6 +30,7 @@ type readWaveCall struct {
 
 type readWaveNode struct {
 	t                         *testing.T
+	blockTime                 time.Time
 	mu                        sync.Mutex
 	account                   common.Address
 	ids                       []*big.Int
@@ -42,6 +43,7 @@ type readWaveNode struct {
 	started                   chan string
 	alter                     func(*abi.Method, []any) []any
 	fail                      string
+	failReason                string
 	capacity                  int
 	busyRemaining             int
 	busyMethod                string
@@ -51,7 +53,7 @@ type readWaveNode struct {
 
 func newReadWaveRPC(t *testing.T, bounds ...int) (*RPC, *readWaveNode) {
 	t.Helper()
-	node := &readWaveNode{t: t, ids: []*big.Int{}, orders: map[string]orderTuple{}, position: new(big.Int), capacity: 4, started: make(chan string, 1024)}
+	node := &readWaveNode{t: t, blockTime: time.Now(), ids: []*big.Int{}, orders: map[string]orderTuple{}, position: new(big.Int), capacity: 4, started: make(chan string, 1024)}
 	server := httptest.NewServer(http.HandlerFunc(node.serveHTTP))
 	t.Cleanup(server.Close)
 	key, err := crypto.GenerateKey()
@@ -108,7 +110,7 @@ func (n *readWaveNode) serveHTTP(w http.ResponseWriter, request *http.Request) {
 	case "eth_getTransactionCount":
 		reply("0x7")
 	case "eth_getBlockByNumber":
-		reply(&types.Header{Number: big.NewInt(12), Difficulty: new(big.Int), GasLimit: 30_000_000, Time: 1_700_000_010, Extra: []byte{}})
+		reply(&types.Header{Number: big.NewInt(12), Difficulty: new(big.Int), GasLimit: 30_000_000, Time: uint64(n.blockTime.Unix()), Extra: []byte{}})
 	case "eth_call":
 		var message struct {
 			From  common.Address `json:"from"`
@@ -152,6 +154,10 @@ func (n *readWaveNode) serveHTTP(w http.ResponseWriter, request *http.Request) {
 		n.calls = append(n.calls, readWaveCall{method.RawName, block, args, message.From, message.To})
 		gate, fail := n.gate, n.fail == method.RawName
 		errorText := n.errorText
+		failReason := n.failReason
+		if failReason == "" {
+			failReason = "PerpsPaused"
+		}
 		busy := n.active > n.capacity
 		if n.busyRemaining != 0 && (n.busyMethod == "" || n.busyMethod == method.RawName) {
 			busy = true
@@ -170,6 +176,8 @@ func (n *readWaveNode) serveHTTP(w http.ResponseWriter, request *http.Request) {
 		}
 		var values []any
 		switch method.RawName {
+		case "placeOrder":
+			values = []any{big.NewInt(1)}
 		case "getUserOrderIds":
 			values = []any{n.ids}
 		case "getOrderDetails":
@@ -212,7 +220,7 @@ func (n *readWaveNode) serveHTTP(w http.ResponseWriter, request *http.Request) {
 		}
 		if fail {
 			// Return a venue refusal so the client's original reason can be checked.
-			data := venueABI.Errors["PerpsPaused"].ID.Bytes()[:4]
+			data := venueABI.Errors[failReason].ID.Bytes()[:4]
 			_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": call.ID, "error": map[string]any{"code": -32000, "message": "execution reverted", "data": hexutil.Encode(data)}})
 			return
 		}
@@ -556,4 +564,62 @@ func TestReadWaveIndependentClientsShareNodeCapacity(t *testing.T) {
 	defer n.mu.Unlock()
 	require.Equal(t, 4, n.maximum)
 	require.Len(t, n.calls, 18)
+}
+
+func TestIndexRPCPriceAndBlock(t *testing.T) {
+	r, n := newReadWaveRPC(t)
+	now := time.Now().UTC()
+	n.blockTime = now.Add(-11 * time.Second)
+	n.alter = func(method *abi.Method, values []any) []any {
+		if method.RawName == "getMarkPriceDetails" {
+			values[0] = usd(t, "49049")
+			values[1] = usd(t, "47748")
+		}
+		if method.RawName == "getPrice" {
+			p := values[0].(priceTuple)
+			p.TimestampMs = uint64(now.UnixMilli())
+			values[0] = p
+		}
+		return values
+	}
+	snap, err := r.Snapshot(context.Background(), 0)
+	require.NoError(t, err)
+	require.Equal(t, usd(t, "47748"), snap.Price.Index)
+	require.Equal(t, usd(t, "49049"), snap.Price.Mark)
+	require.Equal(t, n.blockTime.Unix(), snap.Price.BlockTime.Unix())
+	require.False(t, fresh(snap, now, 10*time.Second))
+	_, swept, err := r.Sweep(context.Background(), []uint64{0})
+	require.NoError(t, err)
+	require.Equal(t, snap.Price, swept[0].Price)
+}
+
+func TestIndexRPCStrictCrossing(t *testing.T) {
+	r, n := newReadWaveRPC(t)
+	snap, err := r.Snapshot(context.Background(), 0)
+	require.NoError(t, err)
+	e, _ := newReplay(t, 1)
+	e.chain = r
+	for _, o := range Ladder(snap.Market, snap.Price.Index, e.cfg, 1)[:2] {
+		n.mu.Lock()
+		n.fail = "placeOrder"
+		n.failReason = postOnlyWouldCrossReason
+		n.mu.Unlock()
+		require.True(t, e.betterMaker(context.Background(), snap, o))
+		n.mu.Lock()
+		call := n.calls[len(n.calls)-1]
+		probe := abi.ConvertType(call.args[0], new(orderParams)).(*orderParams)
+		require.Equal(t, "0xc", call.block)
+		require.Equal(t, uint8(3), probe.TimeInForce)
+		want := new(big.Int).Add(o.Price, snap.Market.Tick)
+		if o.Buy {
+			want.Sub(o.Price, snap.Market.Tick)
+		}
+		require.Equal(t, want, probe.LimitPrice)
+		n.failReason = "PerpsPaused"
+		n.mu.Unlock()
+		require.False(t, e.betterMaker(context.Background(), snap, o))
+		o.Take = true
+		require.Zero(t, params(o).TimeInForce)
+		require.Equal(t, o.Price, params(o).LimitPrice)
+	}
 }

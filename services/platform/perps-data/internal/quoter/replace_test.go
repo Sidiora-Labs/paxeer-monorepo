@@ -120,6 +120,8 @@ func replaceEngine(t *testing.T, c *keeperChain, levels int, edit func(*config.Q
 		c.fund(t, c.account, 50_000)
 	}
 	e, _ := testEngine(t, c, func(q *config.QuoterConfig) {
+		// Continuity is expected only while the old ladder is inside the safety band.
+		q.MaxIndexGapBPS = 1000
 		q.Levels, q.LevelUSD, q.MaxPositionUSD = levels, usd(t, "1000"), usd(t, "3000")
 		q.SpreadBPS, q.StepBPS, q.RefreshBPS, q.MaxTransactionsPerRound = 25, 10, 12, 72
 		if edit != nil {
@@ -149,7 +151,7 @@ func requirePlan(t *testing.T, c Chain, plan []Order) {
 
 func TestReplacementKeepsBothSides(t *testing.T) {
 	for levels := 1; levels <= 3; levels++ {
-		for _, price := range []string{"60072", "59928", "60480", "59520", "66000", "54000"} {
+		for _, price := range []string{"60072", "59928", "60480", "59520", "66000", "55000"} {
 			t.Run(fmt.Sprintf("%d levels to %s", levels, price), func(t *testing.T) {
 				e, s := replaceEngine(t, newKeeperChain(t), levels, nil)
 				requirePlan(t, s, round(t, e, s.keeperChain)[0])

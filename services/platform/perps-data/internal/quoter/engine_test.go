@@ -130,7 +130,7 @@ func (c *keeperChain) Snapshot(ctx context.Context, id uint64) (Snapshot, error)
 		return s, err
 	}
 	s.Market = Market{ID: id, Tick: new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(18-m.PxDecimals)), nil), Lot: new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(18-m.SzDecimals)), nil), MinOrderUSD: params.MinOrderValueUsd.BigInt(), Enabled: m.Enabled}
-	s.Price = Price{Mark: state.MarkPrice.ToBig(), Time: time.UnixMilli(int64(p.TimestampMs)), Fresh: p.Fresh}
+	s.Price = Price{Index: state.IndexPrice.ToBig(), BlockTime: c.ctx.BlockTime(), Mark: state.MarkPrice.ToBig(), Time: time.UnixMilli(int64(p.TimestampMs)), Fresh: p.Fresh}
 	orders, err := c.Orders(ctx)
 	if err != nil {
 		return s, err
@@ -182,7 +182,7 @@ func (c *keeperChain) Snapshot(ctx context.Context, id uint64) (Snapshot, error)
 }
 func (c *keeperChain) Place(_ context.Context, o Order) error {
 	c.places++
-	_, err := c.k.PlaceOrder(c.ctx, c.account, perpskeeper.OrderParams{MarketID: o.Market, IsLong: o.Buy, OrderType: 0, TimeInForce: 3, SizeUsd: word(o.SizeUSD), Leverage: word(unit), LimitPrice: word(o.Price), Cloid: o.Cloid})
+	_, err := c.k.PlaceOrder(c.ctx, c.account, perpskeeper.OrderParams{MarketID: o.Market, IsLong: o.Buy, OrderType: 0, TimeInForce: params(o).TimeInForce, SizeUsd: word(o.SizeUSD), Leverage: word(unit), LimitPrice: word(o.Price), Cloid: o.Cloid})
 	if errors.Is(err, perpstypes.ErrPaused) {
 		return refused("PerpsPaused")
 	}

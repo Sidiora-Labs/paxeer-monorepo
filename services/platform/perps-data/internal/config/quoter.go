@@ -24,6 +24,7 @@ type QuoterConfig struct {
 	LevelUSD                *big.Int      `json:"levelUsd"`
 	RefreshBPS              uint64        `json:"refreshBps"`
 	InventoryOffsetBPS      uint64        `json:"inventoryOffsetBps"`
+	MaxIndexGapBPS          uint64        `json:"maxIndexGapBps"`
 	MaxQuoteAge             time.Duration `json:"maxQuoteAge"`
 	MaxPositionUSD          *big.Int      `json:"maxPositionUsd"`
 	MaxPriceAge             time.Duration `json:"maxPriceAge"`
@@ -34,6 +35,7 @@ type QuoterConfig struct {
 	MaxOpenReads            int           `json:"maxOpenReads"`
 	Mode                    string        `json:"mode"`
 	Stop                    bool          `json:"stop"`
+	FillCrossed             bool          `json:"fillCrossed"`
 	Handover                bool          `json:"handover"`
 }
 
@@ -44,7 +46,7 @@ const quoterPrefix = "PERPS_QUOTER_"
 // DefaultQuoterConfig is safe to inspect; KeyFile must be supplied at startup.
 func DefaultQuoterConfig() QuoterConfig {
 	return QuoterConfig{Levels: 2, SpreadBPS: 10, StepBPS: 10, LevelUSD: usdWhole(25),
-		RefreshBPS: 5, MaxQuoteAge: 30 * time.Second, MaxPositionUSD: usdWhole(500),
+		RefreshBPS: 5, MaxIndexGapBPS: 30, MaxQuoteAge: 30 * time.Second, MaxPositionUSD: usdWhole(500),
 		MaxPriceAge: 10 * time.Second, Interval: 2 * time.Second, RefusalLimit: 3,
 		Cooldown: 30 * time.Second, MaxTransactionsPerRound: 8, MaxOpenReads: DefaultMaxOpenReads, Mode: "dry"}
 }
@@ -107,7 +109,7 @@ func loadQuoter() (*QuoterConfig, error) {
 	for _, v := range []struct {
 		name   string
 		target *uint64
-	}{{"SPREAD_BPS", &q.SpreadBPS}, {"STEP_BPS", &q.StepBPS}, {"REFRESH_BPS", &q.RefreshBPS}, {"INVENTORY_OFFSET_BPS", &q.InventoryOffsetBPS}} {
+	}{{"SPREAD_BPS", &q.SpreadBPS}, {"STEP_BPS", &q.StepBPS}, {"REFRESH_BPS", &q.RefreshBPS}, {"MAX_INDEX_GAP_BPS", &q.MaxIndexGapBPS}, {"INVENTORY_OFFSET_BPS", &q.InventoryOffsetBPS}} {
 		if raw, set := os.LookupEnv(quoterPrefix + v.name); set {
 			n, err := strconv.ParseUint(raw, 10, 64)
 			if err != nil {
@@ -158,7 +160,7 @@ func loadQuoter() (*QuoterConfig, error) {
 	for _, v := range []struct {
 		name   string
 		target *bool
-	}{{"STOP", &q.Stop}, {"HANDOVER", &q.Handover}} {
+	}{{"STOP", &q.Stop}, {"HANDOVER", &q.Handover}, {"FILL_CROSSED", &q.FillCrossed}} {
 		if raw, set := os.LookupEnv(quoterPrefix + v.name); set {
 			if raw != "true" && raw != "false" {
 				return nil, fmt.Errorf("%s%s must be true or false", quoterPrefix, v.name)
@@ -184,6 +186,9 @@ func (q QuoterConfig) Validate() error {
 	}
 	if q.RefreshBPS < 1 || q.RefreshBPS >= 10000 {
 		return errors.New(quoterPrefix + "REFRESH_BPS must be in [1,9999]")
+	}
+	if q.MaxIndexGapBPS < 1 || q.MaxIndexGapBPS > 1000 {
+		return errors.New(quoterPrefix + "MAX_INDEX_GAP_BPS must be in [1,1000]")
 	}
 	if q.InventoryOffsetBPS > 0 {
 		if q.RefreshBPS >= q.SpreadBPS || q.InventoryOffsetBPS >= q.SpreadBPS-q.RefreshBPS {

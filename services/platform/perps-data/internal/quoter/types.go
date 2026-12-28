@@ -1,4 +1,4 @@
-// Package quoter reconciles bounded post-only limits for a dedicated account.
+// Package quoter reconciles bounded limit orders for a dedicated account.
 package quoter
 
 import (
@@ -22,9 +22,10 @@ type Market struct {
 	Enabled                bool
 }
 type Price struct {
-	Mark  *big.Int
-	Time  time.Time
-	Fresh bool
+	Index, Mark *big.Int
+	BlockTime   time.Time
+	Time        time.Time
+	Fresh       bool
 }
 
 // Order contains the original notional and the remaining base size of an order.
@@ -32,6 +33,7 @@ type Order struct {
 	ID                   *big.Int
 	Market               uint64
 	Buy                  bool
+	Take                 bool // Ordinary limit when a strictly better maker price is confirmed.
 	Level                int
 	Round                uint64
 	Cloid                [16]byte
@@ -39,6 +41,7 @@ type Order struct {
 }
 
 type Snapshot struct {
+	Block        *big.Int // Height shared by the account reads and any crossing check.
 	Market       Market
 	Price        Price
 	Orders       []Order

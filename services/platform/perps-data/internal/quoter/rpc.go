@@ -428,7 +428,7 @@ func (r *RPC) Snapshot(ctx context.Context, id uint64) (Snapshot, error) {
 	if err := readWave(ctx, r.openReadLimit(), reads); err != nil {
 		return Snapshot{}, err
 	}
-	s, dependent, err := r.marketSnapshot(at, id, &market)
+	s, dependent, err := r.marketSnapshot(at, header.Time, id, &market)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -469,7 +469,7 @@ func (r *RPC) Sweep(ctx context.Context, ids []uint64) ([]Order, map[uint64]Snap
 	var positions []func(context.Context) error
 	snaps := make(map[uint64]*Snapshot, len(ids))
 	for i, id := range ids {
-		snap, dependent, err := r.marketSnapshot(at, id, &markets[i])
+		snap, dependent, err := r.marketSnapshot(at, header.Time, id, &markets[i])
 		if err != nil {
 			continue
 		}
@@ -537,8 +537,8 @@ func summaryMethod() string {
 
 // marketSnapshot returns the market's part of a snapshot and the read of its
 // position, which writes into it.
-func (r *RPC) marketSnapshot(at *big.Int, id uint64, values *marketReads) (*Snapshot, []func(context.Context) error, error) {
-	s := &Snapshot{PositionBase: new(big.Int), Orders: []Order{}}
+func (r *RPC) marketSnapshot(at *big.Int, blockTime, id uint64, values *marketReads) (*Snapshot, []func(context.Context) error, error) {
+	s := &Snapshot{Block: at, PositionBase: new(big.Int), Orders: []Order{}}
 	m := tuple[marketTuple](values.config)
 	s.Market = Market{ID: id, Tick: m.TickSize, Lot: m.LotSize, MinOrderUSD: clone(minimumOrderUSD), Enabled: m.Enabled}
 	quote := tuple[quoteTuple](values.quote)
@@ -547,7 +547,7 @@ func (r *RPC) marketSnapshot(at *big.Int, id uint64, values *marketReads) (*Snap
 		return nil, nil, failed("invalid chain response")
 	}
 	venueFresh := values.mark[3].(bool)
-	s.Price = Price{Mark: values.mark[0].(*big.Int), Time: time.UnixMilli(int64(price.TimestampMs)).UTC(), Fresh: venueFresh && price.Fresh && !quote.PriceStale && quote.Enabled}
+	s.Price = Price{Index: values.mark[1].(*big.Int), BlockTime: time.Unix(int64(blockTime), 0).UTC(), Mark: values.mark[0].(*big.Int), Time: time.UnixMilli(int64(price.TimestampMs)).UTC(), Fresh: venueFresh && price.Fresh && !quote.PriceStale && quote.Enabled}
 	positionID := values.position[0].(*big.Int)
 	if positionID.Sign() == 0 {
 		return s, nil, nil
@@ -600,8 +600,27 @@ type orderParams struct {
 	Cloid                                                                          [16]byte
 }
 
+// The venue has no top-of-book view. A read-only post-only simulation one
+// tick better than our limit crosses exactly when a strictly better maker
+// exists. Only the typed refusal proves that, never a generic RPC failure.
+func (r *RPC) WouldCross(ctx context.Context, block *big.Int, probe Order) bool {
+	if block == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	_, err := r.venue(ctx, block, "placeOrder", params(probe))
+	return err != nil && reason(err) == postOnlyWouldCrossReason
+}
+
 func params(o Order) orderParams {
-	return orderParams{MarketId: new(big.Int).SetUint64(o.Market), IsLong: o.Buy, OrderType: 0, TimeInForce: 3, SizeUsd: o.SizeUSD, Leverage: clone(unit), LimitPrice: o.Price, TriggerPrice: new(big.Int), AcceptablePrice: new(big.Int), CollateralAmount: new(big.Int), TakeProfitPrice: new(big.Int), StopLossPrice: new(big.Int), Cloid: o.Cloid}
+	tif := uint8(3)
+	if o.Take {
+		tif = 0
+	}
+	return orderParams{MarketId: new(big.Int).SetUint64(o.Market), IsLong: o.Buy, OrderType: 0, TimeInForce: tif, SizeUsd: o.SizeUSD, Leverage: clone(unit), LimitPrice: o.Price, TriggerPrice: new(big.Int), AcceptablePrice: new(big.Int), CollateralAmount: new(big.Int), TakeProfitPrice: new(big.Int), StopLossPrice: new(big.Int), Cloid: o.Cloid}
 }
 func (r *RPC) Place(ctx context.Context, o Order) error {
 	data, err := venueABI.Pack("placeOrder", params(o))

@@ -251,6 +251,9 @@
         "PERPS_QUOTER_REFRESH_BPS": {
           "source": "input"
         },
+        "PERPS_QUOTER_MAX_INDEX_GAP_BPS": {
+          "source": "input"
+        },
         "PERPS_QUOTER_INVENTORY_OFFSET_BPS": {
           "source": "input"
         },
@@ -282,6 +285,9 @@
           "source": "input"
         },
         "PERPS_QUOTER_STOP": {
+          "source": "input"
+        },
+        "PERPS_QUOTER_FILL_CROSSED": {
           "source": "input"
         },
         "PERPS_QUOTER_HANDOVER": {
