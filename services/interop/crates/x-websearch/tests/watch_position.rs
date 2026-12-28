@@ -72,17 +72,27 @@ fn write_answer(stream: &mut TcpStream, request: &Value, head: u64, answer: Logs
     let method = request["method"].as_str().unwrap_or_default();
     let result = match method {
         "eth_blockNumber" => Some(json!(format!("0x{head:x}"))),
-        "eth_getBlockByNumber" => Some(json!({"number": match request["params"][0].as_str() {
-            Some("earliest") => match answer {
-                LogsAnswer::Pruned { earliest } => format!("0x{earliest:x}"),
-                _ => "0x0".to_owned(),
-            },
-            _ => "0x0".to_owned(),
-        }})),
+        "eth_getBlockByNumber" => {
+            let tag = request["params"][0].as_str().unwrap_or_default();
+            let height = u64::from_str_radix(tag.trim_start_matches("0x"), 16).unwrap_or(1);
+            Some(json!({"number":format!("0x{height:x}")}))
+        }
         "eth_getLogs" => None,
         _ => Some(Value::Null),
     };
-    let body = if method == "eth_getLogs" {
+    let body = if method == "eth_getBlockByNumber" {
+        let tag = request["params"][0].as_str().unwrap_or_default();
+        let height = u64::from_str_radix(tag.trim_start_matches("0x"), 16).unwrap_or(1);
+        match answer {
+            LogsAnswer::Pruned { earliest } if height < earliest => json!({
+                "jsonrpc": "2.0", "id": request["id"],
+                "error": {"code": -32000, "message": format!(
+                    "requested height {height} has been pruned; earliest available is {earliest}"
+                )},
+            }),
+            _ => json!({"jsonrpc":"2.0", "id":request["id"], "result":result}),
+        }
+    } else if method == "eth_getLogs" {
         match answer {
             LogsAnswer::Empty => json!({
                 "jsonrpc": "2.0",
@@ -93,7 +103,7 @@ fn write_answer(stream: &mut TcpStream, request: &Value, head: u64, answer: Logs
                 json!({
                     "jsonrpc": "2.0",
                     "id": request["id"],
-                    "error": {"code": -32000, "message": "historical range unavailable"},
+                    "error": {"code": -32000, "message": "requested fromBlock 40 is before earliest available block 100"},
                 })
             }
             LogsAnswer::Pruned { .. } => json!({
@@ -249,7 +259,13 @@ fn watch_position_other_endpoint_error_leaves_position_unchanged() -> Checked {
     write_cursor(&state, 40)?;
     let endpoint = Endpoint::start(100, LogsAnswer::Error { code: -32603 })?;
     let mut watcher = RequestWatcher::open(endpoint.rpc()?, 0, &state, None)?;
-    assert_eq!(watcher.poll(), Err(EvmError::Rejected { code: -32603 }));
+    assert_eq!(
+        watcher.poll(),
+        Err(EvmError::Rejected {
+            code: -32603,
+            message: "endpoint failure".to_owned(),
+        })
+    );
     assert_eq!(watcher.next_block(), Some(40));
     assert_eq!(std::fs::read_to_string(state.join("cursor"))?, "40");
     Ok(())

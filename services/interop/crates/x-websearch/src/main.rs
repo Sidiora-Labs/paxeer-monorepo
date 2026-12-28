@@ -46,11 +46,47 @@ struct RoleReadiness {
     first_use_deadline_unix_ms: u64,
 }
 
+#[derive(Default)]
+struct WatchLag {
+    head: u64,
+    next_block: Option<u64>,
+    blocks_behind: Option<u64>,
+    blocks_skipped: u64,
+    last_good_poll: Option<Instant>,
+    last_answer: Option<(u64, u64)>,
+}
+
+impl WatchLag {
+    fn snapshot(&self) -> serde_json::Value {
+        serde_json::json!({
+            "role": "evm_attestor",
+            "head": self.head,
+            "next_block": self.next_block,
+            "blocks_behind": self.blocks_behind,
+            "blocks_skipped": self.blocks_skipped,
+            "seconds_since_last_good_poll": self.last_good_poll.map(|time| time.elapsed().as_secs()),
+            "last_answered_request_id": self.last_answer.map(|(id, _)| id),
+            "last_answered_at_unix_ms": self.last_answer.map(|(_, time)| time),
+        })
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct PeerCheck {
+    // Configuration order, starting at one. Never expose an endpoint or response.
+    peer: usize,
+    result: &'static str,
+}
+
 struct Readiness {
+    peers: Mutex<Vec<PeerCheck>>,
     roles: Mutex<BTreeMap<&'static str, RoleReadiness>>,
     payment: Mutex<PaymentResolution>,
     network_id: u32,
     relay_lag: Mutex<Option<serde_json::Value>>,
+    watch_lag: Option<Mutex<WatchLag>>,
+    submitter: Option<[u8; 20]>,
+    balance_wei: Mutex<Option<u128>>,
 }
 
 impl Readiness {
@@ -112,6 +148,7 @@ impl Readiness {
         }
         Self {
             roles: Mutex::new(roles),
+            peers: Mutex::default(),
             payment: Mutex::new(PaymentResolution {
                 state: "unresolved",
                 reason: Some("receiver identity has not been resolved".to_owned()),
@@ -120,6 +157,9 @@ impl Readiness {
             }),
             network_id,
             relay_lag: Mutex::new(None),
+            watch_lag: evm.then(Mutex::default),
+            submitter: None,
+            balance_wei: Mutex::new(None),
         }
     }
 
@@ -203,6 +243,20 @@ impl Readiness {
         if let Some(lag) = self.relay_lag.lock().ok().and_then(|lag| lag.clone()) {
             answer["relay_lag"] = lag;
         }
+        if let Some(lag) = self.watch_lag.as_ref().and_then(|lag| lag.lock().ok()) {
+            answer["watch_lag"] = lag.snapshot();
+        }
+        if let Ok(peers) = self.peers.lock() {
+            answer["peer_checks"] = serde_json::json!(&*peers);
+        }
+        answer["source_revision"] = serde_json::json!(option_env!("PAXEER_X_SOURCE_REVISION"));
+        if let Some(address) = self.submitter {
+            let balance = self.balance_wei.lock().ok().and_then(|value| *value);
+            answer["submitter"] = serde_json::json!({
+                "address": x_websearch::watch::hex0x(&address),
+                "balance_wei": balance.map(|value| value.to_string()),
+            });
+        }
         (ready, answer)
     }
 }
@@ -226,28 +280,78 @@ fn directory_usable(path: &std::path::Path) -> bool {
             .is_ok()
 }
 
+fn verify_peer(
+    value: &serde_json::Value,
+    network_id: u32,
+    set: &attest::AttestorSet,
+    nonce: [u8; 32],
+    now: u64,
+) -> Result<[u8; 20], &'static str> {
+    if value["peer_exchange_usable"].as_bool() != Some(true) {
+        return Err("not_usable");
+    }
+    let signer = value["attestor_signer"]
+        .as_str()
+        .and_then(x_websearch::payment::unhex)
+        .and_then(|bytes| <[u8; 20]>::try_from(bytes).ok())
+        .ok_or("malformed_signer")?;
+    if !set.contains(&signer) {
+        return Err("not_in_set");
+    }
+    let proof = &value["peer_readiness"];
+    if proof["nonce"] != x_websearch::payment::hex(&nonce) {
+        return Err("nonce");
+    }
+    if proof["network_id"].as_u64() != Some(u64::from(network_id)) {
+        return Err("network");
+    }
+    let checked = proof["checked_at_unix_ms"].as_u64().ok_or("stamp")?;
+    // Allow small clock skew while keeping the existing age limit.
+    if checked.saturating_sub(now) > 5_000 || now.saturating_sub(checked) > 60_000 {
+        return Err("stamp");
+    }
+    let signature = proof["signature"]
+        .as_str()
+        .and_then(x_websearch::payment::unhex)
+        .and_then(|bytes| <[u8; 65]>::try_from(bytes).ok())
+        .ok_or("signature")?;
+    let digest = peer_readiness_digest(network_id, signer, nonce, true, checked);
+    if attest::recover_signer(&digest, &signature).ok() != Some(signer) {
+        return Err("signature");
+    }
+    Ok(signer)
+}
+
 fn peer_quorum_usable(
     config: &Config,
     network_id: u32,
-    set: &attest::AttestorSet,
+    set: Option<&attest::AttestorSet>,
     signer: [u8; 20],
-) -> bool {
+) -> (bool, Vec<PeerCheck>) {
     use x_websearch::fetch::{HttpClient, Url};
-    if set.threshold == 0 || !set.contains(&signer) || set.threshold as usize > set.signers.len() {
-        return false;
+    let blocked = |result: &'static str| {
+        let checks = (1..=config.peers.len()).map(|peer| PeerCheck { peer, result }).collect();
+        (false, checks)
+    };
+    let Some(set) = set else {
+        return blocked("set_unavailable");
+    };
+    if set.threshold == 0 || set.threshold as usize > set.signers.len() {
+        return blocked("invalid_threshold");
+    }
+    if !set.contains(&signer) {
+        return blocked("local_not_in_set");
     }
     let Ok(client) = HttpClient::new(Duration::from_secs(2)) else {
-        return false;
+        return blocked("unreachable");
     };
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut reachable = std::collections::BTreeSet::from([signer]);
-    for peer in &config.peers {
+    let probe = |peer: &str| {
         if Instant::now() >= deadline {
-            break;
+            return Err("deadline");
         }
-        let Ok(mut url) = Url::parse(peer) else {
-            continue;
-        };
+        let mut url = Url::parse(peer).map_err(|_| "unreachable")?;
         let nonce = x_websearch::watch::keccak(
             &[
                 b"LayerX/xweb/readiness-nonce/v1\0".as_slice(),
@@ -261,57 +365,29 @@ fn peer_quorum_usable(
             url.target.trim_end_matches('/'),
             x_websearch::payment::hex(&nonce)
         );
-        let Ok(mut addresses) = (url.bare_host(), url.port).to_socket_addrs() else {
-            continue;
-        };
-        let Some(address) = addresses.next() else {
-            continue;
-        };
-        let Ok(response) = client.get(&url, address, deadline, 65_536, &[]) else {
-            continue;
-        };
-        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&response.body) else {
-            continue;
-        };
-        if response.status != 200
-            || value
-                .get("peer_exchange_usable")
-                .and_then(serde_json::Value::as_bool)
-                != Some(true)
-        {
-            continue;
+        let address = (url.bare_host(), url.port)
+            .to_socket_addrs()
+            .map_err(|_| "unreachable")?
+            .next()
+            .ok_or("unreachable")?;
+        let response = client.get(&url, address, deadline, 65_536, &[])
+            .map_err(|_| "unreachable")?;
+        if response.status != 200 {
+            return Err("not_usable");
         }
-        let Some(peer_signer) = value
-            .get("attestor_signer")
-            .and_then(serde_json::Value::as_str)
-            .and_then(x_websearch::payment::unhex)
-            .and_then(|bytes| <[u8; 20]>::try_from(bytes).ok())
-        else {
-            continue;
+        let value = serde_json::from_slice(&response.body).map_err(|_| "malformed")?;
+        verify_peer(&value, network_id, set, nonce, now_ms())
+    };
+    let mut checks = Vec::with_capacity(config.peers.len());
+    for (index, peer) in config.peers.iter().enumerate() {
+        let result = match probe(peer) {
+            Ok(address) if reachable.insert(address) => "counted",
+            Ok(_) => "duplicate",
+            Err(reason) => reason,
         };
-        let checked = value["peer_readiness"]["checked_at_unix_ms"].as_u64();
-        let signature = value["peer_readiness"]["signature"]
-            .as_str()
-            .and_then(x_websearch::payment::unhex)
-            .and_then(|bytes| <[u8; 65]>::try_from(bytes).ok());
-        if let (Some(checked), Some(signature)) = (checked, signature) {
-            if set.contains(&peer_signer)
-                && value["peer_readiness"]["nonce"] == x_websearch::payment::hex(&nonce)
-                && value["peer_readiness"]["network_id"].as_u64() == Some(u64::from(network_id))
-                && now_ms() >= checked
-                && now_ms().saturating_sub(checked) <= 60_000
-                && attest::recover_signer(
-                    &peer_readiness_digest(network_id, peer_signer, nonce, true, checked),
-                    &signature,
-                )
-                .ok()
-                    == Some(peer_signer)
-            {
-                reachable.insert(peer_signer);
-            }
-        }
+        checks.push(PeerCheck { peer: index + 1, result });
     }
-    reachable.len() >= set.threshold as usize
+    (reachable.len() >= set.threshold as usize, checks)
 }
 
 fn peer_readiness_digest(
@@ -386,13 +462,25 @@ impl ReadinessProbe {
                     == Some(u128::from(self.config.evm.chain_id))
                     && rpc.block_number().is_ok()
             });
-            let quorum = rpc
-                .as_ref()
-                .ok()
-                .and_then(|rpc| submit::attestor_set(rpc).ok())
-                .is_some_and(|set| {
-                    peer_quorum_usable(&self.config, self.readiness.network_id, &set, signer)
+            if let Some(address) = self.readiness.submitter {
+                let balance = rpc.as_ref().ok().filter(|_| chain).and_then(|rpc| {
+                    rpc.quantity(
+                        "eth_getBalance",
+                        &serde_json::json!([x_websearch::watch::hex0x(&address), "latest"]),
+                    )
+                    .ok()
                 });
+                if let Ok(mut value) = self.readiness.balance_wei.lock() {
+                    *value = balance;
+                }
+            }
+            let set = rpc.as_ref().ok().and_then(|rpc| submit::attestor_set(rpc).ok());
+            let (quorum, checks) = peer_quorum_usable(
+                &self.config, self.readiness.network_id, set.as_ref(), signer,
+            );
+            if let Ok(mut peers) = self.readiness.peers.lock() {
+                *peers = checks;
+            }
             for role in ["evm_attestor", "program_relay"] {
                 self.readiness.update(role, "evm_chain", chain);
                 self.readiness
@@ -434,6 +522,7 @@ struct Pipeline {
     attestor: Attestor,
     exchange: Arc<SignatureExchange>,
     submitter: Option<Submitter>,
+    last_answer: Option<(u64, u64)>,
 }
 
 fn config_path(arguments: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
@@ -615,11 +704,12 @@ fn assemble(config: &Config, keys: &Keys) -> Result<Assembled, String> {
         &index,
         &store,
     )?;
-    let readiness = Arc::new(Readiness::new(
-        network_id,
-        pipeline.is_some(),
-        relay.is_some(),
-    ));
+    let mut readiness = Readiness::new(network_id, pipeline.is_some(), relay.is_some());
+    readiness.submitter = pipeline
+        .as_ref()
+        .and_then(|pipeline| pipeline.submitter.as_ref())
+        .map(Submitter::address);
+    let readiness = Arc::new(readiness);
     readiness.set_payment(gate.payment_resolution(initial_payment_reason.clone()));
     register_status_routes(
         &mut routes,
@@ -775,6 +865,7 @@ fn pipeline(
         .transpose()
         .map_err(|error| format!("data_dir: {error}"))?;
     Ok(Some(Pipeline {
+        last_answer: None,
         rpc,
         watcher,
         attestor,
@@ -948,17 +1039,24 @@ fn settle_pending_request(
             request_id,
             pipeline.watcher.confirmations(),
         )
-        .map(|status| status != submit::STATUS_PENDING)
+        .map(|status| match status {
+            submit::STATUS_PENDING => None,
+            submit::STATUS_FULFILLED => Some(Outcome::AlreadyFulfilled),
+            _ => Some(Outcome::Refunded),
+        })
         .map_err(|error| error.to_string()),
     };
     match settled {
-        Ok(true) => {
+        Ok(Some(outcome)) => {
+            if matches!(outcome, Outcome::Fulfilled | Outcome::AlreadyFulfilled) {
+                pipeline.last_answer = Some((request_id, now_ms()));
+            }
             pipeline.exchange.forget(request_id);
             if let Err(error) = pipeline.watcher.retire(request_id) {
                 eprintln!("x-websearch request {request_id}: {error}");
             }
         }
-        Ok(false) => {
+        Ok(None) => {
             let signed = pipeline.submitter.as_ref().is_some_and(|submitter| {
                 submitter
                     .journal()
@@ -996,7 +1094,7 @@ fn settle_pending_request(
 
 /// One attestation round: answer the newly confirmed requests, drop the
 /// timed-out ones, exchange signatures and submit or settle each request.
-fn attest_round(pipeline: &mut Pipeline) -> bool {
+fn attest_round(pipeline: &mut Pipeline, readiness: &Readiness) -> bool {
     let watched = match pipeline.watcher.poll() {
         Ok(_) => true,
         Err(error) => {
@@ -1005,6 +1103,19 @@ fn attest_round(pipeline: &mut Pipeline) -> bool {
         }
     };
     let head = pipeline.watcher.last_head();
+    if let Some(mut lag) = readiness.watch_lag.as_ref().and_then(|lag| lag.lock().ok()) {
+        lag.head = head;
+        lag.next_block = pipeline.watcher.next_block();
+        lag.blocks_behind = lag.next_block.map(|next| {
+            head.saturating_sub(pipeline.watcher.confirmations())
+                .saturating_add(1)
+                .saturating_sub(next)
+        });
+        lag.blocks_skipped = pipeline.watcher.skipped_blocks();
+        if watched {
+            lag.last_good_poll = Some(Instant::now());
+        }
+    }
     for request in pipeline.watcher.work() {
         attest_new_request(pipeline, &request, head);
     }
@@ -1096,6 +1207,9 @@ fn retire_closed(pipeline: &mut Pipeline, request_id: u64) {
         pipeline.watcher.confirmations(),
     ) {
         Ok(status) if status != submit::STATUS_PENDING => {
+            if status == submit::STATUS_FULFILLED {
+                pipeline.last_answer = Some((request_id, now_ms()));
+            }
             if let Some(submitter) = &pipeline.submitter {
                 match submitter.acknowledge_closed(request_id) {
                     Ok(true) => {}
@@ -1117,27 +1231,27 @@ fn retire_closed(pipeline: &mut Pipeline, request_id: u64) {
 }
 
 /// Confirms a journalled fulfil, or submits one once the threshold is
-/// reached. `true` means the request needs nothing more.
+/// reached. Only completed outcomes retire the request.
 fn settle(
     submitter: &Submitter,
     exchange: &SignatureExchange,
     request_id: u64,
     set: &attest::AttestorSet,
-) -> Result<bool, String> {
+) -> Result<Option<Outcome>, String> {
     if let Some(outcome) = submitter
         .confirm(request_id)
         .map_err(|error| error.to_string())?
     {
         if outcome.completed() {
-            return Ok(true);
+            return Ok(Some(outcome));
         }
     }
     let Some(ready) = exchange.ready(request_id, set) else {
-        return Ok(false);
+        return Ok(None);
     };
     submitter
         .submit(&ready)
-        .map(Outcome::completed)
+        .map(|outcome| outcome.completed().then_some(outcome))
         .map_err(|error| error.to_string())
 }
 
@@ -1153,7 +1267,10 @@ fn start_attestor(
         .spawn(move || {
             while !stop.is_raised() {
                 let started = Instant::now();
-                let usable = attest_round(&mut pipeline);
+                let usable = attest_round(&mut pipeline, &readiness);
+                if let Some(mut lag) = readiness.watch_lag.as_ref().and_then(|lag| lag.lock().ok()) {
+                    lag.last_answer = pipeline.last_answer;
+                }
                 readiness.update("evm_attestor", "attestor_progress", usable);
                 if stop.wait_timeout(ATTEST_INTERVAL.saturating_sub(started.elapsed())) {
                     break;
@@ -1509,6 +1626,83 @@ mod tests {
     use super::*;
 
     #[test]
+    fn peer_readiness_checks_signed_time_and_nonce() -> Result<(), Box<dyn std::error::Error>> {
+        use k256::elliptic_curve::rand_core::OsRng;
+        use x_websearch::payment::hex;
+
+        let key = k256::ecdsa::SigningKey::random(&mut OsRng);
+        let signer = attest::signer_address(&key);
+        let set = attest::AttestorSet { signers: vec![signer], threshold: 1 };
+        let nonce = [9; 32];
+        let now = 100_000_u64;
+        let signed = |checked| -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+            let digest = peer_readiness_digest(125, signer, nonce, true, checked);
+            let signature = attest::sign_digest(&key, &digest)?;
+            Ok(serde_json::json!({
+                "peer_exchange_usable": true,
+                "attestor_signer": hex(&signer),
+                "peer_readiness": {
+                    "network_id": 125, "nonce": hex(&nonce),
+                    "checked_at_unix_ms": checked, "signature": hex(&signature),
+                },
+            }))
+        };
+        let verify = |value: &serde_json::Value| verify_peer(value, 125, &set, nonce, now);
+        for time in [now + 25, now + 5_000, now, now - 60_000] {
+            assert_eq!(verify(&signed(time)?), Ok(signer));
+        }
+        for time in [now + 5_001, now + 6_000, now - 60_001, now - 61_000, u64::MAX] {
+            assert_eq!(verify(&signed(time)?), Err("stamp"));
+        }
+        let mut value = signed(now)?;
+        assert_eq!(verify_peer(&value, 125, &set, [8; 32], now), Err("nonce"));
+        assert_eq!(verify_peer(&value, 1, &set, nonce, now), Err("network"));
+        assert_eq!(verify_peer(&value, 125, &Default::default(), nonce, now), Err("not_in_set"));
+        value["peer_readiness"]["checked_at_unix_ms"] = serde_json::json!(now + 25);
+        assert_eq!(verify(&value), Err("signature"));
+        value["peer_exchange_usable"] = serde_json::json!(false);
+        assert_eq!(verify(&value), Err("not_usable"));
+        Ok(())
+    }
+
+    #[test]
+    fn peer_readiness_reports_only_position_and_result() {
+        let mut readiness = Readiness::new(125, true, false);
+        readiness.peers = Mutex::new(vec![
+            PeerCheck { peer: 1, result: "unreachable" },
+            PeerCheck { peer: 2, result: "stamp" },
+        ]);
+        assert_eq!(readiness.snapshot().1["peer_checks"], serde_json::json!([
+            {"peer": 1, "result": "unreachable"},
+            {"peer": 2, "result": "stamp"},
+        ]));
+    }
+
+    #[test]
+    fn ordinary_watch_age_advances_between_polls() -> Result<(), Box<dyn std::error::Error>> {
+        let mut readiness = Readiness::new(1, true, false);
+        readiness.submitter = Some([0x42; 20]);
+        assert!(readiness.snapshot().1["submitter"]["balance_wei"].is_null());
+        readiness.balance_wei = Mutex::new(Some(9_000_000_000_000_000_001));
+        let lag = readiness.watch_lag.as_ref().ok_or("ordinary watcher")?;
+        {
+            let mut watch = lag.lock().map_err(|_| "watch lock")?;
+            watch.last_good_poll = Instant::now().checked_sub(Duration::from_secs(9));
+            watch.last_answer = Some((17, 123_456));
+        }
+        let (_, snapshot) = readiness.snapshot();
+        let watch = &snapshot["watch_lag"];
+        assert_eq!(snapshot["submitter"]["address"], format!("0x{}", "42".repeat(20)));
+        assert_eq!(snapshot["submitter"]["balance_wei"], "9000000000000000001");
+        assert_eq!(snapshot["source_revision"], serde_json::json!(option_env!("PAXEER_X_SOURCE_REVISION")));
+        assert!(watch["seconds_since_last_good_poll"].as_u64().ok_or("age")? >= 9);
+        assert_eq!(watch["last_answered_request_id"], 17);
+        assert_eq!(watch["last_answered_at_unix_ms"], 123_456);
+        assert!(snapshot.get("relay_lag").is_none());
+        Ok(())
+    }
+
+    #[test]
     fn exact_config_arguments_required() {
         assert_eq!(
             config_path(["--config".into(), "x-websearch.json".into()]),
@@ -1544,8 +1738,8 @@ mod tests {
         })?;
         let exchange = SignatureExchange::open(&scratch.join("attest"), &[])?;
         let set = attest::AttestorSet::default();
-        assert_eq!(settle(&submitter, &exchange, 7, &set), Ok(true));
-        assert_eq!(settle(&submitter, &exchange, 8, &set), Ok(false));
+        assert_eq!(settle(&submitter, &exchange, 7, &set), Ok(Some(Outcome::AlreadyFulfilled)));
+        assert_eq!(settle(&submitter, &exchange, 8, &set), Ok(None));
         std::fs::remove_dir_all(&scratch)?;
         Ok(())
     }

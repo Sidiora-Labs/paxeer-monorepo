@@ -86,14 +86,14 @@ pub fn parse_quantity(text: &str) -> Option<u128> {
     u128::from_str_radix(digits, 16).ok()
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum EvmError {
     /// The endpoint is not an http or https URL with a host.
     Endpoint,
     /// No well-formed answer arrived.
     Unavailable,
     /// The node answered with a JSON-RPC error.
-    Rejected { code: i64 },
+    Rejected { code: i64, message: String },
     /// The answer does not have the shape the method defines.
     Malformed,
     /// A log is not an `XWebRequested` log of the precompile.
@@ -109,7 +109,9 @@ impl std::fmt::Display for EvmError {
         match self {
             Self::Endpoint => f.write_str("evm endpoint refused"),
             Self::Unavailable => f.write_str("evm endpoint unavailable"),
-            Self::Rejected { code } => write!(f, "evm endpoint rejected the call with {code}"),
+            Self::Rejected { code, message } => {
+                write!(f, "evm endpoint rejected the call with {code}: {message}")
+            }
             Self::Malformed => f.write_str("evm answer malformed"),
             Self::ForeignLog => f.write_str("log is not an xweb request"),
             Self::Cursor => f.write_str("watch cursor unreadable or unwritable"),
@@ -119,6 +121,46 @@ impl std::fmt::Display for EvmError {
 }
 
 impl std::error::Error for EvmError {}
+
+// -32000 also covers range limits and unrelated execution errors. Only a
+// pruning diagnostic authorizes skipping blocks. Some nodes omit the height.
+enum Pruning {
+    Height(u64),
+    Unknown,
+}
+
+fn pruning(error: &EvmError, probe: Option<u64>) -> Option<Pruning> {
+    let EvmError::Rejected {
+        code: -32_000,
+        message,
+    } = error
+    else {
+        return None;
+    };
+    if let Some(block) = message.strip_prefix("requested height ") {
+        let (requested, suffix) = block.split_once(" has been pruned")?;
+        let requested = requested.parse::<u64>().ok()?;
+        if probe.is_some_and(|height| height != requested) {
+            return None;
+        }
+        if suffix.is_empty() {
+            return Some(Pruning::Unknown);
+        }
+        let height = suffix.strip_prefix("; earliest available is ")?;
+        return Some(height.parse().map_or(Pruning::Unknown, Pruning::Height));
+    }
+    // Range errors can trigger discovery but cannot prove a specific block is gone.
+    if probe.is_some() {
+        return None;
+    }
+    if message == "historical range unavailable" {
+        return Some(Pruning::Unknown);
+    }
+    let (_, height) = message
+        .split_once(" is before earliest available block ")
+        .or_else(|| message.split_once(" includes pruned blocks, earliest available block is "))?;
+    Some(height.parse().map_or(Pruning::Unknown, Pruning::Height))
+}
 
 /// A JSON-RPC client for the configured EVM endpoint, over the same
 /// std-library transport the gateway client uses.
@@ -143,7 +185,9 @@ impl EvmRpc {
     pub fn call(&self, method: &str, params: &Value) -> Result<Value, EvmError> {
         match self.rpc.call(method, params) {
             Some(RpcAnswer::Result(value)) => Ok(value),
-            Some(RpcAnswer::Error { code, .. }) => Err(EvmError::Rejected { code }),
+            Some(RpcAnswer::Error { code, message, .. }) => {
+                Err(EvmError::Rejected { code, message })
+            }
             None => Err(EvmError::Unavailable),
         }
     }
@@ -939,17 +983,77 @@ impl RequestWatcher {
             .map_err(|_| EvmError::Cursor)
     }
 
-    fn earliest_served_block(&self) -> Result<u64, EvmError> {
-        let block = self
-            .rpc
-            .call("eth_getBlockByNumber", &json!(["earliest", false]))?;
-        let number = block
+    fn block_at(&self, tag: &str) -> Result<u64, EvmError> {
+        let block = self.rpc.call("eth_getBlockByNumber", &json!([tag, false]))?;
+        block
             .as_str()
             .or_else(|| block.get("number").and_then(Value::as_str))
             .and_then(parse_quantity)
             .and_then(|number| u64::try_from(number).ok())
-            .ok_or(EvmError::Malformed)?;
-        Ok(number)
+            .ok_or(EvmError::Malformed)
+    }
+
+    // Only a positive pruning response can move the lower bound. A null
+    // block, a different height or a transport failure proves nothing.
+    fn served(&self, height: u64) -> Result<bool, EvmError> {
+        match self.block_at(&quantity(u128::from(height))) {
+            Ok(actual) if actual == height => Ok(true),
+            Ok(_) => Err(EvmError::Malformed),
+            Err(error) if pruning(&error, Some(height)).is_some() => Ok(false),
+            Err(error) => {
+                eprintln!("x-websearch pruning recovery stuck at block {height}, cursor held: {error}");
+                Err(error)
+            }
+        }
+    }
+
+    // Hints only select probes. Prove adjacent pruned/served heights before
+    // skipping anything, even when the node's earliest tag is itself pruned.
+    fn first_served(&self, start: u64, safe: u64, reason: Pruning) -> Result<u64, EvmError> {
+        const LOOKBACK: u64 = 4_096; // longer than the 3,600-block request timeout
+        const MARGIN: u64 = 64; // about 12 seconds at five blocks per second
+        let hint = match reason {
+            Pruning::Height(n) => n,
+            Pruning::Unknown => match self.block_at("earliest") {
+                Ok(n) => n,
+                Err(error) => {
+                    eprintln!("x-websearch earliest block: {error}");
+                    match pruning(&error, None) {
+                        Some(Pruning::Height(n)) => n,
+                        Some(Pruning::Unknown) => safe.saturating_sub(LOOKBACK),
+                        None => return Err(error),
+                    }
+                }
+            },
+        };
+        if start >= safe || self.served(start)? {
+            return Err(EvmError::Unavailable);
+        }
+        let mut low = start;
+        let mut high = safe;
+        // A moving floor can overtake the hint. The margin is a probe,
+        // never a cursor offset that could discard still available logs.
+        for probe in [hint.saturating_sub(1), hint, hint.saturating_add(MARGIN)] {
+            if low < probe && probe < high {
+                if self.served(probe)? {
+                    high = probe;
+                } else {
+                    low = probe;
+                }
+            }
+        }
+        if high == safe && !self.served(safe)? {
+            return Err(EvmError::Unavailable);
+        }
+        while high - low > 1 {
+            let mid = low + (high - low) / 2;
+            if self.served(mid)? {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        Ok(high)
     }
 
     fn logs(&self, from: u64, to: u64) -> Result<Value, EvmError> {
@@ -962,6 +1066,25 @@ impl RequestWatcher {
                 "topics": [[hex0x(&requested_topic()), hex0x(&program_requested_topic())]],
             }]),
         )
+    }
+
+    fn confirmed_logs(&self, start: u64, safe: u64) -> Result<(u64, u64, Value), EvmError> {
+        let mut from = start;
+        // Allow one more search if pruning races the first retry.
+        for _ in 0..2 {
+            let to = safe.min(from.saturating_add(MAX_BLOCK_RANGE - 1));
+            let error = match self.logs(from, to) {
+                Ok(logs) => return Ok((from, to, logs)),
+                Err(error) => error,
+            };
+            let Some(reason) = pruning(&error, None) else {
+                return Err(error);
+            };
+            eprintln!("x-websearch pruned logs at {from}: {error}");
+            from = self.first_served(from, safe, reason)?;
+        }
+        let to = safe.min(from.saturating_add(MAX_BLOCK_RANGE - 1));
+        Ok((from, to, self.logs(from, to)?))
     }
 
     /// Reads the confirmed blocks after the cursor, at most
@@ -983,34 +1106,11 @@ impl RequestWatcher {
         let Some(safe) = head.checked_sub(self.confirmations) else {
             return Ok(Vec::new());
         };
-        let mut from = *self.next_block.get_or_insert(safe);
-        if from > safe {
+        let start = *self.next_block.get_or_insert(safe);
+        if start > safe {
             return Ok(Vec::new());
         }
-        let (to, logs) = loop {
-            let to = safe.min(from.saturating_add(MAX_BLOCK_RANGE - 1));
-            match self.logs(from, to) {
-                Ok(logs) => break (to, logs),
-                Err(EvmError::Rejected { code: -32_000 }) => {
-                    let earliest = self.earliest_served_block()?;
-                    if earliest <= from {
-                        return Err(EvmError::Rejected { code: -32_000 });
-                    }
-                    let skipped = earliest - from;
-                    self.skipped_blocks = self.skipped_blocks.saturating_add(skipped);
-                    eprintln!(
-                        "x-websearch request watch skipped {skipped} unavailable blocks; continuing at {earliest}"
-                    );
-                    from = earliest;
-                    self.next_block = Some(from);
-                    if from > safe {
-                        self.store_cursor(from)?;
-                        return Ok(Vec::new());
-                    }
-                }
-                Err(error) => return Err(error),
-            }
-        };
+        let (from, to, logs) = self.confirmed_logs(start, safe)?;
         let mut requests = Vec::new();
         let mut pending = self.pending.clone();
         let mut program_pending = self.program_pending.clone();
@@ -1084,6 +1184,14 @@ impl RequestWatcher {
         self.program_pending = program_pending;
         self.chain_id = program_chain_id;
         self.next_block = Some(next);
+        let skipped = from - start;
+        if skipped > 0 {
+            self.skipped_blocks = self.skipped_blocks.saturating_add(skipped);
+            eprintln!(
+                "x-websearch {:?} watch skipped {skipped} blocks [{start}, {from})",
+                self.ownership
+            );
+        }
         self.store_cursor(next)?;
         Ok(requests)
     }

@@ -314,7 +314,7 @@ impl Transaction {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SubmitError {
     /// The EVM endpoint failed or answered out of shape.
     Evm(EvmError),
@@ -988,11 +988,11 @@ impl Submitter {
             return Ok(outcome);
         }
         match self.broadcast_signed(signed) {
-            Err(SubmitError::Evm(EvmError::Rejected { code })) => {
+            Err(error @ SubmitError::Evm(EvmError::Rejected { .. })) => {
                 let status = request_status(&self.rpc, request_id)?;
                 match self.closed(request_id, status)? {
                     Some(outcome) => Ok(outcome),
-                    None => Err(SubmitError::Evm(EvmError::Rejected { code })),
+                    None => Err(error),
                 }
             }
             outcome => outcome,

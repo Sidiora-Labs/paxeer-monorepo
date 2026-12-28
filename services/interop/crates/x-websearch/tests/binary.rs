@@ -531,8 +531,18 @@ fn the_binary_runs_the_evm_program_relay_without_a_kernel_section() -> TestResul
     loop {
         let (_, _, body) = sidecar.get("/readyz", "")?;
         let readiness: Value = serde_json::from_slice(&body)?;
-        if readiness["relay_lag"]["role"] == "program_relay" && readiness["relay_lag"]["head"] == 32
+        if readiness["relay_lag"]["role"] == "program_relay"
+            && readiness["relay_lag"]["head"] == 32
+            && readiness["watch_lag"]["head"] == 32
         {
+            let lag = &readiness["watch_lag"];
+            assert_eq!(lag["role"], "evm_attestor");
+            assert_eq!(lag["next_block"], 32 - config["evm"]["confirmations"].as_u64().ok_or("depth")?);
+            assert_eq!(lag["blocks_behind"], 1);
+            // This fixture refuses getLogs. A head read alone is not a good poll.
+            for field in ["seconds_since_last_good_poll", "last_answered_request_id", "last_answered_at_unix_ms"] {
+                assert_eq!(lag.get(field), Some(&Value::Null));
+            }
             break;
         }
         assert!(Instant::now() < deadline, "{readiness}");

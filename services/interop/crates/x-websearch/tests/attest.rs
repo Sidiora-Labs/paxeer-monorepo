@@ -38,6 +38,9 @@ use x_websearch::{Limits, RouteTable, RunningServer, Server};
 type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 type Signatures = BTreeMap<[u8; 20], [u8; 65]>;
 
+#[path = "support/pruned.rs"]
+mod pruned;
+
 const CHAIN_ID: u64 = 713_714;
 const RECEIVER_SECRET: &str = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
 
@@ -1901,13 +1904,19 @@ fn program_network_refuses_noncanonical_words_and_preserves_rpc_errors() -> Outc
         .ok_or_else(|| fail("rejected call admitted"))?;
     assert_eq!(
         error,
-        ProgramAttestError::Network(EvmError::Rejected { code: -32000 })
+        ProgramAttestError::Network(EvmError::Rejected {
+            code: -32000,
+            message: "call refused".to_owned(),
+        })
     );
     assert_eq!(
         error
             .source()
             .and_then(|source| source.downcast_ref::<EvmError>()),
-        Some(&EvmError::Rejected { code: -32000 })
+        Some(&EvmError::Rejected {
+            code: -32000,
+            message: "call refused".to_owned(),
+        })
     );
     let node = Node::with_rules(Vec::new())?;
     assert_eq!(

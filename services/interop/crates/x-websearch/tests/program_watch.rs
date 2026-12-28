@@ -11,7 +11,7 @@ use x_websearch::program::ProgramRequest;
 use x_websearch::watch::{
     decode_program_requested, decode_requested, hex0x, program_requested_topic, requested_topic,
     unhex0x, Canonical, EvmError, EvmRpc, RequestWatcher, MAX_PAYLOAD_BYTES,
-    PROGRAM_REQUESTED_EVENT, XWEB_PRECOMPILE,
+    WatchOwnership, PROGRAM_REQUESTED_EVENT, XWEB_PRECOMPILE,
 };
 
 type Checked<T = ()> = Result<T, Box<dyn Error>>;
@@ -167,8 +167,12 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Checked<Self> {
-        let path =
-            std::env::temp_dir().join(format!("x-websearch-program-watch-{}", std::process::id()));
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "x-websearch-program-watch-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         std::fs::create_dir(&path)?;
         Ok(Self(path))
     }
@@ -217,10 +221,19 @@ type CheckedThread = Result<(), String>;
 
 impl Replay {
     fn start(logs: Vec<Value>) -> Checked<Self> {
+        let recorded = recording()?;
+        Self::serve(move |request| match request["method"].as_str() {
+            Some("eth_blockNumber") => Ok(recorded["endpoints"]["evm"]["*"][0]["result"].clone()),
+            Some("eth_chainId") => Ok(json!("0xae3f2")),
+            Some("eth_getLogs") => Ok(json!(logs)),
+            _ => panic!("unexpected RPC: {request}"),
+        })
+    }
+
+    fn serve(mut answer: impl FnMut(&Value) -> Result<Value, Value> + Send + 'static) -> Checked<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let address = listener.local_addr()?;
         let calls = Arc::new(Mutex::new(Vec::new()));
-        let recorded = recording()?;
         let served = Arc::clone(&calls);
         let handle = thread::spawn(move || -> CheckedThread {
             for incoming in listener.incoming() {
@@ -233,16 +246,12 @@ impl Replay {
                     .lock()
                     .map_err(|error| error.to_string())?
                     .push(request.clone());
-                let result = match request["method"].as_str() {
-                    Some("eth_blockNumber") => {
-                        recorded["endpoints"]["evm"]["*"][0]["result"].clone()
-                    }
-                    Some("eth_chainId") => json!("0xae3f2"),
-                    Some("eth_getLogs") => json!(logs),
-                    _ => return Err(format!("unexpected RPC: {request}")),
-                };
-                let body =
-                    json!({"jsonrpc": "2.0", "id": request["id"], "result": result}).to_string();
+                let mut body = json!({"jsonrpc": "2.0", "id": request["id"]});
+                match answer(&request) {
+                    Ok(result) => body["result"] = result,
+                    Err(error) => body["error"] = error,
+                }
+                let body = body.to_string();
                 write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).map_err(|error| error.to_string())?;
             }
             Ok(())
@@ -273,6 +282,257 @@ impl Drop for Replay {
             assert!(matches!(handle.join(), Ok(Ok(()))), "RPC replay failed");
         }
     }
+}
+
+const FLOOR: u64 = 57_824_271;
+const SAFE: u64 = FLOOR + 10_000;
+
+fn rejected(message: &str) -> Value {
+    json!({"code": -32000, "message": message})
+}
+
+fn pruned_node(log_error: &'static str, earliest: &'static str, resume: u64) -> Checked<Replay> {
+    Replay::serve(move |call| match call["method"].as_str() {
+        Some("eth_blockNumber") => Ok(json!(format!("0x{:x}", SAFE + 2))),
+        Some("eth_chainId") => Ok(json!("0xae3f2")),
+        Some("eth_getBlockByNumber") => {
+            let tag = call["params"][0].as_str().ok_or_else(|| rejected("tag"))?;
+            if tag == "earliest" {
+                return Err(rejected(earliest));
+            }
+            let height = u64::from_str_radix(tag.trim_start_matches("0x"), 16)
+                .map_err(|_| rejected("quantity"))?;
+            if height < resume && earliest == SHORT_BLOCK {
+                return Err(rejected(&format!("requested height {height} has been pruned")));
+            }
+            if height < resume {
+                return Err(rejected(&format!(
+                    "requested height {height} has been pruned; earliest available is {resume}"
+                )));
+            }
+            Ok(json!({"number":tag}))
+        }
+        Some("eth_getLogs") if call["params"][0]["fromBlock"] == format!("0x{resume:x}") => {
+            Ok(json!([]))
+        }
+        Some("eth_getLogs") => Err(rejected(log_error)),
+        _ => Err(rejected("unexpected method")),
+    })
+}
+
+const OLD_LOGS: &str = "requested fromBlock 31 is before earliest available block 57824271";
+const OLD_BLOCK: &str = "requested height 1 has been pruned; earliest available is 57824271";
+const SHORT_BLOCK: &str = "requested height 1 has been pruned";
+const NO_FLOOR: &str = "historical range unavailable";
+
+fn check_jump(log_error: &'static str, earliest: &'static str, resume: u64, tag_read: bool) -> Checked {
+    let scratch = Scratch::new()?;
+    let original = Replay::start(vec![web_log()?, program_log()?])?;
+    for owner in [WatchOwnership::Ordinary, WatchOwnership::Program] {
+        let state = scratch.0.join(format!("{owner:?}"));
+        let open = |node: &Replay| -> Checked<RequestWatcher> {
+            Ok(RequestWatcher::open(node.rpc()?, 2, &state, Some(25))?
+                .with_chain_id(CHAIN_ID)?
+                .with_ownership(owner)?)
+        };
+        let mut watcher = open(&original)?;
+        watcher.poll()?;
+        assert_eq!(watcher.next_block(), Some(31));
+        let pending = watcher.journal();
+        let programs = watcher.program_work();
+        assert_eq!(pending.len() + programs.len(), 1);
+        drop(watcher);
+
+        let node = pruned_node(log_error, earliest, resume)?;
+        let mut watcher = open(&node)?;
+        assert!(watcher.poll()?.is_empty());
+        assert_eq!(watcher.skipped_blocks(), resume - 31);
+        assert_eq!(watcher.next_block(), Some(resume + 1_000));
+        let calls = node.calls.lock().map_err(|_| "RPC history")?.clone();
+        let probes: Vec<_> = calls.iter()
+            .filter(|call| call["method"] == "eth_getBlockByNumber")
+            .map(|call| call["params"][0].clone())
+            .collect();
+        assert_eq!(probes.contains(&json!("earliest")), tag_read);
+        for height in [resume - 1, resume] {
+            assert!(probes.contains(&json!(format!("0x{height:x}"))));
+        }
+        assert!(probes.len() < 40);
+        assert_eq!(calls[2]["params"][0]["fromBlock"], "0x1f");
+        drop(watcher);
+        let reopened = open(&node)?;
+        assert_eq!(reopened.next_block(), Some(resume + 1_000));
+        assert_eq!(reopened.journal(), pending);
+        assert_eq!(reopened.program_work(), programs);
+    }
+    Ok(())
+}
+
+#[test]
+fn pruning_log_height_avoids_earliest() -> Checked {
+    check_jump(OLD_LOGS, OLD_BLOCK, FLOOR, false)
+}
+
+#[test]
+fn pruning_earliest_error_supplies_height() -> Checked {
+    check_jump(NO_FLOOR, OLD_BLOCK, FLOOR, true)
+}
+
+#[test]
+fn pruning_no_height_uses_lookback() -> Checked {
+    check_jump(NO_FLOOR, NO_FLOOR, FLOOR, true)
+}
+
+#[test]
+fn pruning_numbered_probes_without_floor() -> Checked {
+    check_jump(NO_FLOOR, SHORT_BLOCK, FLOOR, true)
+}
+
+fn racing_node() -> Checked<Replay> {
+    let mut floor = FLOOR;
+    Replay::serve(move |call| {
+        let number = |tag: &Value| {
+            let hex = tag.as_str().and_then(|s| s.strip_prefix("0x")).ok_or_else(|| rejected("tag"))?;
+            u64::from_str_radix(hex, 16).map_err(|_| rejected("quantity"))
+        };
+        match call["method"].as_str() {
+            Some("eth_blockNumber") => Ok(json!(format!("0x{:x}", SAFE + 2))),
+            Some("eth_chainId") => Ok(json!("0xae3f2")),
+            Some("eth_getBlockByNumber") => {
+                let tag = &call["params"][0];
+                let height = number(tag)?;
+                if height < floor {
+                    return Err(rejected(&format!(
+                        "requested height {height} has been pruned; earliest available is {floor}"
+                    )));
+                }
+                Ok(json!({"number": tag}))
+            }
+            Some("eth_getLogs") => {
+                let from = number(&call["params"][0]["fromBlock"])?;
+                // Twice, prune five more blocks after the successful probe.
+                if from == floor && floor < FLOOR + 10 {
+                    floor += 5;
+                }
+                if from < floor {
+                    return Err(rejected(&format!(
+                        "requested fromBlock {from} is before earliest available block {floor}"
+                    )));
+                }
+                Ok(json!([]))
+            }
+            _ => Err(rejected("unexpected method")),
+        }
+    })
+}
+
+#[test]
+fn pruning_overtakes_both_retries_then_recovers_once() -> Checked {
+    let original = Replay::start(vec![web_log()?, program_log()?])?;
+    for owner in [WatchOwnership::Ordinary, WatchOwnership::Program] {
+        let scratch = Scratch::new()?;
+        let open = |node: &Replay| -> Checked<RequestWatcher> {
+            Ok(RequestWatcher::open(node.rpc()?, 2, &scratch.0, Some(25))?
+                .with_chain_id(CHAIN_ID)?
+                .with_ownership(owner)?)
+        };
+        let mut initial = open(&original)?;
+        initial.poll()?;
+        let pending = initial.journal();
+        let programs = initial.program_work();
+        assert_eq!(pending.len() + programs.len(), 1);
+        drop(initial);
+
+        let node = racing_node()?;
+        let mut watcher = open(&node)?;
+        let journal = scratch.0.join("pending.json");
+        let cursor = scratch.0.join("cursor");
+        let before = (std::fs::read(&journal)?, std::fs::read(&cursor)?);
+        assert!(watcher.poll().is_err());
+        assert_eq!(watcher.next_block(), Some(31));
+        assert_eq!(watcher.skipped_blocks(), 0);
+        assert_eq!((std::fs::read(&journal)?, std::fs::read(&cursor)?), before);
+        assert_eq!(watcher.journal(), pending);
+        assert_eq!(watcher.program_work(), programs);
+
+        let resume = FLOOR + 10;
+        for offset in [1_000, 2_000] {
+            assert!(watcher.poll()?.is_empty());
+            assert_eq!(watcher.next_block(), Some(resume + offset));
+            assert_eq!(watcher.skipped_blocks(), resume - 31);
+        }
+        let starts: Vec<_> = node.calls.lock().map_err(|_| "RPC history")?.iter()
+            .filter(|call| call["method"] == "eth_getLogs")
+            .map(|call| call["params"][0]["fromBlock"].clone())
+            .collect();
+        assert_eq!(starts, [31, FLOOR, FLOOR + 5, 31, resume, resume + 1_000]
+            .map(|n| json!(format!("0x{n:x}"))));
+        drop(watcher);
+        let reopened = open(&node)?;
+        assert_eq!(reopened.next_block(), Some(resume + 2_000));
+        assert_eq!(reopened.journal(), pending);
+        assert_eq!(reopened.program_work(), programs);
+    }
+    Ok(())
+}
+
+#[test]
+fn pruning_moving_floor_is_bisected() -> Checked {
+    check_jump(OLD_LOGS, OLD_BLOCK, FLOOR + 11, false)
+}
+
+#[test]
+fn pruning_overstated_floor_does_not_skip_served_blocks() -> Checked {
+    check_jump(OLD_LOGS, OLD_BLOCK, FLOOR - 23, false)
+}
+
+#[test]
+fn unavailable_or_malformed_probe_preserves_position() -> Checked {
+    for response in [
+        Ok(Value::Null),
+        Ok(json!({"number":"0x2"})),
+        Err(rejected("node unavailable")),
+        Err(rejected(NO_FLOOR)),
+        Err(rejected(SHORT_BLOCK)),
+        Err(rejected(OLD_BLOCK)),
+    ] {
+        let scratch = Scratch::new()?;
+        let node = Replay::serve(move |call| match call["method"].as_str() {
+            Some("eth_blockNumber") => Ok(json!(format!("0x{SAFE:x}"))),
+            Some("eth_getLogs") => Err(rejected(OLD_LOGS)),
+            Some("eth_getBlockByNumber") => response.clone(),
+            _ => Err(rejected("unexpected method")),
+        })?;
+        let mut watcher = RequestWatcher::open(node.rpc()?, 0, &scratch.0, Some(31))?;
+        assert!(watcher.poll().is_err());
+        assert_eq!(watcher.next_block(), Some(31));
+        assert_eq!(watcher.skipped_blocks(), 0);
+        assert!(!scratch.0.join("cursor").exists());
+        assert!(!scratch.0.join("pending.json").exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn range_limit_or_served_cursor_never_moves() -> Checked {
+    for (error, calls) in [("block range too large (1000), maximum allowed is 500 blocks", 3),
+                           (OLD_LOGS, 4)] {
+        let scratch = Scratch::new()?;
+        let node = pruned_node(error, OLD_BLOCK, 0)?;
+        let open = || -> Checked<RequestWatcher> {
+            Ok(RequestWatcher::open(node.rpc()?, 2, &scratch.0, Some(31))?
+                .with_chain_id(CHAIN_ID)?
+                .with_ownership(WatchOwnership::Ordinary)?)
+        };
+        let mut watcher = open()?;
+        assert!(watcher.poll().is_err());
+        assert_eq!(node.calls.lock().map_err(|_| "RPC history")?.len(), calls);
+        assert_eq!(watcher.skipped_blocks(), 0);
+        assert_eq!(watcher.next_block(), Some(31));
+        drop(watcher);
+        assert_eq!(open()?.next_block(), Some(31));
+    }
+    Ok(())
 }
 
 #[test]

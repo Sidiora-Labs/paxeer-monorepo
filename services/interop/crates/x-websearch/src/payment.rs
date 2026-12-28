@@ -509,7 +509,11 @@ pub fn draw_calldata(
 #[derive(Clone, Debug, PartialEq)]
 pub enum RpcAnswer {
     Result(Value),
-    Error { code: i64, data: Value },
+    Error {
+        code: i64,
+        message: String,
+        data: Value,
+    },
 }
 
 /// A JSON-RPC client for the configured gateway endpoint: TLS for https and
@@ -595,7 +599,7 @@ impl GatewayRpc {
             let mut stream = stream;
             exchange(&mut stream, request.as_bytes())?
         };
-        decode_answer(&decode_http(&raw)?)
+        decode_answer(&decode_http(&raw)?, &self.host)
     }
 }
 
@@ -673,7 +677,37 @@ fn dechunk(mut body: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-fn decode_answer(value: &Value) -> Option<RpcAnswer> {
+// RPC diagnostics can be echoed into logs and the retry journal. Strip
+// endpoint-like tokens before truncation so a partial URL cannot escape.
+fn diagnostic(message: &str, host: &str) -> String {
+    let mut text = String::new();
+    let mut remaining = 200;
+    for word in message.split_whitespace() {
+        let word = if word.contains(['/', '@', '?', '=', '\\'])
+            || word.contains("::")
+            || word.matches(':').count() > 1
+            || word.trim_end_matches('.').contains('.')
+            || word.to_ascii_lowercase().contains(&host.to_ascii_lowercase())
+        {
+            "[redacted]"
+        } else {
+            word
+        };
+        if !text.is_empty() {
+            text.push(' ');
+            remaining -= 1;
+        }
+        let start = text.len();
+        text.extend(word.chars().filter(|c| !c.is_control()).take(remaining));
+        remaining -= text[start..].chars().count();
+        if remaining == 0 {
+            break;
+        }
+    }
+    text
+}
+
+fn decode_answer(value: &Value, host: &str) -> Option<RpcAnswer> {
     if value.get("jsonrpc") != Some(&json!("2.0"))
         || value.get("id") != Some(&json!(1))
         || value.get("result").is_some() == value.get("error").is_some()
@@ -683,6 +717,7 @@ fn decode_answer(value: &Value) -> Option<RpcAnswer> {
     if let Some(error) = value.get("error") {
         return Some(RpcAnswer::Error {
             code: error.get("code")?.as_i64()?,
+            message: diagnostic(error.get("message").and_then(Value::as_str).unwrap_or(""), host),
             data: error.get("data").cloned().unwrap_or(Value::Null),
         });
     }
@@ -2975,6 +3010,15 @@ mod chunked_tests {
     use serde_json::json;
 
     use super::{decode_http, GatewayRpc, RpcAnswer};
+
+    #[test]
+    fn node_message_is_one_bounded_line_without_endpoints() {
+        let message = format!("refused\nhttps://example.invalid/private\tEXAMPLE {}","\u{00e9}".repeat(201));
+        let safe = super::diagnostic(&message, "example");
+        assert_eq!(safe.chars().count(), 200);
+        assert!(safe.starts_with("refused [redacted] [redacted] "));
+        assert!(!safe.contains("private"));
+    }
 
     const HEAD: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n";
 
