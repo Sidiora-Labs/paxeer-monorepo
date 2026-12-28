@@ -181,15 +181,18 @@ type Candidate struct {
 	LogIndex             uint32           `json:"logIndex"`
 }
 type InputSnapshot struct {
-	OpenFillPools        int         `json:"-"`
-	RunID                string      `json:"runId"`
-	AlgorithmVersion     string      `json:"algorithmVersion"`
-	FeatureSchemaVersion string      `json:"featureSchemaVersion"`
-	CutoffHeight         uint64      `json:"cutoffHeight"`
-	CutoffTimeUTC        int64       `json:"cutoffTimeUTC"`
-	Complete             bool        `json:"complete"`
-	Candidates           []Candidate `json:"candidates"`
-	Provenance           *Provenance `json:"provenance,omitempty"`
+	// Freeze the rule with its inputs. Older artifacts omit both new fields
+	// and replay with the original ungated score and unchanged input digest.
+	TrendingMinHourWallets int         `json:"trendingMinHourWallets,omitempty"`
+	OpenFillPools          int         `json:"-"`
+	RunID                  string      `json:"runId"`
+	AlgorithmVersion       string      `json:"algorithmVersion"`
+	FeatureSchemaVersion   string      `json:"featureSchemaVersion"`
+	CutoffHeight           uint64      `json:"cutoffHeight"`
+	CutoffTimeUTC          int64       `json:"cutoffTimeUTC"`
+	Complete               bool        `json:"complete"`
+	Candidates             []Candidate `json:"candidates"`
+	Provenance             *Provenance `json:"provenance,omitempty"`
 }
 type Exclusion struct {
 	Address string `json:"address"`
@@ -243,6 +246,9 @@ func BuildSnapshot(in InputSnapshot, category string, trending *Snapshot) (Snaps
 	_, e := Policy(category)
 	if e != nil {
 		return Snapshot{}, e
+	}
+	if in.TrendingMinHourWallets < 0 || in.TrendingMinHourWallets > 50 {
+		return Snapshot{}, fmt.Errorf("input-invalid: trending-min-hour-wallets")
 	}
 	if !in.Complete || in.RunID == "" || len(in.RunID) > 64 || in.CutoffTimeUTC <= 0 || in.CutoffHeight == 0 || in.AlgorithmVersion != AlgorithmVersion || in.FeatureSchemaVersion != FeatureSchemaVersion || len(in.Candidates) > 1000000 {
 		return Snapshot{}, fmt.Errorf("input-invalid: incomplete-or-version")
@@ -316,6 +322,17 @@ func buildFrozenSnapshot(frozen InputSnapshot, category string, trending *Snapsh
 	if category == categoryMovers {
 		if trending == nil || trending.category != categoryTrending || trending.inputDigest != s.inputDigest {
 			return Snapshot{}, fmt.Errorf("dependency-unavailable: trending")
+		}
+		// Movers has its own existing exclusion policy. Keep its top 50
+		// based on the ungated score even when displayed Trending changes.
+		if frozen.TrendingMinHourWallets > 0 && len(trending.entries) > 50 {
+			legacy := frozen
+			legacy.TrendingMinHourWallets = 0
+			baseline, err := buildFrozenSnapshot(legacy, categoryTrending, nil)
+			if err != nil {
+				return Snapshot{}, err
+			}
+			trending = &baseline
 		}
 		for i, v := range trending.entries {
 			if i == 50 {
@@ -403,7 +420,7 @@ func buildFrozenSnapshot(frozen InputSnapshot, category string, trending *Snapsh
 				reason = "supply-unverified"
 			} else {
 				var scoreErr error
-				score, scoreErr = finiteScore(category, pool)
+				score, scoreErr = finiteScore(category, pool, frozen.TrendingMinHourWallets)
 				if scoreErr != nil {
 					reason = reasonInputInvalid
 				}

@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -129,5 +130,33 @@ func TestLoadMissingRequiredBaseVar(t *testing.T) {
 
 	if _, err := config.Load(); err == nil {
 		t.Fatal("Load: expected error for missing DATABASE_URL")
+	}
+}
+
+func TestTrendingMinHourWallets(t *testing.T) {
+	const key = "RANKING_TRENDING_MIN_HOUR_WALLETS"
+	applyEnv(t, validEnv())
+	for _, tc := range []struct {
+		raw  string
+		want int
+	}{
+		{"absent", 3}, {"0", 0}, {"3", 3}, {"50", 50}, {"51", -1}, {"-1", -1}, {"text", -1}, {"", -1}, {"3.0", -1},
+	} {
+		t.Run(tc.raw, func(t *testing.T) {
+			t.Setenv(key, tc.raw)
+			if tc.raw == "absent" {
+				if err := os.Unsetenv(key); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg, err := config.Load()
+			if tc.want < 0 {
+				if err == nil || !strings.Contains(err.Error(), key) {
+					t.Fatalf("want clear rejection, got %v", err)
+				}
+			} else if err != nil || cfg.TrendingMinHourWallets != tc.want {
+				t.Fatalf("got %d, %v", cfg.TrendingMinHourWallets, err)
+			}
+		})
 	}
 }

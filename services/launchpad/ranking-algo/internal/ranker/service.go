@@ -128,7 +128,7 @@ func (s *Service) trending(ctx context.Context) error {
 		if ValidatePool(p) != nil {
 			continue
 		}
-		score, err := finiteScore(categoryTrending, p)
+		score, err := finiteScore(categoryTrending, p, 0)
 		if err == nil {
 			scored = append(scored, Scored{Address: p.PoolAddress, Score: score})
 		}
@@ -154,7 +154,7 @@ func (s *Service) Breakout(ctx context.Context) error {
 		if ValidatePool(p) != nil {
 			continue
 		}
-		if score, err := finiteScore("breakout", p); err == nil && score > 0 {
+		if score, err := finiteScore("breakout", p, 0); err == nil && score > 0 {
 			scored = append(scored, Scored{Address: p.PoolAddress, Score: score})
 		}
 	}
@@ -210,7 +210,7 @@ func (s *Service) Movers(ctx context.Context) error {
 		if _, ok := trendingSet[strings.ToLower(p.PoolAddress)]; ok {
 			continue
 		}
-		if score, err := finiteScore(categoryMovers, p); err == nil && score > 0 {
+		if score, err := finiteScore(categoryMovers, p, 0); err == nil && score > 0 {
 			scored = append(scored, Scored{Address: p.PoolAddress, Score: score})
 		}
 	}
@@ -228,7 +228,7 @@ func (s *Service) Unusual(ctx context.Context) error {
 		if ValidatePool(p) != nil {
 			continue
 		}
-		if score, err := finiteScore("unusual", p); err == nil && score > 0 {
+		if score, err := finiteScore("unusual", p, 0); err == nil && score > 0 {
 			scored = append(scored, Scored{Address: p.PoolAddress, Score: score})
 		}
 	}

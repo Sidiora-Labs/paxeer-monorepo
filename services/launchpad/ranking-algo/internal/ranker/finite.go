@@ -9,7 +9,7 @@ import (
 // finiteScore is the v2 scoring path. Complete decimals and rational ratios
 // avoid overflow before bounded float conversion; legacy exported functions
 // retain their frozen callers until the serial versioned adapter is wired.
-func finiteScore(category string, p PoolStat) (float64, error) {
+func finiteScore(category string, p PoolStat, minHourWallets int) (float64, error) {
 	if err := ValidatePool(p); err != nil {
 		return 0, err
 	}
@@ -40,6 +40,9 @@ func finiteScore(category string, p PoolStat) (float64, error) {
 	case "losers":
 		return math.Max(-signedChange, 0), nil
 	case categoryTrending:
+		if p.UniqueTraders1h < minHourWallets {
+			velocity = 0
+		}
 		return math.Min(velocity, 10)/10*.4 + math.Min(float64(p.UniqueTraders24h)/50, 1)*.25 + math.Min(price/100, 1)*.2 + math.Min(trades/240, 1)*.15, nil
 	case "breakout":
 		return price / 100 * math.Log2(1+velocity) * math.Log2(math.Max(float64(p.HolderCount), 1)), nil

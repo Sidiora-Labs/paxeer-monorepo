@@ -51,7 +51,7 @@ func TestFiniteScoreGainersAndLosersUseSignedChange(t *testing.T) {
 				{"gainers", tc.gainers},
 				{"losers", tc.losers},
 			} {
-				got, err := finiteScore(category.name, p)
+				got, err := finiteScore(category.name, p, 0)
 				if err != nil {
 					t.Fatalf("%s: %v", category.name, err)
 				}

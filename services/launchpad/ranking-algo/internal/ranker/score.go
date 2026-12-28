@@ -34,6 +34,7 @@ type PoolStat struct {
 	BuyCount24h      int
 	SellCount24h     int
 	UniqueTraders24h int
+	UniqueTraders1h  int `json:"UniqueTraders1h,omitempty"`
 	HolderCount      int
 }
 

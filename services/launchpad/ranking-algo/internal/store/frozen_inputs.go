@@ -101,6 +101,7 @@ type VisibilityReader interface {
 	ReadRankingVisibility(context.Context) (RankingVisibility, error)
 }
 type CanonicalInputReader struct {
+	TrendingMinHourWallets                                     int
 	SourceSchema, StatsSchema, SourceStream, ProjectionVersion string
 	Visibility                                                 VisibilityReader
 	Evidence                                                   *HTTPCanonicalEvidence
@@ -168,7 +169,7 @@ func (r *CanonicalInputReader) ReadRankingUniverseTx(ctx context.Context, tx pgx
 }
 
 func (r *CanonicalInputReader) ReadRankingUniverseTxDetailed(ctx context.Context, tx pgx.Tx, runID string, cutoffs ...time.Time) (ranker.InputSnapshot, error) {
-	in := ranker.InputSnapshot{RunID: runID, AlgorithmVersion: ranker.AlgorithmVersion, FeatureSchemaVersion: ranker.FeatureSchemaVersion, Candidates: []ranker.Candidate{}}
+	in := ranker.InputSnapshot{TrendingMinHourWallets: r.TrendingMinHourWallets, RunID: runID, AlgorithmVersion: ranker.AlgorithmVersion, FeatureSchemaVersion: ranker.FeatureSchemaVersion, Candidates: []ranker.Candidate{}}
 	if tx == nil || len(cutoffs) > 1 {
 		return in, ranker.NewRefreshRefusal("cutoff", "validation", ranker.ErrUnavailable)
 	}
@@ -260,7 +261,7 @@ func (r *CanonicalInputReader) ReadRankingUniverseTxDetailed(ctx context.Context
 	}
 	for rows.Next() {
 		var row universeRow
-		if err = rows.Scan(&row.pool, &row.creationHeight, &row.transactionIndex, &row.logIndex, &row.created, &row.day, &row.hour, &row.five, &row.buys, &row.sells, &row.actors, &row.roundTrip, &row.boughtTokens, &row.soldTokens, &row.reserveIn, &row.reserveOut, &row.holders, &row.lastUSDL, &row.lastToken, &row.lastDecimals, &row.referenceUSDL, &row.referenceToken, &row.referenceDecimals); err != nil {
+		if err = rows.Scan(&row.pool, &row.creationHeight, &row.transactionIndex, &row.logIndex, &row.created, &row.day, &row.hour, &row.five, &row.buys, &row.sells, &row.actors, &row.hourActors, &row.roundTrip, &row.boughtTokens, &row.soldTokens, &row.reserveIn, &row.reserveOut, &row.holders, &row.lastUSDL, &row.lastToken, &row.lastDecimals, &row.referenceUSDL, &row.referenceToken, &row.referenceDecimals); err != nil {
 			rows.Close()
 			return in, err
 		}

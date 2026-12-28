@@ -37,6 +37,7 @@ func New(pool *pgxpool.Pool) *Store {
 // Store satisfies ranker.Source.
 var _ ranker.Source = (*Store)(nil)
 
+// Only the non-production service uses stats.pool_stats, which has no hourly wallet count.
 // TrendingCandidates returns pools with recent activity, at least one unique
 // trader, and positive 24h volume (computeTrending R-1 pre-filter).
 func (s *Store) TrendingCandidates(ctx context.Context, sinceUpdatedAt int64) ([]ranker.PoolStat, error) {

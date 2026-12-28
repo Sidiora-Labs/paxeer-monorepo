@@ -190,7 +190,7 @@ func Run(parent context.Context) error {
 	}
 	logger := sharedlog.New("ranking-algo", cfg.LogLevel)
 	slog.SetDefault(logger)
-	logger.Info("starting ranking-algo service")
+	logger.Info("starting ranking-algo service", "trendingMinHourWallets", cfg.TrendingMinHourWallets)
 
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
@@ -561,6 +561,7 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 		return nil, err
 	}
 	native.reader.Evidence = evidence
+	native.reader.TrendingMinHourWallets = cfg.TrendingMinHourWallets
 	// One definition of a current source gates the write side, readiness,
 	// the gauges and the heartbeat.
 	sourceConfig, err := canonicalsource.ConfigFromEnv(os.Getenv)

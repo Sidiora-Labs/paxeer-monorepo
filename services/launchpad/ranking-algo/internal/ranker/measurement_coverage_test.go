@@ -390,23 +390,23 @@ func TestFiniteScoresBoundLargeAndIncompleteMetrics(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := base
 			tc.change(&pool)
-			if _, err := finiteScore(tc.category, pool); err == nil {
+			if _, err := finiteScore(tc.category, pool, 0); err == nil {
 				t.Fatal("incomplete finite score accepted")
 			}
 		})
 	}
 	pool := base
 	pool.PriceChange24h = "1000000000001"
-	if score, err := finiteScore("gainers", pool); err != nil || score != 1000000000000 {
+	if score, err := finiteScore("gainers", pool, 0); err != nil || score != 1000000000000 {
 		t.Fatalf("bounded gain = %v, %v", score, err)
 	}
 	pool.PriceChange24h = "-1000000000001"
-	if score, err := finiteScore("losers", pool); err != nil || score != 1000000000000 {
+	if score, err := finiteScore("losers", pool, 0); err != nil || score != 1000000000000 {
 		t.Fatalf("bounded loss = %v, %v", score, err)
 	}
 	pool = base
 	pool.MarketCap = "10000000000000"
-	if score, err := finiteScore("movers", pool); err != nil || score <= 0 {
+	if score, err := finiteScore("movers", pool, 0); err != nil || score <= 0 {
 		t.Fatalf("bounded market cap score = %v, %v", score, err)
 	}
 }

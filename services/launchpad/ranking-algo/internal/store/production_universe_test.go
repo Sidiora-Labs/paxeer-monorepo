@@ -662,3 +662,40 @@ func containsString(values []string, want string) bool {
 }
 
 func CanonicalUniverseSQL(r *CanonicalInputReader) string { return r.universeQuery() }
+
+func TestTrendingHourSenders(t *testing.T) {
+	pool, reader, cutoff := openFillsUniverse(t, []string{poolA})
+	reader.TrendingMinHourWallets = 3
+	third := "0x1000000000000000000000000000000000000003"
+	// The first sender sits exactly on the excluded boundary. A buy and
+	// sale by the second sender count once. The third only sells.
+	for i, r := range []struct {
+		wallet, side string
+		age          int64
+	}{
+		{walletOne, "buy", 3600}, {walletTwo, "buy", 3599}, {walletTwo, "sell", 1}, {third, "sell", 0},
+	} {
+		fill := openFillsTrade(poolA, int64(101+i), cutoff.Unix()-r.age)
+		fill.wallet, fill.side = r.wallet, r.side
+		fill.fee = "0"
+		insertFill(t, pool, int64(i+1), fill)
+	}
+	frozen, err := NewFrozenInputs(pool, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int, volume string) {
+		t.Helper()
+		in, err := frozen.Freeze(context.Background(), uuid.NewString(), cutoff)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := in.Candidates[0].Pool
+		if in.TrendingMinHourWallets != 3 || p.UniqueTraders24h != 3 || p.UniqueTraders1h != want || p.Volume1h != volume {
+			t.Fatalf("threshold=%d pool=%+v", in.TrendingMinHourWallets, p)
+		}
+	}
+	check(2, "3.000000")
+	insertFill(t, pool, 5, openFillsTrade(poolA, 105, cutoff.Unix()))
+	check(3, "4.000000")
+}

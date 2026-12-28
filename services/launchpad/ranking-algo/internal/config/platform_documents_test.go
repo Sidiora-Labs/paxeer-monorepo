@@ -159,7 +159,12 @@ func platformEnvironment(t *testing.T, f platformDocumentValues, composed, crede
 			if field.Anonymous {
 				clear(field.Type)
 			} else if tag := field.Tag.Get("env"); tag != "" {
-				t.Setenv(strings.Split(tag, ",")[0], "")
+				// An omitted setting can differ from an explicitly empty one.
+				key := strings.Split(tag, ",")[0]
+				t.Setenv(key, "") // restore the original environment at cleanup
+				if err := os.Unsetenv(key); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
 	}

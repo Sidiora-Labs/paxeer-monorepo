@@ -95,6 +95,15 @@ type publicationRecoveryFixture struct {
 func publicationRecoveryNewFixture(t *testing.T) *publicationRecoveryFixture {
 	t.Helper()
 	cutoff := time.Now().UTC().Truncate(time.Second)
+	db := internaltest.NewRankingRuntimeDatabase(t)
+	publicationRecoverySeed(t, db.AdminDSN, cutoff)
+	f := publicationRecoveryAt(t, db.AdminDSN, cutoff)
+	f.open(t)
+	return f
+}
+
+func publicationRecoveryAt(t *testing.T, dsn string, cutoff time.Time) *publicationRecoveryFixture {
+	t.Helper()
 	pki := newPKI(t)
 	server := pki.issue(t, rankingDNS, x509.ExtKeyUsageServerAuth)
 	client := pki.issue(t, rankingDNS, x509.ExtKeyUsageClientAuth)
@@ -147,23 +156,25 @@ func publicationRecoveryNewFixture(t *testing.T) *publicationRecoveryFixture {
 	cfg.RankingRuntimeSHA256 = writeBound(t, cfg.RankingRuntimeFile, raw)
 	roots := x509.NewCertPool()
 	roots.AddCert(pki.caCert)
-	db := internaltest.NewRankingRuntimeDatabase(t)
-	f := &publicationRecoveryFixture{cfg: cfg, dsn: db.AdminDSN, cutoff: cutoff, gateway: gateway, roots: roots, authority: authority, evidence: evidence}
-	publicationRecoverySeed(t, db.AdminDSN, cutoff)
+	f := &publicationRecoveryFixture{cfg: cfg, dsn: dsn, cutoff: cutoff, gateway: gateway, roots: roots, authority: authority, evidence: evidence}
 	t.Cleanup(f.close)
-	f.open(t)
 	return f
 }
 
 func (f *publicationRecoveryFixture) open(t *testing.T) {
 	t.Helper()
-	pool := publicationRecoveryOpenPool(t, f.dsn)
 	// Cache loss must leave durable publication readable. A closed production
 	// client exercises that existing path without requiring a Redis process.
 	cache := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
 	if err := cache.Close(); err != nil {
 		t.Fatal(err)
 	}
+	f.openWithCache(t, cache)
+}
+
+func (f *publicationRecoveryFixture) openWithCache(t *testing.T, cache *redis.Client) {
+	t.Helper()
+	pool := publicationRecoveryOpenPool(t, f.dsn)
 	a, err := newNativeApp(context.Background(), f.cfg, quietLogger(), pool, cache, sharedprocess.NewTracker(), nil, map[string]sharedhttp.Check{}, nil)
 	if err != nil {
 		pool.Close()
@@ -426,5 +437,70 @@ func TestApplicationVisibilityRequiresMutualTLSAndPinnedIdentity(t *testing.T) {
 	f.open(t)
 	if _, err := f.app.native.visibility.ReadRankingVisibility(ctx); err == nil {
 		t.Fatal("visibility accepted a mismatched server certificate pin")
+	}
+}
+
+func TestTrendingPublicationRestart(t *testing.T) {
+	dsn := internaltest.NewRankingRuntimeDatabase(t).AdminDSN
+	cacheURL := internaltest.NewRedisURL(t)
+	cutoff := time.Now().UTC().Truncate(time.Second).Add(-3 * time.Second)
+	publicationRecoverySeed(t, dsn, cutoff)
+	for i, minWallets := range []int{0, 3, 0} {
+		trendingRevision(t, dsn, cacheURL, cutoff.Add(time.Duration(i)*time.Second), int64(i+1), minWallets)
+	}
+}
+
+func trendingRevision(t *testing.T, dsn, cacheURL string, cutoff time.Time, revision int64, minWallets int) {
+	t.Helper()
+	ctx := context.Background()
+	f := publicationRecoveryAt(t, dsn, cutoff)
+	f.cfg.TrendingMinHourWallets = minWallets
+	options, err := redis.ParseURL(cacheURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.openWithCache(t, redis.NewClient(options))
+	defer f.close()
+	native := f.app.native
+	if revision > 1 {
+		if err := native.ready(ctx); err != nil {
+			t.Fatal(err)
+		}
+		for _, category := range ranker.Categories {
+			h, err := native.publication.Current(ctx, category)
+			if err != nil || h.Revision != revision-1 {
+				t.Fatalf("previous %s head: %+v %v", category, h, err)
+			}
+			page, err := native.cache.Get(ctx, h, 0, 100)
+			if err != nil || len(page.Items) == 0 {
+				t.Fatalf("previous %s cache: %v", category, err)
+			}
+			worked, err := native.publication.CommitStreamOnce(ctx, native.stream, 10)
+			if !worked || err != nil {
+				t.Fatalf("recover stream: %v", err)
+			}
+		}
+	}
+	for _, newOnly := range []bool{false, true} {
+		snapshots, err := native.coordinator.Refresh(ctx, uuid.NewString(), cutoff, newOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, snap := range snapshots {
+			if err := native.cache.Rebuild(ctx, native.publication.SnapshotStore, snap.Category()); err != nil {
+				t.Fatal(err)
+			}
+			if snap.Category() == "trending" {
+				entries := snap.Entries()
+				// Every visible fixture pool has two senders and a 25% price change.
+				if len(entries) != 60 || (entries[0].Score > .4) != (minWallets == 0) {
+					t.Fatalf("revision %d: unexpected trending entries: %v", revision, entries)
+				}
+				t.Logf("revision %d threshold %d first score %g", revision, minWallets, entries[0].Score)
+			}
+		}
+	}
+	if err := native.ready(ctx); err != nil {
+		t.Fatal(err)
 	}
 }

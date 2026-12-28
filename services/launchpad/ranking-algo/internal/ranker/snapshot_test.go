@@ -159,7 +159,7 @@ func TestCategoryExclusionsAndFormulaComponents(t *testing.T) {
 	p.UniqueTraders24h = 25
 	p.BuyCount24h = 120
 	p.SellCount24h = 120
-	score, err := finiteScore("trending", p)
+	score, err := finiteScore("trending", p, 0)
 	if err != nil || score < 0.414999999 || score > 0.415000001 {
 		t.Fatalf("formula components %v %v", score, err)
 	}

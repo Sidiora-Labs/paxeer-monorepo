@@ -64,12 +64,23 @@ type Config struct {
 	// Parity default 200.
 	RankingMaxEntries int `env:"RANKING_MAX_ENTRIES" envDefault:"200"`
 
+	// Zero restores the original Trending volume term.
+	TrendingMinHourWallets int `env:"RANKING_TRENDING_MIN_HOUR_WALLETS" envDefault:"3"`
+
 	// CORSAllowedOrigins is the comma-separated CORS allowlist for the HTTP API.
 	CORSAllowedOrigins string `env:"CORS_ALLOWED_ORIGINS"`
 }
 
 // Load parses the process environment into a validated Config.
 func Load() (Config, error) {
+	// envDefault also applies to an explicitly empty value. Only absence
+	// should select the default for this rollback switch.
+	if raw, ok := os.LookupEnv("RANKING_TRENDING_MIN_HOUR_WALLETS"); ok {
+		n, err := strconv.ParseUint(raw, 10, 8)
+		if err != nil || n > 50 {
+			return Config{}, fmt.Errorf("config: RANKING_TRENDING_MIN_HOUR_WALLETS must be a whole number from 0 to 50")
+		}
+	}
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)

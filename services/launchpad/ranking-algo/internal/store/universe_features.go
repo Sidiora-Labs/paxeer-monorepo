@@ -27,21 +27,21 @@ const (
 // universeRow is one canonical pool with its fill aggregates, exactly as the
 // universe query returns them (raw integer strings, no rounding).
 type universeRow struct {
-	pool                          string
-	creationHeight                uint64
-	transactionIndex, logIndex    uint32
-	created                       int64
-	day, hour, five               string
-	buys, sells, actors           int
-	roundTrip                     string
-	evidence                      CanonicalPoolEvidence
-	boughtTokens, soldTokens      string
-	reserveIn, reserveOut         string
-	holders                       int
-	lastUSDL, lastToken           *string
-	lastDecimals                  *int
-	referenceUSDL, referenceToken *string
-	referenceDecimals             *int
+	pool                            string
+	creationHeight                  uint64
+	transactionIndex, logIndex      uint32
+	created                         int64
+	day, hour, five                 string
+	buys, sells, actors, hourActors int
+	roundTrip                       string
+	evidence                        CanonicalPoolEvidence
+	boughtTokens, soldTokens        string
+	reserveIn, reserveOut           string
+	holders                         int
+	lastUSDL, lastToken             *string
+	lastDecimals                    *int
+	referenceUSDL, referenceToken   *string
+	referenceDecimals               *int
 }
 
 var errFeatureIntegrity = errors.New("ranking feature integrity")
@@ -105,6 +105,7 @@ func (row universeRow) candidate(cutoff int64) (ranker.Candidate, error) {
 	c := ranker.Candidate{CreationHeight: row.creationHeight, TransactionIndex: row.transactionIndex, LogIndex: row.logIndex}
 	c.Pool.PoolAddress = row.pool
 	c.Pool.BuyCount24h, c.Pool.SellCount24h, c.Pool.UniqueTraders24h = row.buys, row.sells, row.actors
+	c.Pool.UniqueTraders1h = row.hourActors
 	var err error
 	if c.Pool.Volume24h, err = rawUSDLDecimal(row.day); err != nil {
 		return c, err
@@ -148,7 +149,7 @@ func (row universeRow) candidate(cutoff int64) (ranker.Candidate, error) {
 	if err != nil {
 		return c, err
 	}
-	if bought.Sign() < 0 || sold.Sign() < 0 || reserveIn.Sign() < 0 || reserveOut.Sign() < 0 || row.holders < 0 || row.buys < 0 || row.sells < 0 || row.actors < 0 {
+	if bought.Sign() < 0 || sold.Sign() < 0 || reserveIn.Sign() < 0 || reserveOut.Sign() < 0 || row.holders < 0 || row.buys < 0 || row.sells < 0 || row.actors < 0 || row.hourActors < 0 || row.hourActors > row.actors {
 		return c, errFeatureIntegrity
 	}
 	circulating := new(big.Int).Sub(bought, sold)
@@ -222,7 +223,7 @@ func (row universeRow) candidate(cutoff int64) (ranker.Candidate, error) {
 // cutoff time never contribute.
 func universeQuerySQL(commits, creations string) string {
 	return `WITH facts AS (SELECT c.pool,c.fill->>'side' side,(c.fill->>'usdlAmountRaw')::numeric usdl,(c.fill->>'tokenAmountRaw')::numeric token,(c.fill->>'paidInputRaw')::numeric paid,(c.fill->>'feeRaw')::numeric fee,(c.fill->'token'->>'decimals')::int decimals,(c.fill->>'blockTimestampSeconds')::bigint ts,(c.fill->'position'->>'height')::numeric h,(c.fill->'position'->>'transactionIndex')::numeric ti,(c.fill->'position'->>'logIndex')::numeric li,c.fill->'attribution'->>'transactionSender' sender,COALESCE(c.fill->'attribution'->>'trader',c.fill->'attribution'->>'transactionSender') trader,CASE WHEN c.fill->>'side'='buy' THEN COALESCE(c.fill->'attribution'->>'recipient',c.fill->'attribution'->>'trader',c.fill->'attribution'->>'transactionSender') ELSE COALESCE(c.fill->'attribution'->>'payer',c.fill->'attribution'->>'trader',c.fill->'attribution'->>'transactionSender') END holder FROM ` + commits + ` c WHERE c.projection_version=$1 AND (c.fill->'position'->>'height')::numeric<=$2 AND (c.fill->>'blockTimestampSeconds')::bigint<=$3),
-windows AS (SELECT pool,SUM(usdl)::text AS day,COALESCE(SUM(usdl) FILTER(WHERE ts>$3-3600),0)::text AS hour,COALESCE(SUM(usdl) FILTER(WHERE ts>$3-300),0)::text AS five,COUNT(*) FILTER(WHERE side='buy') buys,COUNT(*) FILTER(WHERE side='sell') sells,COUNT(DISTINCT sender) actors FROM facts WHERE ts>$3-86400 GROUP BY pool),
+windows AS (SELECT pool,SUM(usdl)::text AS day,COALESCE(SUM(usdl) FILTER(WHERE ts>$3-3600),0)::text AS hour,COALESCE(SUM(usdl) FILTER(WHERE ts>$3-300),0)::text AS five,COUNT(*) FILTER(WHERE side='buy') buys,COUNT(*) FILTER(WHERE side='sell') sells,COUNT(DISTINCT sender) actors,COUNT(DISTINCT sender) FILTER(WHERE ts>$3-3600) hour_actors FROM facts WHERE ts>$3-86400 GROUP BY pool),
 wallets AS (SELECT pool,trader,COALESCE(SUM(usdl) FILTER(WHERE side='buy'),0) b,COALESCE(SUM(usdl) FILTER(WHERE side='sell'),0) s FROM facts WHERE ts>$3-86400 GROUP BY pool,trader),
 round_trips AS (SELECT pool,SUM(2*LEAST(b,s))::text AS matched_volume FROM wallets GROUP BY pool),
 totals AS (SELECT pool,COALESCE(SUM(token) FILTER(WHERE side='buy'),0)::text bought,COALESCE(SUM(token) FILTER(WHERE side='sell'),0)::text sold,COALESCE(SUM(paid-fee) FILTER(WHERE side='buy'),0)::text reserve_in,COALESCE(SUM(usdl) FILTER(WHERE side='sell'),0)::text reserve_out FROM facts GROUP BY pool),
@@ -230,5 +231,5 @@ positions AS (SELECT pool,holder,SUM(CASE WHEN side='buy' THEN token ELSE -token
 holders AS (SELECT pool,COUNT(*) FILTER(WHERE net>0) holders FROM positions GROUP BY pool),
 last AS (SELECT DISTINCT ON(pool) pool,usdl::text usdl,token::text token,decimals FROM facts ORDER BY pool,h DESC,ti DESC,li DESC),
 reference AS (SELECT DISTINCT ON(pool) pool,usdl::text usdl,token::text token,decimals FROM facts ORDER BY pool,(ts<=$3-86400) DESC,CASE WHEN ts<=$3-86400 THEN -h ELSE h END,CASE WHEN ts<=$3-86400 THEN -ti ELSE ti END,CASE WHEN ts<=$3-86400 THEN -li ELSE li END)
-SELECT p.pool,p.height,p.transaction_index,p.log_index,p.block_timestamp,COALESCE(w.day,'0'),COALESCE(w.hour,'0'),COALESCE(w.five,'0'),COALESCE(w.buys,0),COALESCE(w.sells,0),COALESCE(w.actors,0),COALESCE(rt.matched_volume,'0'),COALESCE(t.bought,'0'),COALESCE(t.sold,'0'),COALESCE(t.reserve_in,'0'),COALESCE(t.reserve_out,'0'),COALESCE(hd.holders,0),l.usdl,l.token,l.decimals,rf.usdl,rf.token,rf.decimals FROM ` + creations + ` p LEFT JOIN windows w ON w.pool=p.pool LEFT JOIN round_trips rt ON rt.pool=p.pool LEFT JOIN totals t ON t.pool=p.pool LEFT JOIN holders hd ON hd.pool=p.pool LEFT JOIN last l ON l.pool=p.pool LEFT JOIN reference rf ON rf.pool=p.pool WHERE p.height<=$2 ORDER BY p.pool LIMIT 1000001`
+SELECT p.pool,p.height,p.transaction_index,p.log_index,p.block_timestamp,COALESCE(w.day,'0'),COALESCE(w.hour,'0'),COALESCE(w.five,'0'),COALESCE(w.buys,0),COALESCE(w.sells,0),COALESCE(w.actors,0),COALESCE(w.hour_actors,0),COALESCE(rt.matched_volume,'0'),COALESCE(t.bought,'0'),COALESCE(t.sold,'0'),COALESCE(t.reserve_in,'0'),COALESCE(t.reserve_out,'0'),COALESCE(hd.holders,0),l.usdl,l.token,l.decimals,rf.usdl,rf.token,rf.decimals FROM ` + creations + ` p LEFT JOIN windows w ON w.pool=p.pool LEFT JOIN round_trips rt ON rt.pool=p.pool LEFT JOIN totals t ON t.pool=p.pool LEFT JOIN holders hd ON hd.pool=p.pool LEFT JOIN last l ON l.pool=p.pool LEFT JOIN reference rf ON rf.pool=p.pool WHERE p.height<=$2 ORDER BY p.pool LIMIT 1000001`
 }
