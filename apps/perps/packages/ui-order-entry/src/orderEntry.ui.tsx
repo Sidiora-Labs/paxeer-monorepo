@@ -1,3 +1,6 @@
+import { formatUnits, parseUnits, type Address } from "viem";
+import { FundingNotice, type Terms } from "./nativeFunding";
+import { OpeningNotice } from "./openingNotice";
 import {
   useMarketPause,
   canReduceAtLimit,
@@ -88,6 +91,7 @@ import {
 
 export type OrderEntryProps = OrderEntryScriptReturn & {
   nativeQuoteReview?: {
+    terms?: Terms;
     boundPrice: number;
     shownBound?: { key: string; price: string };
     toleranceBps: number;
@@ -190,10 +194,31 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
 
   const [errorMsgVisible, setErrorMsgVisible] = useState(false);
 
-  const [needConfirm, setNeedConfirm] = useLocalStorage(
+  const [savedConfirm, setNeedConfirm] = useLocalStorage(
     "paxeerNetwork_order_confirm",
     true,
   );
+  const marketEntry =
+    formattedOrder.order_type === OrderType.MARKET &&
+    !formattedOrder.reduce_only;
+  const terms = marketEntry ? props.nativeQuoteReview?.terms : undefined;
+  const walletReview =
+    marketEntry &&
+    !props.nativeQuoteReview?.closeOnly &&
+    (props.funding?.source === "wallet" ||
+      props.funding?.source === "split" ||
+      !!terms);
+  const needConfirm = savedConfirm || walletReview;
+  const [thin, setThin] = useState<{ key?: string; amount: string }>();
+  const available =
+    thin?.key === props.nativeQuoteKey && thin
+      ? thin.amount
+      : terms &&
+          terms.fillable <
+            parseUnits(String(formattedOrder.order_quantity || 0), 18)
+        ? formatUnits(terms.fillable, 18)
+        : undefined;
+  useEffect(() => setThin(undefined), [props.nativeQuoteReview?.terms]);
   const gap = usePriceGap(symbol, side, limitPriceWarning);
   const consent = useGapConsent(
     formattedOrder,
@@ -513,11 +538,24 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               isNativeMarketEntry &&
               Boolean(props.isNativeQuotePending?.(orderKeyAtPress ?? "")),
           });
+          const review = window.review?.terms;
+          if (walletReview && !review)
+            throw new Error(t("orderEntry.nativeFunding.refresh"));
+          if (
+            review &&
+            review.fillable < parseUnits(String(quantityAtPress), 18)
+          ) {
+            setThin({
+              key: orderKeyAtPress,
+              amount: formatUnits(review.fillable, 18),
+            });
+            throw cancelledDuringQuoteWait();
+          }
           const confirmOrder = {
             ...formattedOrder,
             order_quantity: quantityAtPress,
             order_price: priceAtPress,
-            native_funding: props.funding,
+            native_funding: review?.funding ?? props.funding,
             native_quote_review: window.review,
             native_quote_pending: window.pending,
             markPrice,
@@ -537,12 +575,22 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         cue("confirm");
         return true;
       })
-      .then(() => {
+      .then((accepted) => {
         const activeConfirm = activeConfirmRef.current;
         let quoteReviewAtConfirm = quoteReviewAtPress;
         if (activeConfirm && activeConfirm.key === orderKeyAtPress)
           quoteReviewAtConfirm = activeConfirm.window.review;
         activeConfirmRef.current = null;
+        const reviewed = quoteReviewAtConfirm?.terms;
+        if (
+          (reviewed || walletReview) &&
+          (accepted !== true ||
+            !activeConfirm ||
+            !reviewed ||
+            !orderKeyAtPress ||
+            orderKeyAtPress !== nativeQuoteKeyRef.current)
+        )
+          throw cancelledDuringQuoteWait();
         const confirmedQuantity = quantityAtPress;
         if (confirmedQuantity !== formattedOrder.order_quantity) {
           manualSetOrderValue("order_quantity", confirmedQuantity);
@@ -556,6 +604,15 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
             order_price: priceAtPress,
             ...(slippageAtPress !== undefined && {
               slippage: slippageAtPress,
+            }),
+            ...(reviewed && {
+              native_agreement: {
+                key: orderKeyAtPress,
+                amount: reviewed.funding.depositAmount.toString(),
+                source: reviewed.funding.source,
+                price: reviewed.price.toString(),
+                approval: reviewed.allowance < reviewed.funding.depositAmount,
+              },
             }),
             ...(needConfirm &&
               quoteReviewAtConfirm?.estimated &&
@@ -591,23 +648,32 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               formattedOrder,
               receiptFeedback,
             );
-            toast.success(
-              t(
-                useReceiptNotice
-                  ? receiptKey
-                  : getOrderSuccessToastKey(formattedOrder),
-                {
-                  side: t(
-                    formattedOrder.side === OrderSide.BUY
-                      ? "common.buy"
-                      : "common.sell",
-                  ),
-                  quantity: formattedOrder.order_quantity,
-                  filledQuantity,
-                  market: formatSymbol(formattedOrder.symbol ?? "", "base"),
-                },
-              ),
-            );
+            if (Number(receiptFeedback.open_quantity) > 0) {
+              toast.success(
+                t("orderEntry.nativeFunding.result", {
+                  filled: filledQuantity,
+                  requested: receiptFeedback.requested_quantity,
+                  remaining: receiptFeedback.open_quantity,
+                }),
+              );
+            } else
+              toast.success(
+                t(
+                  useReceiptNotice
+                    ? receiptKey
+                    : getOrderSuccessToastKey(formattedOrder),
+                  {
+                    side: t(
+                      formattedOrder.side === OrderSide.BUY
+                        ? "common.buy"
+                        : "common.sell",
+                    ),
+                    quantity: formattedOrder.order_quantity,
+                    filledQuantity,
+                    market: formatSymbol(formattedOrder.symbol ?? "", "base"),
+                  },
+                ),
+              );
             cue("success");
           }
           if (result.success) {
@@ -620,6 +686,10 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         // Closing a confirm window is the trader's own choice, not a failure.
         if (isConfirmationDismissal(error)) return;
         if (error?.name === "NativeQuoteWaitCancelled") return;
+        if (error?.fillable !== undefined) {
+          setThin({ key: orderKeyAtPress, amount: error.fillable });
+          return;
+        }
         if (error?.name === "NativeInsufficientBalanceError") {
           setOversizeRefusal({ maxQty: formattedMaxQty, displayMaxQty });
           setErrorMsgVisible(true);
@@ -774,7 +844,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
   const additionalInfoProps: AdditionalInfoProps = {
     pinned,
     setPinned,
-    needConfirm,
+    needConfirm: savedConfirm,
     setNeedConfirm,
     hidden,
     setHidden,
@@ -867,6 +937,45 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               toggleBBO,
             }}
           />
+
+          {props.walletAddress && (
+            <OpeningNotice
+              key={props.walletAddress}
+              owner={props.walletAddress as Address}
+            />
+          )}
+          {terms ? (
+            <FundingNotice terms={terms} />
+          ) : marketEntry &&
+            props.funding?.shortfall &&
+            props.funding.shortfall > 0n ? (
+            <p role="alert">
+              {t("orderEntry.nativeFunding.short", {
+                amount: formatUnits(props.funding.shortfall, 6),
+              })}
+            </p>
+          ) : null}
+          {available !== undefined && (
+            <div role="alert" className="oui-text-sm oui-text-warning">
+              {Number(available) > 0 ? (
+                <button
+                  type="button"
+                  className="oui-py-2 oui-underline"
+                  onClick={() => {
+                    manualSetOrderValue("order_quantity", available);
+                    setThin(undefined);
+                  }}
+                >
+                  {t("orderEntry.nativeFunding.thin", {
+                    quantity: available,
+                    base: symbolInfo.base,
+                  })}
+                </button>
+              ) : (
+                t("orderEntry.nativeFunding.empty")
+              )}
+            </div>
+          )}
 
           {limitPriceWarning && (
             <div

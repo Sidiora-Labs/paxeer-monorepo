@@ -1,3 +1,5 @@
+import { formatUnits } from "viem";
+import { FundingNotice, type Terms } from "../../nativeFunding";
 import { useRegionBlock } from "@paxeer-network/paxeer-backend/region";
 import { PauseWarning } from "@paxeer-network/ui/marketPause";
 import {
@@ -46,6 +48,7 @@ type OrderConfirmDialogProps = {
   gapVisible?: boolean;
   order: PaxeerNetworkOrder & {
     native_quote_review?: {
+      terms?: Terms;
       boundPrice: number;
       toleranceBps: number;
       estimated: boolean;
@@ -61,6 +64,8 @@ type OrderConfirmDialogProps = {
 
 export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   const { symbolInfo, order, onConfirm, onCancel } = props;
+  const terms = order.native_quote_review?.terms;
+  const fixed = terms?.funding.source === "wallet";
   const { quote, quote_dp, base_dp } = symbolInfo;
   const { side, order_type, order_type_ext, level, symbol } = order;
   const orderMarginMode = (order as { margin_mode?: MarginMode }).margin_mode;
@@ -106,6 +111,8 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   };
 
   const renderPrice = () => {
+    if (fixed && terms)
+      return <Text intensity={80}>{formatUnits(terms.price, 18)} USDL</Text>;
     if (
       order_type === OrderType.MARKET ||
       order_type === OrderType.STOP_MARKET
@@ -282,7 +289,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
         gapX={1}
         className="oui-orderConfirmDialog-header-tags"
       >
-        <OrderTypeTag type={order_type} />
+        <OrderTypeTag type={fixed ? OrderType.LIMIT : order_type} />
         {side === OrderSide.BUY ? (
           <Badge color={"buy"} size={"sm"}>
             {t("common.buy")}
@@ -449,7 +456,8 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
         // Submit carries the side of the order: buy on profit, sell on loss.
         className={cn(
           "oui-confirm-btn",
-          regionBlocked && "!oui-whitespace-normal oui-leading-tight",
+          (regionBlocked || fixed) &&
+            "!oui-whitespace-normal oui-leading-tight",
           side === OrderSide.BUY
             ? "!oui-bg-trade-profit !oui-text-trade-profit-contrast hover:!oui-bg-trade-profit/80 active:!oui-bg-trade-profit/70"
             : "!oui-bg-trade-loss !oui-text-trade-loss-contrast hover:!oui-bg-trade-loss/80 active:!oui-bg-trade-loss/70",
@@ -466,7 +474,9 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
           onConfirm();
         }}
       >
-        {regionBlocked ? regionReason : t("common.confirm")}
+        {regionBlocked
+          ? regionReason
+          : t(fixed ? "orderEntry.nativeFunding.agree" : "common.confirm")}
       </Button>
     </Grid>
   );
@@ -500,13 +510,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
 
       {tpslTriggerPrice}
 
-      {(order as any).native_funding?.source === "wallet" &&
-        order_type === OrderType.MARKET &&
-        !order.reduce_only && (
-          <Text size="xs" color="warning">
-            {t("orderEntry.nativeFunding.walletSlippage")}
-          </Text>
-        )}
+      {terms && <FundingNotice terms={terms} confirm />}
       {order_type === OrderType.MARKET &&
         !order.reduce_only &&
         (order.native_quote_pending ||
@@ -545,7 +549,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
               )}
           </div>
         )}
-      {(order as any).native_funding?.source === "wallet" && (
+      {!terms && (order as any).native_funding?.source === "wallet" && (
         <Text size="xs" intensity={54}>
           {t("orderEntry.nativeFunding.walletAmount", {
             amount: (
@@ -554,7 +558,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
           })}
         </Text>
       )}
-      {orderConfirmCheckbox}
+      {!terms && orderConfirmCheckbox}
 
       <PauseWarning symbol={symbol} position={!!positionQty} />
       {gap && (
@@ -636,7 +640,7 @@ const Dialog = (
         close();
       }}
       onConfirm={() => {
-        resolve();
+        resolve(true);
         close();
       }}
     />

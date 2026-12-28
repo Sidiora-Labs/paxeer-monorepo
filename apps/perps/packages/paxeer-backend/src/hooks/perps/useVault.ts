@@ -42,11 +42,12 @@ export async function deposit(
   account: Address,
   token: Address,
   amount: bigint,
+  opening?: import("../../nativeOpening").OpeningTracker,
 ) {
   const connected = getConnectedAddress();
   if (!connected || connected.toLowerCase() !== account.toLowerCase())
     throw new Error("Connect the requested wallet first.");
-  return depositAccount(account, amount);
+  return depositAccount(account, amount, undefined, undefined, opening);
 }
 
 export async function withdraw(

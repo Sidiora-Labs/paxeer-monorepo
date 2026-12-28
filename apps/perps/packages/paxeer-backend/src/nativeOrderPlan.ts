@@ -1,4 +1,5 @@
 import { parseUnits } from "viem";
+import { openToleranceBps } from "./core/perps/openTolerance";
 import Decimal from "decimal.js";
 import { PERPS_MARKETS, COLLATERAL_TOKENS } from "./core/perps/config";
 import { toNativeSymbol } from "./nativeMetadata";
@@ -21,6 +22,7 @@ export type NativeOrder = {
   native_position_id?: string | number;
   native_close_all?: boolean;
   native_quote_id?: string;
+  native_agreement?: NativeAgreement;
   /** Collateral read after a close: the order is paid from it, never from the wallet. */
   native_free_collateral?: number;
   slippage?: number;
@@ -115,6 +117,8 @@ export function planNativeOrder(
     symbol: market.symbol,
     isLong: side === "BUY",
     type,
+    slippageBps:
+      type === "MARKET" ? openToleranceBps(order.slippage) : undefined,
     collateralToken: COLLATERAL_TOKENS.usdc.address,
     collateralAmount: parseUnits(
       collateral.toFixed(COLLATERAL_TOKENS.usdc.decimals),
@@ -171,34 +175,98 @@ function ceilDiv(value: bigint, divisor: bigint): bigint {
   return (value + divisor - 1n) / divisor;
 }
 
+export type NativeAgreement = {
+  key: string;
+  source: "wallet" | "split";
+  amount: string;
+  price: string;
+  approval: boolean;
+};
+
+// The fixed allowance covers rounding in the venue. The movement allowance
+// may be consumed between review and execution, never added a second time.
+export const MARK_MOVE_BPS = 10n;
+const BPS = 10_000n;
+const ROUNDING_UNITS = 32n;
+
+type MarketFunding = { isLong: boolean; slippageBps: number };
+function fundingRatio(
+  leverage: number,
+  takerBps: number,
+  market?: MarketFunding,
+) {
+  const rates = fundingRates(leverage, takerBps);
+  const slip = BigInt(market?.slippageBps ?? 0);
+  const margin = WAD * PPM * (market?.isLong ? BPS + slip : BPS);
+  const fee = rates.leverage * rates.takerPpm * (BPS + slip);
+  const loss = rates.leverage * PPM * slip;
+  const movement = market ? rates.leverage * PPM * MARK_MOVE_BPS : 0n;
+  return {
+    rates,
+    numerator: margin + fee + loss + movement,
+    movement,
+    denominator: rates.leverage * PPM * BPS * USDL_SCALE,
+    fixed: market ? ROUNDING_UNITS : 0n,
+  };
+}
+
 export function nativeOrderFunding(
-  plan: Pick<ReturnType<typeof planNativeOrder>, "sizeUsd"> & {
-    requestedSizeUsd?: bigint;
-  },
+  plan: Pick<ReturnType<typeof planNativeOrder>, "sizeUsd"> &
+    Partial<
+      Pick<
+        ReturnType<typeof planNativeOrder>,
+        "requestedSizeUsd" | "isLong" | "type" | "slippageBps"
+      >
+    >,
   freeMargin: number | null,
   walletBalance: string | undefined,
   leverage: number,
   takerBps: number,
 ) {
-  const rates = fundingRates(leverage, takerBps);
-  const fundingSizeUsd = plan.requestedSizeUsd ?? plan.sizeUsd;
-  const initialMargin = (fundingSizeUsd * WAD) / rates.leverage;
-  const fee = ceilDiv(fundingSizeUsd * rates.takerPpm, PPM);
-  const requiredAmount = ceilDiv(initialMargin + fee, USDL_SCALE);
+  const market =
+    plan.type === "MARKET"
+      ? {
+          isLong: !!plan.isLong,
+          slippageBps: plan.slippageBps ?? openToleranceBps(undefined),
+        }
+      : undefined;
+  const { rates, numerator, denominator, movement, fixed } = fundingRatio(
+    leverage,
+    takerBps,
+    market,
+  );
+  const size = plan.requestedSizeUsd ?? plan.sizeUsd;
+  const initialMargin = (size * WAD) / rates.leverage;
+  const fee = ceilDiv(size * rates.takerPpm, PPM);
+  const orderAmount = ceilDiv(initialMargin + fee, USDL_SCALE);
+  const requiredAmount = market
+    ? ceilDiv(size * numerator, denominator) + fixed
+    : orderAmount;
+  const executionMinimum = market
+    ? ceilDiv(size * (numerator - movement), denominator) + fixed
+    : orderAmount;
   const margin = collateralUnits(freeMargin);
   const wallet = collateralUnits(walletBalance);
   const source =
     margin >= requiredAmount
       ? "margin"
-      : wallet >= requiredAmount
-        ? "wallet"
-        : margin + wallet >= requiredAmount
-          ? "split"
-          : "insufficient";
+      : margin + wallet < requiredAmount
+        ? "insufficient"
+        : (market ? margin === 0n : wallet >= requiredAmount)
+          ? "wallet"
+          : "split";
+  const missing = requiredAmount > margin ? requiredAmount - margin : 0n;
   return {
     source,
     requiredAmount,
-    depositAmount: source === "split" ? requiredAmount - margin : 0n,
+    orderAmount,
+    executionMinimum,
+    margin,
+    wallet,
+    reserveAmount: requiredAmount - orderAmount,
+    shortfall: missing > wallet ? missing - wallet : 0n,
+    depositAmount:
+      source === "split" || (market && source === "wallet") ? missing : 0n,
   };
 }
 
@@ -208,21 +276,27 @@ export function nativeOrderCapacity(
   leverage: number,
   takerBps: number,
   price: number,
+  market?: MarketFunding & { lotSize?: bigint },
 ) {
-  const rates = fundingRates(leverage, takerBps);
+  const { numerator, denominator, fixed } = fundingRatio(
+    leverage,
+    takerBps,
+    market,
+  );
   const available =
     collateralUnits(freeMargin) + collateralUnits(walletBalance);
   const freeCollateral = new Decimal(available.toString())
     .div(1_000_000)
     .toNumber();
-  if (!Number.isFinite(price) || price <= 0 || available === 0n)
+  if (!Number.isFinite(price) || price <= 0 || available <= fixed)
     return { freeCollateral, maxQty: 0 };
-  const notional =
-    (available * USDL_SCALE * rates.leverage * PPM) /
-    (WAD * PPM + rates.leverage * rates.takerPpm);
-  const quantity = new Decimal(notional.toString())
-    .div(WAD.toString())
-    .div(price)
-    .toDecimalPlaces(8, Decimal.ROUND_DOWN);
-  return { freeCollateral, maxQty: quantity.toNumber() };
+  const notional = ((available - fixed) * denominator) / numerator;
+  const priceWei = parseUnits(new Decimal(price).toFixed(18), 18);
+  if (!priceWei) return { freeCollateral, maxQty: 0 };
+  const lot = market?.lotSize || 10n ** 10n;
+  const quantity = ((notional * WAD) / priceWei / lot) * lot;
+  return {
+    freeCollateral,
+    maxQty: new Decimal(quantity.toString()).div(WAD.toString()).toNumber(),
+  };
 }

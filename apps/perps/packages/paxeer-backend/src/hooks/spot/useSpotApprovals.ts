@@ -63,6 +63,7 @@ export async function getAllowance(params: {
  * expires. Throws on revert or timeout.
  */
 export async function approveExact(params: {
+  opening?: import("../../nativeOpening").OpeningTracker;
   token: Address;
   spender: Address;
   amount: bigint;
@@ -73,12 +74,15 @@ export async function approveExact(params: {
     {
       address: token,
       abi: erc20Abi,
+      opening: params.opening,
       functionName: "approve",
       args: [spender, amount],
     },
     params.sale,
   );
-  return waitForTx(hash);
+  const receipt = await waitForTx(hash);
+  params.opening?.confirmed();
+  return receipt;
 }
 
 /* ── high-level convenience ────────────────────────────────────── */
@@ -101,6 +105,7 @@ export interface EnsureAllowanceResult {
  * rethrows if the approval tx reverts or times out.
  */
 export async function ensureAllowance(params: {
+  opening?: import("../../nativeOpening").OpeningTracker;
   token: ApprovalToken;
   owner: Address;
   spender: Address;
@@ -140,6 +145,7 @@ export async function ensureAllowance(params: {
       spender: approvedSpender,
       amount: approvedAmount,
       sale: params.sale,
+      opening: params.opening,
     });
   }
   return { approved: true, allowance: amount, receipt };

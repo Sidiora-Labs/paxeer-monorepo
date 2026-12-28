@@ -429,7 +429,11 @@ const LIQUIDITY: PrecompileErrorEntry = {
   code: "TRADE_INSUFFICIENT_LIQUIDITY",
 };
 const TP_SL: PrecompileErrorEntry = { code: "TRADE_TP_SL_INVALID" };
-const MARGIN: PrecompileErrorEntry = { code: "TRADE_POSITION_LIQUIDATABLE" };
+const MARGIN: PrecompileErrorEntry = {
+  code: "TRADE_POSITION_LIQUIDATABLE",
+  message:
+    "The funds provided do not cover this order at the current price. Add collateral or reduce the size.",
+};
 const PRECISION: PrecompileErrorEntry = { code: "VALIDATION_PRECISION" };
 const TICK_SIZE: PrecompileErrorEntry = {
   code: "VALIDATION_PRECISION",

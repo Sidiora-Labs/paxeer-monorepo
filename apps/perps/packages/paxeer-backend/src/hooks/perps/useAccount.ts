@@ -70,6 +70,7 @@ async function withCollateralSession<T>(
     write: (call: CollateralCall) => Promise<WaitForTxResult>;
     assertCurrent: () => void;
   }) => Promise<T>,
+  opening?: import("../../nativeOpening").OpeningTracker,
 ): Promise<T> {
   const identity: CollateralIdentity = { address, chainId };
   const initial = getConnectedAccount(wagmiConfig);
@@ -192,6 +193,8 @@ async function withCollateralSession<T>(
             ? fees.maxFeePerGas
             : maxPriorityFeePerGas;
         assertAvailable(contractAction(boundCall));
+        await opening?.before(address, call.functionName);
+        assertCurrent();
         const hash = await wallet.writeContract({
           ...boundCall,
           account: original.account,
@@ -200,7 +203,10 @@ async function withCollateralSession<T>(
           maxFeePerGas,
           maxPriorityFeePerGas,
         });
-        return waitForTx(hash);
+        opening?.broadcast(hash);
+        const receipt = await waitForTx(hash);
+        opening?.confirmed();
+        return receipt;
       },
     });
   } catch (error) {
@@ -286,31 +292,37 @@ export async function deposit(
   amount: bigint,
   onStep?: (step: DepositStep) => void,
   chainId: number = paxeerChain.id,
+  opening?: import("../../nativeOpening").OpeningTracker,
 ): Promise<WaitForTxResult> {
   assertAvailable("deposit");
-  return withCollateralSession(account, chainId, async (session) => {
-    const plan = await buildDepositPlan(
-      amount,
-      async () =>
-        (await session.read({
-          address: USDL,
-          abi: erc20Abi,
-          functionName: "allowance",
-          args: [account, PERPS_SPENDER],
-        })) as bigint,
-      SPOT_NATIVE_TOKENS,
-    );
-    let receipt: WaitForTxResult | undefined;
-    for (const call of plan) {
-      session.assertCurrent();
-      onStep?.(call.functionName === "approve" ? "approving" : "executing");
-      receipt = await session.write(
-        call.functionName === "approve" ? { ...call, abi: erc20Abi } : call,
+  return withCollateralSession(
+    account,
+    chainId,
+    async (session) => {
+      const plan = await buildDepositPlan(
+        amount,
+        async () =>
+          (await session.read({
+            address: USDL,
+            abi: erc20Abi,
+            functionName: "allowance",
+            args: [account, PERPS_SPENDER],
+          })) as bigint,
+        SPOT_NATIVE_TOKENS,
       );
-    }
-    if (!receipt) throw new Error("deposit plan sent no transaction");
-    return receipt;
-  });
+      let receipt: WaitForTxResult | undefined;
+      for (const call of plan) {
+        session.assertCurrent();
+        onStep?.(call.functionName === "approve" ? "approving" : "executing");
+        receipt = await session.write(
+          call.functionName === "approve" ? { ...call, abi: erc20Abi } : call,
+        );
+      }
+      if (!receipt) throw new Error("deposit plan sent no transaction");
+      return receipt;
+    },
+    opening,
+  );
 }
 
 const pendingWithdrawals = new Map<string, Promise<WaitForTxResult>>();

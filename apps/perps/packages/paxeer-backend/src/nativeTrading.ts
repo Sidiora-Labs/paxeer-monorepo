@@ -1,3 +1,16 @@
+import {
+  guardOpening,
+  openingState,
+  type OpeningTracker,
+  type OpeningResult,
+} from "./nativeOpening";
+export {
+  openingState,
+  recoverOpening,
+  openingEvent,
+  type OpeningState,
+} from "./nativeOpening";
+import { freshTerms, checkBook, type MarketTerms } from "./nativeMarketFunding";
 import { assertAvailable } from "./region";
 import { writeContract } from "./hooks/perps/regionWrite";
 import { markets as marketText } from "@paxeer-network/i18n/locale/module/markets";
@@ -108,6 +121,7 @@ export type NativeFundingReview = {
   source: string;
   requiredAmount: bigint;
   depositAmount: bigint;
+  terms?: MarketTerms;
 };
 
 export type NativeOrderReview = NativeFundingReview & {
@@ -474,6 +488,14 @@ export async function submitNativeOrder(
     leverage,
     nativeLotSize(order.symbol),
   );
+  if (
+    planned.type === "MARKET" &&
+    !order.native_quote_id &&
+    options?.beforeWalletFunding
+  ) {
+    const quote = await prepareNativeQuote(order, live!.mark_price, leverage);
+    order = { ...order, native_quote_id: quote.id };
+  }
   const bound =
     planned.type === "MARKET" ? takeNativeQuote(order, leverage) : null;
   const submissionPlan = bound?.plan ?? planned;
@@ -483,144 +505,252 @@ export async function submitNativeOrder(
         ? 0
         : openToleranceBps(order.slippage)
       : undefined;
-  const fundingForAccount = () => {
-    const current = getNativeSnapshot();
-    if (
-      getConnectedAddress()?.toLowerCase() !== address.toLowerCase() ||
-      current.address?.toLowerCase() !== address.toLowerCase() ||
-      current.chainId !== paxeerChain.id
-    )
-      throw traderFacingError(
-        "Your wallet or network changed while preparing the order. Try again.",
+  const perform = async (
+    tracker?: OpeningTracker,
+    finish?: (
+      receipt: Awaited<ReturnType<typeof waitForTx>>,
+    ) => Promise<OpeningResult | undefined>,
+  ) => {
+    const fundingForAccount = () => {
+      const current = getNativeSnapshot();
+      if (
+        getConnectedAddress()?.toLowerCase() !== address.toLowerCase() ||
+        current.address?.toLowerCase() !== address.toLowerCase() ||
+        current.chainId !== paxeerChain.id
+      )
+        throw traderFacingError(
+          "Your wallet or network changed while preparing the order. Try again.",
+        );
+      if (bound?.closeOnly)
+        return {
+          source: "margin" as const,
+          requiredAmount: 0n,
+          depositAmount: 0n,
+        };
+      const funding = nativeOrderFunding(
+        planned,
+        order.native_free_collateral ?? current.freeCollateral,
+        order.native_free_collateral === undefined
+          ? current.walletBalances.USDC
+          : "0",
+        leverage,
+        current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
       );
-    if (bound?.closeOnly)
-      return {
-        source: "margin" as const,
-        requiredAmount: 0n,
-        depositAmount: 0n,
-      };
-    const funding = nativeOrderFunding(
-      planned,
-      order.native_free_collateral ?? current.freeCollateral,
-      order.native_free_collateral === undefined
-        ? current.walletBalances.USDC
-        : "0",
-      leverage,
-      current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
-    );
-    if (funding.source === "insufficient")
-      throw new NativeInsufficientBalanceError();
-    return funding;
-  };
-  let funding = fundingForAccount();
-  let depositCompleted = false;
-  let reviewedWalletAmount: bigint | undefined;
-  let reviewedFundingSource: string | undefined;
-  const review = options?.beforeWalletFunding;
-  if (review) {
-    const approved = await review({
-      ...funding,
-      side: planned.isLong ? "BUY" : "SELL",
-      quantity: planned.quantityBase,
-      market: planned.symbol,
-      price: planned.limitPrice,
-      leverage: planned.leverage,
-      collateralAmount: planned.collateralAmount,
-    });
-    if (approved === false)
-      return {
-        success: false,
-        data: { cancelled: true },
-        timestamp: Date.now(),
-      };
-    reviewedFundingSource = funding.source;
-    if (funding.source === "split" || funding.source === "wallet")
-      reviewedWalletAmount =
+      const accepted = order.native_agreement;
+      if (
+        accepted &&
+        bound &&
+        funding.source === "insufficient" &&
+        funding.wallet >= BigInt(accepted.amount) &&
+        funding.margin + BigInt(accepted.amount) >= funding.executionMinimum
+      )
+        return { ...funding, source: funding.margin ? "split" : "wallet" };
+      if (funding.source === "insufficient")
+        throw new NativeInsufficientBalanceError();
+      return funding;
+    };
+    let funding = fundingForAccount();
+    const fundedMarket =
+      !!bound &&
+      !bound.closeOnly &&
+      (funding.source === "wallet" ||
+        funding.source === "split" ||
+        !!order.native_agreement);
+    let agreement = order.native_agreement;
+    const reviewed = bound?.terms;
+    const needsReview = () =>
+      traderFacingError(
+        "Funding or price changed. Review and agree to the new amount before signing.",
+      );
+    let depositCompleted = false;
+    let reviewedWalletAmount: bigint | undefined;
+    let reviewedFundingSource: string | undefined;
+    const review = options?.beforeWalletFunding;
+    if (review) {
+      const approved = await review({
+        ...funding,
+        terms: reviewed,
+        side: planned.isLong ? "BUY" : "SELL",
+        quantity: planned.quantityBase,
+        market: planned.symbol,
+        price: planned.limitPrice,
+        leverage: planned.leverage,
+        collateralAmount: planned.collateralAmount,
+      });
+      if (approved === false)
+        return {
+          success: false,
+          data: { cancelled: true },
+          timestamp: Date.now(),
+        };
+      if (
+        fundedMarket &&
+        approved === true &&
+        reviewed &&
+        reviewed.funding.source === funding.source &&
+        bound &&
+        (funding.source === "wallet" || funding.source === "split")
+      ) {
+        agreement = {
+          key: bound.key,
+          source: funding.source,
+          amount: reviewed.funding.depositAmount.toString(),
+          price: reviewed.price.toString(),
+          approval: reviewed.allowance < reviewed.funding.depositAmount,
+        };
+      }
+      reviewedFundingSource = funding.source;
+      if (funding.source === "split" || funding.source === "wallet")
+        reviewedWalletAmount =
+          funding.source === "split"
+            ? funding.depositAmount
+            : funding.requiredAmount;
+    } else if (
+      !fundedMarket &&
+      funding.source === "split" &&
+      options?.beforeDeposit
+    ) {
+      const reviewed = await options.beforeDeposit();
+      if (reviewed === false)
+        return {
+          success: false,
+          data: { cancelled: true },
+          timestamp: Date.now(),
+        };
+    }
+    if (funding.source === "split" || funding.source === "wallet") {
+      funding = fundingForAccount();
+    }
+    if (reviewedFundingSource === "margin" && funding.source !== "margin")
+      throw traderFacingError(
+        "Funding changed after confirmation. Confirm the new amount and try again.",
+      );
+    if (!fundedMarket && reviewedWalletAmount !== undefined) {
+      const currentWalletAmount =
         funding.source === "split"
           ? funding.depositAmount
-          : funding.requiredAmount;
-  } else if (funding.source === "split" && options?.beforeDeposit) {
-    const reviewed = await options.beforeDeposit();
-    if (reviewed === false)
-      return {
-        success: false,
-        data: { cancelled: true },
-        timestamp: Date.now(),
+          : funding.source === "wallet"
+            ? funding.requiredAmount
+            : 0n;
+      if (currentWalletAmount > reviewedWalletAmount)
+        throw traderFacingError(
+          "Funding increased after confirmation. Confirm the new amount and try again.",
+        );
+    }
+    let terms: MarketTerms | undefined;
+    if (bound && fundedMarket) {
+      if (
+        !agreement ||
+        agreement.key !== bound.key ||
+        !reviewed ||
+        agreement.source !== funding.source ||
+        (reviewed.funding.source !== "insufficient" &&
+          agreement.source !== reviewed.funding.source)
+      )
+        throw needsReview();
+      // Keep the signed transfer and the fixed price tied to the displayed terms.
+      const cap = BigInt(agreement.amount);
+      const agreedPrice = BigInt(agreement.price);
+      const refresh = async (afterApproval: boolean) => {
+        const next = await freshTerms(planned, address, leverage, agreedPrice);
+        fundingForAccount();
+        checkBook(next, planned);
+        const f = next.funding;
+        if (
+          (f.margin === 0n ? "wallet" : "split") !== agreement!.source ||
+          cap <= 0n ||
+          cap > f.wallet ||
+          f.margin + cap < f.executionMinimum ||
+          (next.allowance < cap && (afterApproval || !agreement!.approval))
+        )
+          throw needsReview();
+        return next;
       };
-  }
-  if (funding.source === "split" || funding.source === "wallet") {
-    funding = fundingForAccount();
-  }
-  if (reviewedFundingSource === "margin" && funding.source !== "margin")
-    throw traderFacingError(
-      "Funding changed after confirmation. Confirm the new amount and try again.",
-    );
-  if (reviewedWalletAmount !== undefined) {
-    const currentWalletAmount =
-      funding.source === "split"
-        ? funding.depositAmount
-        : funding.source === "wallet"
-          ? funding.requiredAmount
-          : 0n;
-    if (currentWalletAmount > reviewedWalletAmount)
-      throw traderFacingError(
-        "Funding increased after confirmation. Confirm the new amount and try again.",
-      );
-  }
-  requireTradingPrice(nativeSymbol);
-  if (funding.source === "split") {
-    await nativeDeposit({
-      token: "USDC",
-      amount: formatUnits(
-        funding.depositAmount,
-        COLLATERAL_TOKENS.usdc.decimals,
-      ),
-      decimals: COLLATERAL_TOKENS.usdc.decimals,
-    });
-    const current = getNativeSnapshot();
-    if (
-      getConnectedAddress()?.toLowerCase() !== address.toLowerCase() ||
-      current.address?.toLowerCase() !== address.toLowerCase() ||
-      current.chainId !== paxeerChain.id
-    )
-      throw traderFacingError(
-        `${DEPOSIT_BALANCE_TEXT} Your wallet or network changed after the deposit. Try again.`,
-      );
-    depositCompleted = true;
-  }
-  let receipt;
-  if (funding.source === "wallet") {
-    await ensureAllowance({
-      token: planned.collateralToken,
-      owner: address,
-      spender: PRECOMPILES.perps,
-      amount: funding.requiredAmount,
-    });
-    const tail = [
-      planned.sizeUsd,
-      planned.leverage,
-      planned.collateralToken,
-      funding.requiredAmount,
-    ] as const;
-    const call =
-      planned.type === "MARKET"
-        ? {
-            functionName: "openPosition" as const,
-            args: [
-              planned.marketId,
-              planned.collateralToken,
-              funding.requiredAmount,
-              planned.leverage,
-              planned.isLong,
-            ] as const,
-          }
-        : planned.type === "LIMIT"
+      terms = await refresh(false);
+      funding = {
+        ...funding,
+        requiredAmount: cap + terms.funding.margin,
+        depositAmount: cap,
+      };
+      if (tracker) {
+        const before = tracker.before;
+        tracker.before = (owner, method) =>
+          before(owner, method, async () => {
+            if (
+              method === "deposit" ||
+              method === "placeLimitOrder" ||
+              method === "approve"
+            ) {
+              const fresh = await refresh(method !== "approve");
+              if (
+                method === "placeLimitOrder" &&
+                fresh.size > (cap * 10n ** 12n * planned.leverage) / WAD
+              )
+                throw needsReview();
+            }
+            requireTradingPrice(nativeSymbol);
+          });
+      }
+    }
+    requireTradingPrice(nativeSymbol);
+    if (funding.source === "split") {
+      await nativeDeposit({
+        ...(tracker && { opening: tracker }),
+        token: "USDC",
+        amount: formatUnits(
+          funding.depositAmount,
+          COLLATERAL_TOKENS.usdc.decimals,
+        ),
+        decimals: COLLATERAL_TOKENS.usdc.decimals,
+      });
+      const current = getNativeSnapshot();
+      if (
+        getConnectedAddress()?.toLowerCase() !== address.toLowerCase() ||
+        current.address?.toLowerCase() !== address.toLowerCase() ||
+        current.chainId !== paxeerChain.id
+      )
+        throw traderFacingError(
+          `${DEPOSIT_BALANCE_TEXT} Your wallet or network changed after the deposit. Try again.`,
+        );
+      depositCompleted = true;
+    }
+    let receipt;
+    if (funding.source === "wallet") {
+      await ensureAllowance({
+        ...(tracker && { opening: tracker }),
+        token: planned.collateralToken,
+        owner: address,
+        spender: PRECOMPILES.perps,
+        amount: funding.requiredAmount,
+      });
+      if (terms) {
+        fundingForAccount();
+        if (terms.allowance < funding.requiredAmount)
+          terms = await freshTerms(planned, address, leverage, terms.price);
+        checkBook(terms, planned);
+        const amount = funding.requiredAmount;
+        if (
+          terms.allowance < amount ||
+          terms.funding.margin ||
+          terms.funding.executionMinimum > amount ||
+          amount * 10n ** 12n * planned.leverage < terms.size * WAD
+        )
+          throw needsReview();
+      }
+      const tail = [
+        terms?.size ?? planned.sizeUsd,
+        planned.leverage,
+        planned.collateralToken,
+        funding.requiredAmount,
+      ] as const;
+      const call =
+        planned.type === "LIMIT" || planned.type === "MARKET"
           ? {
               functionName: "placeLimitOrder" as const,
               args: [
                 planned.marketId,
                 planned.isLong,
-                planned.limitPrice,
+                terms?.price ?? planned.limitPrice,
                 ...tail,
               ] as const,
             }
@@ -634,161 +764,197 @@ export async function submitNativeOrder(
                 ...tail,
               ] as const,
             };
-    const contractCall = {
-      address: PRECOMPILES.perps,
-      abi: PerpsPrecompileABI,
-      ...call,
-    } satisfies
-      | PerpsCall<"openPosition">
-      | PerpsCall<"placeLimitOrder">
-      | PerpsCall<"placeStopLimitOrder">;
-    requireTradingPrice(nativeSymbol);
-    receipt = await waitForTx(await writeContract(contractCall));
-  } else if (bound) {
-    try {
-      let quote = bound.quote;
-      if (depositCompleted && !bound.estimated) {
-        try {
-          quote = await useQuoter().quoteOpenPosition({
-            ...submissionPlan,
-            account: address,
-            collateralAmount: funding.requiredAmount,
-          });
-        } catch (error) {
-          if (precompileErrorName(error) !== "PerpsSlippageExceeded") {
-            if (depositCompleted) throw depositFailure(error, order.slippage);
-            throw error;
-          }
-          const market = await useQuoter().quoteMarket(submissionPlan.marketId);
-          const current = getNativeSnapshot();
-          quote = estimateBoundQuote(
-            submissionPlan,
-            funding.requiredAmount,
-            market.markPrice,
-            openToleranceBps(order.slippage),
-            market.maintenanceMarginBps,
-            current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
-            market.fundingRate24h,
-          );
-          slippageBps = 0;
-        }
-      }
-      if (bound.closeOnly && bound.closePositionId !== undefined) {
-        const currentPosition = getNativeSnapshot().positions.find(
-          (candidate) =>
-            String(candidate.positionId) === String(bound.closePositionId),
-        );
-        if (
-          !currentPosition ||
-          !sameNativeLotSize(
-            nativePositionBase(currentPosition),
-            submissionPlan.quantityBase,
-            nativeLotSize(order.symbol),
-          )
-        )
-          throw traderFacingError(
-            "Your position changed since the quote. Check it and try again.",
-          );
-      }
+      const contractCall = {
+        address: PRECOMPILES.perps,
+        abi: PerpsPrecompileABI,
+        ...call,
+      } satisfies
+        | PerpsCall<"placeLimitOrder">
+        | PerpsCall<"placeStopLimitOrder">;
       requireTradingPrice(nativeSymbol);
-      receipt =
-        bound.closeOnly && bound.closePositionId !== undefined
-          ? await usePosition().closePosition(
-              bound.closePositionId,
-              order.slippage === undefined
-                ? undefined
-                : openToleranceBps(order.slippage),
-            )
-          : await usePosition().openPosition({
-              marketId: submissionPlan.marketId,
-              collateralAmount: submissionPlan.collateralAmount,
-              leverage: submissionPlan.leverage,
-              isLong: submissionPlan.isLong,
-              quote: {
-                entryPrice: quote.entryPrice,
-                sizeUsd: submissionPlan.sizeUsd,
-              },
-              slippageBps,
-              reduceOnly: false,
+      receipt = await waitForTx(
+        await writeContract(
+          tracker ? { ...contractCall, opening: tracker } : contractCall,
+        ),
+      );
+    } else if (bound) {
+      try {
+        let quote = bound.quote;
+        if (depositCompleted && !bound.estimated) {
+          try {
+            quote = await useQuoter().quoteOpenPosition({
+              ...submissionPlan,
+              account: address,
+              collateralAmount: funding.requiredAmount,
             });
-    } catch (error) {
-      if (depositCompleted) {
-        if ((error as { depositContext?: unknown } | null)?.depositContext)
-          throw error;
-        if (precompileErrorName(error) === "PerpsSlippageExceeded")
-          throw isTransactionRevertedError(error)
-            ? markedDepositError(
-                `${slippageRefusalText(order.slippage, {
-                  transactionSent: true,
-                })} ${DEPOSIT_BALANCE_TEXT}`,
-                error,
+          } catch (error) {
+            if (precompileErrorName(error) !== "PerpsSlippageExceeded") {
+              if (depositCompleted) throw depositFailure(error, order.slippage);
+              throw error;
+            }
+            const market = await useQuoter().quoteMarket(
+              submissionPlan.marketId,
+            );
+            const current = getNativeSnapshot();
+            quote = estimateBoundQuote(
+              submissionPlan,
+              funding.requiredAmount,
+              market.markPrice,
+              openToleranceBps(order.slippage),
+              market.maintenanceMarginBps,
+              current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+              market.fundingRate24h,
+            );
+            slippageBps = 0;
+          }
+        }
+        if (bound.closeOnly && bound.closePositionId !== undefined) {
+          const currentPosition = getNativeSnapshot().positions.find(
+            (candidate) =>
+              String(candidate.positionId) === String(bound.closePositionId),
+          );
+          if (
+            !currentPosition ||
+            !sameNativeLotSize(
+              nativePositionBase(currentPosition),
+              submissionPlan.quantityBase,
+              nativeLotSize(order.symbol),
+            )
+          )
+            throw traderFacingError(
+              "Your position changed since the quote. Check it and try again.",
+            );
+        }
+        requireTradingPrice(nativeSymbol);
+        receipt =
+          bound.closeOnly && bound.closePositionId !== undefined
+            ? await usePosition().closePosition(
+                bound.closePositionId,
+                order.slippage === undefined
+                  ? undefined
+                  : openToleranceBps(order.slippage),
               )
-            : markedDepositError(
-                slippageRefusalText(order.slippage, {
-                  depositCompleted: true,
-                }),
-                error,
+            : await usePosition().openPosition(
+                {
+                  marketId: submissionPlan.marketId,
+                  collateralAmount: submissionPlan.collateralAmount,
+                  leverage: submissionPlan.leverage,
+                  isLong: submissionPlan.isLong,
+                  quote: {
+                    entryPrice: quote.entryPrice,
+                    sizeUsd: submissionPlan.sizeUsd,
+                  },
+                  slippageBps,
+                  reduceOnly: false,
+                },
+                tracker,
               );
-        throw depositFailure(error, order.slippage);
+      } catch (error) {
+        if (depositCompleted) {
+          if ((error as { depositContext?: unknown } | null)?.depositContext)
+            throw error;
+          if (precompileErrorName(error) === "PerpsSlippageExceeded")
+            throw isTransactionRevertedError(error)
+              ? markedDepositError(
+                  `${slippageRefusalText(order.slippage, {
+                    transactionSent: true,
+                  })} ${DEPOSIT_BALANCE_TEXT}`,
+                  error,
+                )
+              : markedDepositError(
+                  slippageRefusalText(order.slippage, {
+                    depositCompleted: true,
+                  }),
+                  error,
+                );
+          throw depositFailure(error, order.slippage);
+        }
+        if (precompileErrorName(error) === "PerpsSlippageExceeded")
+          throw traderFacingError(
+            slippageRefusalText(order.slippage, {
+              depositCompleted,
+              transactionSent: isTransactionRevertedError(error),
+            }),
+            error,
+          );
+        throw error;
       }
-      if (precompileErrorName(error) === "PerpsSlippageExceeded")
-        throw traderFacingError(
-          slippageRefusalText(order.slippage, {
-            depositCompleted,
-            transactionSent: isTransactionRevertedError(error),
-          }),
-          error,
-        );
-      throw error;
+    } else {
+      requireTradingPrice(nativeSymbol);
+      const input = {
+        marketId: planned.marketId,
+        isLong: planned.isLong,
+        limitPrice: planned.limitPrice,
+        sizeUsd: planned.sizeUsd,
+        leverage: planned.leverage,
+        collateralAmount: planned.collateralAmount,
+        timeInForce: TimeInForce.GTC,
+        reduceOnly: false,
+        cloid: numberToHex(
+          (BigInt(Date.now()) << 32n) | BigInt(++orderSequence),
+          { size: 16 },
+        ),
+      };
+      receipt =
+        planned.type === "LIMIT"
+          ? await usePerpsOrders().placeLimitOrder(input)
+          : await usePerpsOrders().placeStopLimitOrder({
+              ...input,
+              triggerPrice: planned.triggerPrice,
+            });
     }
-  } else {
-    requireTradingPrice(nativeSymbol);
-    const input = {
-      marketId: planned.marketId,
-      isLong: planned.isLong,
-      limitPrice: planned.limitPrice,
-      sizeUsd: planned.sizeUsd,
-      leverage: planned.leverage,
-      collateralAmount: planned.collateralAmount,
-      timeInForce: TimeInForce.GTC,
-      reduceOnly: false,
-      cloid: numberToHex(
-        (BigInt(Date.now()) << 32n) | BigInt(++orderSequence),
-        { size: 16 },
-      ),
+    const result = await finish?.(receipt);
+    const observed = result
+      ? { known: true, quantity: result.filled }
+      : receiptQuantity(receipt, address, nativeLotSize(order.symbol));
+    if (observed.known && Number(observed.quantity) > 0)
+      expectOpenedPosition(receipt.blockNumber);
+    refreshPositions(receipt.blockNumber);
+    if (typeof window !== "undefined")
+      window.dispatchEvent(
+        new CustomEvent("paxeer-network:transaction", {
+          detail: { blockNumber: receipt.blockNumber },
+        }),
+      );
+    return {
+      success: true,
+      data: {
+        transaction_hash: receipt.transactionHash,
+        ...(result && {
+          order_id: result.id,
+          open_quantity: result.remaining,
+          requested_quantity: result.requested,
+        }),
+        filled_quantity: observed.quantity,
+        filled_quantity_known: observed.known,
+        block_number: receipt.blockNumber.toString(),
+      },
+      timestamp: Date.now(),
     };
-    receipt =
-      planned.type === "LIMIT"
-        ? await usePerpsOrders().placeLimitOrder(input)
-        : await usePerpsOrders().placeStopLimitOrder({
-            ...input,
-            triggerPrice: planned.triggerPrice,
-          });
-  }
-  const observed = receiptQuantity(
-    receipt,
-    address,
-    nativeLotSize(order.symbol),
-  );
-  if (observed.known && Number(observed.quantity) > 0)
-    expectOpenedPosition(receipt.blockNumber);
-  refreshPositions(receipt.blockNumber);
-  if (typeof window !== "undefined")
-    window.dispatchEvent(
-      new CustomEvent("paxeer-network:transaction", {
-        detail: { blockNumber: receipt.blockNumber },
-      }),
-    );
-  return {
-    success: true,
-    data: {
-      transaction_hash: receipt.transactionHash,
-      filled_quantity: observed.quantity,
-      filled_quantity_known: observed.known,
-      block_number: receipt.blockNumber.toString(),
-    },
-    timestamp: Date.now(),
   };
+  if (bound && !bound.closeOnly && typeof window !== "undefined") {
+    return guardOpening(
+      address,
+      {
+        symbol: planned.symbol,
+        market: String(planned.marketId),
+        requested: formatUnits(planned.quantityBase, 18),
+        isLong: planned.isLong,
+        fixed: bound.terms?.funding.source === "wallet",
+      },
+      perform,
+    );
+  }
+  if (
+    !bound?.closeOnly &&
+    typeof window !== "undefined" &&
+    window.localStorage &&
+    openingState(address).pending
+  )
+    throw traderFacingError(
+      "Check the previous wallet request before placing another order.",
+    );
+  return perform();
 }
 export async function cancelNativeOrder(orderId: string) {
   if (!getConnectedAddress())
@@ -1475,6 +1641,7 @@ type BoundNativeQuote = {
   key: string;
   id: string;
   estimated?: boolean;
+  terms?: MarketTerms;
   closeOnly?: boolean;
   closePositionId?: bigint;
 };
@@ -1551,7 +1718,7 @@ export async function prepareNativeQuote(
   leverage: number,
 ) {
   const key = nativeOrderKey(order, leverage);
-  let plan = planNativeOrder(
+  const plan = planNativeOrder(
     order,
     markPrice,
     leverage,
@@ -1567,66 +1734,110 @@ export async function prepareNativeQuote(
   );
   const quoter = useQuoter();
   let quote: NativeQuote;
+  let terms: MarketTerms | undefined;
   let estimated = false;
   let closeOnly = false;
   let closePositionId: bigint | undefined;
-  try {
-    quote = await quoter.quoteOpenPosition({
-      ...plan,
-      account: state.address ?? undefined,
-      collateralAmount: funding.requiredAmount,
-    });
-  } catch (error) {
-    const name = precompileErrorName(error);
-    if (name !== "PerpsSlippageExceeded" && name !== "PerpsUnknownPosition")
-      throw error;
-    if (name === "PerpsSlippageExceeded" && funding.source === "wallet")
-      throw traderFacingError(slippageRefusalText(order.slippage), error);
-    const opposite =
-      name === "PerpsUnknownPosition"
-        ? state.positions.find(
-            (position) =>
-              Number(position.marketId) === Number(plan.marketId) &&
-              Boolean(position.isLong) !== plan.isLong &&
-              sameNativeLotSize(
-                nativePositionBase(position),
-                plan.quantityBase,
-                nativeLotSize(order.symbol),
-              ),
-          )
-        : undefined;
-    if (name === "PerpsUnknownPosition") {
-      if (!opposite) throw error;
-      closeOnly = true;
-      closePositionId = BigInt(opposite.positionId);
-    }
-    const market = await quoter.quoteMarket(plan.marketId);
-    const toleranceBps = openToleranceBps(order.slippage);
-    quote = closeOnly
-      ? {
-          ...estimateBoundQuote(
+  const walletMarket =
+    plan.type === "MARKET" &&
+    !order.reduce_only &&
+    (funding.source === "wallet" || funding.source === "insufficient");
+  if (
+    plan.type === "MARKET" &&
+    !order.reduce_only &&
+    funding.source === "split" &&
+    state.address
+  )
+    terms = await freshTerms(plan, state.address, leverage);
+  if (
+    walletMarket &&
+    state.address &&
+    !state.positions.some(
+      (position) =>
+        Number(position.marketId) === Number(plan.marketId) &&
+        Boolean(position.isLong) !== plan.isLong &&
+        nativePositionBase(position) >= plan.quantityBase,
+    )
+  ) {
+    const [review, market] = await Promise.all([
+      freshTerms(plan, state.address, leverage),
+      quoter.quoteMarket(plan.marketId),
+    ]);
+    terms = review;
+    quote = estimateBoundQuote(
+      { ...plan, sizeUsd: review.size },
+      review.funding.requiredAmount,
+      review.mark,
+      openToleranceBps(order.slippage),
+      market.maintenanceMarginBps,
+      state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+      market.fundingRate24h,
+    );
+    quote.entryPrice = review.price;
+    estimated = true;
+  } else
+    try {
+      quote = await quoter.quoteOpenPosition({
+        ...plan,
+        account: state.address ?? undefined,
+        collateralAmount: funding.requiredAmount,
+      });
+    } catch (error) {
+      const name = precompileErrorName(error);
+      if (
+        name !== "PerpsSlippageExceeded" &&
+        name !== "PerpsUnknownPosition" &&
+        !(terms && name === "PerpsInsufficientMargin")
+      )
+        throw error;
+      if (name === "PerpsSlippageExceeded" && funding.source === "wallet")
+        throw traderFacingError(slippageRefusalText(order.slippage), error);
+      const opposite =
+        name === "PerpsUnknownPosition"
+          ? state.positions.find(
+              (position) =>
+                Number(position.marketId) === Number(plan.marketId) &&
+                Boolean(position.isLong) !== plan.isLong &&
+                sameNativeLotSize(
+                  nativePositionBase(position),
+                  plan.quantityBase,
+                  nativeLotSize(order.symbol),
+                ),
+            )
+          : undefined;
+      if (name === "PerpsUnknownPosition") {
+        if (!opposite) throw error;
+        terms = undefined;
+        closeOnly = true;
+        closePositionId = BigInt(opposite.positionId);
+      }
+      const market = await quoter.quoteMarket(plan.marketId);
+      const toleranceBps = openToleranceBps(order.slippage);
+      quote = closeOnly
+        ? {
+            ...estimateBoundQuote(
+              plan,
+              0n,
+              market.markPrice,
+              toleranceBps,
+              market.maintenanceMarginBps,
+              state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+              market.fundingRate24h,
+            ),
+            collateralUsd: 0n,
+            liquidationPrice: 0n,
+          }
+        : estimateBoundQuote(
             plan,
-            0n,
+            funding.requiredAmount,
             market.markPrice,
             toleranceBps,
             market.maintenanceMarginBps,
             state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
             market.fundingRate24h,
-          ),
-          collateralUsd: 0n,
-          liquidationPrice: 0n,
-        }
-      : estimateBoundQuote(
-          plan,
-          funding.requiredAmount,
-          market.markPrice,
-          toleranceBps,
-          market.maintenanceMarginBps,
-          state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
-          market.fundingRate24h,
-        );
-    estimated = true;
-  }
+          );
+      estimated = true;
+    }
   if (nativeOrderKey(order, leverage) !== key)
     throw traderFacingError(
       "Your wallet or network changed while requesting the quote. Try again.",
@@ -1638,6 +1849,7 @@ export async function prepareNativeQuote(
     key,
     id: `native-quote-${Date.now()}-${++quoteSequence}`,
     estimated,
+    terms,
     closeOnly,
     closePositionId,
   };

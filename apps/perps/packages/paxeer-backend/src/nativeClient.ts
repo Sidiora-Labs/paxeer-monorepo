@@ -1224,6 +1224,7 @@ export function nativeToken(symbolOrAddress: string) {
   return token;
 }
 export async function nativeDeposit(inputs: {
+  opening?: import("./nativeOpening").OpeningTracker;
   address?: string;
   token?: string;
   amount: string;
@@ -1233,7 +1234,7 @@ export async function nativeDeposit(inputs: {
   const amount = parseUnits(inputs.amount, token.decimals);
   if (amount <= 0n) throw traderFacingError("Enter a positive deposit amount.");
   const vault = await getNativeVault(true);
-  const receipt = await deposit(vault, token.address, amount);
+  const receipt = await deposit(vault, token.address, amount, inputs.opening);
   if (typeof window !== "undefined")
     window.dispatchEvent(
       new CustomEvent("paxeer-network:transaction", {

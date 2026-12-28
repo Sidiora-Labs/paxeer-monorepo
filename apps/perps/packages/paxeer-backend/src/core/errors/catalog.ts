@@ -394,8 +394,9 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
   },
   TRADE_POSITION_LIQUIDATABLE: {
     code: "TRADE_POSITION_LIQUIDATABLE",
-    title: "Position underwater",
-    message: "This action would leave the position below maintenance margin.",
+    title: "Not enough margin",
+    message:
+      "The funds provided do not cover this order at the current price. Add collateral or reduce the size.",
     suggestedFix: "Add collateral or reduce position size first.",
     severity: "error",
     isReportable: false,

@@ -57,14 +57,17 @@ export function perpsAllowanceSource(): AllowanceSource {
 }
 
 /** Send each step of a plan in order and wait for its receipt; returns the receipt of the last call. */
-export async function sendPlan(plan: WritePlan): Promise<WaitForTxResult> {
+export async function sendPlan(
+  plan: WritePlan,
+  opening?: import("../../nativeOpening").OpeningTracker,
+): Promise<WaitForTxResult> {
   for (const step of plan) assertAvailable(contractAction(step));
   let receipt: WaitForTxResult | undefined;
   for (const step of plan) {
     const hash =
       step.functionName === "approve"
         ? await writeContract({ ...step, abi: erc20Abi })
-        : await writeContract(step);
+        : await writeContract(opening ? { ...step, opening } : step);
     receipt = await waitForTx(hash);
   }
   if (!receipt) throw new Error("perpetuals plan sent no transaction");
@@ -114,8 +117,11 @@ export function usePosition() {
     return (await getPositionRecord(positionId)).collateralToken;
   }
 
-  async function openPosition(input: OpenPositionInput) {
-    return sendPlan(await planOpen(input));
+  async function openPosition(
+    input: OpenPositionInput,
+    opening?: import("../../nativeOpening").OpeningTracker,
+  ) {
+    return sendPlan(await planOpen(input), opening);
   }
 
   /** Close the whole position at the quoteClosePosition exit price bound. */

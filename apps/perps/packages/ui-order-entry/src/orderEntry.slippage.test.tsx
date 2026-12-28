@@ -21,7 +21,7 @@ import type { OrderEntrySubmitSectionProps } from "./components/orderEntry.injec
 import { useOrderStore } from "../../hooks/src/next/useOrderEntry/orderEntry.store";
 import { OrderConfirmDialog } from "./components/dialog/confirm.ui";
 
-const { market, book, show, send } = vi.hoisted(() => ({
+const { market, book, show, send, wallet } = vi.hoisted(() => ({
   market: {
     symbol: "PAX",
     mark_price: 3,
@@ -29,6 +29,7 @@ const { market, book, show, send } = vi.hoisted(() => ({
     price_updated_at: Date.now(),
   },
   book: { asks: 0, bids: 0 },
+  wallet: { enabled: false, fillable: 5n },
   show: vi.fn(),
   send: vi.fn(async () => ({ success: true, data: {} })),
 }));
@@ -51,7 +52,14 @@ vi.mock("@paxeer-network/paxeer-backend/runtime", async (original) => {
     positions: [],
     leverage: {},
     walletBalances: { USDC: "100000" },
-    freeCollateral: 100000,
+    get address() {
+      return wallet.enabled
+        ? "0x0000000000000000000000000000000000000001"
+        : null;
+    },
+    get freeCollateral() {
+      return wallet.enabled ? 0 : 100000;
+    },
     feeTier: null,
   };
   return {
@@ -73,6 +81,20 @@ vi.mock("@paxeer-network/paxeer-backend/nativeTrading", async (original) => {
       leverage: number,
     ) => ({
       id: "quote",
+      ...(wallet.enabled && {
+        estimated: true,
+        terms: {
+          price: 3015000000000000000n,
+          allowance: 0n,
+          fillable: wallet.fillable * 10n ** 18n,
+          funding: {
+            source: "wallet",
+            depositAmount: 7634316n,
+            requiredAmount: 7634316n,
+            reserveAmount: 127566n,
+          },
+        },
+      }),
       key: trading.nativeOrderKey(order, leverage),
       timestamp: Date.now(),
       quote: {
@@ -240,6 +262,8 @@ function changeInOtherTab(limit: string) {
 }
 
 afterEach(() => {
+  wallet.enabled = false;
+  wallet.fillable = 5n;
   cleanup();
   vi.useRealTimers();
   Object.assign(market, {
@@ -633,4 +657,59 @@ it("tracks the real gap in the armed label below the reset threshold", async () 
   advance(14999);
   await press();
   expect(send).toHaveBeenCalledOnce();
+});
+
+it("requires one explicit fixed limit agreement even with order confirmation off", async () => {
+  wallet.enabled = true;
+  localStorage.setItem("paxeerNetwork_order_confirm", "false");
+  let accept!: (choice: boolean) => void;
+  show.mockReturnValueOnce(
+    new Promise<boolean>((resolve) => {
+      accept = resolve;
+    }),
+  );
+  render(<Form />);
+  fireEvent.click(screen.getByText("Size"));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "0.5" } });
+  await screen.findByText(/Estimated limit 3.015/);
+  expect(screen.getByText(/Wallet to Exchange/).textContent).toContain(
+    "7.634316 USDL. Order 7.50675 · reserve 0.127566. Wallet requests 2",
+  );
+  await press();
+  await waitFor(() => expect(show).toHaveBeenCalledOnce());
+  expect(send).not.toHaveBeenCalled();
+  render(
+    <OrderConfirmDialog
+      {...show.mock.calls[0][1]}
+      onConfirm={() => accept(true)}
+      onCancel={vi.fn()}
+    />,
+  );
+  expect(screen.getByText(/Fixed limit 3.015/).textContent).toMatch(
+    /immediately.*stays open.*until you cancel/,
+  );
+  expect(screen.getAllByText(/The reserve is yours/)).toHaveLength(2);
+  expect(screen.queryByText("orderEntry.disableOrderConfirm")).toBeNull();
+  await act(async () =>
+    fireEvent.click(screen.getByText("Agree & place limit")),
+  );
+  expect(send).toHaveBeenCalledOnce();
+  expect(send.mock.calls[0][0].native_agreement).toMatchObject({
+    amount: "7634316",
+    price: "3015000000000000000",
+    approval: true,
+  });
+});
+it("offers the available quantity without submitting a smaller order", async () => {
+  wallet.enabled = true;
+  wallet.fillable = 2n;
+  render(<Form />);
+  fireEvent.click(screen.getByText("Size"));
+  const offer = await screen.findByText(/Only 2 PAX available/);
+  await press();
+  expect(send).not.toHaveBeenCalled();
+  expect(show).not.toHaveBeenCalled();
+  fireEvent.click(offer);
+  expect(String(useOrderStore.getState().entry.order_quantity)).toBe("2");
+  expect(send).not.toHaveBeenCalled();
 });

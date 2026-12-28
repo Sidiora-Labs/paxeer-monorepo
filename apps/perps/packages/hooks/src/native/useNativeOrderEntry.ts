@@ -206,7 +206,7 @@ export function useNativeOrderEntry(
             if (quoteRequestsRef.current.get(requestedKey)?.promise === request)
               quoteRequestsRef.current.delete(requestedKey);
           });
-      }, 300);
+      }, 120);
     });
     requestState.promise = request;
     requestState.cancel = () => {
@@ -289,7 +289,11 @@ export function useNativeOrderEntry(
                 : 0n;
           return sizeBase >= plan.quantityBase;
         });
-      if (funding.source === "insufficient" && !closesOpposite)
+      if (
+        funding.source === "insufficient" &&
+        !closesOpposite &&
+        !candidate.native_agreement
+      )
         throw new NativeInsufficientBalanceError();
     }
     return order;
@@ -311,7 +315,12 @@ export function useNativeOrderEntry(
         isMarketEntry && current?.key === nativeOrderKey(candidate, leverage)
           ? current
           : null;
-      if (isMarketEntry && !quoteForSubmission) {
+      if (
+        isMarketEntry &&
+        (!quoteForSubmission ||
+          Date.now() - quoteForSubmission.timestamp > NATIVE_QUOTE_MAX_AGE_MS)
+      ) {
+        quoteForSubmission = null;
         // A confirm dialog can stay open longer than the quote TTL. Refresh at
         // confirmation time instead of rejecting a valid market submission.
         const latestMark = getNativeSnapshot().markets.find(
@@ -325,7 +334,7 @@ export function useNativeOrderEntry(
         }
         try {
           quoteForSubmission = await getNativeQuoteForSubmission({
-            current: quoteForSubmission,
+            current: null,
             refresh: () =>
               prepareNativeQuote(candidate, latestMark as number, leverage),
           });
@@ -377,13 +386,25 @@ export function useNativeOrderEntry(
     (order.order_type ?? order.type ?? "MARKET").toUpperCase() === "MARKET"
       ? markPrice
       : Number(order.order_price) || markPrice;
-  const { freeCollateral, maxQty } = nativeOrderCapacity(
-    state.freeCollateral,
-    state.walletBalances.USDC,
-    leverage,
-    state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
-    referencePrice,
-  );
+  const capacity = (isLong: boolean) =>
+    nativeOrderCapacity(
+      state.freeCollateral,
+      state.walletBalances.USDC,
+      leverage,
+      state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+      referencePrice,
+      (order.order_type ?? order.type ?? "MARKET").toUpperCase() === "MARKET" &&
+        !order.reduce_only
+        ? {
+            isLong,
+            slippageBps: openToleranceBps(order.slippage),
+            lotSize: nativeLotSize(order.symbol),
+          }
+        : undefined,
+    );
+  const { freeCollateral, maxQty: maxBuy } = capacity(true);
+  const maxSell = capacity(false).maxQty;
+  const maxQty = order.side === "SELL" ? maxSell : maxBuy;
   const estLiqPrice = current
     ? Number(formatUnits(current.quote.liquidationPrice, 18))
     : null;
@@ -391,15 +412,16 @@ export function useNativeOrderEntry(
     ? Number(formatUnits(current.quote.priceImpact, 18))
     : null;
   const makeNativeQuoteReview = (value: NativeQuote | null) =>
-    value?.key === key && value?.estimated
+    value?.key === key && (value?.estimated || value?.terms)
       ? {
+          terms: value.terms,
           boundPrice: Number(formatUnits(value.quote.entryPrice, 18)),
           shownBound: {
             key: value.key,
             price: value.quote.entryPrice.toString(),
           },
           toleranceBps: openToleranceBps(order.slippage),
-          estimated: true,
+          estimated: Boolean(value.estimated),
           closeOnly: Boolean(value.closeOnly),
           walletFunding: (() => {
             try {
@@ -446,22 +468,24 @@ export function useNativeOrderEntry(
     freeCollateral,
     accountAvailable: state.freeCollateral ?? 0,
     walletAvailable: Number(state.walletBalances.USDC ?? 0),
-    funding: (() => {
-      try {
-        const plan = planNativeOrder(order, markPrice, leverage);
-        return nativeOrderFunding(
-          plan,
-          state.freeCollateral,
-          state.walletBalances.USDC,
-          leverage,
-          state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
-        );
-      } catch {
-        return undefined;
-      }
-    })(),
+    funding:
+      current?.terms?.funding ??
+      (() => {
+        try {
+          const plan = planNativeOrder(order, markPrice, leverage);
+          return nativeOrderFunding(
+            plan,
+            state.freeCollateral,
+            state.walletBalances.USDC,
+            leverage,
+            state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+          );
+        } catch {
+          return undefined;
+        }
+      })(),
     maxQty,
-    maxQtys: { maxBuy: maxQty, maxSell: maxQty },
+    maxQtys: { maxBuy, maxSell },
     estLiqPrice,
     estLiqPriceDistance:
       estLiqPrice && markPrice

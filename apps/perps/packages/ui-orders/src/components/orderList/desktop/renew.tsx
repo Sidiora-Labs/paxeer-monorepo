@@ -49,6 +49,12 @@ export const Renew: FC<{ record: any }> = (props) => {
       const result = await doCreateOrder(data, undefined, {
         nativeOptions: {
           beforeWalletFunding: async (funding: NativeOrderReview) => {
+            const terms = funding.terms;
+            const deposit = terms?.funding.depositAmount ?? 0n;
+            const reserve =
+              terms && terms.funding.reserveAmount < deposit
+                ? terms.funding.reserveAmount
+                : deposit;
             const walletAmount =
               funding.source === "split"
                 ? funding.depositAmount
@@ -58,6 +64,9 @@ export const Renew: FC<{ record: any }> = (props) => {
             try {
               await modal.confirm({
                 title: t("orders.history.renew.confirm.title"),
+                ...(terms?.funding.source === "wallet" && {
+                  okLabel: t("orderEntry.nativeFunding.agree"),
+                }),
                 content: (
                   <Text size="sm">
                     {t("orders.history.renew.confirm.description", {
@@ -81,6 +90,27 @@ export const Renew: FC<{ record: any }> = (props) => {
                             })
                           : t("orders.history.renew.confirm.margin"),
                     })}
+                    {terms && (
+                      <>
+                        <br />
+                        {t("orderEntry.nativeFunding.breakdown", {
+                          amount: formatUnits(deposit, 6),
+                          used: formatUnits(deposit - reserve, 6),
+                          reserve: formatUnits(reserve, 6),
+                          count:
+                            (terms.funding.source === "split" ? 2 : 1) +
+                            Number(terms.allowance < deposit),
+                        })}
+                        <br />
+                        {t("orderEntry.nativeFunding.owned")}
+                        <br />
+                        {terms.funding.source === "wallet"
+                          ? t("orderEntry.nativeFunding.fixed", {
+                              price: formatUnits(terms.price, 18),
+                            })
+                          : t("orderEntry.nativeFunding.split")}
+                      </>
+                    )}
                   </Text>
                 ),
               });
@@ -92,6 +122,16 @@ export const Renew: FC<{ record: any }> = (props) => {
         },
       });
       if (result?.data?.cancelled) return;
+      if (Number(result?.data?.open_quantity) > 0) {
+        toast.success(
+          t("orderEntry.nativeFunding.result", {
+            filled: result.data.filled_quantity,
+            requested: record.quantity,
+            remaining: result.data.open_quantity,
+          }),
+        );
+        return;
+      }
       const feedback = getRenewOrderToast(result, {
         type: record.type,
         quantity: record.quantity,

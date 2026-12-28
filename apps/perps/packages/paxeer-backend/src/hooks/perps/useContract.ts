@@ -705,6 +705,7 @@ async function estimateClampedFees(client = getSubmissionClient()): Promise<{
 }
 
 type WriteParams = {
+  opening?: import("../../nativeOpening").OpeningTracker;
   address: Address;
   abi: readonly unknown[];
   functionName: string;
@@ -853,6 +854,7 @@ async function sendContract(
     window.dispatchEvent(new Event("paxeer-network:wallet-requested"));
   let hash: `0x${string}`;
   try {
+    await params.opening?.before(account.address, params.functionName);
     hash = await walletClient.writeContract({
       chain: paxeerChain,
       account,
@@ -873,6 +875,7 @@ async function sendContract(
     if (networkTookNothing(error)) throw markNotSent(error);
     throw error;
   }
+  params.opening?.broadcast(hash);
   recordTransactionBroadcast(hash);
   return hash;
 }
