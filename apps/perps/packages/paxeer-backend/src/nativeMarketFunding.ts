@@ -17,6 +17,23 @@ import { nativeOrderFunding, type planNativeOrder } from "./nativeOrderPlan";
 const WAD = 10n ** 18n;
 type Plan = ReturnType<typeof planNativeOrder>;
 
+// Invert sizeOrder's integer division. One USD wei less would lose a lot.
+export function marketSizes(
+  quantityBase: bigint,
+  mark: bigint,
+  limit: bigint,
+  lot: bigint,
+) {
+  const sizeUsdAtMark = (quantityBase * mark + WAD - 1n) / WAD;
+  const sizeUsdAtLimit = (quantityBase * limit + WAD - 1n) / WAD;
+  if (
+    quantityBase < lot ||
+    ((sizeUsdAtLimit * WAD) / limit / lot) * lot !== quantityBase
+  )
+    throw traderFacingError("Use a whole number of market lots.");
+  return { sizeUsdAtMark, sizeUsdAtLimit };
+}
+
 export function fixedLimit(
   mark: bigint,
   tick: bigint,
@@ -107,19 +124,29 @@ export async function freshTerms(
   const limit = agreedPrice ?? price;
   if (limit <= 0n || limit % config.tickSize !== 0n)
     throw traderFacingError("The price step changed. Review the order again.");
-  if (plan.quantityBase % config.lotSize !== 0n)
-    throw traderFacingError("Use a whole number of market lots.");
+  const sizes = marketSizes(plan.quantityBase, mark, limit, config.lotSize);
   const fillable = fillableBase(book, plan.isLong, limit, config.lotSize);
   const state = getNativeSnapshot();
-  const size = (plan.quantityBase * mark + WAD - 1n) / WAD;
   const funding = nativeOrderFunding(
-    { ...plan, requestedSizeUsd: size },
+    {
+      ...plan,
+      requestedSizeUsd: sizes.sizeUsdAtMark,
+      sizeUsdAtLimit: sizes.sizeUsdAtLimit,
+    },
     state.freeCollateral,
     state.walletBalances.USDC,
     leverage,
     state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
   );
-  return { funding, price: limit, mark, size, fillable, allowance };
+  return {
+    funding,
+    price: limit,
+    mark,
+    ...sizes,
+    lotSize: config.lotSize,
+    fillable,
+    allowance,
+  };
 }
 
 export type MarketTerms = Awaited<ReturnType<typeof freshTerms>>;

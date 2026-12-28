@@ -19,6 +19,7 @@ import {
   cancelNativeOrder,
   openingState,
 } from "./nativeTrading";
+import { fixedLimit, marketSizes } from "./nativeMarketFunding";
 import { PRECOMPILES } from "./core/network/precompiles";
 import { PRECOMPILE_ERROR_CODES } from "./core/errors/classify";
 
@@ -27,7 +28,11 @@ const sim = vi.hoisted(() => ({
   mark: 100n * 10n ** 18n,
   allowance: 0n,
   available: "5",
-  fill: 2n * 10n ** 18n,
+  bookPrice: "100.2",
+  sizeBase: 0n,
+  fill: 0n,
+  liquidity: "5",
+  eventDelta: 0n,
   active: false,
   side: "BUY",
   nonce: 0,
@@ -35,6 +40,8 @@ const sim = vi.hoisted(() => ({
   reads: 0,
   quotes: 0,
   failure: "",
+  answer: undefined as undefined | ((hash: `0x${string}`) => Promise<void>),
+  wallet: undefined as undefined | (() => Promise<void>),
   hash: ("0x" + "1".repeat(64)) as `0x${string}`,
   state: {
     address: "",
@@ -59,12 +66,10 @@ vi.mock("./core/perps/config", () => ({
 vi.mock("./core/chain", () => ({ paxeerChain: { id: 125 } }));
 vi.mock("./core/feeds", () => ({ MARKET_DATA_URL: "http://localhost" }));
 vi.mock("./core/net/fetch", () => ({
+  FetchPolicyError: class extends Error {},
   fetchJsonWithPolicy: async () => {
     sim.reads++;
-    const level =
-      sim.available === "0"
-        ? []
-        : [[sim.side === "BUY" ? "100.2" : "99.8", sim.available]];
+    const level = sim.available === "0" ? [] : [[sim.bookPrice, sim.available]];
     return { success: true, data: { asks: level, bids: level } };
   },
 }));
@@ -100,25 +105,31 @@ vi.mock("./hooks/perps/useQuoter", () => ({
     }),
   }),
 }));
-vi.mock("./hooks/perps/useContract", () => ({
-  TransactionRevertedError: class extends Error {},
-  readContract: async ({ functionName: name }: any) => {
-    if (name === "getMarketConfig")
-      return { tickSize: 10n ** 16n, lotSize: 10n ** 14n };
-    if (name === "getMarkPriceDetails") return [sim.mark, 0n, 0n, true];
-    if (name === "getUserPositionIds") return [];
-    if (name === "getAccount") return { collateral: 0n };
-    throw Error(name);
-  },
-  waitForTx: async () => {
-    if (sim.failure === "reverted")
-      throw Object.assign(new Error("refused"), {
-        name: "TransactionRevertedError",
-      });
-    if (sim.failure === "receipt") throw Error("lost receipt");
-    return sim.receipt;
-  },
-}));
+vi.mock("./hooks/perps/useContract", () => {
+  class TransactionRevertedError extends Error {
+    name = "TransactionRevertedError";
+    constructor(readonly hash: string) {
+      super("refused");
+    }
+  }
+  return {
+    TransactionRevertedError,
+    readContract: async ({ functionName: name }: any) => {
+      if (name === "getMarketConfig")
+        return { tickSize: 10n ** 16n, lotSize: 10n ** 14n };
+      if (name === "getMarkPriceDetails") return [sim.mark, 0n, 0n, true];
+      if (name === "getUserPositionIds") return [];
+      if (name === "getAccount") return { collateral: 0n };
+      throw Error(name);
+    },
+    waitForTx: async () => {
+      if (sim.failure === "reverted")
+        throw new TransactionRevertedError(sim.hash);
+      if (sim.failure === "receipt") throw Error("lost receipt");
+      return sim.receipt;
+    },
+  };
+});
 
 vi.mock("./hooks/perps/usePerpsOrders", () => ({
   usePerpsOrders: () => ({
@@ -128,7 +139,7 @@ vi.mock("./hooks/perps/usePerpsOrders", () => ({
       marketId: 1n,
       isLong: sim.side === "BUY",
       orderId: id,
-      sizeBase: 2n * 10n ** 18n,
+      sizeBase: sim.sizeBase,
       filledBase: sim.fill,
     }),
     getOrder: async () => [, , , , , , , , , , sim.active],
@@ -139,6 +150,73 @@ vi.mock("./hooks/perps/usePerpsOrders", () => ({
     },
   }),
 }));
+// Independent of the sender: apply the collateral cap, then keeper.sizeOrder.
+function chainBase(
+  sizeUsd: bigint,
+  limit: bigint,
+  lot: bigint,
+  collateral: bigint,
+  leverage: bigint,
+) {
+  const cap = (collateral * 10n ** 12n * leverage) / wad;
+  const dollars = sizeUsd < cap ? sizeUsd : cap;
+  const base = ((dollars * wad) / limit / lot) * lot;
+  if (!base) throw Error("below one lot");
+  return base;
+}
+
+function matchOrder(args: any[]) {
+  const [marketId, buy, limit, dollars, leverage, , collateral] = args;
+  const lot = 10n ** 14n;
+  sim.sizeBase = chainBase(dollars, limit, lot, collateral, leverage);
+  const price = parseUnits(sim.bookPrice, 18);
+  const available = (parseUnits(sim.liquidity, 18) / lot) * lot;
+  sim.fill = (buy ? price <= limit : price >= limit)
+    ? available < sim.sizeBase
+      ? available
+      : sim.sizeBase
+    : 0n;
+  sim.active = sim.fill < sim.sizeBase;
+  sim.receipt.logs[0].data = encodeAbiParameters(
+    [
+      { type: "uint8" },
+      { type: "bool" },
+      { type: "uint256" },
+      { type: "uint256" },
+    ],
+    [0, buy, limit, (sim.sizeBase * limit) / wad],
+  );
+  if (sim.fill)
+    sim.receipt.logs.push({
+      address: PRECOMPILES.perps,
+      topics: encodeEventTopics({
+        abi: PerpsPrecompileABI,
+        eventName: "Fill",
+        args: { marketId, makerOrderId: 41n, takerOrderId: 42n },
+      }),
+      data: encodeAbiParameters(
+        [
+          { type: "address" },
+          { type: "address" },
+          { type: "bool" },
+          { type: "uint256" },
+          { type: "uint256" },
+          { type: "int256" },
+          { type: "uint256" },
+        ],
+        [
+          "0x0000000000000000000000000000000000000002",
+          sim.owner,
+          buy,
+          price,
+          ((sim.fill + sim.eventDelta) * price) / wad,
+          0n,
+          0n,
+        ],
+      ),
+    });
+}
+
 async function send(
   method: string,
   amount: bigint,
@@ -152,6 +230,14 @@ async function send(
     });
   sim.calls.push({ method, amount, args });
   sim.nonce++;
+  if (method === "placeLimitOrder") matchOrder(args);
+  if (method === "placeOrder") {
+    const lot = 10n ** 14n;
+    sim.sizeBase = sim.fill =
+      ((args[0].quote.sizeUsd * wad) / sim.mark / lot) * lot;
+  }
+  sim.answer = async (hash) => opening.broadcast(hash);
+  await sim.wallet?.();
   if (sim.failure === method) throw Error("wallet closed");
   opening?.broadcast(sim.hash);
   if (method === "approve" && sim.failure === "thinAfterApproval")
@@ -216,10 +302,16 @@ beforeEach(() => {
     nonce: 0,
     mark: 100n * wad,
     available: "5",
-    fill: 2n * wad,
+    bookPrice: "100.2",
+    sizeBase: 0n,
+    fill: 0n,
+    liquidity: "5",
+    eventDelta: 0n,
     active: false,
     allowance: 0n,
     failure: "",
+    wallet: undefined,
+    answer: undefined,
   });
   Object.assign(sim.state, {
     address: sim.owner,
@@ -236,9 +328,10 @@ const order = {
   slippage: 0.5,
   leverage: 2,
 };
-async function review(side = "BUY") {
+async function review(side = "BUY", leverage = 2, slippage = 0.5) {
   sim.side = side;
-  const candidate = { ...order, side };
+  sim.bookPrice = slippage === 0.1 ? "100" : side === "BUY" ? "100.2" : "99.8";
+  const candidate = { ...order, side, leverage, slippage };
   sim.receipt = {
     transactionHash: sim.hash,
     blockNumber: 7n,
@@ -262,7 +355,7 @@ async function review(side = "BUY") {
       },
     ],
   };
-  const q = await prepareNativeQuote(candidate, 100, 2);
+  const q = await prepareNativeQuote(candidate, 100, leverage);
   const terms = q.terms;
   return {
     ...candidate,
@@ -301,7 +394,7 @@ for (const side of ["BUY", "SELL"]) {
       expect(call.args[2]).toBe(
         parseUnits(side === "BUY" ? "100.5" : "99.5", 18),
       );
-      expect(call.args[3]).toBe(200n * wad);
+      expect(call.args[3]).toBe((side === "BUY" ? 201n : 199n) * wad);
       expect(call.amount).toBe(side === "BUY" ? 101790482n : 101290482n);
       expect(approval.amount).toBe(call.amount);
       expect(call.amount * 10n ** 12n * call.args[4]).toBeGreaterThanOrEqual(
@@ -322,7 +415,7 @@ for (const side of ["BUY", "SELL"]) {
           "x " +
           slippage +
           "% exact funding, one micro below and max",
-        () => {
+        async () => {
           const plan = planNativeOrder(
             { ...order, side, slippage },
             100,
@@ -369,6 +462,17 @@ for (const side of ["BUY", "SELL"]) {
             );
           expect(capacity(0n).source).not.toBe("insufficient");
           expect(capacity(lot).source).toBe("insufficient");
+          sim.allowance = expected;
+          sim.state.walletBalances.USDC = formatUnits(expected, 6);
+          const draft = await review(side, leverage, slippage);
+          expect(draft.native_agreement?.amount).toBe(String(expected));
+          const result = await executeNativeOrder(draft);
+          counts(0, 0, 1);
+          const call = sim.calls[0];
+          expect(call.amount).toBe(expected);
+          expect(call.args[3]).toBe(2n * call.args[2]);
+          expect(sim.sizeBase).toBe(2n * wad);
+          expect(result.data).toMatchObject({ filled_quantity: "2" });
         },
       );
 }
@@ -399,7 +503,32 @@ it("keeps the cap and fixed tick on a tiny move", async () => {
   counts(1, 0, 1);
   expect(sim.calls[1].amount).toBe(101790482n);
   expect(sim.calls[1].args[2]).toBe(parseUnits("100.5", 18));
+  expect(sim.calls[1].args[3]).toBe(201n * wad);
 });
+
+for (const side of ["BUY", "SELL"]) {
+  it(
+    side +
+      " sizes at the tighter refreshed tick while keeping the reviewed cap",
+    async () => {
+      const shown = await review(side);
+      sim.mark = parseUnits(side === "BUY" ? "99.95" : "100.05", 18);
+      const refreshed = await review(side);
+      const price = BigInt(refreshed.native_agreement!.price);
+      expect(price).not.toBe(BigInt(shown.native_agreement!.price));
+      const result = await executeNativeOrder({
+        ...refreshed,
+        native_agreement: shown.native_agreement,
+      });
+      counts(1, 0, 1);
+      const call = sim.calls[1];
+      expect(call.amount).toBe(BigInt(shown.native_agreement!.amount));
+      expect(call.args[2]).toBe(price);
+      expect(call.args[3]).toBe(2n * price);
+      expect(result.data).toMatchObject({ filled_quantity: "2" });
+    },
+  );
+}
 for (const reason of [
   "price",
   "book",
@@ -448,7 +577,9 @@ for (const failure of ["placeLimitOrder", "deposit", "receipt"]) {
       if (failure === "receipt") expect(state.results[0].id).toBe("42");
       else {
         expect(state.changed).toContain("nonce");
-        await recoverOpening(sim.owner, state);
+        expect((await recoverOpening(sim.owner, state)).pending).toBeDefined();
+        await sim.answer!(sim.hash);
+        await recoverOpening(sim.owner);
       }
       expect(openingState(sim.owner).pending).toBeUndefined();
     },
@@ -459,8 +590,7 @@ for (const later of ["cancel", "fill"]) {
     "partial receipt and later " + later + " reconcile by order ID",
     async () => {
       const draft = await review();
-      sim.fill = wad / 2n;
-      sim.active = true;
+      sim.liquidity = "0.5";
       sim.allowance = 200000000n;
       const result = await executeNativeOrder(draft);
       counts(0, 0, 1);
@@ -504,8 +634,7 @@ it("rounds half ticks toward the trader and never widens the reviewed price", as
 });
 
 it("a zero fill is an open order with the full amount cancellable", async () => {
-  sim.fill = 0n;
-  sim.active = true;
+  sim.liquidity = "0";
   const result = await executeNativeOrder(await review());
   counts(1, 0, 1);
   expect(result.data).toMatchObject({
@@ -547,4 +676,282 @@ it("a mined refusal releases the durable guard and never retries silently", asyn
   sim.failure = "";
   await executeNativeOrder(await review());
   counts(1, 0, 2);
+});
+
+for (const [delta, observed] of [
+  [-1n, "1.9999"],
+  [1n, "2.0001"],
+] as const) {
+  it(
+    "reports a receipt of " +
+      observed +
+      " against 2 even if the latest row says 2",
+    async () => {
+      sim.eventDelta = delta * 10n ** 14n;
+      const result = await executeNativeOrder(await review());
+      expect(result.data).toMatchObject({
+        requested_quantity: "2",
+        filled_quantity: observed,
+        filled_quantity_known: true,
+      });
+      expect(openingState(sim.owner).results[0]).toMatchObject({
+        requested: "2",
+        filled: observed,
+      });
+    },
+  );
+}
+
+it("round trips 10,000 funded lots across the tick and lot grid (seed 125)", () => {
+  let seed = 125;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  }
+  for (let i = 0; i < 10_000; i++) {
+    const tick = 10n ** BigInt(17 - (i % 6));
+    const lot = 10n ** BigInt(18 - (Math.floor(i / 6) % 6));
+    const isLong = Math.floor(i / 36) % 2 === 0;
+    const slippageBps = [10, 50, 300][Math.floor(i / 72) % 3];
+    const leverage = [1, 2, 5, 50][Math.floor(i / 216) % 4];
+    const quantity = lot * BigInt(1 + Math.floor(random() * 1_000_000));
+    const mark = parseUnits((10 ** (6 * random())).toFixed(12), 18);
+    const limit = fixedLimit(mark, tick, isLong, slippageBps);
+    const { sizeUsdAtMark, sizeUsdAtLimit } = marketSizes(
+      quantity,
+      mark,
+      limit,
+      lot,
+    );
+    const funding = nativeOrderFunding(
+      {
+        type: "MARKET",
+        sizeUsd: sizeUsdAtMark,
+        sizeUsdAtLimit,
+        isLong,
+        slippageBps,
+      },
+      0,
+      "10000000000000",
+      leverage,
+      4.5,
+    );
+    const amount = funding.depositAmount;
+    const lev = BigInt(leverage);
+    const risk =
+      sizeUsdAtLimit > sizeUsdAtMark ? sizeUsdAtLimit : sizeUsdAtMark;
+    const loss = isLong
+      ? sizeUsdAtLimit - sizeUsdAtMark
+      : sizeUsdAtMark - sizeUsdAtLimit;
+    const need =
+      risk / lev + (risk * 450n) / 1_000_000n + (loss > 0n ? loss : 0n);
+    const reserve = sizeUsdAtMark / 1000n + 32n * 10n ** 12n;
+    if (
+      amount * 10n ** 12n < need + reserve ||
+      funding.executionMinimum * 10n ** 12n < need ||
+      amount * 10n ** 12n * lev < sizeUsdAtLimit ||
+      ((sizeUsdAtLimit - 1n) * wad) / limit >= quantity ||
+      chainBase(sizeUsdAtLimit, limit, lot, amount, lev * wad) !== quantity
+    )
+      throw Error("Round trip failed at case " + i + ", seed 125");
+  }
+});
+
+it("rejects sub-lot and unrepresentable quantities and models a binding cap", () => {
+  expect(() => chainBase(wad, 100n * wad, wad, 100000000n, wad)).toThrow(
+    "below one lot",
+  );
+  expect(chainBase(200n * wad, 100n * wad, wad, 100000000n, wad)).toBe(wad);
+  expect(() => marketSizes(wad + 1n, wad, wad, wad)).toThrow();
+  expect(() => marketSizes(1n, wad, 1n, 1n)).toThrow();
+  expect(marketSizes(3n, wad, wad + 1n, 1n).sizeUsdAtLimit).toBe(4n);
+});
+
+it("refuses a buy whose wallet cap would shrink the agreed quantity", async () => {
+  const candidate = { ...order, leverage: 1 };
+  const quote = await prepareNativeQuote(candidate, 100, 1);
+  await expect(
+    executeNativeOrder({
+      ...candidate,
+      native_quote_id: quote.id,
+      native_agreement: {
+        source: "wallet",
+        key: quote.key,
+        amount: "200999999",
+        price: String(quote.terms!.price),
+        approval: true,
+      },
+    }),
+  ).rejects.toThrow();
+  counts(0, 0, 0);
+});
+
+const journalKey = "paxeer:pending-transactions:v1:opening:125:" + sim.owner;
+const secondHash = ("0x" + "2".repeat(64)) as `0x${string}`;
+
+async function unanswered() {
+  sim.allowance = 200000000n;
+  sim.failure = "placeLimitOrder";
+  await expect(executeNativeOrder(await review())).rejects.toThrow();
+  sim.failure = "";
+  return sim.answer!;
+}
+
+it("a loaded tab cannot acknowledge a lost response or discard the original tab's late hash", async () => {
+  const reply = await unanswered();
+  vi.resetModules();
+  const tab = await import("./nativeOpening");
+  const initial = await tab.recoverOpening(sim.owner);
+  expect((await tab.recoverOpening(sim.owner, initial)).pending).toBeDefined();
+  await expect(executeNativeOrder(await review())).rejects.toThrow();
+  await reply(sim.hash);
+  expect(tab.openingState(sim.owner).pending?.hash).toBe(sim.hash);
+  await expect(executeNativeOrder(await review())).rejects.toThrow();
+  counts(0, 0, 1);
+  const recovered = await tab.recoverOpening(sim.owner);
+  expect(recovered.results[0].hash).toBe(sim.hash);
+  expect(recovered.pending).toBeUndefined();
+});
+
+it("keeps both late hashes until their individual chain outcomes, including after reload", async () => {
+  const reply = await unanswered();
+  await reply(sim.hash);
+  await reply(secondHash);
+  await reply(secondHash);
+  vi.resetModules();
+  const tab = await import("./nativeOpening");
+  expect(tab.openingState(sim.owner).pending?.hash).toBe(sim.hash);
+  const first = await tab.recoverOpening(sim.owner);
+  expect(first.pending?.hash).toBe(secondHash);
+  expect(first.results[0].hash).toBe(sim.hash);
+  await expect(executeNativeOrder(await review())).rejects.toThrow();
+  await expect(tab.recoverOpening(sim.owner)).rejects.toThrow();
+  expect(openingState(sim.owner).pending?.hash).toBe(secondHash);
+  sim.receipt.transactionHash = secondHash;
+  sim.receipt.logs[0].topics = encodeEventTopics({
+    abi: PerpsPrecompileABI,
+    eventName: "OrderPlaced",
+    args: { orderId: 43n, user: sim.owner, marketId: 1n },
+  });
+  const last = await recoverOpening(sim.owner);
+  expect(last.pending).toBeUndefined();
+  expect(last.results.map((result) => result.hash)).toEqual([
+    secondHash,
+    sim.hash,
+  ]);
+  counts(0, 0, 1);
+});
+
+it("a late second hash arriving after settlement cannot overwrite a newer request", async () => {
+  const reply = await unanswered();
+  await reply(sim.hash);
+  await recoverOpening(sim.owner);
+  const newer = await unanswered();
+  const request = openingState(sim.owner).pending;
+  await reply(secondHash);
+  expect(openingState(sim.owner).pending).toEqual(request);
+  expect(openingState(sim.owner).queued?.[0].hash).toBe(secondHash);
+  await newer(("0x" + "3".repeat(64)) as `0x${string}`);
+  await expect(executeNativeOrder(await review())).rejects.toThrow();
+  counts(0, 0, 2);
+});
+
+it("a late refusal after broadcast leaves the hash for chain recovery", async () => {
+  sim.allowance = 200000000n;
+  let refuse!: (error: Error) => void;
+  let requested!: () => void;
+  const sent = new Promise<void>((resolve) => {
+    requested = resolve;
+  });
+  sim.wallet = () =>
+    new Promise<void>((_, reject) => {
+      refuse = reject;
+      requested();
+    });
+  const result = executeNativeOrder(await review());
+  await sent;
+  await sim.answer!(sim.hash);
+  vi.resetModules();
+  const tab = await import("./nativeOpening");
+  expect(tab.openingState(sim.owner).pending?.hash).toBe(sim.hash);
+  await expect(tab.recoverOpening(sim.owner)).rejects.toThrow();
+  refuse(Object.assign(Error("User rejected the request."), { code: 4001 }));
+  await expect(result).rejects.toThrow();
+  expect(tab.openingState(sim.owner).pending?.hash).toBe(sim.hash);
+  await expect(executeNativeOrder(await review())).rejects.toThrow();
+  counts(0, 0, 1);
+  expect((await tab.recoverOpening(sim.owner)).results[0].id).toBe("42");
+});
+
+it("round trips the v1 record through rollback acknowledgement and a late answer", async () => {
+  const reply = await unanswered();
+  const legacy = JSON.parse(localStorage.getItem(journalKey)!);
+  expect(legacy.results).toEqual([]);
+  expect(legacy.pending.before.nonce).toBe(0);
+  // BASE serializes the whole object again without pending after two checks.
+  legacy.pending = undefined;
+  legacy.unknownFutureField = { revision: 9 };
+  localStorage.setItem(journalKey, JSON.stringify(legacy));
+  expect(openingState(sim.owner).pending?.step).toBe("order");
+  await expect(executeNativeOrder(await review())).rejects.toThrow();
+  await reply(sim.hash);
+  expect((await recoverOpening(sim.owner)).results[0].filled).toBe("2");
+  expect(
+    JSON.parse(localStorage.getItem(journalKey)!).unknownFutureField.revision,
+  ).toBe(9);
+  counts(0, 0, 1);
+});
+
+for (const side of ["BUY", "SELL"]) {
+  it(
+    side +
+      " refuses when the fixed price consumes more than the reserve after approval",
+    async () => {
+      const draft = await review(side);
+      sim.wallet = async () => {
+        sim.mark = parseUnits(side === "BUY" ? "99.8" : "100.1", 18);
+      };
+      await expect(executeNativeOrder(draft)).rejects.toThrow(/review/i);
+      counts(1, 0, 0);
+    },
+  );
+
+  it(
+    side + " rejects a wider refresh and prices the call at the shown tick",
+    async () => {
+      const shown = await review(side);
+      sim.mark = parseUnits(side === "BUY" ? "100.05" : "99.95", 18);
+      const refreshed = await review(side);
+      expect(refreshed.native_agreement!.price).not.toBe(
+        shown.native_agreement!.price,
+      );
+      await executeNativeOrder({
+        ...refreshed,
+        native_agreement: shown.native_agreement,
+      });
+      const price = BigInt(shown.native_agreement!.price);
+      expect(sim.calls[1].args.slice(2, 4)).toEqual([price, 2n * price]);
+      expect(sim.sizeBase).toBe(2n * wad);
+    },
+  );
+}
+
+it("a revert for another hash cannot release the pending order", async () => {
+  const reply = await unanswered();
+  await reply(secondHash);
+  sim.failure = "reverted";
+  await expect(recoverOpening(sim.owner)).rejects.toThrow();
+  expect(openingState(sim.owner).pending?.hash).toBe(secondHash);
+  await expect(executeNativeOrder(await review())).rejects.toThrow();
+  counts(0, 0, 1);
+});
+
+it("a refused prompt without a broadcast lets the user explicitly try again", async () => {
+  sim.failure = "reject";
+  await expect(executeNativeOrder(await review())).rejects.toThrow();
+  expect(openingState(sim.owner).pending).toBeUndefined();
+  counts(0, 0, 0);
+  sim.failure = "";
+  await executeNativeOrder(await review());
+  counts(1, 0, 1);
 });

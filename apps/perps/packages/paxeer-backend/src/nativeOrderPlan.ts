@@ -211,8 +211,9 @@ function fundingRatio(
 }
 
 export function nativeOrderFunding(
-  plan: Pick<ReturnType<typeof planNativeOrder>, "sizeUsd"> &
-    Partial<
+  plan: Pick<ReturnType<typeof planNativeOrder>, "sizeUsd"> & {
+    sizeUsdAtLimit?: bigint;
+  } & Partial<
       Pick<
         ReturnType<typeof planNativeOrder>,
         "requestedSizeUsd" | "isLong" | "type" | "slippageBps"
@@ -235,17 +236,30 @@ export function nativeOrderFunding(
     takerBps,
     market,
   );
-  const size = plan.requestedSizeUsd ?? plan.sizeUsd;
-  const initialMargin = (size * WAD) / rates.leverage;
-  const fee = ceilDiv(size * rates.takerPpm, PPM);
+  const sizeUsdAtMark = plan.requestedSizeUsd ?? plan.sizeUsd;
+  const initialMargin = (sizeUsdAtMark * WAD) / rates.leverage;
+  const fee = ceilDiv(sizeUsdAtMark * rates.takerPpm, PPM);
   const orderAmount = ceilDiv(initialMargin + fee, USDL_SCALE);
+  const margin = collateralUnits(freeMargin);
+  let execution = sizeUsdAtMark * (numerator - movement);
+  if (market && !margin && plan.sizeUsdAtLimit !== undefined) {
+    // A fixed limit can outlive its mark. Preserve the original tolerance
+    // budget, but also cover the actual opening risk and adverse execution.
+    const limit = plan.sizeUsdAtLimit;
+    const risk = limit > sizeUsdAtMark ? limit : sizeUsdAtMark;
+    const loss = market.isLong ? limit - sizeUsdAtMark : sizeUsdAtMark - limit;
+    const atLimit =
+      BPS *
+      (risk * (WAD * PPM + rates.leverage * rates.takerPpm) +
+        (loss > 0n ? loss : 0n) * rates.leverage * PPM);
+    if (atLimit > execution) execution = atLimit;
+  }
   const requiredAmount = market
-    ? ceilDiv(size * numerator, denominator) + fixed
+    ? ceilDiv(execution + sizeUsdAtMark * movement, denominator) + fixed
     : orderAmount;
   const executionMinimum = market
-    ? ceilDiv(size * (numerator - movement), denominator) + fixed
+    ? ceilDiv(execution, denominator) + fixed
     : orderAmount;
-  const margin = collateralUnits(freeMargin);
   const wallet = collateralUnits(walletBalance);
   const source =
     margin >= requiredAmount

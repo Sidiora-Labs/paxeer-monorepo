@@ -569,6 +569,9 @@ export async function submitNativeOrder(
     if (review) {
       const approved = await review({
         ...funding,
+        ...(reviewed?.funding.source === "wallet" && funding.source === "wallet"
+          ? reviewed.funding
+          : {}),
         terms: reviewed,
         side: planned.isLong ? "BUY" : "SELL",
         quantity: planned.quantityBase,
@@ -650,7 +653,15 @@ export async function submitNativeOrder(
         throw needsReview();
       // Keep the signed transfer and the fixed price tied to the displayed terms.
       const cap = BigInt(agreement.amount);
-      const agreedPrice = BigInt(agreement.price);
+      const shownPrice = BigInt(agreement.price);
+      const refreshedPrice = bound.quote.entryPrice;
+      const agreedPrice =
+        agreement.source === "wallet" &&
+        (planned.isLong
+          ? refreshedPrice < shownPrice
+          : refreshedPrice > shownPrice)
+          ? refreshedPrice
+          : shownPrice;
       const refresh = async (afterApproval: boolean) => {
         const next = await freshTerms(planned, address, leverage, agreedPrice);
         fundingForAccount();
@@ -684,7 +695,8 @@ export async function submitNativeOrder(
               const fresh = await refresh(method !== "approve");
               if (
                 method === "placeLimitOrder" &&
-                fresh.size > (cap * 10n ** 12n * planned.leverage) / WAD
+                fresh.sizeUsdAtLimit >
+                  (cap * 10n ** 12n * planned.leverage) / WAD
               )
                 throw needsReview();
             }
@@ -733,12 +745,12 @@ export async function submitNativeOrder(
           terms.allowance < amount ||
           terms.funding.margin ||
           terms.funding.executionMinimum > amount ||
-          amount * 10n ** 12n * planned.leverage < terms.size * WAD
+          amount * 10n ** 12n * planned.leverage < terms.sizeUsdAtLimit * WAD
         )
           throw needsReview();
       }
       const tail = [
-        terms?.size ?? planned.sizeUsd,
+        terms?.sizeUsdAtLimit ?? planned.sizeUsd,
         planned.leverage,
         planned.collateralToken,
         funding.requiredAmount,
@@ -941,6 +953,7 @@ export async function submitNativeOrder(
         requested: formatUnits(planned.quantityBase, 18),
         isLong: planned.isLong,
         fixed: bound.terms?.funding.source === "wallet",
+        lotSize: bound.terms?.lotSize.toString(),
       },
       perform,
     );
@@ -1765,7 +1778,7 @@ export async function prepareNativeQuote(
     ]);
     terms = review;
     quote = estimateBoundQuote(
-      { ...plan, sizeUsd: review.size },
+      { ...plan, sizeUsd: review.sizeUsdAtMark },
       review.funding.requiredAmount,
       review.mark,
       openToleranceBps(order.slippage),

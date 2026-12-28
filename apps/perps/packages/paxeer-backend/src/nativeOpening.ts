@@ -20,6 +20,7 @@ import { classifyError, precompileErrorName } from "./core/errors/classify";
 import { usePerpsOrders } from "./hooks/perps/usePerpsOrders";
 import {
   readContract,
+  TransactionRevertedError,
   waitForTx,
   type WaitForTxResult,
 } from "./hooks/perps/useContract";
@@ -37,14 +38,17 @@ type Intent = {
   requested: string;
   isLong: boolean;
   fixed: boolean;
+  lotSize?: string;
 };
 type Pending = Intent & {
+  requestId?: string;
   step: Step;
   before: Evidence;
   hash?: Hash;
   id?: string;
 };
 export type OpeningResult = Intent & {
+  requestId?: string;
   hash: Hash;
   id: string;
   filled: string;
@@ -53,6 +57,8 @@ export type OpeningResult = Intent & {
 };
 type Journal = {
   pending?: Pending;
+  unanswered?: Pending;
+  queued?: Pending[];
   results: OpeningResult[];
   stopped?: Step | "refused";
 };
@@ -66,7 +72,7 @@ export type OpeningTracker = {
     method: string,
     validate?: () => Promise<void>,
   ) => Promise<void>;
-  broadcast: (hash: Hash) => void;
+  broadcast: (hash: Hash) => void | Promise<void>;
   confirmed: () => void;
 };
 
@@ -96,14 +102,66 @@ function checkAccount(owner: Address) {
 function read(owner: Address): Journal {
   const raw = window.localStorage.getItem(journalKey(owner));
   if (!raw) return { results: [] };
-  const value = JSON.parse(raw);
+  const value: Journal = JSON.parse(raw);
   if (!Array.isArray(value?.results)) throw busy();
+  // A v1 page can acknowledge an unknown prompt without a receipt. It
+  // preserves extra fields, so restore the unanswered request on upgrade.
+  const unknown = value.unanswered;
+  if (unknown?.requestId && unknown.requestId !== value.pending?.requestId)
+    (value.queued ??= []).unshift(unknown);
+  delete value.unanswered;
+  value.pending ??= value.queued?.shift();
   return value;
 }
 
 function save(owner: Address, value: Journal) {
-  window.localStorage.setItem(journalKey(owner), JSON.stringify(value));
+  window.localStorage.setItem(
+    journalKey(owner),
+    JSON.stringify({
+      ...value,
+      unanswered: value.pending?.hash ? undefined : value.pending,
+    }),
+  );
   window.dispatchEvent(new Event(openingEvent));
+}
+
+function advance(owner: Address, journal: Journal) {
+  journal.pending = journal.queued?.shift();
+  save(owner, journal);
+}
+
+function recordHash(
+  owner: Address,
+  journal: Journal,
+  request: Pending,
+  hash: Hash,
+) {
+  const alreadyKnown = (item: Pending | OpeningResult) =>
+    item.hash?.toLowerCase() === hash.toLowerCase();
+  if (
+    (journal.pending && alreadyKnown(journal.pending)) ||
+    journal.queued?.some(alreadyKnown) ||
+    journal.results.some(alreadyKnown)
+  )
+    return;
+  const waiting = [journal.pending, ...(journal.queued ?? [])].find(
+    (item) => item?.requestId === request.requestId && !item?.hash,
+  );
+  if (waiting) waiting.hash = hash;
+  else {
+    const late = { ...request, hash, id: undefined };
+    if (journal.pending) (journal.queued ??= []).push(late);
+    else journal.pending = late;
+  }
+  save(owner, journal);
+}
+
+function minedRefusal(error: unknown, pending: Pending) {
+  return (
+    error instanceof TransactionRevertedError &&
+    !!pending.hash &&
+    error.hash.toLowerCase() === pending.hash.toLowerCase()
+  );
 }
 
 // A Web Lock covers the live wallet prompt. A durable record survives destruction
@@ -179,7 +237,10 @@ async function evidence(owner: Address): Promise<Evidence> {
   };
 }
 
-function receiptId(owner: Address, item: Pending, receipt: WaitForTxResult) {
+function receiptOrder(owner: Address, item: Pending, receipt: WaitForTxResult) {
+  let placed = item.id;
+  const fills = new Map<string, bigint>();
+  const lot = item.fixed && item.lotSize ? BigInt(item.lotSize) : 0n;
   for (const log of receipt.logs as {
     address: string;
     data: Hash;
@@ -199,18 +260,38 @@ function receiptId(owner: Address, item: Pending, receipt: WaitForTxResult) {
         event.eventName === "OrderPlaced" &&
         String(args.user).toLowerCase() === owner.toLowerCase() &&
         args.isLong === item.isLong
-      )
-        return String(args.orderId);
+      ) {
+        placed = String(args.orderId);
+        if (!lot) break;
+      }
       if (
         event.eventName === "Fill" &&
         String(args.taker).toLowerCase() === owner.toLowerCase() &&
         args.takerOrderId
-      )
-        return String(args.takerOrderId);
+      ) {
+        const id = String(args.takerOrderId);
+        if (!lot) {
+          placed = id;
+          break;
+        }
+        if (args.takerIsLong !== item.isLong) continue;
+        const price = args.price as bigint;
+        if (price <= 0n) continue;
+        const base = ((args.sizeUsd as bigint) * 10n ** 18n) / price;
+        fills.set(id, (fills.get(id) ?? 0n) + base);
+      }
     } catch {
       /* Other venue events are unrelated. */
     }
   }
+  const id = placed ?? fills.keys().next().value;
+  const base = id ? fills.get(id) : undefined;
+  // Fill USD is truncated at each book price. Recover the nearest whole lot.
+  const filled =
+    lot > 0n && base !== undefined
+      ? formatUnits(((base + lot / 2n) / lot) * lot, 18)
+      : undefined;
+  return { id, filled };
 }
 
 async function details(
@@ -265,21 +346,25 @@ async function settle(
     throw busy();
   let outcome: OpeningResult | undefined;
   if (pending.step === "order") {
-    const id = pending.id ?? receiptId(owner, pending, receipt);
+    const { id, filled } = receiptOrder(owner, pending, receipt);
     if (id) {
       pending.id = id;
       save(owner, journal);
       outcome = await details(owner, pending, receipt.transactionHash, id);
+      outcome.requestId = pending.requestId;
+      if (filled !== undefined) outcome.filled = filled;
       journal.results = [
         outcome,
         ...journal.results.filter(
-          (result) => result.active && result.id !== id,
+          (result) =>
+            result.id !== id &&
+            (result.active ||
+              (!!pending.requestId && result.requestId === pending.requestId)),
         ),
       ];
     } else if (pending.fixed) throw busy();
   } else journal.stopped = pending.step;
-  journal.pending = undefined;
-  save(owner, journal);
+  advance(owner, journal);
   return outcome;
 }
 
@@ -299,47 +384,66 @@ export async function guardOpening<T>(
 ) {
   return exclusive(owner, async () => {
     const journal = newJournal(owner);
+    let live = true;
+    let request: Pending | undefined;
     const tracker: OpeningTracker = {
       async before(account, method, validate) {
-        if (account.toLowerCase() !== owner.toLowerCase()) throw busy();
+        if (
+          !live ||
+          journal.pending ||
+          account.toLowerCase() !== owner.toLowerCase()
+        )
+          throw busy();
         checkAccount(owner);
         const [before] = await Promise.all([evidence(owner), validate?.()]);
         checkAccount(owner);
         const step =
           method === "approve" || method === "deposit" ? method : "order";
-        journal.pending = { ...intent, step, before };
+        request = { ...intent, step, before, requestId: crypto.randomUUID() };
+        journal.pending = request;
         journal.stopped = undefined;
         save(owner, journal);
       },
       broadcast(hash) {
-        journal.pending!.hash = hash;
-        save(owner, journal);
+        const sent = request;
+        if (!sent) throw busy();
+        if (live) return recordHash(owner, journal, sent, hash);
+        // The prompt outlived its caller. Serialize with recovery in other
+        // tabs, and never save a stale copy of the entire journal.
+        return navigator.locks.request(
+          journalKey(owner),
+          { mode: "exclusive" },
+          () => recordHash(owner, read(owner), sent, hash),
+        );
       },
       confirmed() {
+        if (!live || !journal.pending?.hash || journal.pending.step === "order")
+          throw busy();
         journal.stopped =
           journal.pending?.step === "deposit" ? "deposit" : undefined;
-        journal.pending = undefined;
-        save(owner, journal);
+        advance(owner, journal);
       },
     };
     try {
-      return await run(tracker, (receipt) => settle(owner, journal, receipt));
+      return await run(tracker, async (receipt) => {
+        if (!live || !journal.pending) throw busy();
+        return settle(owner, journal, receipt);
+      });
     } catch (error) {
       if (
         journal.pending &&
-        ((error instanceof Error &&
-          error.name === "TransactionRevertedError") ||
+        (minedRefusal(error, journal.pending) ||
           (!journal.pending.hash &&
             (classifyError(error).code === "WALLET_USER_REJECTED" ||
               (error as { submissionPhase?: string })?.submissionPhase ===
                 "preflight")))
       ) {
-        journal.pending = undefined;
         journal.stopped = "refused";
-        save(owner, journal);
+        advance(owner, journal);
       }
       throw error;
     } finally {
+      live = false;
       // Update the current tab even on a lost wallet response.
       window.dispatchEvent(new Event(openingEvent));
     }
@@ -352,7 +456,7 @@ export function openingState(owner: Address): OpeningState {
 
 export async function recoverOpening(
   owner: Address,
-  reviewed?: OpeningState,
+  _reviewed?: OpeningState,
 ): Promise<OpeningState> {
   return exclusive(owner, async () => {
     const journal = read(owner);
@@ -362,15 +466,8 @@ export async function recoverOpening(
       const changed = (Object.keys(now) as (keyof Evidence)[]).filter(
         (key) => now[key] !== pending.before[key],
       );
-      if (
-        reviewed?.changed &&
-        JSON.stringify(reviewed.pending) === JSON.stringify(pending) &&
-        JSON.stringify(reviewed.observed) === JSON.stringify(now)
-      ) {
-        journal.pending = undefined;
-        save(owner, journal);
-        return journal;
-      }
+      // Snapshots can change for unrelated transactions or remain identical
+      // while a wallet is still deciding. Neither establishes a chain result.
       return { ...journal, changed, observed: now };
     }
     if (pending?.hash) {
@@ -378,13 +475,9 @@ export async function recoverOpening(
         const receipt = await waitForTx(pending.hash);
         await settle(owner, journal, receipt);
       } catch (error) {
-        if (
-          !(error instanceof Error && error.name === "TransactionRevertedError")
-        )
-          throw error;
-        journal.pending = undefined;
+        if (!minedRefusal(error, pending)) throw error;
         journal.stopped = "refused";
-        save(owner, journal);
+        advance(owner, journal);
       }
     } else {
       const next = await Promise.all(
