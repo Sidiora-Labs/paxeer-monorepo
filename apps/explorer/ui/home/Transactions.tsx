@@ -49,7 +49,7 @@ const Transactions = () => {
         isAuth && { id: 'watchlist', title: 'Watch list', component: <LatestWatchlistTxs/> },
       ].filter(Boolean);
 
-      return <AdaptiveTabs tabs={ tabs } unmountOnExit={ false } listProps={{ px: 4, pt: 1, mb: 0 }}/>;
+      return <AdaptiveTabs tabs={ tabs } listProps={{ px: 4, pt: 1, mb: 0 }}/>;
     }
 
     if (crossChainTxsFeature.isEnabled) {
@@ -58,7 +58,7 @@ const Transactions = () => {
         { id: 'cross_chain_txs', title: 'Cross-chain txns', component: <LatestCrossChainTxs/> },
       ];
 
-      return <AdaptiveTabs tabs={ tabs } unmountOnExit={ false } listProps={{ px: 4, pt: 1, mb: 0 }}/>;
+      return <AdaptiveTabs tabs={ tabs } listProps={{ px: 4, pt: 1, mb: 0 }}/>;
     }
 
     return <LatestTxs noticeTarget={ noticeTarget }/>;

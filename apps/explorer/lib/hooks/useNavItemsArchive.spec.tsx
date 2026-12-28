@@ -66,8 +66,8 @@ test('navigation exposes inference and leaves retired archive routes out', async
             throw new Error('Paxeer X must be a navigation group');
           }
           const children = group.subItems.flat();
-          expect(children.map(item => item.text)).toEqual([ 'Inference' ]);
-          expect(children.map(item => isInternalItem(item) && item.nextRoute)).toEqual([ { pathname: '/paxeer-x/inference' } ]);
+          expect(children.map(item => item.text)).toEqual([ 'Inference', 'Chains' ]);
+          expect(children.map(item => isInternalItem(item) && item.nextRoute)).toEqual([ { pathname: '/paxeer-x/inference' }, { pathname: '/chains' } ]);
           expect(group.isActive).toBe(pathname === '/paxeer-x/inference');
           expect(items.map(item => item.text)).not.toContain('Kernel archive');
         }

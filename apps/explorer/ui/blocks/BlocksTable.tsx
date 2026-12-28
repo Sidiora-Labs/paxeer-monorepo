@@ -61,6 +61,7 @@ const BlocksTable = ({ data, isLoading, top, page, showSocketInfo, socketInfoNum
           <TableBody>
             { showSocketInfo && (
               <SocketNewItemsNotice.Desktop
+                isPolling={ showSocketErrorAlert }
                 showErrorAlert={ showSocketErrorAlert }
                 num={ socketInfoNum }
                 type="block"

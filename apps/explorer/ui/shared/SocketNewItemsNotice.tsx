@@ -7,6 +7,8 @@ import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
 
+export const LIVE_LIST_PAUSED = 'Live updates are paused. This list refreshes every 10 seconds.';
+
 const flashblocksFeature = config.features.flashblocks;
 
 interface InjectedProps {
@@ -19,19 +21,22 @@ interface Props {
   className?: string;
   url?: string;
   showErrorAlert?: boolean;
+  isPolling?: boolean;
   num?: number;
   isLoading?: boolean;
   onLinkClick?: () => void;
 }
 
-const SocketNewItemsNotice = chakra(({ children, className, url, num, showErrorAlert, type = 'transaction', isLoading, onLinkClick }: Props) => {
+const SocketNewItemsNotice = chakra(({ children, className, url, num, showErrorAlert, isPolling, type = 'transaction', isLoading, onLinkClick }: Props) => {
   const handleLinkClick = React.useCallback(() => {
     onLinkClick ? onLinkClick() : window.location.reload();
   }, [ onLinkClick ]);
 
   const alertContent = (() => {
     if (showErrorAlert) {
-      return 'Live updates temporarily delayed';
+      return isPolling ? (
+        <Text as="span" whiteSpace="normal" maxW="calc(100vw - 80px)" lineHeight="17px">{ LIVE_LIST_PAUSED }</Text>
+      ) : 'Live updates temporarily delayed';
     }
 
     let name;

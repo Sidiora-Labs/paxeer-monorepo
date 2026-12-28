@@ -18,10 +18,12 @@ export interface TestSocket {
   url: string;
   join: (topic: string) => Promise<void>;
   send: (topic: string, event: string, payload: unknown) => void;
+  disconnect: () => void;
+  accept: (topic: string) => void;
   close: () => Promise<void>;
 }
 
-export async function createTestSocket(): Promise<TestSocket> {
+export async function createTestSocket(holdJoins = false): Promise<TestSocket> {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   const channels = new Map<string, JoinedChannel>();
   const waiting = new Map<string, Waiter>();
@@ -29,6 +31,12 @@ export async function createTestSocket(): Promise<TestSocket> {
   await new Promise<void>((resolve) => {
     server.once('listening', resolve);
   });
+
+  function accept(topic: string) {
+    const channel = channels.get(topic);
+    if (!channel) throw new Error(`Missing join for ${ topic }`);
+    channel.socket.send(JSON.stringify([ ...channel.key, 'phx_reply', { response: {}, status: 'ok' } ]));
+  }
 
   server.on('connection', (socket: WebSocket) => {
     socket.on('message', (raw) => {
@@ -43,8 +51,8 @@ export async function createTestSocket(): Promise<TestSocket> {
         return;
       }
 
-      socket.send(JSON.stringify([ joinRef, ref, topic, 'phx_reply', { response: {}, status: 'ok' } ]));
       channels.set(topic, { socket, key: [ joinRef, ref, topic ] });
+      if (!holdJoins) accept(topic);
       waiting.get(topic)?.();
       waiting.delete(topic);
     });
@@ -72,6 +80,12 @@ export async function createTestSocket(): Promise<TestSocket> {
       }
 
       channel.socket.send(JSON.stringify([ ...channel.key, event, payload ]));
+    },
+
+    accept,
+    disconnect: () => {
+      channels.clear();
+      server.clients.forEach(client => client.terminate());
     },
 
     close: () => new Promise<void>((resolve, reject) => {

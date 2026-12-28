@@ -35,7 +35,9 @@ const BlocksContent = ({ type, query, enableSocket = true, top, isInsideTableCar
   const live = enableSocket && pagination.page === 1;
   const { newItemsCount, showSocketAlert } = useBlocksNewBlock({
     type,
-    isDisabled: query.isPlaceholderData || query.isError || !live,
+    isDisabled: query.isPlaceholderData || !query.data || !live,
+    refetch: query.refetch,
+    items,
   });
 
   const visible = isInsideTableCard ? items : rows;
@@ -52,7 +54,7 @@ const BlocksContent = ({ type, query, enableSocket = true, top, isInsideTableCar
     />
   ) : <EmptyState description="There are no blocks."/>;
 
-  const content = query.isError ? <DataFetchAlert/> : table;
+  const content = query.isError && !query.data ? <DataFetchAlert/> : table;
   if (isInsideTableCard) return content;
 
   const summary = (() => {

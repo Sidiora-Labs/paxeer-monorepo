@@ -53,7 +53,7 @@ describe('useNavItems', () => {
 
     const texts = textsOf(result.current.mainNavItems);
 
-    expect(texts.slice(0, 4)).toEqual([ 'Home', 'Blockchain', 'Tokens', 'Resources' ]);
+    expect(texts.slice(0, 5)).toEqual([ 'Home', 'Blockchain', 'Tokens', 'Paxeer X', 'Resources' ]);
     expect(texts).toContain('Resources');
     expect(texts[texts.length - 1]).toBe('More');
   });
@@ -98,8 +98,9 @@ describe('useNavItems', () => {
   it('hides the inference menu without an enabled service', () => {
     const { result } = renderNavItems();
 
-    expect(textsOf(result.current.mainNavItems)).not.toContain('Paxeer X');
-    expect(textsOf(result.current.shellNavItems)).not.toContain('Paxeer X');
+    for (const items of [ result.current.mainNavItems, result.current.shellNavItems ]) {
+      expect(textsOf(groupOf(items, 'Paxeer X').subItems.flat())).toEqual([ 'Chains' ]);
+    }
   });
 
   it('gives the account pages their own column of the more group', () => {

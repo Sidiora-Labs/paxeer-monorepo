@@ -9,6 +9,7 @@ import type { PaginationParams } from 'ui/shared/pagination/types';
 import useApiQuery from 'lib/api/useApiQuery';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import useTableViewValue from 'lib/hooks/useTableViewValue';
+import type { ListRefetch } from 'lib/socket/useListSocket';
 import { HOMEPAGE_STATS } from 'stubs/stats';
 import AddressCsvExportLink from 'ui/address/AddressCsvExportLink';
 import { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
@@ -41,6 +42,8 @@ const ITEMS_NAME = 'transactions';
 type Props = {
   pagination: PaginationParams;
   standalone?: boolean;
+  refetch?: ListRefetch;
+  latestHash?: string;
   showBlockInfo?: boolean;
   socketType?: TxsSocketType;
   currentAddress?: string;
@@ -61,6 +64,8 @@ type Props = {
 const TxsContent = ({
   pagination,
   standalone,
+  refetch,
+  latestHash,
   filter,
   filterValue,
   showBlockInfo = true,
@@ -123,7 +128,12 @@ const TxsContent = ({
           summary={ (
             <>
               { summary }
-              { isChainWideList && <TxsSocketNoticeTypeAll type={ socketType } place="header" isLoading={ isPlaceholderData }/> }
+              { isChainWideList && controls.pagination.page === 1 && !isError && (
+                <Box as="span" display={{ base: 'block', md: 'inline' }} minH={{ base: '40px', md: 'auto' }}>
+                  <TxsSocketNoticeTypeAll type={ socketType } place="header" isLoading={ isPlaceholderData }
+                    refetch={ refetch } latestHash={ latestHash }/>
+                </Box>
+              ) }
             </>
           ) }
           note={ socketType === 'txs_validated' && sort === 'default' ? 'Transactions are shown newest first.' : undefined }

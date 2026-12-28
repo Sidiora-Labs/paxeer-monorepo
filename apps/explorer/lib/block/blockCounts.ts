@@ -41,8 +41,19 @@ export function shareBlockPage(previous: unknown, incoming: unknown) {
 export function shareLatestBlocks(previous: unknown, incoming: unknown) {
   const before = previous as Array<Block> | undefined;
   const blocks = incoming as Array<Block>;
-  if (!before?.length) return incoming;
-  if (before[0].height > (blocks?.[0]?.height ?? -1)) return previous;
+  const byHeight = new Map<number, Block>();
+  for (const block of blocks) {
+    byHeight.set(block.height, mergeBlockCounts(byHeight.get(block.height), block));
+  }
+  const rows = Array.from(byHeight.values()).sort((a, b) => b.height - a.height);
+  if (before?.length && before[0].height > (rows[0]?.height ?? -1)) return previous;
+  return replaceEqualDeep(before, mergeRows(before ?? [], rows));
+}
 
-  return replaceEqualDeep(before, mergeRows(before, blocks));
+export function shareLatestBlockPage(previous: unknown, incoming: unknown) {
+  const before = previous as BlocksResponse | undefined;
+  const page = incoming as BlocksResponse;
+  const items = shareLatestBlocks(before?.items, page.items);
+  if (items === before?.items) return previous;
+  return replaceEqualDeep(before, { ...page, items });
 }

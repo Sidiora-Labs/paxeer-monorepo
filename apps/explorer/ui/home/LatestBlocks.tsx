@@ -11,8 +11,8 @@ import useApiQuery, { getResourceKey } from 'lib/api/useApiQuery';
 import { mergeBlockCounts, shareLatestBlocks } from 'lib/block/blockCounts';
 import dayjs from 'lib/date/dayjs';
 import getNetworkUtilizationParams from 'lib/networks/getNetworkUtilizationParams';
+import useListSocket, { liveListOptions } from 'lib/socket/useListSocket';
 import useSocketBuffer from 'lib/socket/useSocketBuffer';
-import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 import { BLOCK } from 'stubs/block';
 import { HOMEPAGE_STATS } from 'stubs/stats';
@@ -22,6 +22,7 @@ import { useReducedMotion } from 'toolkit/hooks/useReducedMotion';
 import { nbsp } from 'toolkit/utils/htmlEntities';
 import { getNetworkUtilizationColor } from 'ui/blocks/networkUtilizationColors';
 import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
+import { LIVE_LIST_PAUSED } from 'ui/shared/SocketNewItemsNotice';
 
 import consecutiveBlocks from './consecutiveBlocks';
 import LatestBlocksDegraded from './fallbacks/LatestBlocksDegraded';
@@ -55,8 +56,9 @@ function getBlockDurations(blocks: Array<Block>): Array<number | undefined> {
 }
 
 const LatestBlocks = () => {
-  const { data, isPlaceholderData, isError } = useApiQuery('general:homepage_blocks', {
+  const { data, isPlaceholderData, isError, refetch } = useApiQuery('general:homepage_blocks', {
     queryOptions: {
+      ...liveListOptions,
       placeholderData: Array(blocksMaxCount).fill(BLOCK),
       // A reconnect can also refetch the snapshot after newer socket rows have arrived.
       structuralSharing: shareLatestBlocks,
@@ -89,9 +91,10 @@ const LatestBlocks = () => {
     pushBlock(payload.block);
   }, [ pushBlock ]);
 
-  const channel = useSocketChannel({
+  const { channel, paused } = useListSocket({
+    refetch,
     topic: 'blocks:new_block',
-    isDisabled: isPlaceholderData || (isError && !data?.length),
+    isDisabled: isPlaceholderData || !data,
   });
   useSocketMessage({
     channel,
@@ -152,7 +155,7 @@ const LatestBlocks = () => {
   );
 
   const content = (() => {
-    if (isError && !dataToShow.length) {
+    if (isError && !data) {
       return <LatestBlocksDegraded maxNum={ blocksMaxCount }/>;
     }
 
@@ -178,7 +181,8 @@ const LatestBlocks = () => {
     <HomeTableSection
       title="Latest Blocks"
       href={{ pathname: '/blocks' }}
-      note={ note }
+      stackNoteOnMobile
+      note={ paused ? <span role="status">{ LIVE_LIST_PAUSED }</span> : note }
       actions={ isRpcData ? <FallbackRpcIcon/> : undefined }
     >
       { content }

@@ -3,7 +3,6 @@ import { useRouter } from 'next/router';
 import React from 'react';
 
 import type { TabItemRegular } from 'toolkit/components/AdaptiveTabs/types';
-
 import type { Transaction } from 'types/api/transaction';
 
 import config from 'configs/app';
@@ -12,6 +11,8 @@ import useIsInitialLoading from 'lib/hooks/useIsInitialLoading';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import getNetworkValidationActionText from 'lib/networks/getNetworkValidationActionText';
 import getQueryParamString from 'lib/router/getQueryParamString';
+import { liveListOptions } from 'lib/socket/useListSocket';
+import { shareTransactionPage } from 'lib/tx/shareLatestTxs';
 import { TX } from 'stubs/tx';
 import { generateListStub } from 'stubs/utils';
 import type { RoutedTabsProps } from 'toolkit/components/RoutedTabs/RoutedTabs';
@@ -52,8 +53,10 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
     resourceName: 'general:txs_validated',
     filters: { filter: 'validated' },
     options: {
+      ...liveListOptions,
+      structuralSharing: shareTransactionPage,
       enabled: tab === getTabId('validated', parentTab) ||
-        (parentTab ? tab === parentTab : true) ||
+        tab === parentTab ||
         !tab ||
         (!supportsBlobs && tab === getTabId('blob_txs', parentTab)),
       placeholderData: validatedSnapshot ?? generateListStub<'general:txs_validated'>(TX, 50, { next_page_params: {
@@ -69,6 +72,8 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
     resourceName: 'general:txs_pending',
     filters: { filter: 'pending' },
     options: {
+      ...liveListOptions,
+      structuralSharing: shareTransactionPage,
       enabled: tab === getTabId('pending', parentTab),
       placeholderData: generateListStub<'general:txs_pending'>(TX, 50, { next_page_params: {
         inserted_at: '2024-02-05T07:04:47.749818Z',

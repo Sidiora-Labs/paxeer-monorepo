@@ -5,7 +5,7 @@ import type { TxsSocketType } from './types';
 
 import useGradualIncrement from 'lib/hooks/useGradualIncrement';
 import getQueryParamString from 'lib/router/getQueryParamString';
-import useSocketChannel from 'lib/socket/useSocketChannel';
+import useListSocket, { type ListRefetch } from 'lib/socket/useListSocket';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 
 function getSocketParams(type: TxsSocketType, page: string) {
@@ -37,14 +37,15 @@ function assertIsNewPendingTxResponse(response: unknown): response is { pending_
 interface Params {
   type: TxsSocketType;
   isLoading?: boolean;
+  refetch?: ListRefetch;
+  latestHash?: string;
 }
 
-export default function useNewTxsSocketTypeAll({ type, isLoading }: Params) {
+export default function useNewTxsSocketTypeAll({ type, isLoading, refetch, latestHash }: Params) {
   const router = useRouter();
   const page = getQueryParamString(router.query.page);
 
-  const [ num, setNum ] = useGradualIncrement(0);
-  const [ showErrorAlert, setShowErrorAlert ] = React.useState(false);
+  const [ num, setNum ] = useGradualIncrement(0, latestHash);
 
   const { topic, event } = getSocketParams(type, page);
 
@@ -57,18 +58,9 @@ export default function useNewTxsSocketTypeAll({ type, isLoading }: Params) {
     }
   }, [ setNum ]);
 
-  const handleSocketClose = React.useCallback(() => {
-    setShowErrorAlert(true);
-  }, []);
-
-  const handleSocketError = React.useCallback(() => {
-    setShowErrorAlert(true);
-  }, []);
-
-  const channel = useSocketChannel({
+  const { channel, paused } = useListSocket({
     topic,
-    onSocketClose: handleSocketClose,
-    onSocketError: handleSocketError,
+    refetch,
     isDisabled: !topic || Boolean(isLoading),
   });
 
@@ -82,5 +74,5 @@ export default function useNewTxsSocketTypeAll({ type, isLoading }: Params) {
     return { };
   }
 
-  return { num, showErrorAlert };
+  return { num, showErrorAlert: paused };
 }

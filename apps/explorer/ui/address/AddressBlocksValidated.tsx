@@ -16,6 +16,7 @@ import { BLOCK } from 'stubs/block';
 import { generateListStub } from 'stubs/utils';
 import { TableBody, TableColumnHeader, TableHeaderSticky, TableRoot, TableRow } from 'toolkit/chakra/table';
 import AddressListCard from 'ui/address/AddressListCard';
+import useNewBlockCount from 'ui/blocks/useNewBlockCount';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 import * as SocketNewItemsNotice from 'ui/shared/SocketNewItemsNotice';
 import TimeFormatToggle from 'ui/shared/time/TimeFormatToggle';
@@ -31,13 +32,13 @@ interface Props {
 
 const AddressBlocksValidated = ({ shouldRender = true, isQueryEnabled = true }: Props) => {
   const [ showSocketAlert, setShowSocketAlert ] = React.useState(false);
-  const [ newItemsCount, setNewItemsCount ] = React.useState(0);
 
   const queryClient = useQueryClient();
   const router = useRouter();
   const isMounted = useIsMounted();
 
   const addressHash = String(router.query.hash);
+  const { newItemsCount, countBlock } = useNewBlockCount(addressHash);
   const query = useQueryWithPages({
     resourceName: 'general:address_blocks_validated',
     pathParams: { hash: addressHash },
@@ -64,6 +65,7 @@ const AddressBlocksValidated = ({ shouldRender = true, isQueryEnabled = true }: 
   const handleNewSocketMessage: SocketMessage.NewBlock['handler'] = React.useCallback((payload) => {
     setShowSocketAlert(false);
 
+    let shouldCount = false;
     queryClient.setQueryData(
       getResourceKey('general:address_blocks_validated', { pathParams: { hash: addressHash } }),
       (prevData: AddressBlocksValidatedResponse | undefined) => {
@@ -80,13 +82,17 @@ const AddressBlocksValidated = ({ shouldRender = true, isQueryEnabled = true }: 
         }
 
         if (prevData.items.length >= OVERLOAD_COUNT) {
-          setNewItemsCount(prev => prev + 1);
+          shouldCount = true;
           return prevData;
         }
 
         return { ...prevData, items: [ block, ...prevData.items ] };
       });
-  }, [ addressHash, queryClient ]);
+
+    if (shouldCount) {
+      countBlock(payload.block.height);
+    }
+  }, [ addressHash, countBlock, queryClient ]);
 
   const channel = useSocketChannel({
     topic: `blocks:${ addressHash.toLowerCase() }`,

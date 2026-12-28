@@ -2,7 +2,7 @@ import React from 'react';
 
 const DURATION = 300;
 
-export default function useGradualIncrement(initialValue: number): [number, (inc: number) => void] {
+export default function useGradualIncrement(initialValue: number, resetKey?: string): [number, (inc: number) => void] {
   const [ num, setNum ] = React.useState(initialValue);
   const queue = React.useRef<number>(0);
   const timeoutId = React.useRef(0);
@@ -43,10 +43,14 @@ export default function useGradualIncrement(initialValue: number): [number, (inc
   }, [ incrementDelayed, num ]);
 
   React.useEffect(() => {
+    queue.current = 0;
+    timeoutId.current = 0;
+    delay.current = 0;
+    setNum(initialValue);
     return () => {
       window.clearTimeout(timeoutId.current);
     };
-  }, []);
+  }, [ initialValue, resetKey ]);
 
   return [ num, increment ];
 }

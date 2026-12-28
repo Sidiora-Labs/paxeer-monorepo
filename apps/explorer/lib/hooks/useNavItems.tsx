@@ -4,6 +4,7 @@ import React from 'react';
 import type { NavItemInternal, NavItem, NavGroupItem } from 'types/client/navigation';
 
 import config from 'configs/app';
+import paxeerX from 'configs/app/features/paxeerX';
 import { getEnvValue } from 'configs/app/utils';
 import useApiQuery from 'lib/api/useApiQuery';
 import { layerLabels } from 'lib/rollups/utils';
@@ -387,6 +388,12 @@ export default function useNavItems(): ReturnType {
       },
     ] : [];
 
+    if (paxeerX.isEnabled) {
+      for (const { text, href } of paxeerX.navigation.items) {
+        paxeerXNavItems.push({ text, nextRoute: { pathname: href }, isActive: pathname === href || pathname.startsWith(href + '/') });
+      }
+    }
+
     const accountNavItems: ReturnType['accountNavItems'] = [
       {
         text: 'Watch list',
@@ -512,7 +519,7 @@ export default function useNavItems(): ReturnType {
     ];
     const shellNavItems = groups.filter(group => group.subItems.flat().length).map(group => ({
       ...group,
-      isActive: group.text === 'Paxeer X' ? pathname.startsWith('/paxeer-x/') :
+      isActive: (group.text === 'Paxeer X' && pathname.startsWith('/paxeer-x/')) ||
         group.subItems.flat().some(link => isInternalItem(link) && link.isActive),
     }));
 

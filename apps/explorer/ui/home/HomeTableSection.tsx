@@ -31,7 +31,8 @@ const HomeTableSection = ({ title, href, actions, note, stackNoteOnMobile, child
           { actions }
         </Flex>
         { note && (
-          <Box data-note flexBasis={ stackNoteOnMobile ? { base: '100%', md: 'auto' } : undefined } fontSize="12px" color="text.muted"
+          <Box data-note minH={ stackNoteOnMobile ? { base: '40px', md: 'auto' } : undefined }
+            flexBasis={ stackNoteOnMobile ? { base: '100%', md: 'auto' } : undefined } fontSize="12px" color="text.muted"
             css={{ '& .chakra-alert__description': { alignItems: 'center', flexWrap: 'nowrap' } }}>
             { note }
           </Box>

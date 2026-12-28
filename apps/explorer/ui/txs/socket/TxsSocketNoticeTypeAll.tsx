@@ -5,9 +5,10 @@ import type { TxsSocketNoticePlace, TxsSocketType } from './types';
 import { route } from 'nextjs/routes';
 
 import { useMultichainContext } from 'lib/contexts/multichain';
+import type { ListRefetch } from 'lib/socket/useListSocket';
 import { Button } from 'toolkit/chakra/button';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
-import SocketNewItemsNotice, { Mobile } from 'ui/shared/SocketNewItemsNotice';
+import SocketNewItemsNotice, { LIVE_LIST_PAUSED, Mobile } from 'ui/shared/SocketNewItemsNotice';
 
 import useNewTxsSocketTypeAll from './useTxsSocketTypeAll';
 
@@ -16,13 +17,15 @@ interface Props {
   place: TxsSocketNoticePlace;
   isLoading?: boolean;
   columnCount?: number;
+  refetch?: ListRefetch;
+  latestHash?: string;
 }
 
 const reload = () => window.location.reload();
 
-const TxsSocketNoticeTypeAll = ({ type, place, isLoading, columnCount }: Props) => {
+const TxsSocketNoticeTypeAll = ({ type, place, isLoading, columnCount, refetch, latestHash }: Props) => {
   const multichainContext = useMultichainContext();
-  const { num, showErrorAlert } = useNewTxsSocketTypeAll({ type, isLoading });
+  const { num, showErrorAlert } = useNewTxsSocketTypeAll({ type, isLoading, refetch, latestHash });
 
   if (num === undefined) {
     return null;
@@ -36,7 +39,7 @@ const TxsSocketNoticeTypeAll = ({ type, place, isLoading, columnCount }: Props) 
 
   if (place === 'header') {
     if (showErrorAlert) {
-      return <span role="status"> Live updates temporarily delayed</span>;
+      return <span role="status"> { LIVE_LIST_PAUSED }</span>;
     }
     return num > 0 && !isLoading ? (
       <Button variant="link" size="xs" ml={ 2 } onClick={ reload }>

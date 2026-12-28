@@ -5,7 +5,7 @@ const paxeerX = Object.freeze({
   isEnabled: getEnvValue('NEXT_PUBLIC_PAXEER_X_ENABLED') === 'true',
   navigation: {
     text: 'Paxeer X',
-    items: [ { text: 'Chains', href: '/chains' } ],
+    items: [ { text: 'Chains', href: '/chains' as const } ],
   },
 });
 
