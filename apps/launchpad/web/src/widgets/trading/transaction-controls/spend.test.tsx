@@ -242,7 +242,7 @@ test.each(['finished', 'refused', 'failed'])('swap releases a %s batch after quo
     });
     await act(async () => current().retryPending());
     if (outcome === 'finished') expect(current().txHash).toBe(zeroHash);
-    if (outcome === 'refused') expect(plainTradeError(current().homeError)).toBe('Payment limit reached. Nothing was sent.');
+    if (outcome === 'refused') expect(plainTradeError(current().homeError)).toBe('Payment limit reached. Spending is still enabled, but no order was sent. Try again to send only the order.');
     if (outcome === 'failed') expect(current().recovered).toBe('failed');
     expect(current().isPending).toBe(false);
     await act(async () => current().requestSwap());
@@ -368,7 +368,7 @@ test.each(['finished', 'refused'])('resuming a %s swap retains the result when r
   });
   await withSwap(false, async current => {
     if (outcome === 'finished') expect(current().txHash).toBe(zeroHash);
-    else expect(plainTradeError(current().homeError)).toBe('Payment limit reached. Nothing was sent.');
+    else expect(plainTradeError(current().homeError)).toBe('Payment limit reached. Spending is still enabled, but no order was sent. Try again to send only the order.');
     expect(current().recovered).toBe('unknown');
     expect(current().isPending).toBe(true);
     expect(localStorage.getItem(swapKey)).toBe(otherBatch);
@@ -434,7 +434,9 @@ test.each([
     await act(async () => root.render(<Swap />));
     await act(async () => swap.requestSwap());
     expect(before).toEqual([needsApproval ? expect.stringContaining('"id":"mine"') : null]);
-    expect(plainTradeError(swap.homeError)).toBe('Payment limit reached. Nothing was sent.');
+    expect(plainTradeError(swap.homeError)).toBe(needsApproval
+      ? 'Payment limit reached. Spending is still enabled, but no order was sent. Try again to send only the order.'
+      : 'Payment limit reached. Nothing was sent.');
     expect(localStorage.getItem(swapKey)).toBe(replaced ? otherBatch : null);
     expect(swap.isPending).toBe(replaced);
     await act(async () => swap.requestSwap());
@@ -524,7 +526,7 @@ test('trade recovery keeps a batch replaced during a sequential spend refusal', 
   const provider = new ChainTradeProvider(client as unknown as PublicClient, wallet, productionTradeDeployment);
   const journey = new TradeJourney(provider, sender, localStorage);
   try {
-    await vi.waitFor(() => expect(journey.state.quoteError).toBe('Limit reached. Nothing was sent.'));
+    await vi.waitFor(() => expect(journey.state.quoteError).toBe('Limit reached. Spending is still enabled, but no order was sent. Try again to send only the order.'));
     expect(localStorage.getItem(key)).toBe(replacement);
     expect(journey.state.batch).toBe('pending');
   } finally {
