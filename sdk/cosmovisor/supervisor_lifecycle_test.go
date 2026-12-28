@@ -257,14 +257,15 @@ func TestSupervisorLifecycleSpacedJSONDownload(t *testing.T) {
 	for _, suffix := range []string{"", " module=x/upgrade height=123"} {
 		t.Run(fmt.Sprintf("suffix=%q", suffix), func(t *testing.T) {
 			cfg := &cosmovisor.Config{Home: t.TempDir(), Name: "paxd", AllowDownloadBinaries: true}
-			infoJSON := fmt.Sprintf(`{"binaries": {"%s": "%s/paxd", "other/arch": "https://unused.invalid"}}`, cosmovisor.OSArch(), server.URL)
+			address := pinnedURL(server.URL+"/paxd", binary)
+			infoJSON := fmt.Sprintf(`{"binaries": {"%s": %q, "other/arch": %q}}`, cosmovisor.OSArch(), address, pinnedURL(server.URL+"/unused", nil))
 			line := fmt.Sprintf(`ERR UPGRADE "v2" NEEDED at height: 123: %s%s`, infoJSON, suffix)
 			info, err := cosmovisor.WaitForUpdate(bufio.NewScanner(strings.NewReader(line + "\n")))
 			require.NoError(t, err)
 			require.Equal(t, &cosmovisor.UpgradeInfo{Name: "v2", Info: infoJSON}, info)
 			url, err := cosmovisor.GetDownloadURL(info)
 			require.NoError(t, err)
-			require.Equal(t, server.URL+"/paxd", url)
+			require.Equal(t, address, url)
 			require.NoError(t, cosmovisor.DownloadBinary(cfg, info))
 			require.NoError(t, cosmovisor.EnsureBinary(cfg.UpgradeBin("v2")))
 			got, err := os.ReadFile(cfg.UpgradeBin("v2"))

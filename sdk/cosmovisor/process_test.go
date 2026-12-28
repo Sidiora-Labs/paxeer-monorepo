@@ -5,6 +5,10 @@ package cosmovisor_test
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -68,6 +72,29 @@ func (s *processTestSuite) TestLaunchProcessWithDownloads() {
 	home := copyTestData(s.T(), "download")
 	cfg := &cosmovisor.Config{Home: home, Name: "autod", AllowDownloadBinaries: true}
 
+	// Build the pins backwards from the final archive. Only edit the
+	// temporary copy of genesis and an in-memory copy of the chain2 script.
+	mux := http.NewServeMux()
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	serve := func(path string, body []byte) string {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(body) })
+		return pinnedURL(server.URL+path, body)
+	}
+	localScript := func(path, address string) []byte {
+		script, err := os.ReadFile(path)
+		s.Require().NoError(err)
+		original := regexp.MustCompile(`https://github\.com/[^" ]+`)
+		s.Require().True(original.Match(script))
+		return original.ReplaceAllLiteral(script, []byte(address))
+	}
+	final, err := os.ReadFile("testdata/repo/zip_directory/autod.zip")
+	s.Require().NoError(err)
+	ref := serve("/ref", []byte(binaryMap(serve("/chain3.zip", final))))
+	script := localScript("testdata/repo/zip_binary/autod", ref)
+	chain2 := serve("/chain2.zip", checksumZip(s.T(), "autod", string(script)))
+	s.Require().NoError(os.WriteFile(cfg.GenesisBin(), localScript(cfg.GenesisBin(), chain2), 0755))
+
 	// should run the genesis binary and produce expected output
 	var stdout, stderr bytes.Buffer
 	currentBin, err := cfg.CurrentBin()
@@ -79,7 +106,7 @@ func (s *processTestSuite) TestLaunchProcessWithDownloads() {
 	s.Require().NoError(err)
 	s.Require().True(doUpgrade)
 	s.Require().Equal("", stderr.String())
-	s.Require().Equal("Preparing auto-download some args\n"+`ERROR: UPGRADE "chain2" NEEDED at height: 49: {"binaries":{"linux/amd64":"https://github.com/cosmos/cosmos-sdk/raw/51249cb93130810033408934454841c98423ed4b/cosmovisor/testdata/repo/zip_binary/autod.zip?checksum=sha256:dc48829b4126ae95bc0db316c66d4e9da5f3db95e212665b6080638cca77e998"}} module=main`+"\n", stdout.String())
+	s.Require().Equal("Preparing auto-download some args\n"+`ERROR: UPGRADE "chain2" NEEDED at height: 49: {"binaries":{"linux/amd64":"`+chain2+`"}} module=main`+"\n", stdout.String())
 
 	// ensure this is upgraded now and produces new output
 	currentBin, err = cfg.CurrentBin()
@@ -92,7 +119,7 @@ func (s *processTestSuite) TestLaunchProcessWithDownloads() {
 	s.Require().NoError(err)
 	s.Require().True(doUpgrade)
 	s.Require().Equal("", stderr.String())
-	s.Require().Equal("Chain 2 from zipped binary link to referral\nArgs: run --fast\n"+`ERROR: UPGRADE "chain3" NEEDED at height: 936: https://github.com/cosmos/cosmos-sdk/raw/0eae1a50612b8bf803336d35055896fbddaa1ddd/cosmovisor/testdata/repo/ref_zipped?checksum=sha256:0a428575de718ed3cf0771c9687eefaf6f19359977eca4d94a0abd0e11ef8e64 module=main`+"\n", stdout.String())
+	s.Require().Equal("Chain 2 from zipped binary link to referral\nArgs: run --fast\n"+`ERROR: UPGRADE "chain3" NEEDED at height: 936: `+ref+` module=main`+"\n", stdout.String())
 
 	// ended with one more upgrade
 	currentBin, err = cfg.CurrentBin()

@@ -37,7 +37,7 @@ func TestWaitForInfo(t *testing.T) {
 		},
 	}
 
-	spacedJSON := fmt.Sprintf(`{"binaries": {"%s": "https://example.com/paxd?checksum=sha256:abcd"}}`, cosmovisor.OSArch())
+	spacedJSON := fmt.Sprintf(`{"binaries": {"%s": "https://example.com/paxd?checksum=sha256:abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd"}}`, cosmovisor.OSArch())
 	cases["x/upgrade spaced JSON with logger suffix"] = struct {
 		write         []string
 		expectUpgrade *cosmovisor.UpgradeInfo
@@ -77,7 +77,7 @@ func TestWaitForInfo(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, "https", parsed.Scheme)
 				require.Equal(t, "example.com", parsed.Host)
-				require.Equal(t, "sha256:abcd", parsed.Query().Get("checksum"))
+				require.Equal(t, "sha256:abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd", parsed.Query().Get("checksum"))
 			}
 		})
 	}

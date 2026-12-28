@@ -5,9 +5,10 @@ package cosmovisor_test
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -129,11 +130,18 @@ func (s *upgradeTestSuite) TestOsArch() {
 }
 
 func (s *upgradeTestSuite) TestGetDownloadURL() {
-	// all download tests will fail if we are not on linux...
-	ref, err := filepath.Abs(filepath.FromSlash("./testdata/repo/ref_zipped"))
+	mux := http.NewServeMux()
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	binary := pinnedURL(server.URL+"/daemon", []byte("daemon"))
+	portable := pinnedURL(server.URL+"/portable", []byte("portable"))
+	doc := []byte(binaryMap(binary))
+	mux.HandleFunc("/ref", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(doc) })
+	bad, err := os.ReadFile("testdata/repo/zip_binary/autod.zip")
 	s.Require().NoError(err)
-	badref, err := filepath.Abs(filepath.FromSlash("./testdata/repo/zip_binary/autod.zip"))
-	s.Require().NoError(err)
+	mux.HandleFunc("/bad", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(bad) })
+	ref := pinnedURL(server.URL+"/ref", doc)
+	badref := pinnedURL(server.URL+"/bad", bad)
 
 	cases := map[string]struct {
 		info  string
@@ -145,30 +153,30 @@ func (s *upgradeTestSuite) TestGetDownloadURL() {
 		},
 		"follow reference": {
 			info: ref,
-			url:  "https://github.com/cosmos/cosmos-sdk/raw/aa5d6140ad4011bb33d472dca8246a0dcbe223ee/cosmovisor/testdata/repo/zip_directory/autod.zip?checksum=sha256:3784e4574cad69b67e34d4ea4425eff140063a3870270a301d6bb24a098a27ae",
+			url:  binary,
 		},
 		"malformated reference target": {
 			info:  badref,
 			isErr: true,
 		},
 		"missing link": {
-			info:  "https://no.such.domain/exists.txt",
+			info:  pinnedURL(server.URL+"/missing", nil),
 			isErr: true,
 		},
 		"proper binary": {
-			info: `{"binaries": {"linux/amd64": "https://foo.bar/", "windows/amd64": "https://something.else"}}`,
-			url:  "https://foo.bar/",
+			info: fmt.Sprintf(`{"binaries":{"linux/amd64":%q,"windows/amd64":%q}}`, binary, portable),
+			url:  binary,
 		},
 		"any architecture not used": {
-			info: `{"binaries": {"linux/amd64": "https://foo.bar/", "*": "https://something.else"}}`,
-			url:  "https://foo.bar/",
+			info: fmt.Sprintf(`{"binaries":{"linux/amd64":%q,"any":%q,"*":%q}}`, binary, portable, portable),
+			url:  binary,
 		},
 		"any architecture used": {
-			info: `{"binaries": {"linux/arm": "https://foo.bar/arm-only", "any": "https://foo.bar/portable"}}`,
-			url:  "https://foo.bar/portable",
+			info: fmt.Sprintf(`{"binaries":{"linux/arm":%q,"any":%q}}`, binary, portable),
+			url:  portable,
 		},
 		"missing binary": {
-			info:  `{"binaries": {"linux/arm": "https://foo.bar/"}}`,
+			info:  fmt.Sprintf(`{"binaries":{"linux/arm":%q}}`, binary),
 			isErr: true,
 		},
 	}
@@ -185,47 +193,22 @@ func (s *upgradeTestSuite) TestGetDownloadURL() {
 }
 
 func (s *upgradeTestSuite) TestDownloadBinary() {
+	server := httptest.NewServer(http.FileServer(http.Dir("testdata/repo")))
+	defer server.Close()
+	raw := server.URL + "/raw_binary/autod"
+	archive := server.URL + "/zip_directory/autod.zip"
 	cases := map[string]struct {
 		url         string
 		canDownload bool
-		validBinary bool
 	}{
-		"get raw binary": {
-			url:         "./testdata/repo/raw_binary/autod",
-			canDownload: true,
-			validBinary: true,
-		},
-		"get raw binary with checksum": {
-			// sha256sum ./testdata/repo/raw_binary/autod
-			url:         "./testdata/repo/raw_binary/autod?checksum=sha256:e6bc7851600a2a9917f7bf88eb7bdee1ec162c671101485690b4deb089077b0d",
-			canDownload: true,
-			validBinary: true,
-		},
-		"get raw binary with invalid checksum": {
-			url:         "./testdata/repo/raw_binary/autod?checksum=sha256:73e2bd6cbb99261733caf137015d5cc58e3f96248d8b01da68be8564989dd906",
-			canDownload: false,
-		},
-		"get zipped directory": {
-			url:         "./testdata/repo/zip_directory/autod.zip",
-			canDownload: true,
-			validBinary: true,
-		},
-		"get zipped directory with valid checksum": {
-			// sha256sum ./testdata/repo/zip_directory/autod.zip
-			url:         "./testdata/repo/zip_directory/autod.zip?checksum=sha256:3784e4574cad69b67e34d4ea4425eff140063a3870270a301d6bb24a098a27ae",
-			canDownload: true,
-			validBinary: true,
-		},
-		"get zipped directory with invalid checksum": {
-			url:         "./testdata/repo/zip_directory/autod.zip?checksum=sha256:73e2bd6cbb99261733caf137015d5cc58e3f96248d8b01da68be8564989dd906",
-			canDownload: false,
-		},
-		"invalid url": {
-			url:         "./testdata/repo/bad_dir/autod",
-			canDownload: false,
-		},
+		"get raw binary":                             {raw, false},
+		"get raw binary with checksum":               {raw + "?checksum=sha256:e6bc7851600a2a9917f7bf88eb7bdee1ec162c671101485690b4deb089077b0d", true},
+		"get raw binary with invalid checksum":       {pinnedURL(raw, nil), false},
+		"get zipped directory":                       {archive, false},
+		"get zipped directory with valid checksum":   {archive + "?checksum=sha256:3784e4574cad69b67e34d4ea4425eff140063a3870270a301d6bb24a098a27ae", true},
+		"get zipped directory with invalid checksum": {pinnedURL(archive, nil), false},
+		"invalid url":                                {pinnedURL(server.URL+"/bad_dir/autod", nil), false},
 	}
-
 	for name, tc := range cases {
 		s.Run(name, func() {
 			var err error
@@ -238,17 +221,10 @@ func (s *upgradeTestSuite) TestDownloadBinary() {
 				AllowDownloadBinaries: true,
 			}
 
-			// if we have a relative path, make it absolute, but don't change eg. https://... urls
-			url := tc.url
-			if strings.HasPrefix(url, "./") {
-				url, err = filepath.Abs(url)
-				s.Require().NoError(err)
-			}
-
 			upgrade := "amazonas"
 			info := &cosmovisor.UpgradeInfo{
 				Name: upgrade,
-				Info: fmt.Sprintf(`{"binaries":{"%s": "%s"}}`, cosmovisor.OSArch(), url),
+				Info: fmt.Sprintf(`{"binaries":{"%s": "%s"}}`, cosmovisor.OSArch(), tc.url),
 			}
 
 			err = cosmovisor.DownloadBinary(cfg, info)
@@ -259,11 +235,7 @@ func (s *upgradeTestSuite) TestDownloadBinary() {
 			s.Require().NoError(err)
 
 			err = cosmovisor.EnsureBinary(cfg.UpgradeBin(upgrade))
-			if tc.validBinary {
-				s.Require().NoError(err)
-			} else {
-				s.Require().Error(err)
-			}
+			s.Require().NoError(err)
 		})
 	}
 }

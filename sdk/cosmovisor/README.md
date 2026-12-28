@@ -100,12 +100,35 @@ If `DAEMON_ALLOW_DOWNLOAD_BINARIES` is set to `true`, and no local binary can be
 https://<host>/upgrade-info.json?checksum=sha256:<sha256 hex>
 ```
 
-When `cosmovisor` is triggered to download the new binary, `cosmovisor` will parse the `"binaries"` field, download the new binary with HashiCorp `go-getter`, and unpack the new binary in the `upgrades/<name>` folder so that it can be run as if it was installed manually.
+Each initial URL must carry a checksum. A reference or binary URL without
+one is refused before any request to that URL. Use an absolute HTTP or HTTPS
+URL with exactly one query parameter, either `checksum=sha256:` followed by
+64 hexadecimal digits or `checksum=sha512:` followed by 128 hexadecimal
+digits. Credentials, fragments, additional parameters, local paths, getter
+prefixes and other schemes are refused.
 
-Include a SHA-256 or SHA-512 checksum in each download URL. `go-getter`
-checks the downloaded content against the supplied digest and unpacks supported
-archives. An archive can contain `bin/$DAEMON_NAME` or the binary at its root.
-Obtain the expected digest from a trusted source along with the upgrade plan.
+HTTP requests never follow redirects. Each HTTPS download can follow up to
+five HTTPS redirects, including to another host. Redirect targets may carry
+signed query parameters, but cannot contain credentials or fragments.
+Cosmovisor requests identity encoding on every hop and verifies the final
+bytes against the checksum from the initial URL. Use the initial binary
+URL's path to specify the archive or compression suffix.
+
+Obtain the expected digest from a trusted source. Cosmovisor removes the
+checksum query before requesting each file and checks the response bytes
+before parsing the reference JSON or unpacking the binary. For an archive,
+hash the archive itself. Reference files are limited to 4 MiB.
+
+Use a raw executable, a ZIP file (`.zip`), or a tar archive (`.tar`).
+Gzip, bzip2, XZ and Zstandard compression are supported for raw files and
+tar archives using the corresponding `.gz`, `.bz2`, `.xz` or `.zst` suffix.
+An archive may contain a single regular file or multiple files with the
+daemon at `bin/$DAEMON_NAME` or `$DAEMON_NAME` at the root. Only the daemon
+is installed. Links and ambiguous daemon entries are refused.
+
+If a download or verification fails, you can place an executable at
+`upgrades/<name>/bin/$DAEMON_NAME` and restart. Cosmovisor uses an existing
+executable without fetching anything.
 
 To create a sha256 checksum on Linux, use the `sha256sum` utility. For example, from `sdk/cosmovisor`:
 

@@ -1,17 +1,22 @@
 package cosmovisor
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-
-	"github.com/hashicorp/go-getter"
-	"github.com/otiai10/copy"
+	"time"
 )
 
 // DoUpgrade will be called after the log message has been parsed and the process has terminated.
@@ -47,36 +52,54 @@ func DoUpgrade(cfg *Config, info *UpgradeInfo) error {
 	return cfg.SetCurrentUpgrade(info.Name)
 }
 
-// DownloadBinary will grab the binary and place it in the proper directory
+// DownloadBinary installs only a verified executable, never archive-supplied paths.
 func DownloadBinary(cfg *Config, info *UpgradeInfo) error {
-	url, err := GetDownloadURL(info)
+	if !filepath.IsLocal(cfg.Name) || filepath.Base(cfg.Name) != cfg.Name || cfg.Name == "." ||
+		info.Name == "" || info.Name == "." || info.Name == ".." {
+		return errors.New("invalid daemon or upgrade name")
+	}
+	dest := cfg.UpgradeDir(info.Name)
+	if _, err := os.Lstat(dest); !os.IsNotExist(err) {
+		return errors.New("upgrade destination unavailable, won't overwrite")
+	}
+	source, err := resolveDownload(info)
 	if err != nil {
 		return err
 	}
-
-	// download into the bin dir (works for one file)
-	binPath := cfg.UpgradeBin(info.Name)
-	err = getter.GetFile(binPath, url)
-
-	// if this fails, let's see if it is a zipped directory
+	parent := filepath.Dir(dest)
+	if err := os.MkdirAll(parent, 0755); err != nil {
+		return err
+	}
+	stage, err := os.MkdirTemp(parent, ".download-")
 	if err != nil {
-		dirPath := cfg.UpgradeDir(info.Name)
-		err = getter.Get(dirPath, url)
-		if err != nil {
-			return err
-		}
-		err = EnsureBinary(binPath)
-		// copy binary to binPath from dirPath if zipped directory don't contain bin directory to wrap the binary
-		if err != nil {
-			err = copy.Copy(filepath.Join(dirPath, cfg.Name), binPath)
-			if err != nil {
-				return err
-			}
-		}
+		return err
+	}
+	defer os.RemoveAll(stage)
+
+	payload, err := os.Create(filepath.Join(stage, "payload"))
+	if err != nil {
+		return err
+	}
+	defer payload.Close()
+	if err := source.fetch(payload, 0); err != nil {
+		return fmt.Errorf("binary download: %w", err)
+	}
+	if _, err := payload.Seek(0, io.SeekStart); err != nil {
+		return err
 	}
 
-	// if it is successful, let's ensure the binary is executable
-	return MarkExecutable(binPath)
+	upgrade := filepath.Join(stage, "upgrade")
+	bin := filepath.Join(upgrade, "bin", cfg.Name)
+	if err := os.MkdirAll(filepath.Dir(bin), 0755); err != nil {
+		return err
+	}
+	if err := installPayload(payload, source.url.Path, bin); err != nil {
+		return fmt.Errorf("preparing binary: %w", err)
+	}
+	if err := EnsureBinary(bin); err != nil {
+		return err
+	}
+	return publishUpgrade(upgrade, dest)
 }
 
 // MarkExecutable will try to set the executable bits if not already set
@@ -100,46 +123,131 @@ type UpgradeConfig struct {
 	Binaries map[string]string `json:"binaries"`
 }
 
-// GetDownloadURL will check if there is an arch-dependent binary specified in Info
+type download struct {
+	address  string
+	url      *url.URL
+	digest   hash.Hash
+	expected []byte
+}
+
+func parseDownload(address string) (*download, error) {
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || strings.ContainsAny(address, "# \\") {
+		return nil, errors.New("download requires an absolute HTTP(S) URL without credentials or fragments")
+	}
+	// Match the entire raw query so alternate keys, duplicates and trailing
+	// parameters cannot be silently dropped by a query decoder.
+	var digest hash.Hash
+	switch {
+	case strings.HasPrefix(u.RawQuery, "checksum=sha256:"):
+		digest = sha256.New()
+	case strings.HasPrefix(u.RawQuery, "checksum=sha512:"):
+		digest = sha512.New()
+	}
+	_, value, _ := strings.Cut(u.RawQuery, ":")
+	if digest == nil || len(value) != 2*digest.Size() {
+		return nil, errors.New("URL requires exactly one checksum=sha256:<64 hex> or checksum=sha512:<128 hex> query and no other parameters")
+	}
+	expected, err := hex.DecodeString(value)
+	if err != nil {
+		return nil, errors.New("checksum must be hexadecimal")
+	}
+	u.RawQuery = ""
+	return &download{address, u, digest, expected}, nil
+}
+
+// fetch writes into private storage. Callers may consume it only on success.
+func (d *download) fetch(dst io.Writer, limit int64) error {
+	client := http.Client{
+		Timeout:       15 * time.Minute,
+		CheckRedirect: checkDownloadRedirect,
+	}
+	req, err := http.NewRequest(http.MethodGet, d.url.String(), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept-Encoding", "identity")
+	resp, err := client.Do(req)
+	if err != nil {
+		// Transport and Location parsing errors can include signed URLs.
+		return errors.New("HTTP request failed")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("expected HTTP 200, got %d", resp.StatusCode)
+	}
+	var body io.Reader = resp.Body
+	if limit > 0 {
+		body = io.LimitReader(body, limit+1)
+	}
+	n, err := io.Copy(io.MultiWriter(dst, d.digest), body)
+	if err != nil {
+		return errors.New("failed to save response body")
+	}
+	if limit > 0 && n > limit {
+		return errors.New("download exceeds size limit")
+	}
+	if !bytes.Equal(d.digest.Sum(nil), d.expected) {
+		return errors.New("checksum mismatch")
+	}
+	if n == 0 {
+		return errors.New("empty download")
+	}
+	return nil
+}
+
+func checkDownloadRedirect(req *http.Request, via []*http.Request) error {
+	// via includes the initial request. Check the raw header too, since
+	// parsing drops an empty fragment delimiter.
+	u := req.URL
+	if len(via) > 5 || via[0].URL.Scheme != "https" || u.Scheme != "https" ||
+		u.Hostname() == "" || u.User != nil || strings.Contains(req.Response.Header.Get("Location"), "#") {
+		return http.ErrUseLastResponse
+	}
+	// Keep signed queries out of subsequent requests' Referer headers.
+	req.Header.Del("Referer")
+	req.Header.Set("Accept-Encoding", "identity")
+	return nil
+}
+
+// GetDownloadURL returns the validated binary URL for the current platform.
 func GetDownloadURL(info *UpgradeInfo) (string, error) {
+	d, err := resolveDownload(info)
+	if err != nil {
+		return "", err
+	}
+	return d.address, nil
+}
+
+func resolveDownload(info *UpgradeInfo) (*download, error) {
 	doc := strings.TrimSpace(info.Info)
-	// if this is a url, then we download that and try to get a new doc with the real info
-	if _, err := url.Parse(doc); err == nil {
-		tmpDir, err := os.MkdirTemp("", "upgrade-manager-reference")
+	if !strings.HasPrefix(doc, "{") {
+		ref, err := parseDownload(doc)
 		if err != nil {
-			return "", fmt.Errorf("create tempdir for reference file: %w", err)
+			return nil, fmt.Errorf("reference URL: %w", err)
 		}
-		defer os.RemoveAll(tmpDir)
-
-		refPath := filepath.Join(tmpDir, "ref")
-		if err := getter.GetFile(refPath, doc); err != nil {
-			return "", fmt.Errorf("downloading reference link %s: %w", doc, err)
+		var buf strings.Builder
+		if err := ref.fetch(&buf, 4<<20); err != nil {
+			return nil, fmt.Errorf("reference download: %w", err)
 		}
-
-		refBytes, err := os.ReadFile(refPath)
-		if err != nil {
-			return "", fmt.Errorf("reading downloaded reference: %w", err)
-		}
-		// if download worked properly, then we use this new file as the binary map to parse
-		doc = string(refBytes)
+		doc = buf.String()
 	}
-
-	// check if it is the upgrade config
 	var config UpgradeConfig
-
-	if err := json.Unmarshal([]byte(doc), &config); err == nil {
-		url, ok := config.Binaries[OSArch()]
-		if !ok {
-			url, ok = config.Binaries["any"]
-		}
-		if !ok {
-			return "", fmt.Errorf("cannot find binary for os/arch: neither %s, nor any", OSArch())
-		}
-
-		return url, nil
+	if err := json.Unmarshal([]byte(doc), &config); err != nil {
+		return nil, errors.New("upgrade info doesn't contain binary map")
 	}
-
-	return "", errors.New("upgrade info doesn't contain binary map")
+	address, ok := config.Binaries[OSArch()]
+	if !ok {
+		address, ok = config.Binaries["any"]
+	}
+	if !ok {
+		return nil, fmt.Errorf("cannot find binary for os/arch: neither %s, nor any", OSArch())
+	}
+	binary, err := parseDownload(address)
+	if err != nil {
+		return nil, fmt.Errorf("binary URL: %w", err)
+	}
+	return binary, nil
 }
 
 func OSArch() string {
