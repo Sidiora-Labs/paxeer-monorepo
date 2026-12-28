@@ -1,4 +1,4 @@
-import { BatchFailed, RefusedAfterApproval, spendReason } from '@/core/wallet-sdk/spend-refusal';
+import { BatchFailed, RefusedAfterApproval, SpendRefusal, spendReason } from '@/core/wallet-sdk/spend-refusal';
 import { dispatchingPayment, pendingApprovalPrompt, STATUS_TIMEOUT_MS, stopApprovalBatch } from '@/core/wallet-sdk/embedded_sdk/embedded/approval-batch';
 import { reviewedRequest, type SpendReview } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
 import { actionFailed, grantFailed, orderNotSent, tradeSendError, UnclearTrade } from '../trade-copy';
@@ -72,6 +72,7 @@ export async function sendAtomic(wallet: WalletClient, from: Address, calls: Ord
   if (watching) document.addEventListener('visibilitychange', visibility);
   try {
     const batch = { version: '2.0.0', from, chainId: '0x7d', atomicRequired: !sequential, calls } as const;
+    if (watching && document.visibilityState === 'hidden') throw new SpendRefusal('Payment cancelled.');
     ({ id } = review
       ? await reviewedRequest<{ id: string }>(wallet, review, 'wallet_sendCalls', [batch])
       : await wallet.request({ method: 'wallet_sendCalls', params: [batch] }, { retryCount: 0 }));

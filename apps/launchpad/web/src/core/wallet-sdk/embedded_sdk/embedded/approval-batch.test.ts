@@ -7,6 +7,9 @@ import { encodeFunctionData, maxUint256, parseAbi, toHex, type Hex, type WalletC
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { CORE_DEPLOYMENT as d } from '@/core/network/deployment';
 import { approvalCall, orderNotSent, sendAtomic } from '@/widgets/trading/transaction-controls/order-wallet';
+import { orderKey, pendingSwaps, reserveOrder } from '@/widgets/trading/transaction-controls/page-order';
+import { permitRouterAbi } from '@/widgets/trading/transaction-controls/permit';
+import { reviewedRouterAbi } from '@/widgets/trading/transaction-controls/domain';
 import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { createPaxeerEIP1193Provider } from './eip1193';
 import type { PaxeerWallet, TxRequest } from './sdk';
@@ -274,7 +277,114 @@ function approvalPress(mode: 'slow' | 'refuse' | 'fail' | 'prompt' | 'slow order
   const submitted = vi.fn();
   const press = () => sendAtomic(wallet, from, batch.calls, submitted, true, 'trade', undefined, controller.signal)
     .catch(error => spendRefusal(error) ?? error.message);
-  return { ...chain, send, visible, controller, press, submitted, request };
+  return { ...chain, send, visible, controller, press, submitted, request, wallet };
+}
+
+const sell = { to: d.router, data: encodeFunctionData({
+  abi: reviewedRouterAbi, functionName: 'sell', args: [from, 10n, 9n, 9999999999n],
+}) };
+const swap = { to: d.router, data: encodeFunctionData({
+  abi: parseAbi(['function swapTokenForToken(address,address,uint256,uint256,uint256)']),
+  functionName: 'swapTokenForToken', args: [from, d.usdl, 10n, 9n, 9999999999n],
+}) };
+
+for (const [action, order] of Object.entries({ buy, sell, swap })) {
+  test.each(['return', 'stay hidden', 'visible'])('visibility at entry for ' + action + ': %s', async mode => {
+    const { wallet, visible, sent, request, submitted } = approvalPress();
+    const grant = action === 'buy' ? approval : approvalCall(from, d.launchpadPrecompile);
+    const key = orderKey(from, 125);
+    onTestFinished(() => { pendingSwaps.delete(key); });
+    const press = () => {
+      const finish = reserveOrder(key);
+      expect(finish).toBeDefined();
+      return sendAtomic(wallet, from, [grant, order], submitted, true, 'trade').then(
+        tx => { finish!(); return tx; },
+        error => { finish!(error); return spendRefusal(error); },
+      );
+    };
+    if (mode !== 'visible') {
+      visible(false);
+      const first = press();
+      await vi.advanceTimersByTimeAsync(3000);
+      if (mode === 'return') visible(true);
+      await vi.advanceTimersByTimeAsync(57000);
+      expect.soft(sent).toEqual([]);
+      expect.soft(request).not.toHaveBeenCalled();
+      expect.soft(submitted).not.toHaveBeenCalled();
+      expect.soft(localStorage.length).toBe(0);
+      expect.soft(sessionStorage.length).toBe(0);
+      expect.soft(pendingSwaps.has(key)).toBe(false);
+      expect(await first).toBe('Payment cancelled. Nothing was sent.');
+      visible(true);
+    }
+    const result = press();
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(await result).toBe(hash(2));
+    expect(submitted).toHaveBeenCalledTimes(1);
+    expect(sent.map(tx => tx.data)).toEqual([grant.data, order.data]);
+  });
+}
+
+test('a hidden sequential batch never opens a reviewed request', async () => {
+  const { wallet, request, visible, controller } = approvalPress();
+  visible(false);
+  const review = { amount: 10, signal: controller.signal };
+  await expect(sendAtomic(wallet, from, batch.calls, undefined, true, 'trade', review))
+    .rejects.toMatchObject({ code: 4001 });
+  expect(request).not.toHaveBeenCalled();
+});
+
+test('an atomic wallet still receives the batch when hidden at entry', async () => {
+  const { wallet, request, visible } = approvalPress();
+  visible(false);
+  request.mockImplementationOnce(async () => {
+    await delay(6000);
+    return { id: 'atomic' };
+  }).mockResolvedValueOnce({ id: 'atomic', chainId: '0x7d', atomic: true, status: 200,
+    receipts: [{ status: '0x1', transactionHash: hash(1) }] });
+  const result = sendAtomic(wallet, from, batch.calls);
+  await vi.advanceTimersByTimeAsync(3000);
+  visible(true);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(await result).toBe(hash(1));
+  expect(request.mock.calls.map(([arg]) => arg.method)).toEqual(['wallet_sendCalls', 'wallet_getCallsStatus']);
+});
+
+for (const [name, deadline, permit] of [
+  ['sell', 2n, undefined],
+  ['sellWithPermit, price first', 2n, 5n],
+  ['sellWithPermit, permit first', 5n, 2n],
+] as const) {
+  test.each([1000, 3000])(name + ' over the daily limit, confirm at %i ms', async ms => {
+    vi.useFakeTimers({ now: 0 });
+    const { provider, sent, sendTransaction } = backend();
+    onTestFinished(() => provider.destroy());
+    const data = permit === undefined
+      ? encodeFunctionData({ abi: reviewedRouterAbi, functionName: 'sell', args: [from, 10n, 9n, deadline] })
+      : encodeFunctionData({ abi: permitRouterAbi, functionName: 'sellWithPermit',
+        args: [from, 10n, 9n, deadline, { value: 10n, deadline: permit, v: 27, r: hash(1), s: hash(2) }] });
+    let prompt: import('./spend').SpendPrompt | undefined;
+    onTestFinished(showPayments(value => { prompt = value; }));
+    sendTransaction.mockRejectedValueOnce(new PaxeerWalletError('Limit reached', 'spend_daily_limit', 403, {
+      limit_usd: '500', free_today_usd: '100', amount_usd: '200', confirm: 'email',
+    }));
+    const result = provider.request({ method: 'eth_sendTransaction', params: [{ from, to: d.router, data }] })
+      .catch(spendRefusal);
+    await vi.advanceTimersByTimeAsync(ms);
+    expect(prompt?.confirm).toBeDefined();
+    const confirmation = prompt!.confirm!({ id: 'payment', code: '123456' });
+    if (ms < 2000) {
+      await confirmation;
+      expect(await result).toBe(hash(1));
+      expect(sent.map(tx => tx.data)).toEqual([data]);
+    } else {
+      await expect.soft(confirmation).rejects.toThrow('This price expired.');
+      prompt?.cancel();
+      expect.soft(await result).toMatch(/Nothing was sent/);
+      expect(sent).toEqual([]);
+      expect(sendTransaction).toHaveBeenCalledTimes(1);
+    }
+  });
 }
 
 test.each(['return', 'stay hidden', 'abort', 'visible'])('approval id at 6000 ms, %s', async mode => {

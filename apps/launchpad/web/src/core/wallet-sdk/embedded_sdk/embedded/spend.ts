@@ -31,8 +31,10 @@ export function paymentLimit(error: unknown) {
 
 const abi = parseAbi([
   'function buy(address,uint256,uint256,uint256)',
+  'function sell(address,uint256,uint256,uint256)',
   'function swapTokenForToken(address,address,uint256,uint256,uint256)',
   'struct PermitParams { uint256 value; uint256 deadline; uint8 v; bytes32 r; bytes32 s; }',
+  'function sellWithPermit(address,uint256,uint256,uint256,PermitParams)',
   'function swapTokenForTokenWithPermit(address,address,uint256,uint256,uint256,PermitParams)',
   'function multicall(bytes[])',
   'function transfer(address,uint256)',
@@ -44,7 +46,9 @@ function describe(data: Hex, nested = false): { deadline?: number; receiver?: st
     const call = decodeFunctionData({ abi, data });
     switch (call.functionName) {
       case 'multicall': return nested ? {} : describe(call.args[0][1], true);
-      case 'buy': return { deadline: Number(call.args[3]) * 1000 };
+      case 'buy':
+      case 'sell': return { deadline: Number(call.args[3]) * 1000 };
+      case 'sellWithPermit': return { deadline: Math.min(Number(call.args[3]), Number(call.args[4].deadline)) * 1000 };
       case 'swapTokenForTokenWithPermit': return { deadline: Math.min(Number(call.args[4]), Number(call.args[5].deadline)) * 1000 };
       case 'swapTokenForToken': return { deadline: Number(call.args[4]) * 1000 };
       case 'approve': return { approval: true, receiver: call.args[0], unlimited: call.args[1] === maxUint256 };
