@@ -1,5 +1,6 @@
+import { reviewedRequest, type SpendReview } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
 import {
-  hashDomain, maxUint256, parseAbi, parseSignature, recoverTypedDataAddress,
+  hashDomain, maxUint256, serializeTypedData, parseAbi, parseSignature, recoverTypedDataAddress,
   type Address, type Hex, type PublicClient, type WalletClient,
 } from 'viem';
 
@@ -16,6 +17,13 @@ export const permitRouterAbi = parseAbi([
   'function sellWithPermit(address,uint256,uint256,uint256,PermitParams) returns (uint256)',
   'function swapTokenForTokenWithPermit(address,address,uint256,uint256,uint256,PermitParams) returns (uint256,uint256)',
 ]);
+
+const domainFields = [
+  { name: 'name', type: 'string' },
+  { name: 'version', type: 'string' },
+  { name: 'chainId', type: 'uint256' },
+  { name: 'verifyingContract', type: 'address' },
+] as const;
 
 const types = {
   Permit: [
@@ -39,12 +47,7 @@ export async function readPermit(client: PublicClient, token: Address, owner: Ad
     ]);
     const domain = { name, version: '1', chainId: 125, verifyingContract: token };
     if (typeof nonce !== 'bigint' || !name || separator !== hashDomain({
-      domain: { ...domain, chainId: BigInt(domain.chainId) }, types: { EIP712Domain: [
-        { name: 'name', type: 'string' },
-        { name: 'version', type: 'string' },
-        { name: 'chainId', type: 'uint256' },
-        { name: 'verifyingContract', type: 'address' },
-      ] as const },
+      domain: { ...domain, chainId: BigInt(domain.chainId) }, types: { EIP712Domain: domainFields },
     })) return;
     return { domain, nonce, owner };
   } catch {
@@ -80,7 +83,7 @@ export function permitValue(amount: bigint, exact: boolean) {
 }
 
 export async function signPermit(
-  wallet: WalletClient, permit: Permit, spender: Address, value: bigint,
+  wallet: WalletClient, permit: Permit, spender: Address, value: bigint, review?: SpendReview,
 ) {
   assertActiveApprovalSpender(spender);
   const { domain, owner, nonce } = permit;
@@ -90,7 +93,10 @@ export async function signPermit(
   if (existing) return existing;
   const deadline = BigInt(Math.floor(Date.now() / 1000) + 120);
   const typed = { domain, types, primaryType: 'Permit', message: { owner, spender, value, nonce, deadline } } as const;
-  const signature = await wallet.signTypedData({ account: owner, ...typed });
+  const signature = review
+    ? await reviewedRequest<Hex>(wallet, review, 'eth_signTypedData_v4', [owner,
+      serializeTypedData({ ...typed, domain: { ...domain, chainId: BigInt(domain.chainId) }, types: { EIP712Domain: domainFields, ...types } })])
+    : await wallet.signTypedData({ account: owner, ...typed });
   const recovered = await recoverTypedDataAddress({ ...typed, signature });
   if (recovered.toLowerCase() !== owner.toLowerCase() || BigInt(Math.floor(Date.now() / 1000)) >= deadline)
     throw new Error('Invalid or expired permit.');

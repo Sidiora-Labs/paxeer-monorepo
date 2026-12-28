@@ -78,7 +78,7 @@ function PrivateFixtureWeb3Provider({
 
 function RuntimeProviders({ children }: { children: ReactNode }) {
   const { authority } = useRuntimeAuthority();
-  const { connector, address } = useAccount();
+  const { connector, address, chainId } = useAccount();
   const pathname = usePathname();
   const wallet = connector?.id === 'paxeer-embedded' && address ? getPaxeerWallet() : null;
 
@@ -87,7 +87,7 @@ function RuntimeProviders({ children }: { children: ReactNode }) {
       <TradeExecutionProvider deployment={authority?.tradeDeployment}>
         <PrincipalCacheBarrier>
           <ToastProvider />
-          <SpendProvider wallet={wallet} scope={pathname + address + connector?.uid}>{children}</SpendProvider>
+          <SpendProvider wallet={wallet} scope={pathname + address + connector?.uid + chainId}>{children}</SpendProvider>
         </PrincipalCacheBarrier>
       </TradeExecutionProvider>
     </WalletRuntimeProvider>

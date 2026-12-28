@@ -14,11 +14,20 @@ import { AgentTransferForm } from '../agents/agent-forms';
 import { PaxeerWalletError } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk/types';
 import SwapPanel, { pendingSwaps } from '../swap/swap-panel';
 import TransferPanel from '../funding/transfer-panel';
+import { QuickTradeCard } from '../terminal/right-rail/quick-trade-card';
+import { defaultPresets } from '../terminal/presets-store';
 import TradePanel from './trade-panel';
 import { unclearTrade } from './trade-copy';
 
 let signer = privateKeyToAccount(generatePrivateKey());
 let address = signer.address;
+let chainId = 125;
+let answer: (() => Promise<Response>) | undefined;
+let releaseAnswer: (() => void) | undefined;
+let answerSignal: AbortSignal | null | undefined;
+let codeFailure = false;
+let watchSwap = false;
+const swapHashes = vi.fn();
 const pool = '0x2222222222222222222222222222222222222222';
 const sessions = { assertCurrent: () => {}, capture: () => ({ account: address, chainId: 125, sessionEpoch: 1, signal: new AbortController().signal }) };
 const transferWallet = {
@@ -42,14 +51,14 @@ const wallet = { account: { address }, chain: { id: 125 }, request: (args: Param
 } };
 vi.mock('wagmi', async original => ({
   ...await original<typeof import('wagmi')>(),
-  useAccount: () => ({ address, isConnected: true, chainId: 125 }),
+  useAccount: () => ({ address, isConnected: true, chainId }),
   useWalletClient: () => ({ data: wallet }), usePublicClient: () => client, useSwitchChain: () => ({}),
 }));
 vi.mock('@/core/wallet-sdk/runtime', () => ({ useWalletRuntime: () => ({ sessions, session: { sessionEpoch: 1, chainId: 125, account: address }, authority, publicClient: client, wallet: transferWallet,
   assets: [{ kind: 'erc20', symbol: 'USDL', decimals: 6, chainId: 125, address: deployment.usdl }] }) }));
 vi.mock('@/widgets/pnl/use-card-minter', () => ({ useCardMinter: () => ({ state: { kind: 'idle' } }) }));
 vi.mock('@/core/rpc', () => ({ getPaxeerRpcUrl: () => '/rpc' }));
-vi.mock('@/core/market/use-pool-snapshot', () => ({ usePoolSnapshot: () => ({
+vi.mock('@/core/market/use-pool-snapshot', () => ({ usePoolSnapshot: () => ({ status: 'success',
   data: { pool: { tokenAddress: pool }, token: { symbol: 'EMBR', decimals: 6, decimalsQuality: 'verified' }, stats: null },
 }) }));
 vi.mock('@/hooks/market/use-token-metadata', () => ({ useTokenMetadata: () => ({ data: null }) }));
@@ -67,7 +76,10 @@ vi.mock('../swap/swap-token-source', async original => ({
   ...await original<typeof import('../swap/swap-token-source')>(),
   useSwapTokenList: () => ({ tokens, loading: false }),
 }));
-vi.mock('@/hooks/tx/use-optimistic-receipt', () => ({ useOptimisticReceipt: () => ({ isPending: false }) }));
+vi.mock('@/hooks/tx/use-optimistic-receipt', () => ({ useOptimisticReceipt: (hash?: Hex) => {
+  swapHashes(hash);
+  return { isPending: watchSwap && !!hash };
+} }));
 vi.mock('@/core/network/contracts', async original => {
   const answer = (data: unknown) => ({ data, refetch: vi.fn(), isSuccess: true, dataUpdatedAt: Date.now() });
   return {
@@ -104,6 +116,7 @@ async function play(url: string, init: RequestInit) {
   if (path === 'spend-limits') return before();
   const body = String(init.body);
   requests.push({ path, body });
+  if (path === 'spend-confirmations' && codeFailure) return Response.json({ error: 'confirmation_unavailable' }, { status: 503 });
   if (path === 'spend-confirmations') return Response.json({
     id: 'payment', expires_at: new Date(Date.now() + 600000).toISOString(), sent_to: 'a***@p***.com', attempts: 5, summary: {},
   }, { status: 201 });
@@ -112,6 +125,10 @@ async function play(url: string, init: RequestInit) {
     grant = request.tx;
     allowance = maxUint256;
     return Response.json({ ...result, address });
+  }
+  if (answer && !request.confirmation) {
+    answerSignal = init.signal;
+    return answer();
   }
   if (request.confirmation) {
     const error = confirmed();
@@ -131,6 +148,12 @@ beforeEach(() => {
   signer = privateKeyToAccount(generatePrivateKey());
   address = signer.address;
   wallet.account.address = address;
+  chainId = 125;
+  answer = undefined;
+  answerSignal = undefined;
+  codeFailure = false;
+  watchSwap = false;
+  swapHashes.mockClear();
   document.documentElement.style.setProperty('--sl-space-2', '8px');
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
@@ -149,9 +172,9 @@ beforeEach(() => {
     getSession: async () => ({ user: { id: 'test' }, access_token: 'test' }),
   });
   provider = createPaxeerEIP1193Provider({ wallet: sdk, chainId: 125, rpcUrl: '/rpc', fetchImpl: async (_, init) => {
-    const { method } = JSON.parse(String(init?.body));
+    const { method, params } = JSON.parse(String(init?.body));
     const rpc: Record<string, unknown> = {
-      eth_getTransactionReceipt: { transactionHash: zeroHash, blockHash: zeroHash, blockNumber: '0x1', status: '0x1' },
+      eth_getTransactionReceipt: { transactionHash: params?.[0], blockHash: zeroHash, blockNumber: '0x1', status: '0x1' },
       eth_getTransactionByHash: { hash: zeroHash, chainId: '0x7d', from: address, to: grant?.to, input: grant?.data },
       eth_getBlockByNumber: { hash: zeroHash },
       eth_call: '0x' + maxUint256.toString(16),
@@ -178,6 +201,9 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   provider.destroy();
+  releaseAnswer?.();
+  releaseAnswer = undefined;
+  await tick();
   pendingSwaps.clear();
   localStorage.clear();
   sessionStorage.clear();
@@ -205,7 +231,7 @@ async function enter(target: HTMLInputElement, value: string) {
 }
 async function render(panel: React.ReactNode) {
   await act(async () => root.render(<QueryClientProvider client={new QueryClient()}>
-    <TradeExecutionProvider deployment={deployment}><SpendProvider wallet={sdk}>
+    <TradeExecutionProvider deployment={deployment}><SpendProvider wallet={sdk} scope={address + chainId}>
       {panel}
     </SpendProvider></TradeExecutionProvider>
   </QueryClientProvider>));
@@ -417,13 +443,13 @@ test('the preflight e-mail action asks only once and Set to closes the challenge
   before = () => Response.json({ ...limits, confirm });
   await mount();
   await click('Confirm by e-mail');
-  expect(requests.map(r => r.path)).toEqual(['send', 'spend-confirmations']);
+  expect(requests.map(r => r.path)).toEqual(['spend-confirmations']);
   expect(document.activeElement?.id).toBe('payment-code');
   await act(async () => Array.from(dialog()!.querySelectorAll('button')).find(button => button.textContent === 'Set to 1,000')!.click());
   await tick();
   expect(input().value).toBe('1000');
   expect(dialog()).toBeNull();
-  expect(requests).toHaveLength(2);
+  expect(requests).toHaveLength(1);
 });
 
 test('an exempt account has no limit line and no additional controls', async () => {
@@ -532,4 +558,303 @@ test('agent funding scales the refused native amount and never offers a code or 
   expect(amount.value).toBe('500');
   expect(dialog()).toBeNull();
   expect(props.onSend).not.toHaveBeenCalled();
+});
+
+type Panel = 'buy' | 'quick' | 'swap' | 'sell';
+const paths = () => requests.map(row => row.path);
+const free = (value: number) => Response.json({ ...limits, confirm: 'email', free_today_usd: String(value) });
+const main = (panel: Panel) => panel === 'swap' ? document.querySelector<HTMLButtonElement>('[data-swap-action]')! : action();
+async function openPanel(panel: Panel) {
+  if (panel === 'swap') {
+    await enter(await mountSwap(), '100');
+  } else {
+    await render(panel === 'quick'
+      ? <QuickTradeCard poolAddress={pool} preset={defaultPresets().presets[1]} onSlippageChange={() => {}} />
+      : <TradePanel poolAddress={pool} />);
+    if (panel === 'sell') await click('Sell');
+    await enter(document.querySelector<HTMLInputElement>('form input')!, '200');
+  }
+  await tick(300);
+}
+async function twice(target: string | HTMLButtonElement) {
+  const button = typeof target === 'string'
+    ? Array.from((dialog() ?? document).querySelectorAll('button')).find(b => b.textContent === target)
+    : target;
+  expect(button?.disabled, document.body.textContent!).toBe(false);
+  await act(async () => { button!.click(); button!.click(); });
+  await tick();
+}
+async function review(panel: Panel, room = 300) {
+  before = () => free(100);
+  refusal = undefined;
+  await openPanel(panel);
+  before = () => free(room);
+  await twice('Confirm by e-mail');
+  expect(grant).toBeUndefined();
+  expect(paths()).toEqual(room >= 200 ? [] : ['spend-confirmations']);
+  expect(dialog()?.textContent).toContain('200 dollars');
+  expect(dialog()?.textContent?.toLowerCase()).toContain(deployment.router.toLowerCase());
+}
+async function payCode() {
+  await enter(document.querySelector('#payment-code')!, '123456');
+  await twice('Confirm payment');
+  const payment = JSON.parse(requests.at(-2)!.body);
+  expect(JSON.parse(requests.at(-1)!.body)).toEqual({ ...payment, confirmation: { id: 'payment', code: '123456' } });
+}
+
+for (const panel of ['buy', 'quick', 'swap'] as const) {
+  test.each(['Cancel', 'Pay 200 dollars'])('review ' + panel + ' now within limit, %s', async choice => {
+    await review(panel);
+    expect(dialog()?.textContent).toContain('within your limit');
+    await twice(choice);
+    expect(dialog()).toBeNull();
+    if (choice === 'Cancel') {
+      expect(paths()).toEqual([]);
+      await twice(main(panel));
+    }
+    expect(paths()).toEqual(['send']);
+  });
+
+  test('review ' + panel + ' over limit requests the exact payment first', async () => {
+    await review(panel, 100);
+    await payCode();
+    expect(paths()).toEqual(['spend-confirmations', 'send']);
+  });
+
+  test('review ' + panel + ' separates approval from payment', async () => {
+    allowance = 0n;
+    before = () => free(100);
+    await openPanel(panel);
+    await twice('Confirm by e-mail');
+    expect(paths()).toEqual([]);
+    expect(dialog()?.textContent).toContain('Spending approval');
+    expect(dialog()?.textContent).toContain('No order has been placed');
+    await twice('Approve spending');
+    expect(grant).toBeDefined();
+    expect(paths()).toEqual(['send', 'spend-confirmations']);
+    expect(dialog()?.textContent).toContain('200 dollars');
+    await payCode();
+    expect(paths()).toEqual(['send', 'spend-confirmations', 'send']);
+  });
+
+  test.each(['account', 'chain', 'sign-out', 'leave'])('review ' + panel + ' ends on %s', async change => {
+    await review(panel, 100);
+    if (change === 'chain' || change === 'account') {
+      if (change === 'chain') chainId = 1;
+      else address = pool;
+      await render(null);
+      address = signer.address;
+      chainId = 125;
+    } else await act(async () => {
+      if (change === 'leave') window.dispatchEvent(new Event('pagehide'));
+      else auth('SIGNED_OUT', null);
+    });
+    expect(dialog()).toBeNull();
+    expect(paths()).toEqual(['spend-confirmations']);
+    await render(null);
+    await openPanel(panel);
+    await twice(main(panel));
+    expect(paths()).toEqual(['spend-confirmations', 'send']);
+  });
+
+  test.each(['limits', 'code'])('review ' + panel + ' retries failed %s without sending', async stage => {
+    before = () => free(100);
+    await openPanel(panel);
+    codeFailure = stage === 'code';
+    if (!codeFailure) before = () => Response.json({}, { status: 500 });
+    await twice('Confirm by e-mail');
+    expect(paths()).toEqual(codeFailure ? ['spend-confirmations'] : []);
+    expect(dialog()?.querySelector('[role="alert"]')).toBeTruthy();
+    codeFailure = false;
+    before = () => free(300);
+    await twice('Try again');
+    expect(dialog()?.textContent).toContain('within your limit');
+    await twice('Cancel');
+    expect(paths()).not.toContain('send');
+  });
+}
+
+test('a payment refused after a fresh read opens ordinary confirmation', async () => {
+  await review('buy');
+  refusal = refusals[0];
+  confirm = 'email';
+  await twice('Pay 200 dollars');
+  expect(paths()).toEqual(['send']);
+  await twice('Confirm by e-mail');
+  await payCode();
+  expect(paths()).toEqual(['send', 'spend-confirmations', 'send']);
+});
+
+function holdAnswer() {
+  let settle!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { settle = resolve; });
+  releaseAnswer = () => settle(Response.json({}, { status: 503 }));
+  answer = () => pending;
+  return settle;
+}
+for (const panel of ['buy', 'swap'] as const) {
+  test.each([6000, 30000])('late ' + panel + ' refusal at %i ms waits for Cancel or code', async ms => {
+    allowance = 0n;
+    // Native AbortSignal.timeout uses a real clock even under fake timers.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    });
+    const settle = holdAnswer();
+    await openPanel(panel);
+    await twice(main(panel));
+    await tick(ms);
+    expect(answerSignal?.aborted).toBe(false);
+    expect(paths()).toEqual(['send', 'send']);
+    expect(document.body.textContent).not.toMatch(/may have gone through|Check status/);
+    await act(async () => settle(Response.json({ ...refusals[0][1], confirm: 'email' }, { status: 403 })));
+    await tick();
+    expect(document.querySelectorAll('dialog')).toHaveLength(1);
+    expect(document.body.textContent).not.toMatch(/may have gone through|Check status/);
+    await twice('Confirm by e-mail');
+    if (ms === 6000) await twice('Cancel');
+    else await payCode();
+    expect(paths()).toEqual(['send', 'send', 'spend-confirmations', ...(ms === 6000 ? [] : ['send'])]);
+    expect(dialog()).toBeNull();
+  });
+  test('lost ' + panel + ' batch answer is bounded', async () => {
+    allowance = 0n;
+    const settle = holdAnswer();
+    await openPanel(panel);
+    await twice(main(panel));
+    await tick(65000);
+    expect(document.body.textContent).toContain(unclearTrade);
+    expect(answerSignal?.aborted).toBe(true);
+    await act(async () => settle(Response.json({ ...refusals[0][1], confirm: 'email' }, { status: 403 })));
+    await tick();
+    expect(dialog()).toBeNull();
+    expect(paths()).toEqual(['send', 'send']);
+  });
+}
+
+for (const panel of ['buy', 'sell', 'swap'] as const) {
+  for (const change of ['remount', 'account', 'chain']) {
+    test.each(['hash', 'refusal', 'lost'])('waiting ' + panel + ' through ' + change + ', then %s', async outcome => {
+      watchSwap = true;
+      const settle = holdAnswer();
+      await openPanel(panel);
+      await twice(main(panel));
+      expect(paths()).toEqual(['send']);
+      await render(null);
+      if (change !== 'remount') {
+        if (change === 'account') address = pool;
+        else chainId = 1;
+        await openPanel(panel);
+        expect(main(panel).textContent).not.toContain('Confirming');
+        if (change === 'account') expect(main(panel).disabled).toBe(false);
+        await render(null);
+        address = signer.address;
+        chainId = 125;
+      }
+      await openPanel(panel);
+      expect(main(panel).textContent).toContain('Confirming');
+      await act(async () => main(panel).click());
+      expect(paths()).toEqual(['send']);
+      await act(async () => settle(outcome === 'hash' ? Response.json({ ...result, address })
+        : outcome === 'refusal' ? Response.json(refusals[0][1], { status: 403 })
+        : Response.json({}, { status: 503 })));
+      await tick();
+      if (outcome === 'hash') {
+        if (panel === 'swap') expect(swapHashes).toHaveBeenCalledWith(zeroHash);
+        else expect(document.body.textContent).toContain('Recent trades');
+        expect(main(panel).disabled).toBe(true);
+      } else if (outcome === 'refusal') {
+        expect(document.body.textContent).toContain('Nothing was sent.');
+        expect(main(panel).disabled).toBe(false);
+      } else {
+        expect(document.body.textContent).toContain(unclearTrade);
+        expect(main(panel).disabled).toBe(true);
+      }
+      expect(paths()).toEqual(['send']);
+    });
+  }
+}
+
+test.each(['eth_signTransaction', 'eth_signTypedData_v4'] as const)('review gates %s with the viem connector', async method => {
+  await render(null);
+  const chain = defineChain({ id: 125, name: 'Paxeer', nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
+    rpcUrls: { default: { http: ['http://127.0.0.1'] } } });
+  const connector = createWalletClient({ chain, account: address, transport: custom(provider, { retryCount: 0 }) });
+  before = () => free(100);
+  const { reviewedRequest } = await import('@/core/wallet-sdk/embedded_sdk/embedded/spend');
+  const params = method === 'eth_signTransaction' ? [{ from: address, to: pool, chainId: '0x7d' }]
+    : [address, { domain: { name: 'Test', chainId: 125 }, types: { Note: [{ name: 'amount', type: 'string' }] },
+      primaryType: 'Note', message: { amount: '200' } }];
+  let pending!: Promise<Hex>;
+  await act(async () => {
+    pending = reviewedRequest<Hex>(connector, { amount: 200, signal: new AbortController().signal }, method, params);
+  });
+  await tick();
+  expect(paths()).toEqual(['spend-confirmations']);
+  await enter(document.querySelector('#payment-code')!, '123456');
+  await twice('Confirm payment');
+  await expect(pending).resolves.toMatch(/^0x/);
+  expect(paths()).toEqual(['spend-confirmations', method === 'eth_signTransaction' ? 'sign' : 'sign-typed-data']);
+});
+
+test('an approval can be cancelled before any send', async () => {
+  allowance = 0n;
+  before = () => free(100);
+  await openPanel('buy');
+  await twice('Confirm by e-mail');
+  await twice('Cancel');
+  expect(paths()).toEqual([]);
+  expect(document.body.textContent).toContain('Nothing was sent.');
+  expect(action().disabled).toBe(false);
+});
+
+test('approval followed by a fresh limit check requires a second press', async () => {
+  allowance = 0n;
+  before = () => free(100);
+  await openPanel('buy');
+  await twice('Confirm by e-mail');
+  before = () => free(300);
+  refusal = undefined;
+  await twice('Approve spending');
+  expect(paths()).toEqual(['send']);
+  await twice('Pay 200 dollars');
+  expect(paths()).toEqual(['send', 'send']);
+});
+
+test('buy and swap share one reservation until the wallet answers', async () => {
+  const settle = holdAnswer();
+  await openPanel('buy');
+  await twice(main('buy'));
+  await openPanel('swap');
+  expect(main('swap').disabled).toBe(true);
+  await act(async () => main('swap').click());
+  expect(paths()).toEqual(['send']);
+  await act(async () => settle(Response.json(refusals[0][1], { status: 403 })));
+  await tick();
+  expect(main('swap').disabled).toBe(false);
+  expect(document.body.textContent).toContain('Nothing was sent.');
+});
+
+test.each(['buy', 'sell', 'swap'] as const)('in-place account change while waiting for %s', async panel => {
+  const settle = holdAnswer();
+  await openPanel(panel);
+  await twice(main(panel));
+  const rerender = async () => {
+    await render(panel === 'swap' ? <SwapPanel /> : <TradePanel poolAddress={pool} />);
+    if (panel !== 'swap') await enter(input(), '200');
+    await tick(300);
+  };
+  address = pool;
+  await rerender();
+  expect(main(panel).disabled).toBe(false);
+  address = signer.address;
+  await rerender();
+  expect(main(panel).textContent).toContain('Confirming');
+  await act(async () => main(panel).click());
+  expect(paths()).toEqual(['send']);
+  await act(async () => settle(Response.json(refusals[0][1], { status: 403 })));
+  await tick();
+  expect(main(panel).disabled).toBe(false);
+  expect(document.body.textContent).toContain('Nothing was sent.');
 });

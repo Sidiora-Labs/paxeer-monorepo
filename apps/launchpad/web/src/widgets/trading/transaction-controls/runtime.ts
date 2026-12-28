@@ -1,3 +1,5 @@
+import type { SpendReview } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
+import { orderKey, pendingSwaps, rememberTrade, finishTrade, rememberBatch } from './page-order';
 import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { reviewOrder } from '@/core/wallet-sdk/embedded_sdk/embedded/order-review';
 import { canReadPrice, maxAge, onPriceVisibility, priceUnavailable, renewAfter, retryPriceRead } from './quote-refresh';
@@ -170,7 +172,7 @@ export class TradeJourney {
     if (this.provider.walletClient && this.provider.deployment) {
       try {
         const batch = loadBatch(storage, this.batchKey, this.provider.deployment.router);
-        if (batch) {
+        if (batch && !pendingSwaps.get(orderKey(account, 125))?.waiting) {
           this.patch({ batch: 'pending' });
           void this.resumeBatch();
         }
@@ -212,6 +214,9 @@ export class TradeJourney {
   }
 
   private get batchKey() { return this.store.key + ':batch'; }
+  restoreBatch() {
+    if (!this.closed && !this.state.batch) this.patch({ batch: 'pending' });
+  }
   async resumeBatch() {
     if (this.closed || this.state.batch !== 'pending' || !this.provider.walletClient) return;
     this.patch({ batch: 'checking' });
@@ -238,6 +243,7 @@ export class TradeJourney {
     }
   }
   private finishBatch(record?: string | null) {
+    rememberBatch(this.account, false);
     if (!this.state.storageError) {
       try { return this.patch({ batch: finishRecovery(this.storage, this.batchKey, record) }); }
       catch { this.patch({ storageError: 'Unable to clear batch storage.' }); }
@@ -403,6 +409,11 @@ export class TradeJourney {
         'Recovery history contains 200 unresolved attempts; resolve an existing attempt first'
       );
   }
+  adopt(attempt: PendingAttemptRecord) {
+    if (this.closed || this.account.toLowerCase() !== attempt.from.toLowerCase() ||
+        this.updates.has(attempt.txHash.toLowerCase())) return;
+    this.watch(attempt);
+  }
   private readonly direct = new Set<string>();
   private async register(
     hash: Hash,
@@ -420,6 +431,7 @@ export class TradeJourney {
       actionFingerprint: fingerprint,
       innerCall: this.provider.atomicCalls?.get(hash),
     };
+    rememberTrade(attempt);
     if (this.closed) {
       const owner = this.account.toLowerCase(),
         unresolved = unresolvedAccounts.get(owner) ?? new Map<string, number>();
@@ -523,6 +535,7 @@ export class TradeJourney {
       unresolved.delete(key);
       if (!unresolved.size) unresolvedAccounts.delete(owner);
       this.updates.delete(key);
+      finishTrade(owner, key);
       this.patch({ attempts: [...this.updates.values()] });
     };
     const until = attempt.submittedAt + UNFOUND_AFTER_MS;
@@ -554,6 +567,7 @@ export class TradeJourney {
       if (!update.receipt && !update.error && Date.now() - attempt.submittedAt >= 2000)
         void this.findReplacement(attempt).catch(() => {});
       if (update.receipt) {
+        finishTrade(owner, key);
         clearTimeout(expiry);
         const unresolved = unresolvedAccounts.get(owner);
         unresolved?.delete(key);
@@ -734,7 +748,7 @@ export class TradeJourney {
       return current;
     };
     signal.throwIfAborted();
-    return { quote, atomic, sequential, permit: !!permit, permitReady: !!permit && !!cachedPermit(permit, value), bps, submit: async (scope: AccountScope) => {
+    return { quote, atomic, sequential, permit: !!permit, permitReady: !!permit && !!cachedPermit(permit, value), bps, submit: async (scope: AccountScope, intent?: SpendReview) => {
       signal.throwIfAborted();
       this.assertContext(context, scope);
       if (this.state.quote !== quote || !executableQuote(quote, context, Date.now()))
@@ -757,6 +771,7 @@ export class TradeJourney {
               : [approval, trade];
             hash = await sendAtomic(wallet, account, calls, id => {
               const batch: BatchRecord = { id, action: context.isBuy ? 'buy' : 'sell', call: trade, sequential };
+              rememberBatch(this.account, true);
               this.patch({ batch: 'checking' });
               try {
                 const text = JSON.stringify(batch);
@@ -764,7 +779,7 @@ export class TradeJourney {
                 record = text;
               }
               catch { this.patch({ storageError: 'Batch sent. Local recovery storage unavailable. Check wallet activity.' }); }
-            }, sequential, 'trade');
+            }, sequential, 'trade', intent);
           } catch (error) {
             if (error instanceof BatchFailed) this.finishBatch(record);
             else if (this.state.batch) this.patch({ batch: 'pending' });
@@ -776,7 +791,7 @@ export class TradeJourney {
             inspection = await check(scope, false);
           } else if (permit) {
             if (!cachedPermit(permit, value)) this.patch({ prompt: 'permit' });
-            const signed = await signPermit(wallet, permit, spender, value);
+            const signed = await signPermit(wallet, permit, spender, value, intent);
             trade.data = encodeFunctionData({
               abi: permitRouterAbi, functionName: 'sellWithPermit',
               args: [getAddress(context.pool), context.inputRaw, minimum, deadline, signed],
@@ -785,7 +800,7 @@ export class TradeJourney {
             inspection = await check(scope, true, trade);
           } else if (needsApproval) {
             this.patch({ prompt: 'approval' });
-            const tx = await sendOrder(wallet, account, withOrderGas(approval, inspection.actionGas));
+            const tx = await sendOrder(wallet, account, withOrderGas(approval, inspection.actionGas), 125, undefined, intent);
             const attempt = await this.register(tx, 'approve', transactionFingerprint(token, approval.data));
             const receipt = await this.wait(attempt, scope);
             const verified = await this.provider.readAllowance(context, receipt.blockNumber);
@@ -799,7 +814,7 @@ export class TradeJourney {
             inspection = await check(scope, false);
           }
           this.patch({ prompt: 'order' });
-          hash = await sendOrder(wallet, account, withOrderGas(trade, inspection.actionGas), 125, 'trade');
+          hash = await sendOrder(wallet, account, withOrderGas(trade, inspection.actionGas), 125, 'trade', intent);
           if (permit) forgetPermit(permit, value);
         }
         const pools = this.provider.submittedPools;
@@ -1006,6 +1021,7 @@ export class TradeJourney {
     this.store.save({ ...original, replacementHash });
     const unresolved = unresolvedAccounts.get(this.account.toLowerCase());
     unresolved?.delete(originalHash.toLowerCase());
+    finishTrade(this.account, originalHash);
     if (!unresolved?.size) unresolvedAccounts.delete(this.account.toLowerCase());
     const tx = await this.provider.publicClient.getTransaction({ hash: replacementHash });
     this.watchStops.get(originalHash.toLowerCase())?.();

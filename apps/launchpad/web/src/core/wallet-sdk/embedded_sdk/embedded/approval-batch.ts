@@ -1,4 +1,5 @@
-import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
+import type { SpendReview } from './spend';
+import { SpendRefusal, spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import {
   decodeFunctionData, encodeFunctionData, erc20Abi, isAddress, isHash, keccak256,
   maxUint256, parseAbi, stringToHex, type Address, type Hex,
@@ -17,8 +18,14 @@ type Batch = {
   receipts: Receipt[];
   status: number;
   dispatching: boolean;
+  reviewFirst?: boolean;
 };
-type Signer = { address: Address; binding: SigningSession };
+type Signer = { address: Address; binding: SigningSession; review?: SpendReview };
+
+// Only the embedded provider sends during a status read. A lookup for an
+// extension (or an unrelated confirmation) must keep its normal timeout.
+const dispatches = new Set<string>();
+export function dispatchingPayment(id: string) { return dispatches.has(id); }
 type Rpc = (method: string, params: unknown) => Promise<unknown>;
 
 const router = parseAbi([
@@ -71,7 +78,7 @@ async function exclusive<T>(key: string, run: () => Promise<T>): Promise<T> {
 
 export function approvalBatches(
   rpc: Rpc,
-  send: (tx: TxRequest, address: Address, binding: SigningSession) => Promise<Hex>,
+  send: (tx: TxRequest, address: Address, binding: SigningSession, review?: SpendReview) => Promise<Hex>,
   deployment: ApprovalDeployment = {
     router: CORE_DEPLOYMENT.router, spender: CORE_DEPLOYMENT.launchpadPrecompile, usdl: CORE_DEPLOYMENT.usdl,
   },
@@ -80,7 +87,7 @@ export function approvalBatches(
   const keyFor = ({ address, binding }: Signer) =>
     'paxeer:125:batch:' + keccak256(stringToHex(JSON.stringify([binding.userId, address])));
   const commitment = (key: string, batch: Batch) =>
-    keccak256(stringToHex(JSON.stringify([key, batch.id, batch.started, batch.calls])));
+    keccak256(stringToHex(JSON.stringify([key, batch.id, batch.started, batch.calls, ...(batch.reviewFirst ? [true] : [])])));
   function save(key: string, batch: Batch) {
     localStorage.setItem(key + ':' + batch.id, JSON.stringify(batch));
   }
@@ -104,10 +111,40 @@ export function approvalBatches(
     const call = batch.calls[batch.hashes.length];
     batch.dispatching = true;
     save(key, batch);
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const binding: SigningSession = {
+      ...signer.binding,
+      assertCurrent() {
+        signal.throwIfAborted();
+        signer.binding.assertCurrent();
+      },
+      batch: {
+        signal,
+        waitingForUser(waiting) {
+          clearTimeout(timer);
+          if (!waiting && !signal.aborted)
+            timer = setTimeout(() => controller.abort(new Error('Wallet answer lost.')), 60000);
+        },
+      },
+    };
+    dispatches.add(batch.id);
     try {
-      batch.hashes.push(await send({ to: call.to, data: call.data, chainId: 125 }, signer.address, signer.binding));
+      if (batch.reviewFirst && !signer.review) throw new SpendRefusal('Review the payment again.');
+      // The same deadline covers the nonce wait and fetch. Race the signal
+      // as well, since a stalled wallet may never reach or honor fetch.
+      const timeout = new Promise<never>((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+      binding.batch!.waitingForUser(false);
+      batch.hashes.push(await Promise.race([
+        send({ to: call.to, data: call.data, chainId: 125 }, signer.address, binding, signer.review),
+        timeout,
+      ]));
     } catch (error) {
       const spend = spendRefusal(error);
+      if (signal.aborted) throw error; // Keep the durable reservation, never replay.
       if (!spend && !refused(error)) return; // Ambiguous submission stays reserved.
       batch.status = batch.hashes.length ? 600 : 400;
       if (spend) {
@@ -116,6 +153,9 @@ export function approvalBatches(
         release(key, batch);
         throw error;
       }
+    } finally {
+      clearTimeout(timer);
+      dispatches.delete(batch.id);
     }
     batch.dispatching = false;
     save(key, batch);
@@ -129,12 +169,12 @@ export function approvalBatches(
       if (prior) {
         const previous = load(key, prior);
         if (previous.status === 100) {
-          if (JSON.stringify(previous.calls) === JSON.stringify(calls)) return { id: prior };
+          if (!signer.review && !previous.reviewFirst && JSON.stringify(previous.calls) === JSON.stringify(calls)) return { id: prior };
           throw new Error('Check the pending wallet batch before placing another order.');
         }
       }
       const id = 'paxeer-' + crypto.randomUUID();
-      const batch: Batch = { id, calls, started: Date.now(), hashes: [], receipts: [], status: 100, dispatching: false };
+      const batch: Batch = { id, calls, started: Date.now(), hashes: [], receipts: [], status: 100, dispatching: false, reviewFirst: !!signer.review };
       sessionStorage.setItem(key, commitment(key, batch));
       save(key, batch);
       localStorage.setItem(key, id);

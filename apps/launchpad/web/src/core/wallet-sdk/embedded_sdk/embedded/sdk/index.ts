@@ -348,7 +348,7 @@ export class PaxeerWallet {
     }
     const payload = await this.requestJson<T>(method, path, body, {
       Authorization: `Bearer ${session.access_token}`,
-    });
+    }, path === "/v1/wallet/send" ? expected?.batch?.signal : undefined);
     if (expected) {
       const current = await this.getSession();
       expected.assertCurrent();
@@ -371,10 +371,11 @@ export class PaxeerWallet {
     path: string,
     body?: unknown,
     headers: Record<string, string> = {},
+    signal = AbortSignal.timeout(12000),
   ): Promise<T> {
     const res = await this.fetchImpl(`${this.apiUrl}${path}`, {
       method,
-      signal: AbortSignal.timeout(12000),
+      signal,
       headers: {
         ...headers,
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),

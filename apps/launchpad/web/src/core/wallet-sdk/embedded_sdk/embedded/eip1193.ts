@@ -21,7 +21,7 @@
  * survive a full reload — every method re-reads the session from the SDK.
  */
 
-import { cancelPayment, withSpendLimits } from "./spend";
+import { cancelPayment, withSpendLimits, type SpendReview } from "./spend";
 import { rememberAnswer } from "./send-receipt";
 import { onOrderMined, onOrderReview, orderMined } from "./order-review";
 import { approvalBatches, type ApprovalDeployment } from "./approval-batch";
@@ -534,6 +534,7 @@ export function createPaxeerEIP1193Provider(
     tx: TxRequest,
     address: Hex,
     binding: SigningSession,
+    review?: SpendReview,
   ): Promise<Hex> {
     const key = address.toLowerCase();
     const before = sendTurns.get(key);
@@ -550,7 +551,7 @@ export function createPaxeerEIP1193Provider(
       binding.assertCurrent();
       applyFees(tx);
       const response = await withSpendLimits(wallet, owner, binding, tx, code =>
-        code ? wallet.sendTransaction(tx, binding, code) : wallet.sendTransaction(tx, binding));
+        code ? wallet.sendTransaction(tx, binding, code) : wallet.sendTransaction(tx, binding), review);
       binding.assertCurrent();
       checkResponse(response, address, true);
       if (!/^0x[0-9a-fA-F]{64}$/.test(response.tx_hash))
@@ -654,6 +655,19 @@ export function createPaxeerEIP1193Provider(
 
     async request({ method, params }: RequestArgs): Promise<unknown> {
       let args = asArray(params);
+      let review: SpendReview | undefined;
+      if (method === "paxeer_reviewPayment") {
+        const [intent, operation, payment] = args;
+        if (!isRecord(intent) || typeof intent.amount !== "number" ||
+            !Number.isFinite(intent.amount) || intent.amount <= 0 ||
+            !(intent.signal instanceof AbortSignal) || intent.signal.aborted ||
+            typeof operation !== "string" || !Array.isArray(payment) ||
+            !["eth_sendTransaction", "eth_signTransaction", "eth_signTypedData_v4", "wallet_sendCalls"].includes(operation))
+          throw refusal(-32602, "Invalid payment review");
+        review = { amount: intent.amount, signal: intent.signal };
+        method = operation;
+        args = payment;
+      }
       if (
         [
           "eth_sendTransaction",
@@ -717,7 +731,7 @@ export function createPaxeerEIP1193Provider(
           requireChain(request.chainId);
           const signer = await signerContext(true);
           requireAccount(request.from, signer.address);
-          return batches.start(request.calls, signer);
+          return batches.start(request.calls, { ...signer, review });
         }
 
         case "wallet_getCallsStatus":
@@ -727,14 +741,14 @@ export function createPaxeerEIP1193Provider(
         case "eth_sendTransaction": {
           const { address, binding } = await signerContext(true);
           const tx = transactionRequest(args, address);
-          return sendTransaction(tx, address, binding);
+          return sendTransaction(tx, address, binding, review);
         }
 
         case "eth_signTransaction": {
           const { address, binding } = await signerContext();
           const tx = transactionRequest(args, address);
           const response = await withSpendLimits(wallet, owner, binding, tx, code =>
-            code ? wallet.signTransaction(tx, binding, code) : wallet.signTransaction(tx, binding));
+            code ? wallet.signTransaction(tx, binding, code) : wallet.signTransaction(tx, binding), review);
           binding.assertCurrent();
           checkResponse(response, address, true);
           const signed = parseTransaction(response.signed_tx);
@@ -777,7 +791,7 @@ export function createPaxeerEIP1193Provider(
           const { address, binding } = await signerContext();
           requireAccount(args[0], address);
           const response = await withSpendLimits(wallet, owner, binding, typedData, code =>
-            code ? wallet.signTypedData(typedData, binding, code) : wallet.signTypedData(typedData, binding));
+            code ? wallet.signTypedData(typedData, binding, code) : wallet.signTypedData(typedData, binding), review);
           binding.assertCurrent();
           checkResponse(response, address);
           const signature = signatureField(response.signature);

@@ -269,15 +269,15 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
         ? { kind: 'sign-in' }
         : t.deploymentUnavailable
           ? { kind: 'deployment-unavailable' }
+          : t.isPending && !t.approveConfirming
+            ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
           : t.insufficientBalance
             ? { kind: 'insufficient', assetSymbol: spendSymbol }
             : !validAmount
               ? { kind: 'enter-amount' }
               : t.approveConfirming
                 ? { kind: 'approving', assetSymbol: spendSymbol }
-                : t.isPending
-                  ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
-                    : quoteActionState({ ...t, side, tokenSymbol });
+                : quoteActionState({ ...t, side, tokenSymbol });
 
   useEffect(() => {
     if (action.kind === 'ready' || action.kind === 'approve') t.journey?.actionOffered();
@@ -356,7 +356,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
               hint={hint}
             />
 
-            {t.isBuy && <SpendHint amount={t.amount} set={lower} confirm={() => void withField(t.handleTrade, true)}
+            {t.isBuy && <SpendHint amount={t.amount} set={lower} confirm={() => void withField(t.handleTrade, t.amount)}
               disabled={action.kind !== 'ready' && action.kind !== 'approve'} />}
             {/* Buy takes 25, 50 or 100 percent of the USDL balance; sell has its one row of percent chips here. */}
             <ShareChips

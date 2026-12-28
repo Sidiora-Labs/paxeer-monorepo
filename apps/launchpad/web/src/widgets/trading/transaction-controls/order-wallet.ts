@@ -1,5 +1,6 @@
 import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
-import { confirmingPayment } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
+import { dispatchingPayment } from '@/core/wallet-sdk/embedded_sdk/embedded/approval-batch';
+import { reviewedRequest, type SpendReview } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
 import { tradeSendError, UnclearTrade } from '../trade-copy';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { encodeFunctionData, erc20Abi, maxUint256, numberToHex, type Address, type Hex, type WalletClient } from 'viem';
@@ -43,26 +44,29 @@ export async function batchOptions(wallet: WalletClient, account: Address) {
 
 // Connector clients already track accountsChanged and chainChanged. Bind both
 // fields in the request and never retry a send, even on an ambiguous failure.
-export async function sendOrder(wallet: WalletClient, from: Address, call: OrderCall, chainId = 125, purpose?: 'trade') {
+export async function sendOrder(wallet: WalletClient, from: Address, call: OrderCall, chainId = 125, purpose?: 'trade', review?: SpendReview) {
   if (wallet.chain?.id !== chainId || wallet.account?.address.toLowerCase() !== from.toLowerCase())
     throw new Error('Wallet or chain changed. Refresh the order.');
   try {
-    return await wallet.request({ method: 'eth_sendTransaction', params: [{ from, ...call, chainId: numberToHex(chainId) }] }, { retryCount: 0 });
+    const tx = { from, ...call, chainId: numberToHex(chainId) };
+    if (review) return await reviewedRequest<Hex>(wallet, review, 'eth_sendTransaction', [tx]);
+    return await wallet.request({ method: 'eth_sendTransaction', params: [tx] }, { retryCount: 0 });
   } catch (error) {
     throw purpose === 'trade' ? tradeSendError(error) : error;
   }
 }
 
-export async function sendAtomic(wallet: WalletClient, from: Address, calls: OrderCall[], submitted?: (id: string) => void, sequential = false, purpose?: 'trade') {
+export async function sendAtomic(wallet: WalletClient, from: Address, calls: OrderCall[], submitted?: (id: string) => void, sequential = false, purpose?: 'trade', review?: SpendReview) {
   if (sequential && (calls.length !== 2 || !/^0x095ea7b3[0-9a-f]{128}$/i.test(calls[0].data) ||
       calls[1].data.startsWith('0x095ea7b3'))) throw new Error('Expected one spending grant and one action.');
   if (wallet.chain?.id !== 125 || wallet.account?.address.toLowerCase() !== from.toLowerCase())
     throw new Error('Wallet or chain changed. Refresh the order.');
   let id: string;
   try {
-    ({ id } = await wallet.request({ method: 'wallet_sendCalls', params: [{
-      version: '2.0.0', from, chainId: '0x7d', atomicRequired: !sequential, calls,
-    }] }, { retryCount: 0 }));
+    const batch = { version: '2.0.0', from, chainId: '0x7d', atomicRequired: !sequential, calls } as const;
+    ({ id } = review
+      ? await reviewedRequest<{ id: string }>(wallet, review, 'wallet_sendCalls', [batch])
+      : await wallet.request({ method: 'wallet_sendCalls', params: [batch] }, { retryCount: 0 }));
   } catch (error) {
     throw purpose === 'trade' ? tradeSendError(error) : error;
   }
@@ -93,7 +97,7 @@ export async function checkAtomic(wallet: WalletClient, from: Address, id: strin
       wallet.request({ method: 'wallet_getCallsStatus', params: [id] }, { retryCount: 0 }),
       new Promise<never>((_, reject) => {
         const timeout = () => {
-          if (sequential && confirmingPayment()) timer = setTimeout(timeout, 5000);
+          if (sequential && dispatchingPayment(id)) timer = setTimeout(timeout, 5000);
           else reject(new Error(pendingMessage));
         };
         timer = setTimeout(timeout, 5000);

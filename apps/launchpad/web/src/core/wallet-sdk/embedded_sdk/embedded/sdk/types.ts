@@ -93,6 +93,8 @@ export interface SignTypedDataResponse {
 }
 
 export interface SigningSession {
+  /** Batch dispatch owns the send deadline, excluding time spent on user input. */
+  batch?: { signal: AbortSignal; waitingForUser(waiting: boolean): void };
   userId: string;
   accessToken: string;
   assertCurrent(): void;

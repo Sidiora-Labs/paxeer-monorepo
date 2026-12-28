@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { maxUint256, type PublicClient, type WalletClient } from 'viem';
-import { useSwapQuoteExecution } from '../../swap/swap-panel';
+import { pendingSwaps, useSwapQuoteExecution } from '../../swap/swap-panel';
 import { homeChainMessage } from '../../trade/home-chain';
 import { isWalletRefusal, plainTradeError } from '../trade-copy';
 import { type TradeContext } from './domain';
@@ -31,6 +31,7 @@ vi.mock('@/core/network/contracts', async load => ({
 }));
 
 afterEach(() => {
+  pendingSwaps.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();

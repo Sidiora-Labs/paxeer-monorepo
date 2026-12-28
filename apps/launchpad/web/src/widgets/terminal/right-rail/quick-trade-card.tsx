@@ -84,15 +84,15 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
         ? { kind: 'sign-in' }
         : t.deploymentUnavailable
           ? { kind: 'deployment-unavailable' }
+          : t.isPending && !t.approveConfirming
+            ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
           : t.insufficientBalance
             ? { kind: 'insufficient', assetSymbol: spendSymbol }
             : !t.hasAmount
               ? { kind: 'enter-amount' }
               : t.approveConfirming
                 ? { kind: 'approving', assetSymbol: spendSymbol }
-                : t.isPending
-                  ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
-                    : t.approvalError === priceUnavailable
+                : t.approvalError === priceUnavailable
                       ? { kind: 'quote-refresh' }
                     : t.quoteUnavailable
                       ? { kind: 'quote-pending' }
@@ -168,7 +168,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
           <AmountInput look="field" onBlur={t.hasAmount ? t.warmIntent : undefined} amount={t.amount} onChange={value => { setArmed(null); t.setAmount(value); }} inputDecimals={t.inputDecimals} inputSymbol={t.isBuy ? 'USDL' : tokenSymbol} errorCode={t.amountError} />
-          {t.isBuy && <SpendHint amount={t.amount} set={t.setAmount} confirm={() => void withField(t.handleTrade, true)} disabled={action.kind !== 'ready'} />}
+          {t.isBuy && <SpendHint amount={t.amount} set={t.setAmount} confirm={() => void withField(t.handleTrade, t.amount)} disabled={action.kind !== 'ready'} />}
           {t.isBuy ? (
             <div role="group" aria-label="Preset USDL amounts" className="grid grid-cols-4 gap-2"
               onPointerDown={t.warmIntent} onFocus={t.warmIntent}>

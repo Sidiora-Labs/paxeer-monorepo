@@ -1,11 +1,12 @@
 import { SpendRefusal, spendRefusal } from '@/core/wallet-sdk/spend-refusal';
-import { decodeFunctionData, parseAbi, type Hex } from 'viem';
+import { decodeFunctionData, maxUint256, parseAbi, type Hex, type WalletClient } from 'viem';
 import { PaxeerWalletError, type Challenge, type Confirmation, type SigningSession, type TxRequest, type TypedDataPayload } from './sdk/types';
 import type { PaxeerWallet } from './sdk';
 
 type Payment = TxRequest | TypedDataPayload;
 type Details = { limit_usd: string; free_today_usd: string; amount_usd: string; confirm: string };
 export const dollars = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+export const paymentDollars = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 12 });
 export const expiredPrice = 'This price expired. Start again with a new price.';
 
 export function limitCopy(daily: boolean, limit: number, remaining: number) {
@@ -38,7 +39,7 @@ const abi = parseAbi([
   'function approve(address,uint256)',
 ]);
 
-function describe(data: Hex, nested = false): { deadline?: number; receiver?: string; approval?: boolean } {
+function describe(data: Hex, nested = false): { deadline?: number; receiver?: string; approval?: boolean; unlimited?: boolean } {
   try {
     const call = decodeFunctionData({ abi, data });
     switch (call.functionName) {
@@ -46,25 +47,41 @@ function describe(data: Hex, nested = false): { deadline?: number; receiver?: st
       case 'buy': return { deadline: Number(call.args[3]) * 1000 };
       case 'swapTokenForTokenWithPermit': return { deadline: Math.min(Number(call.args[4]), Number(call.args[5].deadline)) * 1000 };
       case 'swapTokenForToken': return { deadline: Number(call.args[4]) * 1000 };
-      case 'approve': return { approval: true, receiver: call.args[0] };
+      case 'approve': return { approval: true, receiver: call.args[0], unlimited: call.args[1] === maxUint256 };
       case 'transfer': return { receiver: call.args[0] };
     }
   } catch { return {}; }
 }
 
+export type SpendReview = Readonly<{ amount: number; signal: AbortSignal }>;
+
+// A private method fails closed if the connector changes before dispatch. Never
+// add review metadata to signed data, the gateway body or an extension request.
+export function reviewedRequest<T>(wallet: WalletClient, review: SpendReview,
+  method: 'eth_sendTransaction' | 'eth_signTransaction' | 'eth_signTypedData_v4' | 'wallet_sendCalls', params: unknown[]) {
+  return wallet.request<{ Parameters: unknown[]; ReturnType: T }>({
+    method: 'paxeer_reviewPayment', params: [review, method, params],
+  }, { retryCount: 0 });
+}
+
 export type SpendPrompt = {
+  id: number;
+  unlimited?: boolean;
+  review?: SpendReview;
+  pay?: () => Promise<void>;
   message: string;
   amount?: number;
   maximum?: number;
   receiver?: string;
   approval?: boolean;
   deadline?: number;
-  request?: () => Promise<Challenge>;
+  request?: () => Promise<Challenge | undefined>;
   confirm?: (confirmation: Confirmation) => Promise<void>;
   cancel: () => void;
   owner: object;
 };
 
+let nextPrompt = 0;
 let active: SpendPrompt | undefined;
 let present: ((prompt?: SpendPrompt) => void) | undefined;
 const refresh = new Set<() => void>();
@@ -82,66 +99,117 @@ export function showPayments(listener: typeof present) {
 export function cancelPayment(owner?: object) {
   if (!owner || owner === active?.owner) active?.cancel();
 }
-export function confirmingPayment() { return !!active?.confirm; }
 
 export async function withSpendLimits<T>(
   wallet: PaxeerWallet, owner: object, binding: SigningSession, payment: Payment,
   send: (confirmation?: Confirmation) => Promise<T>,
+  review?: SpendReview,
 ): Promise<T> {
   const surface = present;
   const paid = (value: T) => {
     for (const update of refresh) update();
     return value;
   };
-  let error: PaxeerWalletError;
-  try { return paid(await send()); }
-  catch (caught) {
-    if (!(caught instanceof PaxeerWalletError)) throw caught;
-    error = caught;
-  }
-  const limit = paymentLimit(error);
-  let message: string;
-  if (error.code === 'spend_price_unavailable') message = 'We can’t read the price of SID right now. Try again in a minute.';
-  else if (error.code === 'spend_unreadable') message = 'We couldn’t read this payment safely. It was not signed.';
-  else if (limit) message = limit.message;
-  else throw error;
-
-  // Preserve the original SDK refusal when there is no UI to present richer copy.
-  if (!present && !limit && (error.detail === undefined || (error.detail as { message?: string })?.message)) throw error;
-  const refusal = new SpendRefusal(message);
-  if (!present || surface !== present || active) throw refusal;
-  try { binding.assertCurrent(); } catch { throw refusal; }
   const typed = 'primaryType' in payment;
   const info = typed ? {
     receiver: String(payment.message.spender ?? payment.domain.verifyingContract ?? ''),
+    approval: payment.primaryType === 'Permit',
+    unlimited: String(payment.message.value) === String(maxUint256),
     deadline: payment.primaryType === 'Permit' ? Number(payment.message.deadline) * 1000 : undefined,
+  } : { receiver: payment.to, ...(payment.data ? describe(payment.data) : {}) };
+
+  let limit: ReturnType<typeof paymentLimit>;
+  let message = '';
+  if (!review) {
+    try { return paid(await send()); }
+    catch (error) {
+      if (!(error instanceof PaxeerWalletError)) throw error;
+      limit = paymentLimit(error);
+      if (error.code === 'spend_price_unavailable') message = 'We can’t read the price of SID right now. Try again in a minute.';
+      else if (error.code === 'spend_unreadable') message = 'We couldn’t read this payment safely. It was not signed.';
+      else if (limit) message = limit.message;
+      else throw error;
+      if (!present && !limit && (error.detail === undefined || (error.detail as { message?: string })?.message)) throw error;
+    }
   }
-    : { receiver: payment.to, ...(payment.data ? describe(payment.data) : {}) };
+  const refusal = new SpendRefusal(message || 'Payment cancelled.');
+  if (!surface || surface !== present || active || review?.signal.aborted) throw refusal;
+  try { binding.assertCurrent(); } catch { throw refusal; }
   return new Promise<T>((resolve, reject) => {
     let submitting = false;
+    let mayPay = !!info.approval;
     function close() {
+      review?.signal.removeEventListener('abort', prompt.cancel);
+      binding.batch?.signal.removeEventListener('abort', prompt.cancel);
       if (active === prompt) {
         active = undefined;
         present?.();
       }
     }
+    function check() {
+      if (active !== prompt || review?.signal.aborted) throw refusal;
+      try { binding.assertCurrent(); } catch { prompt.cancel(); throw refusal; }
+      if (prompt.deadline && Date.now() >= prompt.deadline) throw new SpendRefusal(expiredPrice);
+    }
     const prompt: SpendPrompt = {
-      ...info, owner, message, amount: limit?.amount, maximum: limit?.maximum,
+      ...info, id: ++nextPrompt, review, owner, message,
+      amount: review && (!info.approval || !info.unlimited) ? review.amount : limit?.amount, maximum: limit?.maximum,
       cancel() {
         close();
         if (!submitting) reject(refusal);
       },
     };
-    if (limit?.email) {
-      prompt.request = () => {
-        if (active !== prompt || (prompt.deadline && Date.now() >= prompt.deadline)) throw refusal;
-        return wallet.requestCode(payment, binding);
+    if (review) {
+      prompt.pay = async () => {
+        if (submitting || !mayPay) return;
+        check();
+        submitting = true;
+        binding.batch?.waitingForUser(false);
+        close();
+        // This explicit press authorizes exactly one ordinary attempt. A new
+        // refusal gets its own prompt, without inheriting the e-mail press.
+        resolve(withSpendLimits(wallet, owner, binding, payment, send));
+      };
+    }
+    if (limit?.email || (review && !info.approval)) {
+      prompt.request = async () => {
+        check();
+        if (review) {
+          const limits = await wallet.spendLimits();
+          check();
+          const perTx = Number(limits?.per_tx_usd);
+          const free = Number(limits?.free_today_usd);
+          const daily = Number(limits?.daily_usd);
+          if (limits?.applies === false) { mayPay = true; return; }
+          if (limits?.applies !== true ||
+              ![limits.per_tx_usd, limits.free_today_usd, limits.daily_usd].every(value =>
+                typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value))))
+            throw new Error('Invalid spending limits');
+          prompt.maximum = Math.min(perTx, free);
+          if (review.amount <= prompt.maximum) { mayPay = true; return; }
+          prompt.message = limitCopy(free < perTx, free < perTx ? daily : perTx, free);
+          if (limits.confirm !== 'email') throw new Error('Confirmation unavailable');
+        }
+        let challenge: Challenge;
+        try {
+          challenge = await wallet.requestCode(payment, binding);
+        } catch (error) {
+          if (!review || !(error instanceof PaxeerWalletError) ||
+              !['confirmation_not_required', 'confirmation_not_needed'].includes(error.code)) throw error;
+          check();
+          mayPay = true;
+          return;
+        }
+        check();
+        if (!challenge?.id || !challenge.sent_to || !Number.isFinite(Date.parse(challenge.expires_at)))
+          throw new Error('Invalid challenge');
+        return challenge;
       };
       prompt.confirm = async confirmation => {
         if (submitting || active !== prompt) return;
-        try { binding.assertCurrent(); } catch { prompt.cancel(); return; }
-        if (prompt.deadline && Date.now() >= prompt.deadline) throw new SpendRefusal(expiredPrice);
+        check();
         submitting = true;
+        binding.batch?.waitingForUser(false);
         try {
           resolve(paid(await send(confirmation)));
           close();
@@ -149,6 +217,7 @@ export async function withSpendLimits<T>(
           submitting = false;
           if (caught instanceof PaxeerWalletError && caught.code.startsWith('confirmation_')) {
             if (active !== prompt) reject(refusal);
+            else binding.batch?.waitingForUser(true);
             throw caught;
           }
           close();
@@ -157,8 +226,11 @@ export async function withSpendLimits<T>(
             ? caught : new Error('Your payment may have gone through. Check your balance before trying again.'));
         }
       };
-    } else reject(refusal);
+    } else if (!review) reject(refusal);
     active = prompt;
-    present?.(prompt);
+    if (prompt.pay || prompt.confirm) binding.batch?.waitingForUser(true);
+    binding.batch?.signal.addEventListener('abort', prompt.cancel);
+    review?.signal.addEventListener('abort', prompt.cancel);
+    surface(prompt);
   });
 }

@@ -8,13 +8,14 @@ import { FormField } from '@/ui/primitives/controls';
 import { PaxeerWalletError, type Challenge, type SpendLimits } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk/types';
 import type { PaxeerWallet } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk';
 import {
-  cancelPayment, dollars, expiredPrice, limitCopy, onPayment, showPayments, type SpendPrompt,
+  cancelPayment, dollars, paymentDollars, expiredPrice, limitCopy, onPayment, showPayments, type SpendPrompt, type SpendReview,
 } from '@/core/wallet-sdk/embedded_sdk/embedded/spend';
 
-type Field = { email?: boolean; opener?: HTMLElement; set: (amount: string) => void; price: number; decimals: number };
+type Field = { review?: SpendReview; opener?: HTMLElement; set: (amount: string) => void; price: number; decimals: number };
 type Source = {
   wallet?: PaxeerWallet | null;
   field: { current?: Field };
+  lifetime: { current: AbortController };
   limits?: SpendLimits;
   refresh: () => void;
   reviewing: boolean;
@@ -27,6 +28,7 @@ export function SpendProvider({ wallet, children, scope }: { scope?: string; wal
   const limits = wallet && result?.scope === scope ? result?.limits : undefined;
   const [review, setReview] = useState<{ prompt: SpendPrompt; field?: Field }>();
   const field = useRef<Field | undefined>(undefined);
+  const lifetime = useRef(new AbortController());
   const latestRead = useRef<symbol | null>(null);
   const refresh = useCallback(() => {
     if (!wallet) return;
@@ -47,34 +49,42 @@ export function SpendProvider({ wallet, children, scope }: { scope?: string; wal
         requestAnimationFrame(() => { if (target.isConnected && document.activeElement === document.body) target.focus(); });
       }
     });
-    const leave = () => cancelPayment();
+    const leave = () => {
+      lifetime.current.abort();
+      lifetime.current = new AbortController();
+      cancelPayment();
+    };
     window.addEventListener('pagehide', leave);
     window.addEventListener('popstate', leave);
     const unsubscribe = onPayment(refresh);
     return () => {
       field.current = undefined;
       latestRead.current = null;
+      leave();
       stop();
       unsubscribe();
       window.removeEventListener('pagehide', leave);
       window.removeEventListener('popstate', leave);
     };
   }, [refresh]);
-  return <SourceContext.Provider value={{ wallet, field, limits, refresh, reviewing: !!review }}>
+  return <SourceContext.Provider value={{ wallet, field, lifetime, limits, refresh, reviewing: !!review }}>
     {children}
-    {review && <PaymentDialog {...review} perTx={Number(limits?.per_tx_usd)} />}
+    {review && <PaymentDialog key={review.prompt.id} {...review} perTx={Number(limits?.per_tx_usd)} />}
   </SourceContext.Provider>;
 }
 
 // Bind the adjustment to the initiating panel only, even with multiple trade forms mounted.
 export function useSpendField(set: Field['set'], price = 1, decimals = 6) {
   const source = useContext(SourceContext);
-  return async (submit: () => Promise<unknown>, email = false) => {
-    if (!source?.wallet) return submit();
+  return async (submit: (review?: SpendReview) => Promise<unknown>, emailAmount?: string) => {
+    if (!source?.wallet) return emailAmount === undefined ? submit() : undefined;
+    const review = emailAmount === undefined ? undefined
+      : { amount: Number(emailAmount) * price, signal: source.lifetime.current.signal };
+    if (review && (!Number.isFinite(review.amount) || review.amount <= 0)) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-    const field = { set, price, decimals, email, opener };
+    const field = { set, price, decimals, review, opener };
     source.field.current = field;
-    try { return await submit(); }
+    try { return await submit(review); }
     finally { if (source.field.current === field) source.field.current = undefined; }
   };
 }
@@ -134,6 +144,9 @@ function confirmationError(error: unknown) {
 function PaymentDialog({ prompt, field, perTx }: { prompt: SpendPrompt; field?: Field; perTx: number }) {
   const [challenge, setChallenge] = useState<Challenge>();
   const started = useRef(false);
+  const running = useRef(false);
+  const [fits, setFits] = useState(false);
+  const [failedRead, setFailedRead] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'request' | 'confirm'>();
@@ -142,7 +155,7 @@ function PaymentDialog({ prompt, field, perTx }: { prompt: SpendPrompt; field?: 
   const retry = Math.max(0, Math.ceil((retryAt - now) / 1000));
   const expired = !!prompt.deadline && now >= prompt.deadline;
   const remaining = challenge ? Math.ceil((Date.parse(challenge.expires_at) - now) / 1000) : 0;
-  const maximum = Math.min(prompt.maximum ?? NaN, perTx || Infinity);
+  const maximum = Math.min(prompt.maximum ?? NaN, prompt.review ? Infinity : perTx || Infinity);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -157,21 +170,30 @@ function PaymentDialog({ prompt, field, perTx }: { prompt: SpendPrompt; field?: 
   }, [challenge, busy]);
   // An explicit e-mail press in the panel already requested this step.
   useEffect(() => {
-    if (!field?.email || started.current || !prompt.request || prompt.approval) return;
+    if (!prompt.review || started.current || !prompt.request || prompt.approval) return;
     started.current = true;
     void run('request');
   });
-  async function run(action: 'request' | 'confirm') {
-    if (busy || expired || retry || (prompt.deadline && Date.now() >= prompt.deadline)) return;
+  async function run(action: 'request' | 'confirm' | 'pay') {
+    if (running.current || busy || expired || retry || (prompt.deadline && Date.now() >= prompt.deadline)) return;
     if (action === 'confirm' && (!challenge || Date.parse(challenge.expires_at) <= Date.now())) return;
-    setBusy(action);
+    running.current = true;
+    setBusy(action === 'pay' ? 'confirm' : action);
     setCode('');
     setError('');
+    setFailedRead(false);
     try {
-      if (action === 'request') setChallenge(await prompt.request!());
+      if (action === 'pay') await prompt.pay!();
+      else if (action === 'request') {
+        const result = await prompt.request!();
+        setChallenge(result);
+        setFits(!result);
+      }
       else if (challenge && /^\d{6}$/.test(code)) await prompt.confirm!({ id: challenge.id, code });
     } catch (caught) {
-      setError(confirmationError(caught));
+      if (prompt.review && action === 'request') setFailedRead(true);
+      setError(prompt.review && action === 'request' && !prompt.message
+        ? 'We couldn’t check your limit. Try again.' : confirmationError(caught));
       if (caught instanceof PaxeerWalletError) {
         if (caught.code === 'confirmation_rate_limited') {
           const after = caught.retryAfter || '60';
@@ -181,14 +203,15 @@ function PaymentDialog({ prompt, field, perTx }: { prompt: SpendPrompt; field?: 
             (caught.code === 'confirmation_wrong' && !(caught.detail as { attempts_left: number }).attempts_left))
           setChallenge(undefined);
       }
-    } finally { setNow(Date.now()); setBusy(undefined); }
+    } finally { running.current = false; setNow(Date.now()); setBusy(undefined); }
   }
   return <ModalDialog open aria-labelledby="payment-title" onClose={() => { if (busy !== 'confirm') prompt.cancel(); }}
     className="w-[calc(100%-2rem)] max-w-sm flex-col rounded-lg bg-surface-1 p-5 text-sm text-text shadow-modal">
     <form className="space-y-3" data-sentry-block="" onSubmit={event => { event.preventDefault(); void run('confirm'); }}>
       <h2 id="payment-title" className="text-lg font-semibold">{prompt.approval ? 'Spending approval' : 'Wallet payment'}</h2>
-      {Number.isFinite(prompt.amount) && <p className="break-all">{dollars(prompt.amount!)} dollars{prompt.receiver && ` to ${prompt.receiver}`}</p>}
-      <p>{prompt.message}</p>
+      {Number.isFinite(prompt.amount) && <p className="break-all">{paymentDollars(prompt.amount!)} dollars{prompt.receiver && ` to ${prompt.receiver}`}</p>}
+      {prompt.review && prompt.approval && prompt.unlimited && <p className="break-all">Allow unlimited spending by {prompt.receiver}</p>}
+      {fits ? <p>This payment is now within your limit.</p> : prompt.message && <p>{prompt.message}</p>}
       {prompt.approval && <p>No order has been placed.</p>}
       {expired ? <p role="alert">{expiredPrice}</p> : <>
         {challenge && (remaining > 0 ? <>
@@ -200,13 +223,15 @@ function PaymentDialog({ prompt, field, perTx }: { prompt: SpendPrompt; field?: 
           <Button type="submit" fullWidth disabled={!!busy || !!retry || code.length !== 6}>Confirm payment</Button>
         </> : <p role="alert">That code expired. Ask for a new code.</p>)}
         {error && <p className="text-danger" role="alert">{error}</p>}
-        {prompt.request && <Button type="button" fullWidth data-autofocus disabled={!!busy || !!retry}
+        {prompt.pay && (fits || prompt.approval) && <Button type="button" fullWidth data-autofocus disabled={!!busy}
+          onClick={() => void run('pay')}>{prompt.approval ? 'Approve spending' : `Pay ${paymentDollars(prompt.amount!)} dollars`}</Button>}
+        {prompt.request && !fits && <Button type="button" fullWidth data-autofocus disabled={!!busy || !!retry}
           variant={challenge ? 'secondary' : 'primary'} onClick={() => void run('request')}>
-          {retry ? `Try again in ${retry}s` : busy === 'request' ? 'Sending…' : challenge || error ? 'Send a new code' : 'Confirm by e-mail'}
+          {retry ? `Try again in ${retry}s` : busy === 'request' ? 'Sending…' : failedRead ? 'Try again' : challenge || error ? 'Send a new code' : 'Confirm by e-mail'}
         </Button>}
       </>}
       <div className="flex flex-wrap justify-end gap-2">
-        {field && field.price > 0 && Number.isFinite(maximum) && <Button type="button" variant="secondary" disabled={!!busy}
+        {!fits && field && field.price > 0 && Number.isFinite(maximum) && <Button type="button" variant="secondary" disabled={!!busy}
           onClick={() => { prompt.cancel(); adjust(field, maximum); }}>Set to {dollars(maximum)}</Button>}
         <Button type="button" variant="ghost" disabled={busy === 'confirm'} onClick={prompt.cancel}>{expired ? 'Start again' : 'Cancel'}</Button>
       </div>
