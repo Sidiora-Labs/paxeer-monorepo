@@ -32,6 +32,7 @@ export class SignalClient extends EventTarget {
   #digest;
   #lap;
   #canaries;
+  #routes;
 
   constructor(
     url,
@@ -100,6 +101,7 @@ export class SignalClient extends EventTarget {
     });
     try {
       const socket = (this.#socket = new this.WebSocket(this.url));
+      socket.binaryType = "arraybuffer";
       this.#timer = setTimeout(
         () => this.#fail(new Error("Room offer timed out")),
         this.timeoutMs,
@@ -142,6 +144,13 @@ export class SignalClient extends EventTarget {
   }
   async #receive(data) {
     if (this.#state === "closed") return;
+    if (typeof data !== "string" && this.#routes === "ready") {
+      const frame = decodeFrame(data);
+      if (frame.roomId !== this.roomId || !["activation", "bye"].includes(frame.kind))
+        throw new Error("Invalid host route frame");
+      emit(this, "binary", frame);
+      return;
+    }
     const frame = decodeSignalFrame(data);
     if (frame.type === "error") {
       const error = new Error(`Signalling host error: ${frame.code}`);
@@ -181,6 +190,7 @@ export class SignalClient extends EventTarget {
       });
       this.#deal = structuredClone(frame.deal);
       this.#lap = undefined;
+      this.#routes = undefined;
       this.#digest = Array.from(await dealDigest(this.#deal));
       if (this.#state === "closed") return;
       this.#state = "dealt";
@@ -191,6 +201,14 @@ export class SignalClient extends EventTarget {
       )
         throw new Error("No acknowledged deal matches deal_live");
       this.#state = "ready";
+    } else if (frame.type === "range_request") {
+      if (this.#routes !== "ready" || signalHex(frame.deal_id) !== signalHex(this.#deal.deal_id))
+        throw new Error("Unexpected range request");
+    } else if (frame.type === "route_plan") {
+      if (this.#state !== "ready" || this.#routes !== "probing" ||
+          signalHex(frame.deal_id) !== signalHex(this.#deal.deal_id))
+        throw new Error("Unexpected route plan");
+      this.#routes = "planned";
     } else if (frame.type === "canary_request") {
       const result =
         frame.plan.peer_key !== null &&
@@ -260,6 +278,31 @@ export class SignalClient extends EventTarget {
     )
       throw new Error("No matching lap to countersign");
     this.#write(ack);
+  }
+  reportRange(lap_index, digest) {
+    if (this.#routes !== "ready") throw new Error("Routes are not ready");
+    this.#write({ type: "range_digest", deal_id: this.#deal.deal_id, lap_index, digest: [...digest] });
+  }
+  probeRoutes(incoming, outgoing) {
+    if (this.#state !== "ready" || this.#routes)
+      throw new Error("Cannot probe routes outside a new live deal");
+    this.#write({ type: "route_probe", deal_id: this.#deal.deal_id, incoming, outgoing });
+    this.#routes = "probing";
+  }
+  confirmRoutes() {
+    if (this.#routes !== "planned") throw new Error("Missing route plan");
+    this.#write({ type: "route_ready", deal_id: this.#deal.deal_id });
+    this.#routes = "ready";
+  }
+  sendActivation(bytes) {
+    if (this.#state !== "ready" || this.#routes !== "ready" || this.#socket.readyState !== 1)
+      throw new Error("Host route is not ready");
+    const frame = decodeFrame(bytes);
+    if (frame.kind !== "activation" || frame.roomId !== this.roomId)
+      throw new Error("Invalid activation on host route");
+    if (this.#socket.bufferedAmount + bytes.byteLength > MAX_FRAME_BYTES * 4)
+      throw new Error("Host route backpressure limit reached");
+    this.#socket.send(bytes);
   }
   relay(to, relay) {
     if (
@@ -340,8 +383,15 @@ export class PeerMesh extends EventTarget {
     const mode = options.mode ?? "browser";
     if (!["browser", "native"].includes(mode))
       throw new TypeError("Unknown mesh mode");
-    const native =
-      mode === "native" ? await import("node-datachannel") : undefined;
+    let native;
+    if (mode === "native") {
+      try {
+        native = await import("node-datachannel");
+      } catch (error) {
+        if (!options.routed || error.code !== "ERR_MODULE_NOT_FOUND") throw error;
+      }
+    }
+    if (options.routed) return new DealMesh(signal, { ...options, mode }, native);
     return new PeerMesh(signal, { ...options, mode }, native);
   }
 
@@ -351,6 +401,7 @@ export class PeerMesh extends EventTarget {
       peerKey = signal.identity.peerKey,
       mode = "browser",
       rtcConfig = {},
+      neighbour,
     } = {},
     native,
   ) {
@@ -376,6 +427,7 @@ export class PeerMesh extends EventTarget {
     this.#listener = ({ detail: frame }) => {
       if (!["description", "candidate"].includes(frame.type)) return;
       const from = signalHex(frame.from);
+      if (neighbour && from !== neighbour) return;
       const relay =
         frame.type === "description"
           ? { description: frame.description }
@@ -401,7 +453,7 @@ export class PeerMesh extends EventTarget {
   }
 
   // Call after validating the host's chain-anchored offer and accepting the deal.
-  async join(deal) {
+  async join(deal, earlyFrames = []) {
     if (this.#closed || this.#peers.size)
       throw new Error("Mesh already joined or closed");
     requireText(deal?.dealId, "dealId");
@@ -425,6 +477,8 @@ export class PeerMesh extends EventTarget {
         if (key === this.peerKey) continue;
         this.#addPeer(key);
       }
+      // Enter the same per-peer queue before any later live signalling.
+      for (const detail of earlyFrames) this.#listener({ detail });
       for (const peer of this.#peers.values()) {
         if (this.peerKey > peer.key) continue;
         for (const label of ["control", "activations"]) {
@@ -688,6 +742,199 @@ export class PeerMesh extends EventTarget {
       peer.pc.close();
     }
     this.#peers.clear();
+    emit(this, "close");
+  }
+}
+
+const MAX_EARLY_CANDIDATES = 16;
+
+// Each direct attempt has its own lifetime. An unavailable pair can be
+// discarded until the host has selected it, never switched mid-request.
+class DealMesh extends EventTarget {
+  #links = new Map();
+  #timer;
+  #closed = false;
+  #started = false;
+  #probe;
+  #pending;
+  #routes;
+  #sent = 0;
+  #received = 0;
+
+  constructor(signal, options, native) {
+    super();
+    this.signal = signal;
+    this.options = options;
+    this.native = native;
+    signal.addEventListener("frame", this.#control);
+    signal.addEventListener("binary", this.#binary);
+    signal.addEventListener("close", this.#stop);
+  }
+
+  async join({ dealId, hostPeerKey, peers }) {
+    const index = peers.indexOf(this.signal.identity.peerKey);
+    if (this.#closed || this.dealId || peers[0] !== hostPeerKey || index < 1 ||
+        peers.length > 33 || new Set(peers).size !== peers.length)
+      throw new Error("Invalid deal route");
+    this.dealId = dealId;
+    this.host = hostPeerKey;
+    this.previous = peers[index - 1];
+    this.next = peers[index + 1] ?? this.host;
+    for (const key of [this.previous, this.next]) {
+      if (key !== this.host)
+        this.#links.set(key, { open: new Set(), failed: false, early: [] });
+    }
+    if (this.signal.state === "ready") this.#start();
+  }
+
+  #control = ({ detail: frame }) => {
+    try {
+      // A neighbour can receive deal_live first. Reserve a description
+      // even if its ICE candidates arrive before the offer.
+      if (!this.#started && (frame.type === "description" || frame.type === "candidate")) {
+        const early = this.#links.get(signalHex(frame.from))?.early;
+        if (!early) return;
+        const limit = frame.type === "description" ? 1 : MAX_EARLY_CANDIDATES;
+        if (early.filter(f => f.type === frame.type).length < limit) early.push(frame);
+        return;
+      }
+      if (frame.type === "deal_live" && this.dealId) this.#start();
+      if (frame.type === "route_plan") this.#agree(frame);
+    } catch (error) {
+      this.#fail(error);
+    }
+  };
+
+  #start() {
+    if (this.#started || this.#closed) return;
+    this.#started = true;
+    for (const [key, link] of this.#links) {
+      try {
+        const pair = link.pair = new PeerMesh(this.signal,
+          { ...this.options, neighbour: key }, this.native);
+        pair.addEventListener("open", ({ detail }) => {
+          link.open.add(detail.channel);
+          this.#check();
+        });
+        pair.addEventListener("close", () => this.#lost(key));
+        pair.addEventListener("frame", ({ detail }) => {
+          if (this.#routes?.incoming !== "direct" || key !== this.previous ||
+              detail.frame.kind !== "activation")
+            return this.#fail(new Error("Unexpected direct route frame"));
+          emit(this, "frame", detail);
+        });
+        void pair.join({ dealId: this.dealId, peers: [this.signal.identity.peerKey, key] }, link.early)
+          .catch(() => this.#lost(key));
+      } catch {
+        link.failed = true;
+      } finally {
+        link.early = undefined;
+      }
+    }
+  }
+
+  #lost(key) {
+    const link = this.#links.get(key);
+    if (this.#closed || !link || link.failed) return;
+    link.failed = true;
+    const direction = key === this.previous ? "incoming" : "outgoing";
+    if (this.#routes?.[direction] === "direct")
+      return this.#fail(new Error("Selected direct route closed"));
+    this.#check();
+  }
+
+  // Called only after the local chain check. The host intersects both
+  // endpoints' reports and waits for all confirmations before embedding.
+  confirmRoutes() {
+    if (this.#closed || !this.#started || this.#pending || this.#routes)
+      throw new Error("Cannot confirm routes");
+    return new Promise((resolve, reject) => {
+      this.#pending = { resolve, reject };
+      this.#timer = setTimeout(() => this.#check(true), this.options.directTimeoutMs ?? 5000);
+      this.#check();
+    });
+  }
+
+  #direct(key) {
+    const link = this.#links.get(key);
+    return !!link && !link.failed && link.open.size === 2;
+  }
+
+  #check(timeout = false) {
+    if (this.#closed || !this.#pending || this.#probe) return;
+    for (const [key, link] of this.#links)
+      if (!timeout && !link.failed && !this.#direct(key)) return;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.#fail(new Error("Route plan timed out")), 70000);
+    const incoming = this.#direct(this.previous), outgoing = this.#direct(this.next);
+    this.#probe = { incoming, outgoing };
+    try {
+      this.signal.probeRoutes(incoming, outgoing);
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  #agree(frame) {
+    if (!this.#pending || !this.#probe || signalHex(frame.deal_id) !== this.dealId ||
+        (frame.incoming && !(this.#probe.incoming && this.#direct(this.previous))) ||
+        (frame.outgoing && !(this.#probe.outgoing && this.#direct(this.next))))
+      throw new Error("Invalid route plan");
+    clearTimeout(this.#timer);
+    this.#routes = {
+      incoming: frame.incoming ? "direct" : "host",
+      outgoing: frame.outgoing ? "direct" : "host",
+    };
+    if (!frame.incoming) this.#links.get(this.previous)?.pair?.close();
+    if (!frame.outgoing) this.#links.get(this.next)?.pair?.close();
+    this.signal.confirmRoutes();
+    this.#pending.resolve(this.#routes);
+    this.#pending = undefined;
+  }
+
+  #binary = ({ detail: frame }) => {
+    if (!this.#routes || frame.roomId !== this.signal.roomId)
+      return this.#fail(new Error("Unexpected host route frame"));
+    if (frame.kind === "bye") {
+      emit(this, "frame", { peerKey: this.host, frame });
+      return;
+    }
+    if (frame.kind !== "activation" || this.#routes.incoming !== "host" ||
+        frame.sequence !== this.#received++)
+      return this.#fail(new Error("Unexpected activation on host route"));
+    emit(this, "frame", { peerKey: this.previous, frame });
+  };
+
+  send(to, kind, payload) {
+    if (this.#closed || !this.#routes || to !== this.next || kind !== "activation")
+      throw new Error("Invalid outgoing route");
+    if (this.#routes.outgoing === "direct")
+      return this.#links.get(to).pair.send(to, kind, payload);
+    this.signal.sendActivation(encodeFrame({
+      roomId: this.signal.roomId, sequence: this.#sent, kind, payload,
+    }));
+    this.#sent++;
+  }
+
+  #fail(error) {
+    if (this.#closed) return;
+    this.#pending?.reject(error);
+    this.close();
+    emit(this, "error", error);
+  }
+
+  #stop = () => this.close();
+
+  close() {
+    if (this.#closed) return;
+    this.#closed = true;
+    clearTimeout(this.#timer);
+    this.#pending?.reject(new Error("Route closed"));
+    this.signal.removeEventListener("frame", this.#control);
+    this.signal.removeEventListener("binary", this.#binary);
+    this.signal.removeEventListener("close", this.#stop);
+    for (const { pair } of this.#links.values()) pair?.close();
+    this.#links.clear();
     emit(this, "close");
   }
 }

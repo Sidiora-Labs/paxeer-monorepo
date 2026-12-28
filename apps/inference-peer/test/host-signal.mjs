@@ -67,7 +67,7 @@ export class RoomHost extends EventEmitter {
   async listen(
     t,
     handler,
-    { room = vector("hello").room_id, challenge = vector("challenge") } = {},
+    { room = vector("hello").room_id, challenge = vector("challenge"), onBinary } = {},
   ) {
     this.server.on("upgrade", (request, socket, head) => {
       assert.equal(request.url, "/");
@@ -121,6 +121,16 @@ export class RoomHost extends EventEmitter {
           if (opcode === 8) {
             socket.end(Buffer.from([0x88, 0]));
             return;
+          }
+          if (opcode === 2 && onBinary) {
+            queue = queue.then(() => {
+              assert.equal(connection.frames[0]?.type, "hello");
+              return onBinary(connection, body);
+            }).catch((error) => {
+              this.failures.push(error);
+              socket.destroy();
+            });
+            continue;
           }
           assert.equal(opcode, 1, "host accepts only JSON text messages");
           queue = queue

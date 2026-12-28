@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { pipeline } from "node:stream/promises";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const probeBody = Buffer.alloc(1024 * 1024);
 const inter = "/fonts/Inter-latin.woff2";
 const types = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -50,10 +51,11 @@ export function createPeerServer() {
       if (pathname === "/probe") {
         response.writeHead(200, {
           "content-type": "application/octet-stream",
-          "content-length": 65536,
+          "content-length": probeBody.length,
+          "cache-control": "no-store, no-transform",
         });
         response.end(
-          request.method === "HEAD" ? undefined : Buffer.alloc(65536),
+          request.method === "HEAD" ? undefined : probeBody,
         );
         return;
       }
@@ -94,6 +96,7 @@ export function createPeerServer() {
         response.end();
         return;
       }
+      if (isFont) response.setHeader("cache-control", "public, max-age=2592000");
       response.writeHead(200, {
         "content-type": type,
         "content-length": metadata.size,

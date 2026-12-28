@@ -156,10 +156,14 @@ function validateManifest(input, version) {
   return baseLength;
 }
 
-export function encodeManifestV2(manifestV1, capabilities) {
+export function validateManifestV1(manifestV1) {
   validateManifest(manifestV1, 1);
   if (manifestV1.length + 13 > MAX_MANIFEST_BYTES)
     throw new RangeError("Manifest exceeds 8192 bytes");
+}
+
+export function encodeManifestV2(manifestV1, capabilities) {
+  validateManifestV1(manifestV1);
   if (!/^[a-zA-Z]{2}$/.test(capabilities.regionCode))
     throw new RangeError("Region requires two ASCII letters");
   const result = new Uint8Array(manifestV1.length + 13);
@@ -212,14 +216,15 @@ function deadline(timeoutMs) {
   return AbortSignal.timeout(timeoutMs);
 }
 
-async function probeBandwidth(probeUrl, timeoutMs) {
-  const start = performance.now();
+async function probeBody(probeUrl, timeoutMs) {
+  const signal = deadline(timeoutMs);
   const response = await fetch(endpoint(probeUrl), {
     cache: "no-store",
     credentials: "omit",
     redirect: "error",
-    signal: deadline(timeoutMs),
+    signal,
   });
+  const headersAt = performance.now();
   const lengthText = response.headers.get("content-length");
   const length = Number(lengthText);
   if (
@@ -234,61 +239,125 @@ async function probeBandwidth(probeUrl, timeoutMs) {
   }
   const reader = response.body.getReader();
   let received = 0;
+  let firstBytes = 0;
+  let firstAt, lastAt;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      if (!value.length) continue;
+      lastAt = performance.now();
+      if (!received) {
+        firstAt = lastAt;
+        firstBytes = value.length;
+      }
       received += value.length;
-      if (received > length)
+      if (received > length) {
+        await reader.cancel();
         throw new RangeError("Bandwidth probe exceeds its length");
+      }
     }
     if (received !== length) throw new Error("Incomplete bandwidth probe");
+  } catch (error) {
+    if (!signal.aborted || received < 65536 ||
+        (error !== signal.reason && error.name !== "AbortError" && error.name !== "TimeoutError"))
+      throw error;
+    // Include the wait since the last chunk, even if no second chunk arrived.
+    const elapsed = Math.max(performance.now() - firstAt, 1);
+    return { bps: ((received - firstBytes) * 8000) / elapsed, partial: true };
   } finally {
-    await reader.cancel();
     reader.releaseLock();
   }
-  const bps = (received * 8000) / Math.max(performance.now() - start, 0.001);
+  // Neither the request nor delivery of the first chunk was timed. Count
+  // only the bytes delivered between the first and last observations.
+  if (received > firstBytes)
+    return { bps: ((received - firstBytes) * 8000) / Math.max(lastAt - firstAt, 1) };
+
+  // A buffered response can arrive in a single read. Prefer the browser's
+  // network timestamps, otherwise use the interval after fetch resolved.
+  const timing = performance.getEntriesByName?.(response.url, "resource").at(-1);
+  const elapsed = timing?.responseStart > 0 && timing.responseEnd > timing.responseStart
+    ? timing.responseEnd - timing.responseStart : lastAt - headersAt;
+  return { bps: (received * 8000) / Math.max(elapsed, 1) };
+}
+
+async function probeBandwidth(probeUrl, timeoutMs, mode) {
+  const samples = [];
+  const rounds = mode === "browser" ? 3 : 1;
+  for (let i = 0; i < rounds; i++) {
+    const { bps, partial } = await probeBody(probeUrl, timeoutMs);
+    samples.push(bps);
+    if (partial) break;
+  }
+  // The median rejects one stalled or unusually buffered transfer.
+  samples.sort((a, b) => a - b);
+  const bps = samples[Math.floor((samples.length - 1) / 2)];
   return bps < 1e7 ? 1 : bps < 1e8 ? 2 : bps < 1e9 ? 3 : 4;
 }
 
-export async function measureManifest({
-  manifestV1,
-  regionCode,
-  attestationFamily = 255,
+export async function readAdapter(navigator) {
+  try {
+    const adapter = await navigator?.gpu?.requestAdapter();
+    if (!adapter) return {};
+    const info = adapter.info;
+    const name = [info?.vendor, info?.architecture, info?.device, info?.description]
+      .filter(Boolean).join(" · ");
+    const size = adapter.limits?.maxBufferSize;
+    return {
+      adapterName: name || "WebGPU adapter",
+      acceleratorMemoryMiB: Number.isSafeInteger(size) && size >= MIB
+        ? Math.floor(size / MIB) : undefined,
+    };
+  } catch {
+    // Some browsers expose WebGPU even when adapter access is denied.
+    return {};
+  }
+}
+
+export async function measureDevice({
   probeUrl,
   mode,
   timeoutMs = 2000,
+  navigator = globalThis.navigator,
 }) {
   mode = runtime(mode);
-  validateManifest(manifestV1, 1);
-  const navigator = globalThis.navigator;
-  let acceleratorMemoryMiB = 0;
-  if (navigator?.gpu) {
-    const adapter = await navigator.gpu.requestAdapter();
-    if (!adapter) throw new Error("WebGPU adapter is unavailable");
-    acceleratorMemoryMiB = Math.floor(adapter.limits.maxBufferSize / MIB);
-    uint(acceleratorMemoryMiB, 0xffffffff, "WebGPU maxBufferSize");
-  }
-  let readSystemBytes;
+  const adapter = await readAdapter(navigator);
+  const bandwidthClass = await probeBandwidth(probeUrl, timeoutMs, mode);
+  // Native memory can be hot-plugged during the probe. Sample it at publication.
+  let systemMemoryMiB;
   if (mode === "native") {
-    readSystemBytes = (await import("node:os")).totalmem;
+    systemMemoryMiB = Math.floor((await import("node:os")).totalmem() / MIB);
   } else {
     const gib = navigator?.deviceMemory;
-    if (!Number.isFinite(gib) || gib <= 0)
-      throw new Error("navigator.deviceMemory is unavailable");
-    readSystemBytes = () => gib * 1024 * MIB;
+    if (Number.isFinite(gib) && gib * 1024 >= 1 && gib * 1024 <= 0xffffffff)
+      systemMemoryMiB = Math.floor(gib * 1024);
   }
-  const bandwidthClass = await probeBandwidth(probeUrl, timeoutMs);
-  // Native memory can be hot-plugged during the probe. Sample it at publication.
-  const capabilities = {
-    acceleratorMemoryMiB,
-    systemMemoryMiB: Math.floor(readSystemBytes() / MIB),
+  return {
+    ...adapter,
+    systemMemoryMiB,
     bandwidthClass,
-    regionCode,
-    attestationFamily,
     runtimeKind: mode === "browser" ? 0 : 1,
   };
-  return encodeManifestV2(manifestV1, capabilities);
+}
+
+export function measuredManifest(manifestV1, readings, regionCode, attestationFamily = 255) {
+  // The fixed v2 fields cannot be omitted. Browser placement uses the GPU
+  // limit, so zero here never claims unreported system capacity.
+  return encodeManifestV2(manifestV1, {
+    ...readings,
+    acceleratorMemoryMiB: readings.acceleratorMemoryMiB ?? 0,
+    systemMemoryMiB: readings.systemMemoryMiB ?? 0,
+    regionCode,
+    attestationFamily,
+  });
+}
+
+export async function measureManifest({
+  manifestV1, regionCode, attestationFamily, probeUrl, mode, timeoutMs,
+}) {
+  validateManifestV1(manifestV1);
+  const readings = await measureDevice({ probeUrl, mode, timeoutMs });
+  return measuredManifest(manifestV1, readings, regionCode, attestationFamily);
 }
 
 async function browserKeys(databaseName) {

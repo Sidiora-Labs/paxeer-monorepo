@@ -152,7 +152,7 @@ function hostDigest(deal) {
 
 async function setup(
   t,
-  { corruptShard, corruptManifest, validate = true } = {},
+  { corruptShard, corruptManifest, validate = true, width } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "inference-deal-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -163,6 +163,11 @@ async function setup(
   );
   const [hostIdentity, ...peers] = identities;
   const source = await scriptedModelSource();
+  if (width) {
+    const bytes = Buffer.from(JSON.stringify({ ...source.manifest, hidden_size: width }));
+    source.resources.set("/manifest.json", bytes);
+    source.digest = createHash("sha256").update(bytes).digest();
+  }
   if (corruptShard !== undefined) {
     const bytes = source.resources.get(`/layer-${corruptShard}.json`).slice();
     bytes[bytes.length - 2] ^= 1;
@@ -696,3 +701,21 @@ test(
   { timeout: 15000 },
   shardBoundariesCannotDownloadUnassignedWeights,
 );
+
+test("refuse a hidden layer too wide for either route before loading shards or signing", async (t) => {
+  const context = await setup(t, { width: 16290 });
+  const client = context.clients[0];
+  await assert.rejects(client.handleFrame({ type: "deal", deal: context.deal }),
+    /hidden size.*16289.*64 KiB/i);
+  assert.deepEqual(context.downloads, ["/manifest.json"]);
+  assert.equal(context.runtimes[0].models.length, 0);
+});
+
+test("maximum supported layer fits with a maximum length request ID", () => {
+  const payload = encodeActivation({
+    requestId: "x".repeat(256), digest: fixed(1), layer: 0, position: 0,
+    values: new Float32Array(16289),
+  });
+  const frame = encodeFrame({ roomId: "a".repeat(64), sequence: 0, kind: "activation", payload });
+  assert.equal(frame.byteLength, 65533);
+});

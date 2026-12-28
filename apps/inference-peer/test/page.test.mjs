@@ -86,6 +86,20 @@ async function environment(t) {
       const dom = new JSDOM(html, { url: `${origin}/` });
       // jsdom has no WebGPU or IndexedDB. Exercise the real native identity
       // store and measured memory/probe path, without substituting those APIs.
+      Object.defineProperty(dom.window.navigator, "gpu", {
+        value: {
+          async requestAdapter() {
+            return {
+              info: { description: "Fixture WebGPU" },
+              features: new Set(),
+              limits: { maxBufferSize: 1 << 28, maxStorageBufferBindingSize: 1 << 27 },
+              async requestDevice() {
+                return { destroy() {}, lost: new Promise(() => {}) };
+              },
+            };
+          },
+        },
+      });
       const page = new PeerPage(dom.window.document, {
         identityOptions: { mode: "native", path },
         mode: "native",
@@ -99,6 +113,9 @@ async function environment(t) {
       document.getElementById("region").value = "US";
       document.getElementById("host").value = hostUrl;
       document.getElementById("room").value = roomId;
+      document.getElementById("rpc").value = origin + "/node";
+      document.getElementById("consensus").value = origin + "/consensus";
+      document.getElementById("model-manifest-url").value = origin + "/manifest.json";
       if (!measure) return { page, dom, document };
       document.getElementById("measure").click();
       await eventually(
@@ -131,7 +148,7 @@ async function join_flow_sends_hello_with_the_stored_key_after_page_restart(t) {
   );
   assert.match(
     first.document.getElementById("adapter").textContent,
-    /WebGPU unavailable/,
+    /Fixture WebGPU/,
   );
   const measured = JSON.parse(
     first.document.getElementById("manifest").textContent,
@@ -205,16 +222,15 @@ async function status_panel_renders_host_offer_deal_and_unavailable_earnings(
     JSON.parse(document.getElementById("offer").textContent),
     vector("offer").offer,
   );
-  assert.equal(document.getElementById("layers").textContent, "[0, 4)");
+  assert.equal(document.getElementById("layers").textContent, "Proposed [0, 4)");
   env.connections[0].send(vector("deal"));
   await eventually(
     () => document.getElementById("deal").textContent === "07".repeat(32),
   );
-  assert.equal(document.getElementById("layers").textContent, "[0, 4)");
-  assert.equal(
-    document.getElementById("connection").textContent,
-    "Deal received — awaiting acceptance",
-  );
+  assert.equal(document.getElementById("layers").textContent, "Proposed [0, 4)");
+  await eventually(() => document.getElementById("error").textContent);
+  assert.match(document.getElementById("error").textContent, /local peer or market/);
+  assert.equal(document.getElementById("connection").textContent, "Disconnected");
   assert.deepEqual(
     JSON.parse(document.getElementById("deal-details").textContent),
     vector("deal").deal,
@@ -223,16 +239,16 @@ async function status_panel_renders_host_offer_deal_and_unavailable_earnings(
     JSON.parse(document.getElementById("deal-details").textContent).price,
     "100000000000000000000",
   );
-  for (const id of ["laps", "earnings", "receipts"])
+  assert.equal(document.getElementById("laps").textContent, "0");
+  for (const id of ["earnings", "receipts"])
     assert.equal(
       document.getElementById(id).textContent,
-      "Unavailable — host does not send this state",
+      "Unavailable — no chain record read",
     );
   assert.notEqual(
     document.getElementById("earnings").textContent,
     vector("deal").deal.price,
   );
-  assert.equal(document.getElementById("error").textContent, "");
   // Rendering a received deal does not send an unvalidated acknowledgement.
   assert.deepEqual(
     env.received.map((frame) => frame.type),
@@ -254,12 +270,12 @@ async function status_renderer_displays_deal_live_and_host_error_vectors(t) {
   assert.equal(document.getElementById("deal").textContent, "07".repeat(32));
   assert.equal(
     document.getElementById("connection").textContent,
-    "Host reports deal live",
+    "Waiting for committed deal",
   );
   assert.equal(document.getElementById("error").textContent, "degraded");
   assert.equal(
     document.getElementById("earnings").textContent,
-    "Unavailable — host does not send this state",
+    "Unavailable — no chain record read",
   );
 }
 
@@ -319,7 +335,7 @@ async function pagehide_closes_the_real_socket_once_without_inventing_bye(t) {
   assert.equal(document.getElementById("join").disabled, false);
 }
 
-async function persisted_pageshow_rejoins_the_room_with_the_stored_identity(t) {
+async function persisted_pageshow_requires_explicit_rejoin_with_the_stored_identity(t) {
   const env = await environment(t);
   const { document, dom, page } = await env.page();
   const saved = await readFile(env.path);
@@ -339,6 +355,10 @@ async function persisted_pageshow_rejoins_the_room_with_the_stored_identity(t) {
   assert.equal(env.received.length, 1);
   assert.equal(document.getElementById("join").disabled, false);
   dom.window.dispatchEvent(restored);
+  await delay(10);
+  assert.equal(env.received.length, 1);
+  assert.equal(document.getElementById("leave").disabled, true);
+  await page.join();
   await eventually(
     () =>
       env.received.length === 2 &&
@@ -384,11 +404,14 @@ async function failed_measurement_cannot_reuse_a_stale_manifest(t) {
     .getElementById("manifest-v1")
     .dispatchEvent(new dom.window.Event("input"));
   assert.equal(document.getElementById("join").disabled, true);
-  await assert.rejects(page.measure(), /hexadecimal bytes/);
-  assert.equal(
-    document.getElementById("manifest").textContent,
-    "Measurement failed",
-  );
+  await page.measure();
+  assert.match(document.getElementById("manifest-v1-error").textContent, /hexadecimal bytes/);
+  assert.equal(document.getElementById("manifest").dataset.valueReady, "false");
+  await assert.rejects(page.join(), /manifest/i);
+  document.getElementById("manifest-v1").value = manifestV1;
+  document.getElementById("probe-url").value = "bad";
+  await assert.rejects(page.measure(), /URL/);
+  assert.equal(document.getElementById("manifest").dataset.valueReady, "false");
   await assert.rejects(page.join(), /Measure this device/);
   assert.equal(env.received.length, 0);
 }
@@ -408,6 +431,9 @@ async function static_server_serves_modules_probe_and_rejects_private_paths(t) {
     "require-corp",
   );
   const font = await fetch(`${origin}/fonts/Inter-latin.woff2`);
+  assert.equal(index.headers.get("cache-control"), "no-store");
+  assert.equal(module.headers.get("cache-control"), "no-store");
+  assert.equal(font.headers.get("cache-control"), "public, max-age=2592000");
   assert.equal(font.status, 200);
   assert.equal(font.headers.get("content-type"), "font/woff2");
   const bytes = Buffer.from(await font.arrayBuffer());
@@ -421,14 +447,15 @@ async function static_server_serves_modules_probe_and_rejects_private_paths(t) {
   });
   assert.equal(head.status, 200);
   assert.equal(head.headers.get("content-type"), "font/woff2");
+  assert.equal(head.headers.get("cache-control"), "public, max-age=2592000");
   assert.equal(head.headers.get("content-length"), String(bytes.length));
   assert.match(
     await readFile(new URL("../fonts/OFL.txt", import.meta.url), "utf8"),
     /SIL OPEN FONT LICENSE/i,
   );
   const probe = await fetch(`${origin}/probe`);
-  assert.equal(probe.headers.get("content-length"), "65536");
-  assert.equal((await probe.arrayBuffer()).byteLength, 65536);
+  assert.equal(probe.headers.get("content-length"), "1048576");
+  assert.equal((await probe.arrayBuffer()).byteLength, 1048576);
   assert.equal(
     (await fetch(`${origin}/src/page.mjs`, { method: "HEAD" })).status,
     200,
@@ -437,7 +464,7 @@ async function static_server_serves_modules_probe_and_rejects_private_paths(t) {
     (await fetch(`${origin}/probe`, { method: "HEAD" })).headers.get(
       "content-length",
     ),
-    "65536",
+    "1048576",
   );
   for (const path of [
     "/fonts/OFL.txt",
@@ -459,7 +486,7 @@ test(status_renderer_displays_deal_live_and_host_error_vectors);
 test(host_error_code_is_rendered_and_socket_is_closed);
 test(failed_measurement_cannot_reuse_a_stale_manifest);
 test(pagehide_closes_the_real_socket_once_without_inventing_bye);
-test(persisted_pageshow_rejoins_the_room_with_the_stored_identity);
+test(persisted_pageshow_requires_explicit_rejoin_with_the_stored_identity);
 test(static_server_serves_modules_probe_and_rejects_private_paths);
 
 const brandRoles = {
@@ -778,6 +805,29 @@ async function empty_status_lines_take_no_room(t) {
   assert.ok(document.getElementById("error").matches(":empty"));
 }
 
+async function mainnet_availability_precedes_the_join_form() {
+  const dom = new JSDOM(html);
+  try {
+    const { document } = dom.window;
+    const form = document.querySelector('[data-step="join"] #join-form');
+    const notice = document.getElementById("mainnet-notice");
+    assert.ok(notice, "Show mainnet availability before joining");
+    assert.equal(form.previousElementSibling, notice);
+    assert.equal(form.getAttribute("aria-describedby"), notice.id);
+    assert.equal(notice.closest("[hidden], [aria-hidden=true]"), null);
+    const text = notice.textContent.trim().replace(/\s+/g, " ");
+    assert.match(text, /Mainnet rooms are not open yet\./);
+    assert.match(text, /You can measure your device now\./);
+    const readme = await readFile(
+      new URL("../README.md", import.meta.url),
+      "utf8",
+    );
+    assert.ok(readme.replace(/\s+/g, " ").includes(text));
+  } finally {
+    dom.window.close();
+  }
+}
+
 function validation_status_lies_inside_the_join_step() {
   const dom = new JSDOM(html);
   try {
@@ -876,7 +926,8 @@ function assertStepStates(document, expected) {
   );
   assert.deepEqual(
     steps.map((step) => step.querySelector("[data-step-badge]").textContent),
-    expected.map((state) => state[0].toUpperCase() + state.slice(1)),
+    expected.map((state, i) => i === 1 && state === "open"
+      ? "Next" : state[0].toUpperCase() + state.slice(1)),
   );
 }
 
@@ -904,8 +955,8 @@ async function step_states_follow_identity_manifest_and_room(t) {
   assertStepStates(document, ["done", "open", "waiting"]);
   await closed;
   document.getElementById("manifest-v1").value = "bad";
-  await assert.rejects(page.measure(), /hexadecimal bytes/);
-  assertStepStates(document, ["open", "waiting", "waiting"]);
+  await page.measure();
+  assertStepStates(document, ["done", "open", "waiting"]);
   assert.equal(document.getElementById("join").disabled, true);
 }
 
@@ -955,6 +1006,7 @@ async function copy_control_writes_a_raw_value_and_announces_it(t) {
   );
   await copy("deal-details", "Host deal");
   page.leave();
+  document.getElementById("region").value = "";
   document
     .getElementById("region")
     .dispatchEvent(new dom.window.Event("input"));
@@ -1023,6 +1075,7 @@ test(page_declares_the_brand_roles_for_both_schemes);
 test(page_names_the_families_and_radii_of_the_explorer);
 test(page_and_sources_name_no_file_of_the_launchpad);
 test(empty_status_lines_take_no_room);
+test(mainnet_availability_precedes_the_join_form);
 test(validation_status_lies_inside_the_join_step);
 test(page_draws_the_brand_header_and_three_steps_in_order);
 test(step_states_follow_identity_manifest_and_room);

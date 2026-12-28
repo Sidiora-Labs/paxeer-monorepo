@@ -133,7 +133,7 @@ export async function dealDigest(deal) {
   return sha256(concat(...fields));
 }
 
-function sourceURL(value, base) {
+export function sourceURL(value, base) {
   const url = new URL(value, base);
   if (
     url.username ||
@@ -199,7 +199,11 @@ export async function loadLayerRange({
   integer(manifest.layer_count, 65535, "manifest layer count");
   integer(firstLayer, manifest.layer_count, "first layer");
   integer(endLayer, manifest.layer_count, "end layer");
-  integer(manifest.hidden_size, 16384, "hidden size");
+  // Reserve wire header, hex room ID, activation header and longest request ID.
+  const maxWidth = Math.floor((MAX_FRAME_BYTES - 12 - 64 - 45 - 256) / 4);
+  if (manifest.hidden_size > maxWidth)
+    throw new RangeError(`Model hidden size exceeds ${maxWidth} for a 64 KiB frame`);
+  integer(manifest.hidden_size, maxWidth, "hidden size");
   if (
     manifest.version !== 1 ||
     !manifest.hidden_size ||
@@ -372,6 +376,7 @@ export class DealClient extends EventTarget {
     hostPeerKey,
     acknowledge,
     validateDeal,
+    confirmDeal,
     modelSource,
     lapTracker,
     countersign,
@@ -412,6 +417,7 @@ export class DealClient extends EventTarget {
     this.countersign = countersign;
     this.acknowledge = acknowledge;
     this.validateDeal = validateDeal;
+    this.confirmDeal = confirmDeal;
     this.#listener = ({ detail: { peerKey, frame } }) => {
       this.handleFrame(frame, peerKey).catch((error) => {
         this.close();
@@ -530,6 +536,9 @@ export class DealClient extends EventTarget {
         signalHex(frame.deal_id) !== this.#dealId
       )
         throw new Error("Unexpected live deal");
+      // Keep subsequent mesh activations queued until the record is final.
+      if (this.confirmDeal) await this.confirmDeal();
+      if (this.#state === "closed") return;
       this.#state = "ready";
       this.dispatchEvent(
         new CustomEvent("ready", {
@@ -537,6 +546,14 @@ export class DealClient extends EventTarget {
         }),
       );
       return;
+    }
+    // Queue behind the final activation, including its local evidence write.
+    if (frame.type === "range_request") {
+      validateSignalFrame(frame);
+      if (peerKey !== this.hostPeerKey || this.#state !== "ready" ||
+          signalHex(frame.deal_id) !== this.#dealId || !this.lapTracker)
+        throw new Error("Unexpected range request");
+      return this.lapTracker.pendingDigest(frame.lap_index, frame.count);
     }
     if (frame.type === "lap_receipt") {
       validateSignalFrame(frame);

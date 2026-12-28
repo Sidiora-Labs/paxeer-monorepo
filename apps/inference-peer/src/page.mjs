@@ -1,5 +1,9 @@
-import { measureManifest, PeerIdentity } from "./identity.mjs";
-import { SignalClient } from "./transport.mjs";
+import {
+  manifestDigest, measureDevice, measuredManifest, PeerIdentity, readAdapter,
+  validateManifestV1,
+} from "./identity.mjs";
+import { createDenseRuntime, sourceURL } from "./deal.mjs";
+import { createPeerSession, readURL } from "./join.mjs";
 import { signalHex, validateSignalFrame } from "./signal.mjs";
 
 const rawValueNames = {
@@ -16,7 +20,7 @@ function rawValue(document, id, text, ready) {
   document.querySelector(`button[data-copy="${id}"]`).disabled = !ready;
 }
 
-const unavailable = "Unavailable — host does not send this state";
+const unavailable = "Unavailable — no chain record read";
 
 function hex(bytes) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
@@ -61,10 +65,10 @@ export function renderStatus(document, frame, peerKey) {
     layers = frame.deal.plan.layers;
     element(document, "deal").textContent = signalHex(frame.deal.deal_id);
     rawValue(document, "deal-details", display(frame.deal), true);
-    setText(document, "connection", "Deal received — awaiting acceptance");
+    setText(document, "connection", "Checking deal against the chain");
   } else if (frame.type === "deal_live") {
     element(document, "deal").textContent = signalHex(frame.deal_id);
-    setText(document, "connection", "Host reports deal live");
+    setText(document, "connection", "Waiting for committed deal");
   } else if (frame.type === "error") {
     setText(document, "error", frame.code);
   }
@@ -81,32 +85,38 @@ export function renderStatus(document, frame, peerKey) {
     )
       throw new TypeError("Invalid assigned layer range");
     element(document, "layers").textContent = assignment
-      ? `[${assignment.first_layer}, ${assignment.end_layer})`
+      ? `Proposed [${assignment.first_layer}, ${assignment.end_layer})`
       : "No layers assigned to this peer";
   }
-  for (const id of ["laps", "earnings", "receipts"])
+  for (const id of ["earnings", "receipts"])
     element(document, id).textContent = unavailable;
 }
 
 export class PeerPage {
   #identity;
   #manifest;
-  #signal;
+  #attempt;
   #busy = false;
   #started = false;
   #disposed = false;
-  #resumeOnPageShow = false;
-  #generation = 0;
+  #readings;
+  #ready = false;
+  #manifestTouched = false;
   #listeners = [];
 
   constructor(
     document,
-    { identityOptions = { mode: "browser" }, mode = "browser" } = {},
+    {
+      identityOptions = { mode: "browser" }, mode = "browser",
+      createRuntime = createDenseRuntime, createMesh,
+    } = {},
   ) {
     this.document = document;
     this.window = document.defaultView;
     this.identityOptions = identityOptions;
     this.mode = mode;
+    this.createRuntime = createRuntime;
+    this.createMesh = createMesh;
     if (!this.window)
       throw new TypeError("PeerPage requires a browser document");
   }
@@ -121,29 +131,32 @@ export class PeerPage {
   }
 
   #controls() {
-    const active = this.#signal !== undefined;
+    const active = this.#attempt !== undefined;
     element(this.document, "measure").disabled =
-      !this.#identity || active || this.#busy || this.#disposed;
+      !this.#started || active || this.#busy || this.#disposed;
     element(this.document, "join").disabled =
-      !this.#manifest || active || this.#busy || this.#disposed;
+      !this.#identity || !this.#readings?.acceleratorMemoryMiB || !this.#manifest || active || this.#busy || this.#disposed;
     element(this.document, "leave").disabled = !active;
     const states = {
-      measure: this.#manifest ? "done" : this.#identity ? "open" : "waiting",
-      join: active ? "done" : this.#manifest ? "open" : "waiting",
+      measure: this.#readings ? "done" : this.#ready ? "open" : "waiting",
+      join: active ? "done" : this.#readings ? "open" : "waiting",
       work: active ? "open" : "waiting",
     };
     for (const [step, state] of Object.entries(states)) {
       const section = this.document.querySelector(`[data-step="${step}"]`);
       section.dataset.stepState = state;
       section.querySelector("[data-step-badge]").textContent =
-        state[0].toUpperCase() + state.slice(1);
+        step === "join" && state === "open" ? "Next" : state[0].toUpperCase() + state.slice(1);
     }
     for (const button of this.document.querySelectorAll("button[data-copy]"))
       button.disabled =
         this.#disposed ||
         element(this.document, button.dataset.copy).dataset.valueReady !==
           "true";
-    for (const id of ["manifest-v1", "region", "probe-url", "host", "room"])
+    for (const id of [
+      "manifest-v1", "region", "probe-url", "host", "room",
+      "rpc", "consensus", "model-manifest-url",
+    ])
       element(this.document, id).disabled =
         active || this.#busy || this.#disposed;
   }
@@ -187,114 +200,133 @@ export class PeerPage {
       event.preventDefault();
       this.join().catch((error) => this.showError(error));
     });
-    this.#on(element(this.document, "measure"), "click", () => {
+    this.#on(element(this.document, "measure-form"), "submit", (event) => {
+      event.preventDefault();
       this.measure().catch((error) => this.showError(error));
     });
     this.#on(element(this.document, "leave"), "click", () => this.leave());
-    const invalidate = () => {
-      this.#manifest = undefined;
-      rawValue(this.document, "manifest", "Not measured", false);
+    this.#on(element(this.document, "region"), "input", () => this.#updateManifest());
+    for (const event of ["input", "blur"]) {
+      this.#on(element(this.document, "manifest-v1"), event, () => {
+        this.#manifestTouched = true;
+        this.#updateManifest();
+      });
+    }
+    this.#on(element(this.document, "probe-url"), "input", () => {
+      this.#clearReadings("Not measured");
+      this.#text("connection", "Measure again with the new bandwidth probe");
       this.#controls();
-    };
-    for (const id of ["manifest-v1", "region", "probe-url"])
-      this.#on(element(this.document, id), "input", invalidate);
-    this.#on(this.window, "pagehide", () => {
-      const rejoin = this.#signal !== undefined;
-      this.leave();
-      this.#resumeOnPageShow = rejoin;
     });
-    this.#on(this.window, "pageshow", (event) => {
-      if (!event.persisted || !this.#resumeOnPageShow) return;
-      this.#resumeOnPageShow = false;
-      this.join().catch((error) => this.showError(error));
-    });
+    this.#on(this.window, "pagehide", () => this.leave());
     element(this.document, "probe-url").value = new URL(
       "/probe",
       this.window.location.href,
     ).href;
+    // Opening a local signing identity must never block a visitor's measurement.
+    const adapter = readAdapter(this.window.navigator);
     try {
       this.#identity = await PeerIdentity.open(this.identityOptions);
       if (this.#disposed) return;
       rawValue(this.document, "peer-key", this.#identity.peerKey, true);
-      this.#controls();
-      const gpu = this.window.navigator.gpu;
-      if (!gpu) this.#text("adapter", "WebGPU unavailable in this browser");
-      else {
-        const adapter = await gpu.requestAdapter();
-        if (this.#disposed) return;
-        if (!adapter) throw new Error("WebGPU adapter is unavailable");
-        const info = adapter.info;
-        const name = [
-          info?.vendor,
-          info?.architecture,
-          info?.device,
-          info?.description,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        this.#text(
-          "adapter",
-          `${name || "WebGPU adapter"} — max buffer ${Math.floor(adapter.limits.maxBufferSize / 1048576)} MiB`,
-        );
-      }
-      this.#text("connection", "Measure this device before joining a room");
-    } catch (error) {
-      this.#text("connection", "Device setup failed");
-      this.showError(error);
-      throw error;
-    } finally {
-      this.#controls();
+    } catch {
+      if (this.#disposed) return;
+      rawValue(this.document, "peer-key", "Local identity unavailable", false);
     }
+    const initial = await adapter;
+    if (this.#disposed) return;
+    this.#ready = true;
+    if (!this.#readings && !this.#busy) {
+      this.#renderAdapter(initial);
+      this.#text("connection", "Measure this device before joining a room");
+    } else if (this.#readings) {
+      this.#updateManifest();
+    }
+    this.#controls();
+  }
+
+  #renderAdapter({ adapterName, acceleratorMemoryMiB }) {
+    this.#text("adapter", adapterName ?? "not told by this browser");
+    this.#text("max-buffer", acceleratorMemoryMiB === undefined
+      ? "not told by this browser" : acceleratorMemoryMiB + " MiB");
+  }
+
+  #clearReadings(message) {
+    this.#manifest = undefined;
+    this.#readings = undefined;
+    this.#text("bandwidth", message);
+    this.#text("system-memory", message);
+    rawValue(this.document, "manifest", message, false);
+  }
+
+  #updateManifest() {
+    if (this.#attempt || this.#disposed) return;
+    this.#manifest = undefined;
+    const input = element(this.document, "manifest-v1");
+    const region = element(this.document, "region");
+    const code = region.value.trim();
+    const validRegion = /^[a-zA-Z]{2}$/.test(code);
+    this.#text("measured-region", validRegion ? code : "Not supplied");
+    let v1;
+    try {
+      v1 = manifestBytes(input.value);
+      validateManifestV1(v1);
+      input.setAttribute("aria-invalid", "false");
+    } catch (error) {
+      v1 = undefined;
+      input.setAttribute("aria-invalid", String(this.#manifestTouched));
+      this.#text("manifest-v1-error", input.value.trim()
+        ? "Invalid participant manifest. " + error.message
+        : "Paste the participant manifest from your room operator to join.");
+    }
+    region.setAttribute("aria-invalid", String(!validRegion && Boolean(code || v1)));
+    if (!this.#readings) return;
+    if (v1 && validRegion) {
+      const manifest = measuredManifest(v1, this.#readings, code);
+      this.#manifest = manifest;
+      const { acceleratorMemoryMiB, systemMemoryMiB, bandwidthClass, runtimeKind } = this.#readings;
+      rawValue(this.document, "manifest", display({
+        version: 2,
+        acceleratorMemoryMiB: acceleratorMemoryMiB ?? "not told by this browser",
+        systemMemoryMiB: systemMemoryMiB ?? "not told by this browser",
+        bandwidthClass, regionCode: code, attestationFamily: 255, runtimeKind,
+        bytes: hex(manifest),
+      }), true);
+    } else {
+      rawValue(this.document, "manifest", "Waiting for participant manifest and region", false);
+    }
+    let message = this.#manifest ? "Ready to join" : "Device measured. Complete the Join fields below.";
+    if (!this.#identity) message = "A local peer identity is required to join";
+    if (!this.#readings.acceleratorMemoryMiB) message = "WebGPU is required to join";
+    this.#text("connection", message);
+    this.#controls();
   }
 
   async measure() {
-    if (!this.#identity || this.#signal || this.#busy || this.#disposed)
+    if (!this.#started || this.#attempt || this.#busy || this.#disposed)
       throw new Error("Device measurement is not available now");
     this.#busy = true;
-    this.#manifest = undefined;
+    this.#clearReadings("Measuring…");
     this.#text("error", "");
-    rawValue(this.document, "manifest", "Measuring…", false);
+    this.#text("connection", "Measuring this device…");
     this.#controls();
     try {
-      const manifest = await measureManifest({
-        manifestV1: manifestBytes(element(this.document, "manifest-v1").value),
-        regionCode: element(this.document, "region").value.trim(),
+      const readings = await measureDevice({
+        navigator: this.window.navigator,
         probeUrl: element(this.document, "probe-url").value.trim(),
         mode: this.mode,
       });
       if (this.#disposed) return;
-      this.#manifest = manifest;
-      const offset = manifest.length - 13;
-      const view = new DataView(
-        manifest.buffer,
-        manifest.byteOffset,
-        manifest.byteLength,
-      );
-      rawValue(
-        this.document,
-        "manifest",
-        JSON.stringify(
-          {
-            version: 2,
-            acceleratorMemoryMiB: view.getUint32(offset),
-            systemMemoryMiB: view.getUint32(offset + 4),
-            bandwidthClass: view.getUint8(offset + 8),
-            regionCode: new TextDecoder().decode(
-              manifest.subarray(offset + 9, offset + 11),
-            ),
-            attestationFamily: view.getUint8(offset + 11),
-            runtimeKind: view.getUint8(offset + 12),
-            bytes: hex(manifest),
-          },
-          null,
-          2,
-        ),
-        true,
-      );
-      this.#text("connection", "Ready to join");
-      return manifest.slice();
+      this.#readings = readings;
+      this.#renderAdapter(readings);
+      this.#text("system-memory", readings.systemMemoryMiB === undefined
+        ? "not told by this browser" : readings.systemMemoryMiB + " MiB");
+      const speeds = ["", "under 10 Mbps", "10 to under 100 Mbps", "100 to under 1,000 Mbps", "at least 1,000 Mbps"];
+      this.#text("bandwidth", "Class " + readings.bandwidthClass + " · " + speeds[readings.bandwidthClass]);
+      this.#updateManifest();
+      return this.#manifest?.slice();
     } catch (error) {
-      rawValue(this.document, "manifest", "Measurement failed", false);
+      this.#clearReadings("Measurement failed");
+      this.#text("connection", "Check the bandwidth probe and try again");
       this.showError(error);
       throw error;
     } finally {
@@ -304,11 +336,17 @@ export class PeerPage {
   }
 
   async join() {
-    if (!this.#manifest || this.#signal || this.#busy || this.#disposed)
+    if (!this.#readings || this.#attempt || this.#busy || this.#disposed)
       throw new Error(
         "Measure this device before joining; leave any current room first",
       );
-    const host = new URL(element(this.document, "host").value.trim());
+    this.#updateManifest();
+    if (!this.#manifest) throw new Error("Check the participant manifest and region");
+    if (!this.#identity) throw new Error("A local peer identity is required to join");
+    const gpu = this.window.navigator.gpu;
+    if (!gpu || !this.#readings.acceleratorMemoryMiB) throw new Error("WebGPU is required to join");
+    const value = (id) => element(this.document, id).value.trim();
+    const host = new URL(value("host"));
     if (
       !["ws:", "wss:"].includes(host.protocol) ||
       host.username ||
@@ -318,87 +356,109 @@ export class PeerPage {
       throw new TypeError(
         "Use a ws:// or wss:// signalling address without credentials or fragment",
       );
-    const roomId = element(this.document, "room").value.trim();
-    signalHex(roomId);
-    this.#busy = true;
-    const generation = ++this.#generation;
+    const room = signalHex(value("room"));
+    const nodeURL = readURL(value("rpc"), "Node RPC");
+    const consensus = value("consensus");
+    const consensusURL = consensus ? readURL(consensus, "Consensus RPC") : undefined;
+    const modelURL = sourceURL(value("model-manifest-url")).href;
+    const manifest = this.#manifest;
+    const attempt = {};
+    this.#attempt = attempt;
+    const current = () => this.#attempt === attempt;
     this.#text("error", "");
-    this.#text("connection", "Joining…");
+    this.#text("connection", "Opening WebGPU device…");
     this.#controls();
-    let signal;
     try {
-      signal = new SignalClient(host.href, {
-        roomId,
-        identity: this.#identity,
-        manifest: this.#manifest,
-        WebSocket: this.window.WebSocket,
+      const adapter = await gpu.requestAdapter();
+      if (!current()) return;
+      if (!adapter) throw new Error("WebGPU adapter is unavailable");
+      const device = await adapter.requestDevice({
+        requiredFeatures: adapter.features.has("shader-f16") ? ["shader-f16"] : [],
+        requiredLimits: {
+          maxBufferSize: adapter.limits.maxBufferSize,
+          maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize,
+        },
       });
-      this.#signal = signal;
-      for (const [id, value] of [
-        ["offer", "Awaiting host"],
-        ["deal", "Awaiting host"],
-        ["deal-details", "Awaiting host"],
-        ["layers", "Awaiting assignment"],
-        ["laps", unavailable],
-        ["earnings", unavailable],
-        ["receipts", unavailable],
-      ]) {
-        if (id === "offer" || id === "deal-details")
-          rawValue(this.document, id, value, false);
-        else this.#text(id, value);
+      if (!current()) {
+        device.destroy();
+        return;
       }
-      signal.addEventListener("frame", ({ detail: frame }) => {
-        if (this.#signal !== signal) return;
+      attempt.device = device;
+      device.lost.then(() => {
+        if (!current()) return;
+        this.leave();
+        this.showError(new Error("WebGPU device lost. Rejoin to try again."));
+      });
+      const manifestHash = await manifestDigest(manifest);
+      if (!current()) return;
+      const session = createPeerSession({
+        signalURL: host, host, room, identity: this.#identity, manifest, manifestHash,
+        nodeURL, consensusURL, modelURL, mode: "browser",
+        WebSocket: this.window.WebSocket,
+        createRuntime: () => this.createRuntime({ device }),
+        createMesh: this.createMesh,
+      });
+      attempt.session = session;
+      this.#text("connection", "Joining…");
+      rawValue(this.document, "offer", "Awaiting host", false);
+      rawValue(this.document, "deal-details", "Awaiting host", false);
+      this.#text("deal", "Awaiting host");
+      this.#text("layers", "Awaiting assignment");
+      this.#text("laps", "0");
+      for (const id of ["earnings", "receipts"]) this.#text(id, unavailable);
+      session.addEventListener("frame", ({ detail }) => {
+        if (!current()) return;
         try {
-          renderStatus(this.document, frame, this.#identity.peerKey);
+          renderStatus(this.document, detail, this.#identity.peerKey);
         } catch (error) {
           this.showError(error);
           this.leave();
         }
       });
-      signal.addEventListener("error", ({ detail: error }) => {
-        if (generation !== this.#generation) return;
-        if (error.code)
-          renderStatus(
-            this.document,
-            { type: "error", code: error.code },
-            this.#identity.peerKey,
-          );
-        else this.showError(error);
+      session.addEventListener("status", ({ detail }) => {
+        if (!current()) return;
+        if (detail.layerRange) {
+          const [first, end] = detail.layerRange;
+          this.#text("layers", `[${first}, ${end})`);
+        }
+        if (detail.state === "acknowledged")
+          this.#text("connection", "Layers loaded — awaiting committed deal");
+        if (detail.state === "connecting") this.#text("connection", "Connecting to neighbours…");
+        if (detail.state === "ready") {
+          const path = (route) => route === "direct" ? "direct" : "via host";
+          const links = detail.routes
+            ? ` · In ${path(detail.routes.incoming)} · Out ${path(detail.routes.outgoing)}` : "";
+          this.#text("connection", "Serving layers" + links);
+        }
+        this.#text("laps", detail.laps);
       });
-      signal.addEventListener("close", () => {
-        if (this.#signal !== signal) return;
-        this.#signal = undefined;
-        this.#text("connection", "Disconnected");
-        this.#controls();
+      session.addEventListener("error", ({ detail }) => {
+        if (current()) this.showError(detail);
       });
-      this.#controls();
-      const offer = await signal.connect();
-      return offer;
+      session.addEventListener("close", () => {
+        if (current()) this.#finish("Disconnected");
+      });
+      return await session.connect();
     } catch (error) {
-      if (generation !== this.#generation) return;
-      if (this.#signal === signal) this.leave();
-      this.showError(error.code ?? error);
+      if (!current()) return;
+      this.leave();
+      this.showError(error);
       throw error;
-    } finally {
-      this.#busy = false;
-      this.#controls();
     }
   }
 
+  #finish(message) {
+    const attempt = this.#attempt;
+    if (!attempt) return;
+    this.#attempt = undefined;
+    attempt.session?.close().catch((error) => this.showError(error));
+    attempt.device?.destroy();
+    this.#text("connection", message);
+    this.#controls();
+  }
+
   leave() {
-    this.#resumeOnPageShow = false;
-    this.#generation++;
-    const signal = this.#signal;
-    this.#signal = undefined;
-    try {
-      signal?.close();
-    } catch (error) {
-      this.showError(error);
-    } finally {
-      if (signal) this.#text("connection", "Left room");
-      this.#controls();
-    }
+    this.#finish("Left room");
   }
 
   dispose() {

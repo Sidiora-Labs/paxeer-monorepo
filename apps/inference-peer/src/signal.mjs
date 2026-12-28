@@ -6,6 +6,9 @@ const CLIENT_TYPES = new Set([
   "description",
   "candidate",
   "deal_ack",
+  "route_probe",
+  "route_ready",
+  "range_digest",
   "lap_countersign",
   "canary_answer",
 ]);
@@ -16,6 +19,8 @@ const SERVER_TYPES = new Set([
   "candidate",
   "deal",
   "deal_live",
+  "route_plan",
+  "range_request",
   "lap_receipt",
   "canary_request",
   "error",
@@ -316,6 +321,22 @@ export function validateSignalFrame(frame, direction = "server") {
       bytes(frame.digest, 32);
       bytes(frame.signature, 64);
       break;
+    case "range_request":
+    case "range_digest":
+      object(frame, ["type", "deal_id", "lap_index", frame.type === "range_request" ? "count" : "digest"]);
+      bytes(frame.deal_id, 32);
+      uint(frame.lap_index, 64);
+      if (frame.type === "range_request") uint(frame.count, 32);
+      else bytes(frame.digest, 32);
+      break;
+    case "route_probe":
+    case "route_plan":
+      object(frame, ["type", "deal_id", "incoming", "outgoing"]);
+      bytes(frame.deal_id, 32);
+      if (typeof frame.incoming !== "boolean" || typeof frame.outgoing !== "boolean")
+        throw new TypeError("Expected direct route flags");
+      break;
+    case "route_ready":
     case "deal_live":
       object(frame, ["type", "deal_id"]);
       bytes(frame.deal_id, 32);

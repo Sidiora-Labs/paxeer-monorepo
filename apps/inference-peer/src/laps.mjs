@@ -199,6 +199,15 @@ export class LapTracker {
       this.#pendingBytes += bytes.length;
     });
   }
+  // Direct links bypass the host. Report the commitment without signing or
+  // consuming evidence. A later signed receipt still has to match these bytes.
+  pendingDigest(index, count) {
+    return this.#enqueue(async () => {
+      if (BigInt(index) !== this.#nextLap || !count || count !== this.#pending.length)
+        throw new Error("Range request differs from pending activations");
+      return hash(concatenate(this.#pending));
+    });
+  }
   countersign(frame) {
     const copy = structuredClone(frame);
     return this.#enqueue(() => this.#countersign(copy));

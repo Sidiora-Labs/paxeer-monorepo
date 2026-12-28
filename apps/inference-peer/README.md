@@ -1,5 +1,7 @@
 # Inference peer
 
+Mainnet rooms are not open yet. You can measure your device now.
+
 This directory holds the standalone ES module package `@paxeer/inference-peer`,
 its pinned Pooled WebGPU engine, browser page and native CLI. Peers provide
 compute to the Paxeer inference market: the runtime executes assigned model
@@ -89,8 +91,28 @@ cross-origin isolation headers needed by the browser runtime.
 The native entry point is [bin/inference-peer.mjs](bin/inference-peer.mjs).
 Invoke it with `node`; the package manifest does not register a command in `bin`.
 `join` uses a supplied native v2 manifest and exposes `/status` on loopback port
-8788 by default (`--status-port` overrides it). Execution requires a chain-checked
-`--deal`, `--host-key` and `--model-manifest-url`.
+8788 by default (`--status-port` overrides it). To execute a deal, supply
+the model manifest and a trusted node on chain 125.
+
+```sh
+node bin/inference-peer.mjs join <host> <room> --manifest <v2-file> \
+  --model-manifest-url <model-url> --rpc <node-url>
+```
+
+Use HTTPS or HTTP loopback. The node must serve `eth_chainId`,
+`px_getInferenceRoomAt` and `px_getInferencePeerAt` for the deployed market.
+By default the peer polls `px_getNetwork` and reads `px_getInferenceMarketAt`
+two blocks behind the lower of the local and consensus heads. The room, bids
+and peers are checked at the same height. The peer waits for a later committed
+deal before serving layers.
+
+To read the market directly from Comet, add `--consensus <comet-url>`. This
+endpoint must allow `status`, `commit` and historical `abci_query` reads of
+the program namespace and blobs. A failed read stops the deal. The peer never
+switches endpoints on error. It trusts the chosen endpoints for canonical
+commits and store membership, and checks state hashes and the market binding
+locally. It does not verify validator signatures or store proofs. Manifest
+runtime kind 2 selects CPU, while kind 1 prefers WebGPU when available.
 
 `serve --host <host>` forwards `/v1/chat/completions` and `/v1/completions` on
 loopback port 8787 by default (`--port` overrides it). It reads the host's ask
@@ -126,15 +148,23 @@ numbers.
 A received `deal` wraps the host's `DealFrame`. After chain-term validation and
 model loading, `DealClient` signs `PAXAI/inference-deal-ack/v1\0` followed by the
 deal digest, and sends `deal_ack` with `deal_id`, `digest` and `signature` on the
-same socket. Execution waits for the matching `deal_live`. An `error` rejects or
-closes the session and exposes the host's `code` on the error object.
+same socket. The page and CLI share [the peer session](src/join.mjs) and
+[market reader](src/market.mjs). Each checks the open ask, stream, room, bids and enrolled
+owners at one committed height before acknowledging. The price must match
+the largest selected bid floor and the stream rate, within the ask limit.
+The room supplies the host peer key. The stream supplies the meter key.
+
+On `deal_live`, the peer waits up to 60 seconds for a later committed book
+with the matching open deal. Status stays `acknowledged` until then. After
+that, the peer records its output activations and countersigns matching
+`lap_receipt` frames on the signalling connection. A conflicting record
+or refused receipt closes the session.
 
 The host's `RoomOffer` provides room/model/runtime digests, layer assignments and
 price. It serves no model download URL or host peer key. Configure the model
 manifest locally with `--model-manifest-url` (or `modelSource.manifest_url` in
-`DealClient`), and supply the existing chain-checked `--deal` and `--host-key`
-inputs for CLI execution. Missing model-source configuration fails explicitly;
-it is never added to the signalling offer.
+`DealClient`). Optional `--deal` and `--host-key` pins add local checks to
+the chain reads. Missing model-source configuration fails explicitly.
 
 The signalling listener also serves `POST /enrol_peer`. To enrol before joining,
 run from the repository root:
@@ -187,15 +217,37 @@ The CLI reads these user-supplied files and model sources:
 | `--manifest`           | Native participant manifest v2 bytes.                                                                                          |
 | `--enrolment`          | Signed enrolment JSON document.                                                                                                |
 | `--attestation`        | PXVE attestation binding envelope, checked locally.                                                                            |
-| `--deal`               | JSON deal terms checked against chain state by the caller.                                                                     |
+| `--deal`               | Optional JSON deal whose digest must match the proposal.                                                                       |
 | `--identity`           | Persistent native identity file in PKCS#8 format.                                                                              |
 | `--model-manifest-url` | Model JSON manifest and its referenced weight shards; `DealClient` accepts the same source through `modelSource.manifest_url`. |
 
 [src/identity.mjs](src/identity.mjs) stores native identity in
 `~/.paxeer/inference-peer/identity.pkcs8` unless a path is supplied. Browser
 identity uses the IndexedDB database `paxeer-inference-peer`.
-The browser page accepts participant manifest v1 bytes, region, bandwidth probe,
-signalling host and room through its form. The CLI also accepts `--model-digest`,
+Select **Measure device** without entering anything. The page uses its own
+bandwidth probe by default. You can change the probe or supply a region.
+The page reports the median download class across three requests (at most
+1 MiB and two seconds each). If a download times out after at least 64 KiB,
+the page uses the partial sample and stops. Each sample measures bytes after the first
+chunk arrives. For a single buffered chunk it uses the browser's response
+timing when available. The result estimates throughput to this probe.
+The largest buffer is the WebGPU limit, not total GPU memory. System memory
+is the browser estimate. If omitted, it is shown as “not told by this browser”
+and encoded as zero in the browser v2 manifest.
+
+To join, supply the participant manifest v1 bytes, a two-letter region,
+signalling host, room, node RPC and model manifest URL. Leave Consensus RPC
+blank to use the node for all chain reads, or enter a Comet URL as above.
+Joining requires a secure context with WebGPU, WebRTC, IndexedDB and Ed25519. Cross-origin read endpoints and model files must allow the page origin
+through CORS, including the JSON POST preflight for RPC. Use trusted endpoints.
+The page never takes them from an offer. Measure the device and use its v2
+manifest and peer key for enrolment and the bid before joining. Keep this tab
+open to serve. A proposed range becomes an assigned range after acknowledgement.
+The lap count tracks distinct local countersignatures. It cannot establish
+settlement or earnings. Leave, navigation away and device loss stop signing and
+release the GPU. Rejoin explicitly after returning to the page.
+
+The CLI also accepts `--model-digest`,
 `--runtime-digest` and `--host-key` for its local binding checks, plus
 `--status-port` and `--port` for its local listeners.
 

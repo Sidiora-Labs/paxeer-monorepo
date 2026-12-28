@@ -458,6 +458,7 @@
         background: var(--sl-surface-active);
       }
       details {
+        margin-block-start: var(--space-4);
         border-block-start: var(--border) solid var(--sl-surface-3);
       }
       details[open] {
@@ -493,6 +494,9 @@
         }
       }
       #manifest {
+        block-size: auto;
+      }
+      #manifest[data-value-ready="true"] {
         block-size: var(--manifest-size);
       }
       #connection:empty,
@@ -525,7 +529,8 @@
       :where(input, textarea):user-invalid {
         outline: var(--border) solid var(--sl-danger);
       }
-      textarea:user-invalid + .field-error,
+      textarea[aria-invalid="true"] + .field-error,
+      .input-shell:has(input[aria-invalid="true"]) + .field-error,
       .input-shell:has(input:user-invalid) + .field-error {
         display: block;
       }
@@ -651,54 +656,29 @@
               >Copy</button
             >
           </dd>
-          <dt>WebGPU adapter</dt>
-          <dd id="adapter">Checking…</dd>
         </dl>
-        <details open>
-          <summary>Measure the participant manifest</summary>
-          <p class="hint" id="manifest-hint">
-            Paste the canonical v1 participant manifest supplied by your room
-            operator. Measurement preserves its identity, capabilities and
-            validity window and adds this device's measured v2 fields.
-          </p>
-          <form id="measure-form" aria-label="Measure the participant manifest">
-            <label for="manifest-v1">Participant manifest v1 (hex)</label>
-            <textarea
-              id="manifest-v1"
-              name="manifest-v1"
-              autocomplete="off"
-              autocapitalize="none"
+        <form id="measure-form" aria-label="Measure this device">
+          <label for="region">Region code (optional for measurement)</label>
+          <span class="input-shell"
+            ><input
+              id="region"
+              name="region"
+              autocomplete="country"
+              autocapitalize="characters"
               autocorrect="off"
-              aria-describedby="manifest-hint"
-              aria-invalid="false"
-              data-error="manifest-v1-error"
-              rows="4"
               spellcheck="false"
-              required
-            ></textarea>
-            <p class="field-error" id="manifest-v1-error">
-              Please paste the participant manifest as hexadecimal bytes.
-            </p>
-            <label for="region">Region code</label>
-            <span class="input-shell"
-              ><input
-                id="region"
-                name="region"
-                autocomplete="country"
-                autocapitalize="characters"
-                autocorrect="off"
-                spellcheck="false"
-                aria-invalid="false"
-                data-error="region-error"
-                minlength="2"
-                maxlength="2"
-                pattern="[A-Za-z]{2}"
-                placeholder="US"
-                required
-            /></span>
-            <p class="field-error" id="region-error">
-              Please enter a two-letter region code.
-            </p>
+              aria-invalid="false"
+              aria-describedby="region-error"
+              minlength="2"
+              maxlength="2"
+              pattern="[A-Za-z]{2}"
+              placeholder="US"
+          /></span>
+          <p class="field-error" id="region-error">
+            Please enter a two-letter region code.
+          </p>
+          <details>
+            <summary>Bandwidth probe settings</summary>
             <label for="probe-url">Bandwidth probe URL</label>
             <span class="input-shell"
               ><input
@@ -719,33 +699,28 @@
               Please enter the complete bandwidth probe URL.
             </p>
             <p class="hint" id="probe-hint">
+              Measurement uses up to three downloads of up to 1 MiB each.
               The probe must serve 64 KiB to 1 MiB of uncompressed bytes over
               HTTPS or HTTP loopback, with a Content-Length header and CORS
               access for this page.
             </p>
-            <button class="primary" id="measure" type="submit" disabled>
-              Measure device
-            </button>
-          </form>
-        </details>
-        <div class="raw-heading">
-          <p>Measured manifest</p>
-          <button
-            type="button"
-            data-copy="manifest"
-            aria-label="Copy measured manifest"
-            disabled
-            >Copy</button
-          >
-        </div>
-        <pre
-          tabindex="0"
-          role="region"
-          id="manifest"
-          aria-label="Measured manifest"
-        >
-Not measured</pre
-        >
+          </details>
+          <button class="primary" id="measure" type="submit" disabled>
+            Measure device
+          </button>
+        </form>
+        <dl id="readings" aria-live="polite" aria-atomic="true">
+          <dt>WebGPU adapter</dt>
+          <dd id="adapter">Checking…</dd>
+          <dt>Largest buffer</dt>
+          <dd id="max-buffer">Not measured</dd>
+          <dt>System memory (browser estimate, may be capped)</dt>
+          <dd id="system-memory">Not measured</dd>
+          <dt>Download speed to probe</dt>
+          <dd id="bandwidth">Not measured</dd>
+          <dt>Region</dt>
+          <dd id="measured-region">Not supplied</dd>
+        </dl>
       </section>
       <section
         aria-labelledby="room-heading"
@@ -757,7 +732,54 @@ Not measured</pre
           <h2 id="room-heading">Join a room</h2>
           <span class="step-state" data-step-badge>Waiting</span>
         </div>
-        <form id="join-form" aria-labelledby="room-heading">
+        <p id="mainnet-notice">
+          Mainnet rooms are not open yet. You can measure your device now.
+        </p>
+        <form
+          id="join-form"
+          aria-labelledby="room-heading"
+          aria-describedby="mainnet-notice"
+        >
+          <p class="hint" id="manifest-hint">
+            To join, enter a two-letter region in step 1 and paste the
+            participant manifest from your room operator. The v2 manifest
+            keeps the original identity and validity window and adds your readings.
+          </p>
+          <label for="manifest-v1">Participant manifest v1 (hex)</label>
+          <textarea
+            id="manifest-v1"
+            name="manifest-v1"
+            autocomplete="off"
+            autocapitalize="none"
+            autocorrect="off"
+            aria-describedby="manifest-hint manifest-v1-error"
+            aria-invalid="false"
+            maxlength="16384"
+            rows="4"
+            spellcheck="false"
+            required
+          ></textarea>
+          <p class="field-error" id="manifest-v1-error">
+            Please paste the participant manifest as hexadecimal bytes.
+          </p>
+          <div class="raw-heading">
+            <p>Measured manifest</p>
+            <button
+              type="button"
+              data-copy="manifest"
+              aria-label="Copy measured manifest"
+              disabled
+              >Copy</button
+            >
+          </div>
+          <pre
+            tabindex="0"
+            role="region"
+            id="manifest"
+            aria-label="Measured manifest"
+          >
+Not measured</pre
+          >
           <label for="host">Host signalling address</label>
           <span class="input-shell"
             ><input
@@ -795,6 +817,59 @@ Not measured</pre
           /></span>
           <p class="field-error" id="room-error">
             Please enter 64 lowercase hexadecimal characters.
+          </p>
+          <p class="hint" id="work-hint">
+            Use a trusted node on chain 125 and a model source you choose.
+            Leave Consensus RPC blank to read the market through the node.
+            Joining lets this tab load assigned layers on your GPU
+            and sign matching laps until you leave or navigate away.
+          </p>
+          <label for="rpc">Node RPC URL</label>
+          <span class="input-shell"
+            ><input
+              id="rpc"
+              name="rpc"
+              type="url"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="work-hint"
+              aria-invalid="false"
+              data-error="rpc-error"
+              required
+          /></span>
+          <p class="field-error" id="rpc-error">
+            Enter the Node RPC URL using HTTPS or HTTP on loopback.
+          </p>
+          <label for="consensus">Consensus RPC URL (optional)</label>
+          <span class="input-shell"
+            ><input
+              id="consensus"
+              name="consensus"
+              type="url"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="work-hint"
+              aria-invalid="false"
+              data-error="consensus-error"
+          /></span>
+          <p class="field-error" id="consensus-error">
+            Enter the Consensus RPC URL using HTTPS or HTTP on loopback.
+          </p>
+          <label for="model-manifest-url">Model manifest URL</label>
+          <span class="input-shell"
+            ><input
+              id="model-manifest-url"
+              name="model-manifest-url"
+              type="url"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="work-hint"
+              aria-invalid="false"
+              data-error="model-manifest-url-error"
+              required
+          /></span>
+          <p class="field-error" id="model-manifest-url-error">
+            Enter the Model manifest URL using HTTPS or HTTP on loopback.
           </p>
           <button class="primary" id="join" type="submit" disabled>
             Join room
@@ -856,15 +931,15 @@ Awaiting host</pre
           <dd id="deal">Awaiting host</dd>
           <dt>Assigned layers</dt>
           <dd id="layers">Awaiting assignment</dd>
-          <dt>Lap count</dt>
-          <dd id="laps">Unavailable — host does not send this state</dd>
+          <dt>Laps signed here</dt>
+          <dd id="laps">0</dd>
           <dt>Earnings</dt>
-          <dd id="earnings">Unavailable — host does not send this state</dd>
+          <dd id="earnings">Unavailable — no chain record read</dd>
         </dl>
         <p class="hint">
-          The host signalling protocol does not publish lap counts,
-          countersigned receipts or earnings. A received deal needs chain
-          validation and acceptance before work can begin.
+          Work begins when the chain confirms the deal. The count shows
+          distinct laps signed in this session. Earnings and settled receipts
+          require a separate chain read.
         </p>
         <h3>Countersigned receipts</h3>
         <pre
@@ -873,7 +948,7 @@ Awaiting host</pre
           aria-label="Countersigned receipts"
           id="receipts"
         >
-Unavailable — host does not send this state</pre
+Unavailable — no chain record read</pre
         >
       </section>
     </main>
@@ -917,18 +992,6 @@ Unavailable — host does not send this state</pre
           queueMicrotask(() => syncField(field)),
         );
       }
-      const measureForm = document.getElementById("measure-form");
-      measureForm.addEventListener("submit", (event) => event.preventDefault());
-      document.getElementById("measure").addEventListener(
-        "click",
-        (event) => {
-          if (!measureForm.reportValidity()) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-          }
-        },
-        { capture: true },
-      );
       const page = new PeerPage(document);
       page.start().catch((error) => page.showError(error));
       for (const output of document.querySelectorAll("pre[tabindex]")) {

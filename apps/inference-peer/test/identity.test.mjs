@@ -456,17 +456,31 @@ async function probe_refusals_bad_lengths_redirects_and_deadlines_surface_errors
   await assert.rejects(PeerIdentity.open({ mode: "daemon" }), /Runtime/);
   if (!globalThis.indexedDB)
     await assert.rejects(PeerIdentity.open({ mode: "browser" }), /IndexedDB/);
-  if (!globalThis.navigator?.deviceMemory)
-    await assert.rejects(
-      measureManifest({
-        manifestV1: V1_FIXTURE,
-        regionCode: "US",
-        probeUrl: `${url}/probe`,
-        mode: "browser",
-      }),
-      /deviceMemory/,
-    );
 }
+
+test("browser memory may be unknown without changing other v2 bytes", async (t) => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const navigator = {
+    gpu: { requestAdapter: async () => ({ limits: { maxBufferSize: 256 * 1048576 } }) },
+  };
+  Object.defineProperty(globalThis, "navigator", { value: navigator, configurable: true });
+  t.after(() => Object.defineProperty(globalThis, "navigator", saved));
+  t.mock.method(globalThis, "fetch", async () =>
+    new Response(new Uint8Array(65536), { headers: { "content-length": "65536" } }));
+  for (const memory of [8, undefined, NaN, -1]) {
+    navigator.deviceMemory = memory;
+    const result = await measureManifest({
+      manifestV1: V1_FIXTURE, regionCode: "gb", mode: "browser",
+      probeUrl: "https://peer.example/probe",
+    });
+    const bandwidthClass = result.at(-5);
+    assert.ok(bandwidthClass >= 1 && bandwidthClass <= 4);
+    assert.deepEqual(result, encodeManifestV2(V1_FIXTURE, {
+      acceleratorMemoryMiB: 256, systemMemoryMiB: memory === 8 ? 8192 : 0,
+      bandwidthClass, regionCode: "gb", attestationFamily: 255, runtimeKind: 0,
+    }));
+  }
+});
 
 async function enrol_request_delivers_owner_signed_document_unchanged_over_http(
   t,
@@ -557,3 +571,41 @@ test(measured_native_manifest_uses_platform_memory_and_a_bounded_real_probe);
 test(probe_refusals_bad_lengths_redirects_and_deadlines_surface_errors);
 test(enrol_request_delivers_owner_signed_document_unchanged_over_http);
 test(enrol_refusals_and_invalid_routes_do_not_report_success);
+
+for (const [name, wait, mbps, expected] of [
+  ["fast body after a 300 ms wait", 300, 0, undefined],
+  ["body paced at 5 Mbps", 0, 5, 1],
+  ["body paced at 50 Mbps", 300, 50, 2],
+]) {
+  test("browser bandwidth times the " + name, { timeout: 10000 }, async (t) => {
+    let requests = 0;
+    const length = 256 * 1024;
+    const part = Buffer.alloc(length / 8);
+    const url = await listen(t, (_, response) => {
+      requests++;
+      // Delay the first byte independently of the rate, even with early headers.
+      response.writeHead(200, { "content-length": length });
+      response.flushHeaders();
+      setTimeout(() => {
+        if (!mbps) return response.end(Buffer.alloc(length));
+        const start = performance.now();
+        const spacing = part.length * 8 / (mbps * 1000);
+        let count = 0;
+        function send() {
+          if (response.destroyed) return;
+          if (++count === 8) return response.end(part);
+          response.write(part);
+          setTimeout(send, Math.max(0, start + count * spacing - performance.now()));
+        }
+        send();
+      }, wait);
+    });
+    const result = await measureManifest({
+      manifestV1: V1_FIXTURE, regionCode: "gb", mode: "browser", probeUrl: url,
+    });
+    const measured = result.at(-5);
+    if (expected) assert.equal(measured, expected);
+    else assert.ok(measured > 1, "a delayed first byte must not imply a slow body");
+    assert.equal(requests, 3);
+  });
+}

@@ -4,8 +4,8 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 import { PeerIdentity, manifestDigest } from "./identity.mjs";
-import { SignalClient, PeerMesh } from "./transport.mjs";
-import { DealClient, createDenseRuntime, dealDigest } from "./deal.mjs";
+import { createPeerSession, hostURL, readURL } from "./join.mjs";
+import { createDenseRuntime, dealDigest } from "./deal.mjs";
 
 const MASK64 = (1n << 64n) - 1n;
 const KECCAK_ROUNDS = [
@@ -134,26 +134,6 @@ export function checkAttestation(
   };
 }
 
-function hostURL(value) {
-  const url = new URL(value);
-  if (
-    url.username ||
-    url.password ||
-    url.hash ||
-    url.search ||
-    !(
-      url.protocol === "https:" ||
-      (url.protocol === "http:" &&
-        ["127.0.0.1", "[::1]"].includes(url.hostname))
-    )
-  )
-    throw new Error(
-      "Host requires HTTPS or HTTP loopback without credentials, query or fragment",
-    );
-  if (!url.pathname.endsWith("/")) url.pathname += "/";
-  return url;
-}
-
 function route(host, path) {
   return new URL(path, host).href;
 }
@@ -175,6 +155,8 @@ export function parseCLI(args) {
       "model-digest",
       "runtime-digest",
       "model-manifest-url",
+      "rpc",
+      "consensus",
       "deal",
       "host-key",
       "status-port",
@@ -258,18 +240,26 @@ async function closeServer(server) {
   );
 }
 
-export async function joinCommand(options) {
+export async function joinCommand(
+  options,
+  { createRuntime = createNativeRuntime, createMesh } = {},
+) {
   const host = hostURL(options.host);
   const room = digest(options.room, "room");
+  const nodeURL = options.rpc === undefined ? undefined : readURL(options.rpc, "Node RPC");
+  const consensusURL = options.consensus === undefined ? undefined : readURL(options.consensus, "Consensus RPC");
+  if (consensusURL && !nodeURL)
+    throw new Error("--consensus requires --rpc");
   const identity = await PeerIdentity.open({
     mode: "native",
     path: options.identity,
   });
   const manifest = await fileBytes(options.manifest, 8192);
-  await manifestDigest(manifest);
+  const manifestHash = await manifestDigest(manifest);
   if (options.nonce !== undefined)
     throw new Error("The signalling nonce comes from the host challenge");
-  if (manifest.at(-1) !== 1)
+  const runtimeKind = manifest.at(-1);
+  if (runtimeKind !== 1 && runtimeKind !== 2)
     throw new Error("join requires a native v2 manifest");
   const accepted = options.deal
     ? JSON.parse((await fileBytes(options.deal, 65536)).toString())
@@ -277,7 +267,7 @@ export async function joinCommand(options) {
   const acceptedDigest = accepted
     ? Buffer.from(await dealDigest(accepted)).toString("hex")
     : undefined;
-  const hostPeerKey =
+  const pinnedHost =
     options["host-key"] === undefined
       ? undefined
       : digest(options["host-key"], "host key");
@@ -309,130 +299,18 @@ export async function joinCommand(options) {
   }
   const signalURL = new URL("/", host);
   signalURL.protocol = host.protocol === "https:" ? "wss:" : "ws:";
-  const signal = new SignalClient(signalURL.href, {
-    roomId: room,
-    identity,
-    manifest,
+  let server;
+  const session = createPeerSession({
+    signalURL, host, room, identity, manifest, manifestHash, nodeURL, consensusURL,
+    mode: "native",
+    acceptedDigest, pinnedHost, binding,
+    modelURL: options["model-manifest-url"],
+    createRuntime: () => createRuntime({ backend: runtimeKind === 2 ? "cpu" : "auto" }),
+    createMesh,
+    onClose: () => server?.listening ? closeServer(server) : undefined,
   });
-  const session = new EventTarget();
-  const state = {
-    room,
-    peerKey: identity.peerKey,
-    host: host.href,
-    state: "joining",
-    backend: null,
-    layerRange: null,
-    activations: 0,
-    error: null,
-  };
-  let mesh, client, runtime, server;
-  let closed = false,
-    closing;
-  session.status = () => ({
-    ...state,
-    layerRange: state.layerRange?.slice() ?? null,
-  });
-  session.close = () => {
-    if (closing) return closing;
-    closed = true;
-    state.state = "closed";
-    closing = (async () => {
-      client?.close();
-      mesh?.close();
-      signal.close();
-      runtime?.close?.();
-      if (server?.listening) await closeServer(server);
-    })();
-    return closing;
-  };
-  const report = (error) => {
-    state.error = error.message;
-    session.dispatchEvent(new CustomEvent("error", { detail: error }));
-  };
-  const fail = (error) => {
-    void session.close().then(() => report(error), report);
-  };
-  signal.addEventListener("error", ({ detail }) => fail(detail));
-  signal.addEventListener("close", () => {
-    if (!closed) void session.close().catch(report);
-  });
-  let queued = Promise.resolve();
-  signal.addEventListener("frame", ({ detail: frame }) => {
-    if (frame.type === "deal_live") {
-      queued = queued
-        .then(async () => {
-          if (!client) throw new Error("Live deal arrived before setup");
-          await client.handleFrame(frame);
-          if (!closed) state.state = "ready";
-        })
-        .catch(fail);
-      return;
-    }
-    if (frame.type !== "deal") return;
-    queued = queued
-      .then(async () => {
-        if (!acceptedDigest || !hostPeerKey)
-          throw new Error(
-            "Execution requires a chain-checked --deal file and --host-key",
-          );
-        const deal = frame.deal;
-        if (
-          Buffer.from(await dealDigest(deal)).toString("hex") !== acceptedDigest
-        )
-          throw new Error("Deal differs from accepted chain terms");
-        if (closed) throw new Error("Join closed before deal setup");
-        runtime = await createNativeRuntime();
-        state.backend = runtime.backend;
-        if (closed) {
-          runtime.close?.();
-          return;
-        }
-        mesh = await PeerMesh.create(signal, { mode: "native" });
-        if (closed) {
-          mesh.close();
-          return;
-        }
-        mesh.addEventListener("error", ({ detail }) => fail(detail));
-        client = new DealClient({
-          roomId: room,
-          identity,
-          offer: signalOffer.offer,
-          runtime,
-          mesh,
-          hostPeerKey,
-          validateDeal: async (value) =>
-            Buffer.from(await dealDigest(value)).toString("hex") ===
-            acceptedDigest,
-          modelSource: options["model-manifest-url"]
-            ? { manifest_url: options["model-manifest-url"] }
-            : undefined,
-          acknowledge: (payload) => signal.acknowledgeDeal(payload),
-        });
-        client.addEventListener("error", ({ detail }) => fail(detail));
-        client.addEventListener("activation", () => state.activations++);
-        await client.handleFrame(frame);
-        const split = deal.plan.layers.find(
-          (part) => digest(part.peer_key, "peer key") === identity.peerKey,
-        );
-        state.layerRange = [split.first_layer, split.end_layer];
-        await mesh.join({
-          dealId: digest(deal.deal_id, "deal id"),
-          peers: [
-            hostPeerKey,
-            ...deal.plan.layers.map((part) =>
-              digest(part.peer_key, "peer key"),
-            ),
-          ],
-        });
-        if (!closed && signal.state !== "ready") state.state = "acknowledged";
-      })
-      .catch(fail);
-  });
-  let signalOffer;
   try {
-    signalOffer = await signal.connect();
-    state.state = "offered";
-    if (closed) throw new Error(state.error ?? "Room closed during join");
+    await session.connect();
     server = createServer((request, response) => {
       response.setHeader("content-type", "application/json");
       if (request.method !== "GET" || request.url !== "/status") {
@@ -442,9 +320,9 @@ export async function joinCommand(options) {
       response.end(JSON.stringify(session.status()));
     });
     session.url = await listen(server, options.statusPort ?? 8788);
-    if (closed) {
+    if (session.status().state === "closed") {
       if (server.listening) await closeServer(server);
-      throw new Error(state.error ?? "Room closed during join");
+      throw new Error(session.status().error ?? "Room closed during join");
     }
     return session;
   } catch (error) {
