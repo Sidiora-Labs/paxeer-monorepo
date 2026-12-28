@@ -1,3 +1,4 @@
+import { useCampaignApi } from "../../../../useCampaignApi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useAccount,
@@ -61,6 +62,7 @@ export function useCampaignRankingScript(
     useTradingLeaderboardContext();
 
   const { state } = useAccount();
+  const campaignApi = useCampaignApi();
   const brokerId = useConfig("brokerId");
 
   const { isMobile } = useScreen();
@@ -108,9 +110,7 @@ export function useCampaignRankingScript(
       searchParams.set("sort_by", sort.sortKey);
     }
 
-    // https://paxeer-network.network/docs/build-on-omnichain/evm-api/restful-api/public/get-campaign-ranking
-    // only get prod ranking data
-    return `https://api.paxeer-network.org/v1/public/campaign/ranking?${searchParams.toString()}`;
+    return `${campaignApi}/v1/public/campaign/ranking?${searchParams.toString()}`;
   };
 
   const { data, isLoading } = useQuery<CampaignRankingResponse>(
@@ -176,9 +176,7 @@ export function useCampaignRankingScript(
     searchParams.set("campaign_id", campaignId.toString());
     searchParams.set("address", state.address!);
 
-    // https://paxeer-network.network/docs/build-on-omnichain/evm-api/restful-api/public/get-campaign-user-info
-    // only get prod user data
-    return `https://api.paxeer-network.org/v1/public/campaign/user?${searchParams.toString()}`;
+    return `${campaignApi}/v1/public/campaign/user?${searchParams.toString()}`;
   };
 
   const { data: userDataRes } = useQuery<CampaignRankingData[]>(getUserUrl(), {

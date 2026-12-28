@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "清算價格",
   "tradingView.noScriptSrc": "由於TradingView的政策，您需要申請自己的許可證。",
   "tradingView.noScriptSrc.1": "1. 請在<0>這裡</0>申請您的TradingView高級圖表許可證",
-  "tradingView.noScriptSrc.2": "2. 按照<0>paxeer-network.network</0>上的說明進行設置。",
+  "tradingView.noScriptSrc.2": "2. 請按照圖表庫的設定說明進行設定。",
   "connector.testnet": "測試網",
   "connector.mainnet": "主網",
   "connector.connect": "連接",

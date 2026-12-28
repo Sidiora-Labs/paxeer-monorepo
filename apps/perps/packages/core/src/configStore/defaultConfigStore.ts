@@ -8,40 +8,40 @@ export type URLS = {
   apiBaseUrl: string;
   publicWsUrl: string;
   privateWsUrl: string;
-  operatorUrl: Record<ChainNamespaceType, string>;
-};
-
-export const API_URLS: Record<NetworkId, URLS> = {
-  mainnet: {
-    apiBaseUrl: "https://api.paxeer-network.org",
-    publicWsUrl: "wss://ws-evm.paxeer-network.org",
-    privateWsUrl: "wss://ws-private-evm.paxeer-network.org",
-    operatorUrl: {
-      EVM: "https://operator-evm.paxeer-network.org",
-      SOL: "https://operator-solana.paxeer-network.org",
-    },
-  },
-  testnet: {
-    apiBaseUrl: "https://testnet-api.paxeer-network.org",
-    publicWsUrl: "wss://testnet-ws-evm.paxeer-network.org",
-    privateWsUrl: "wss://testnet-ws-private-evm.paxeer-network.org",
-    operatorUrl: {
-      EVM: "https://testnet-operator-evm.paxeer-network.org",
-      SOL: "https://testnet-operator-sol.paxeer-network.org",
-    },
-  },
+  operatorUrl: string | Record<ChainNamespaceType, string>;
 };
 
 export class DefaultConfigStore implements ConfigStore {
   protected map: Map<ConfigKey, any>;
 
-  constructor(init: Partial<Record<ConfigKey, any>>) {
+  constructor(init: Partial<Record<ConfigKey, any>> = {}) {
     const env = init.env || "prod";
     const networkId = (init.networkId || "mainnet") as NetworkId;
-    const urls = API_URLS[networkId];
     const brokerId = init?.brokerId || "paxeer-network";
     const brokerName = init?.brokerName || "paxeer-network";
     const chainNamespace = init?.chainNamespace || ChainNamespace.evm;
+
+    for (const key of [
+      "apiBaseUrl",
+      "publicWsUrl",
+      "privateWsUrl",
+      "operatorUrl",
+    ] as const) {
+      const raw = init[key];
+      const value =
+        key === "operatorUrl" && typeof raw === "object"
+          ? raw?.[chainNamespace]
+          : raw;
+      const scheme = key.endsWith("WsUrl") ? /^wss?:\/\//i : /^https?:\/\//i;
+      if (typeof value !== "string" || !scheme.test(value)) {
+        throw new Error(`Missing or invalid ${key}`);
+      }
+      try {
+        new URL(value);
+      } catch {
+        throw new Error(`Invalid ${key}`);
+      }
+    }
 
     this.map = new Map<ConfigKey, any>([
       ["env", env],
@@ -49,13 +49,19 @@ export class DefaultConfigStore implements ConfigStore {
       ["brokerName", brokerName],
       ["networkId", networkId],
       ["chainNamespace", chainNamespace],
-      ["apiBaseUrl", urls["apiBaseUrl"]],
-      ["publicWsUrl", urls["publicWsUrl"]],
-      ["privateWsUrl", urls["privateWsUrl"]],
-      ["operatorUrl", urls["operatorUrl"]],
+      ["apiBaseUrl", init["apiBaseUrl"]],
+      ["publicWsUrl", init["publicWsUrl"]],
+      ["privateWsUrl", init["privateWsUrl"]],
+      ["operatorUrl", init["operatorUrl"]],
     ]);
 
-    // this.solanaMap = new Map<ConfigKey, any>([]);
+    for (const key of [
+      "layerZeroRpcUrl",
+      "vaultApiUrl",
+      "vaultWebsiteUrl",
+    ] as const) {
+      if (init[key]) this.map.set(key, init[key]);
+    }
   }
   get<T>(key: ConfigKey): T {
     const value = this.map.get(key);

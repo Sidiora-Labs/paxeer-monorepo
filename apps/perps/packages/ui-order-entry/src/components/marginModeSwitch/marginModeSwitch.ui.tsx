@@ -1,3 +1,4 @@
+import { perpetualsHelp } from "@paxeer-network/utils";
 import { FC } from "react";
 import { Trans, useTranslation } from "@paxeer-network/i18n";
 import { MarginMode } from "@paxeer-network/types";
@@ -218,7 +219,7 @@ const OptionCard: FC<{
               components={[
                 <a
                   key="isolated-margin-doc"
-                  href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/perpetual-futures/isolated-margin"
+                  href={perpetualsHelp.margin}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="whitespace-nowrap oui-font-semibold oui-text-warning oui-underline oui-underline-offset-2 hover:oui-text-warning/90"

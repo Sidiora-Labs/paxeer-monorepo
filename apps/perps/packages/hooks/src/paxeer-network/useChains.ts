@@ -138,43 +138,11 @@ export function useChains(
 
   const chainsMap = useRef(new Map<number, Chain>());
 
-  // const brokerId = configStore.get("brokerId");
-  // const env = configStore.get("env");
-  // const brokerIdQuery = brokerId !== "paxeer-network" ? `?broker_id=${brokerId}` : "";
-
-  // const urlPrefix = env === "prod" ? "https://testnet-api.paxeer-network.org" : "";
-
   const needFetchFromAPI = options.forceAPI || !customChains;
-
-  // const commonSwrOpts = {
-  //   revalidateIfStale: false,
-  //   revalidateOnFocus: false,
-  //   revalidateOnReconnect: false,
-  //   // If false, undefined data gets cached against the key.
-  //   revalidateOnMount: true,
-  //   // don't duplicate a request with the same key for 1hr
-  //   dedupingInterval: 3_600_000,
-  //   ...swrOptions,
-  // };
 
   const { data: tokenChainsRes, error: tokenError } = useMainTokenStore();
 
-  // only prod env return mainnet chains info
-  // const { data: tokenChainsRes, error: tokenError } = useQuery<API.Chain[]>(
-  //   "https://api.paxeer-network.org/v1/public/token",
-  //   { ...commonSwrOpts },
-  // );
-
   const testTokenChainsRes = useTestTokenStore((state) => state.data);
-
-  // testnet token info
-  // const { data: testTokenChainsRes } = useQuery<API.Chain[]>(
-  //   `${urlPrefix}/v1/public/token`,
-  //   {
-  //     ...commonSwrOpts,
-  //     fallbackData: testnetTokenFallback,
-  //   },
-  // );
 
   const mainnetChainInfos = useMainnetChainsStore((state) => state.data);
   const mainnetChainInfoOrigin = useMainnetChainsStore(
@@ -189,14 +157,6 @@ export function useChains(
     mainnetChainInfoOrigin === "broker"
       ? mainnetChainInfos
       : mainnetChainFallback;
-  // only prod env return mainnet chains info
-  // const { data: chainInfos, error: chainInfoErr } = useQuery(
-  //   needFetchFromAPI
-  //     ? `https://api.paxeer-network.org/v1/public/chain_info${brokerIdQuery}`
-  //     : null,
-  //   { ...commonSwrOpts },
-  // );
-
   const testnetChainInfos = useTestnetChainsStore((state) => state.data);
   const testnetChainInfoOrigin = useTestnetChainsStore(
     (state) => state.dataOrigin,
@@ -205,19 +165,6 @@ export function useChains(
     testnetChainInfoOrigin === "broker"
       ? testnetChainInfos
       : testnetChainFallback;
-  // testnet chains info
-  // const { data: testChainInfos, error: testChainInfoError } = useQuery(
-  //   needFetchFromAPI
-  //     ? `${urlPrefix}/v1/public/chain_info${brokerIdQuery}`
-  //     : null,
-  //   {
-  //     ...commonSwrOpts,
-  //     fallbackData: testnetChainFallback,
-  //     onError: (error) => {
-  //       console.error("Failed to fetch testnet chain info:", error);
-  //     },
-  //   },
-  // );
 
   const chains = useMemo(() => {
     if (

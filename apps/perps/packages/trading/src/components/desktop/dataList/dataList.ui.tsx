@@ -1,3 +1,4 @@
+import { perpetualsHelp } from "@paxeer-network/utils";
 import React from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { AssetsModule } from "@paxeer-network/portfolio";
@@ -75,7 +76,7 @@ export const LiquidationTab: React.FC = () => {
             </div>
             <div>
               <a
-                href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/perpetual-futures/liquidations"
+                href={perpetualsHelp.liquidation}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="oui-text-primary"

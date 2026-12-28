@@ -1,3 +1,4 @@
+import { useTradingLeaderboardContext } from "../../provider";
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { ReactNode, useMemo } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -20,6 +21,7 @@ export const useRankingColumns = (
   const { t } = useTranslation();
   const { isMobile } = useScreen();
 
+  const dashboard = useTradingLeaderboardContext().href?.dashboard?.trim();
   return useMemo(() => {
     const columns = [
       {
@@ -95,13 +97,16 @@ export const useRankingColumns = (
             }
           }
 
+          const Address = dashboard ? "a" : "span";
           return (
             <>
-              <a
+              <Address
                 className="oui-flex oui-items-start oui-gap-1"
-                href={`https://paxeer-network-dashboard.paxeer-network.network/address/${value}?broker_id=${record.broker_id}`}
-                target="_blank"
-                rel="noreferrer"
+                {...(dashboard && {
+                  href: `${dashboard}/address/${value}?broker_id=${record.broker_id}`,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                })}
               >
                 <Text.formatted
                   rule="address"
@@ -123,12 +128,16 @@ export const useRankingColumns = (
                   //       }
                   //     : {}
                   // }
-                  className="oui-cursor-pointer oui-underline oui-decoration-line-16 oui-decoration-dashed oui-underline-offset-4"
+                  className={
+                    dashboard
+                      ? "oui-cursor-pointer oui-underline oui-decoration-line-16 oui-decoration-dashed oui-underline-offset-4"
+                      : undefined
+                  }
                 >
                   {value}
                 </Text.formatted>
                 {isYou && <Text> (You)</Text>}
-              </a>
+              </Address>
             </>
           );
         },
@@ -193,7 +202,7 @@ export const useRankingColumns = (
     return columns.filter((column) =>
       fields?.includes(column.dataIndex as RankingColumnFields),
     );
-  }, [t, isMobile, address, fields, enableSort, type]);
+  }, [dashboard, t, isMobile, address, fields, enableSort, type]);
 };
 
 const FirstRankIcon = () => {

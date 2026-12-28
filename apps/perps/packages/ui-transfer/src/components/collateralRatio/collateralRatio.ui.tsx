@@ -10,17 +10,7 @@ const TooltipContent: React.FC = () => {
     <Box className="oui-w-72 oui-max-w-72">
       <Text size="xs" intensity={80}>
         {t("portfolio.overview.column.collateralRatio.explain")}
-      </Text>{" "}
-      <a
-        href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/multi-collateral"
-        target="_blank"
-        rel="noreferrer"
-        className={
-          "oui-text-xs oui-text-primary oui-underline oui-decoration-dashed oui-decoration-primary/40 oui-underline-offset-4"
-        }
-      >
-        {t("tradingLeaderboard.learnMore")}
-      </a>
+      </Text>
     </Box>
   );
 };

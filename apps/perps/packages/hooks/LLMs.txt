@@ -1052,7 +1052,7 @@ This hooks library is used by several other paxeer-network Network packages:
 
 - Package: `@paxeer-network/hooks`
 - Version: 2.8.0
-- Author: paxeer-network.network
+- Author: Paxeer Network
 - License: Check package.json
 - Dependencies: See package.json for full list
 

@@ -12,7 +12,7 @@ import {
 } from "@paxeer-network/ui";
 import { SymbolLeverageDialogId } from "@paxeer-network/ui-leverage";
 import { SharePnLOptions, SharePnLDialogId } from "@paxeer-network/ui-share";
-import { Decimal } from "@paxeer-network/utils";
+import { perpetualsHelp, Decimal } from "@paxeer-network/utils";
 import { LIQ_DISTANCE_THRESHOLD } from "../../../constants";
 import { FundingFeeButton } from "../../fundingFeeHistory/fundingFeeButton";
 import { negateFee } from "../../fundingFeeHistory/negateFee";
@@ -155,7 +155,7 @@ export const useColumn = (config: ColumnConfig) => {
                 </div>
                 <div>
                   <a
-                    href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/perpetual-futures/liquidations"
+                    href={perpetualsHelp.liquidation}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="oui-text-primary oui-underline"

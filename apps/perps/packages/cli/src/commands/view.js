@@ -30,9 +30,9 @@ module.exports = {
       return;
     }
 
-    const url = getMarketplaceApiPluginUrl(pluginId);
-
+    let url;
     try {
+      url = getMarketplaceApiPluginUrl(pluginId);
       const headers = new Headers({ Accept: "application/json" });
       const response = await fetchWithTimeout(
         url,
@@ -58,7 +58,7 @@ module.exports = {
       console.log(JSON.stringify(responseData ?? {}, null, 2));
     } catch (e) {
       const cause = e?.message || String(e);
-      error(`Request failed while calling ${url}: ${cause}`);
+      error(url ? `Request failed while calling ${url}: ${cause}` : cause);
       info("Please verify network connectivity and API availability.");
       process.exitCode = 1;
     }

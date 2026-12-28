@@ -183,15 +183,7 @@ export const useDepositValidation = (options: Options) => {
             token: sourceToken?.symbol,
             chain: currentChain?.info?.network_infos?.name || "",
           }}
-          components={[
-            <a
-              key="0"
-              href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/multi-collateral#max-deposits-global"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="oui-text-primary"
-            />,
-          ]}
+          components={[<span key="0" />]}
         />
       );
     }

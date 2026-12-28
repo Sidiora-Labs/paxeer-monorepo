@@ -44,46 +44,13 @@ const MultiLineText: FC<{
 }> = (props) => {
   const { t } = useTranslation();
 
-  // const clickableParts = [
-  //   {
-  //     content: "Learn more here",
-  //     isLink: true,
-  //   },
-  //   // {
-  //   //   content: "about paxeer-network Trading rewards Program.",
-  //   //   isLink: false,
-  //   // },
-  //   // {
-  //   //   content: "Trading rewards Docs",
-  //   //   isLink: true,
-  //   // },
-  // ];
-  // const renderText = () => {
-  //   return clickableParts.map((item, index) => {
-  //     return (
-  //       <span
-  //         key={index}
-  //         className={`${
-  //           item.isLink
-  //             ? "oui-text-primary-light hover:oui-text-primary-darken oui-cursor-pointer"
-  //             : ""
-  //         }`}
-  //         dangerouslySetInnerHTML={{ __html: item.content }}
-  //       />
-  //     );
-  //   });
-  // };
+  const { url, target, features } = props.docOpenOptions ?? {};
+  if (!url?.trim()) return null;
 
   return (
     <div
       className="oui-text-sm oui-text-base-contrast-54 oui-font-normal oui-flex oui-gap-1 oui-items-center hover:oui-text-primary-darken oui-text-primary-light oui-cursor-pointer"
-      onClick={() => [
-        window.open(
-          props.docOpenOptions?.url,
-          props.docOpenOptions?.target,
-          props.docOpenOptions?.features,
-        ),
-      ]}
+      onClick={() => window.open(url, target, features)}
     >
       <span className="oui-text-primary-light hover:oui-text-primary-darken oui-cursor-pointer">
         {t("tradingRewards.learnMore")}

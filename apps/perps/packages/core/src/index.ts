@@ -39,7 +39,6 @@ export type { SubAccount } from "./subAccount";
 
 export {
   DefaultConfigStore,
-  API_URLS,
   type URLS,
 } from "./configStore/defaultConfigStore";
 export type {

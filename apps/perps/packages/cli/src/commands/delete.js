@@ -15,9 +15,10 @@ module.exports = {
         "The new marketplace does not expose a delete endpoint.",
     );
     info(`To delist a plugin instead, run '${CLI_BIN_NAME} disable'.`);
-    info(
-      `Manage your plugins in the web console: ${MARKETPLACE_WEB_LISTINGS_URL}`,
-    );
+    if (MARKETPLACE_WEB_LISTINGS_URL)
+      info(
+        `Manage your plugins in the web console: ${MARKETPLACE_WEB_LISTINGS_URL}`,
+      );
     process.exitCode = 1;
   },
 };

@@ -12,7 +12,6 @@ export const useMainnetChainsStore = createDataStore<API.Chain>({
   storeName: PAXEER_NETWORK_MAIN_CHAIN_INFO.name,
   keyPath: PAXEER_NETWORK_MAIN_CHAIN_INFO.keyPath,
   endpoint: "/v1/public/chain_info",
-  baseUrl: "https://api.paxeer-network.org",
   initData: null,
   fallbackData: mainnetChainFallback,
   timeoutMs: CHAIN_INFO_TIMEOUT_MS,

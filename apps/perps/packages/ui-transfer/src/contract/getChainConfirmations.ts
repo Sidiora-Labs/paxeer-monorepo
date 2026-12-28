@@ -1,6 +1,6 @@
 import { ethers } from "ethers";
 import { API } from "@paxeer-network/types";
-import { isSolana } from "@paxeer-network/utils";
+import { isHttpUrl, isSolana } from "@paxeer-network/utils";
 import endpointV2Abi from "./abi/endpointV2Abi.json";
 import getAppUlnConfigAbi from "./abi/getAppUlnConfigAbi.json";
 import { getEndpointId } from "./endpointId";
@@ -8,7 +8,6 @@ import {
   getPaxeerNetworkNetworkKey,
   PAXEER_NETWORK_ENDPOINT_V2,
   PAXEER_NETWORK_RELAY_OAPP,
-  PAXEER_NETWORK_RPC_URL,
   PAXEER_NETWORK_SOL_PEER_OAPP,
   type PaxeerNetworkNetworkKey,
 } from "./layerzeroConfig";
@@ -20,7 +19,7 @@ import {
  * (`oapp = 0x0`) on the same receive library resolved from the endpoint
  * (see the fallback comment below for details).
  */
-export async function getChainConfirmations(chain: API.Chain) {
+export async function getChainConfirmations(chain: API.Chain, rpcUrl: string) {
   const chainId = chain.network_infos.chain_id;
   const isMainnet = chain.network_infos.mainnet;
   const networkKey = getPaxeerNetworkNetworkKey(isMainnet);
@@ -30,8 +29,11 @@ export async function getChainConfirmations(chain: API.Chain) {
     return 0;
   }
 
+  if (!isHttpUrl(rpcUrl)) {
+    throw new Error(`Missing or invalid layerZeroRpcUrl for ${networkKey}`);
+  }
   const oapp = resolveDepositOApp(chainId, networkKey);
-  const provider = new ethers.JsonRpcProvider(PAXEER_NETWORK_RPC_URL[networkKey]);
+  const provider = new ethers.JsonRpcProvider(rpcUrl);
 
   try {
     // Resolve the actually-effective receive library instead of hardcoding

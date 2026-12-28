@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useDataTap } from "@paxeer-network/react-app";
 import { Decimal } from "@paxeer-network/utils";
 import { ChainNamespace } from "@paxeer-network/types";
-import { ENVType, useGetEnv, useWalletConnector } from "@paxeer-network/hooks";
+import { useWalletConnector } from "@paxeer-network/hooks";
 import { useTradingRewardsContext } from "../provider";
 
 export type AvailableReturns = {
@@ -13,6 +13,7 @@ export type AvailableReturns = {
 
 export const useAvailableScript = (): AvailableReturns => {
   const {
+    claimUrl,
     totalOrderClaimedReward,
     walletRewardsHistory,
     totalEsOrderClaimedReward,
@@ -38,13 +39,9 @@ export const useAvailableScript = (): AvailableReturns => {
     return data?.wallet_pending_trading_rewards_escrow;
   }, [data, namespace]);
 
-  const env = useGetEnv();
-  const goToClaim = (e: any) => {
-    const url = `https://${
-      env !== ENVType.prod ? `${env}-` : ""
-    }app.paxeer-network.network/tradingRewards`;
-    window.open(url, "_blank");
-  };
+  const goToClaim = claimUrl?.trim()
+    ? () => window.open(claimUrl, "_blank", "noopener,noreferrer")
+    : undefined;
 
   const calculateRemainingReward = useCallback(
     (totalReward: string | undefined, claimedReward: number | undefined) => {
@@ -59,18 +56,18 @@ export const useAvailableScript = (): AvailableReturns => {
       }
       return undefined;
     },
-    []
+    [],
   );
 
   const availableOrder = useMemo(
     () => calculateRemainingReward(lifetimeOrderReward, orderClaimedRewardData),
-    [lifetimeOrderReward, orderClaimedRewardData, calculateRemainingReward]
+    [lifetimeOrderReward, orderClaimedRewardData, calculateRemainingReward],
   );
 
   const availableEsOrder = useMemo(
     () =>
       calculateRemainingReward(lifetimeEsOrderReward, esOrderClaimedRewardData),
-    [lifetimeEsOrderReward, esOrderClaimedRewardData, calculateRemainingReward]
+    [lifetimeEsOrderReward, esOrderClaimedRewardData, calculateRemainingReward],
   );
 
   const orderValue = useDataTap<number | undefined>(availableOrder);

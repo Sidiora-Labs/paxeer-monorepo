@@ -21,14 +21,6 @@ export const DepositTokenValueFormatter: FC<
           {tokenDisplayName(value)}.
         </Text>
       </Text>
-      <a
-        href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/multi-collateral#max-deposits-user"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="oui-text-2xs oui-text-primary"
-      >
-        {t("common.learnMore")}
-      </a>
     </Flex>
   );
 

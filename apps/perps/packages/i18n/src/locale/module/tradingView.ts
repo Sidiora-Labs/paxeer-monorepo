@@ -37,7 +37,7 @@ export const tradingView = {
   "tradingView.noScriptSrc.1":
     "1. Please apply for your TradingView Advanced Chart license <0>here</0>",
   "tradingView.noScriptSrc.2":
-    "2. Follow the instructions on <0>paxeer-network.network</0> to set up.",
+    "2. Follow the chart library setup instructions.",
 };
 
 export type TradingView = typeof tradingView;

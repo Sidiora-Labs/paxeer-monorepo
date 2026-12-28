@@ -24,7 +24,7 @@ const MODULE_TYPES = ["page", "component", "hook", "utils", "module"];
 
 /**
  * Reduce PAXEER_NETWORK_API_URL to the origin the CLI appends API paths to. Before
- * the dex.paxeer-network.network migration this variable held a full API base, so an
+ * the marketplace migration this variable held a full API base, so an
  * existing `/api`, `/api/marketplace`, or `/api/auth` suffix is stripped
  * instead of being duplicated.
  * @param {string | undefined} value
@@ -43,29 +43,38 @@ function toApiOrigin(value) {
 // New marketplace (paxeer-network One / dex-creator) endpoints. Auth routes live
 // under /api/auth while marketplace routes live under /api/marketplace, so
 // the two bases must be derived from the same origin separately.
-const MARKETPLACE_API_ORIGIN =
-  toApiOrigin(process.env.PAXEER_NETWORK_API_URL) || "https://dex-api.paxeer-network.network";
-const MARKETPLACE_API_BASE_URL = `${MARKETPLACE_API_ORIGIN}/api/marketplace`;
-const AUTH_API_BASE_URL = `${MARKETPLACE_API_ORIGIN}/api/auth`;
+function configuredBase(value, key) {
+  if (!value) return undefined;
+  if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) {
+    throw new Error(`Invalid ${key}`);
+  }
+  return value;
+}
 
-const MARKETPLACE_WEB_BASE_URL = (
-  process.env.PAXEER_NETWORK_WEB_URL || "https://dex.paxeer-network.network"
-).replace(/\/+$/, "");
-// The web app forces a $lang prefix; the CLI always uses the default locale.
-const MARKETPLACE_WEB_LOGIN_URL = `${MARKETPLACE_WEB_BASE_URL}/en/cli/login`;
-const MARKETPLACE_WEB_BROWSE_URL = `${MARKETPLACE_WEB_BASE_URL}/en/marketplace`;
-/** Owner-facing page for managing submitted plugins and submissions. */
-const MARKETPLACE_WEB_LISTINGS_URL = `${MARKETPLACE_WEB_BASE_URL}/en/marketplace-listings`;
+const MARKETPLACE_API_ORIGIN = configuredBase(
+  toApiOrigin(process.env.PAXEER_NETWORK_API_URL), "PAXEER_NETWORK_API_URL"
+);
+const MARKETPLACE_WEB_BASE_URL = configuredBase(
+  process.env.PAXEER_NETWORK_WEB_URL?.trim().replace(/\/+$/, ""), "PAXEER_NETWORK_WEB_URL"
+);
+const api = (path) => MARKETPLACE_API_ORIGIN && MARKETPLACE_API_ORIGIN + path;
+const web = (path) => MARKETPLACE_WEB_BASE_URL && MARKETPLACE_WEB_BASE_URL + path;
 
-const MARKETPLACE_API_PLUGINS_URL = `${MARKETPLACE_API_BASE_URL}/plugins`;
-const MARKETPLACE_API_PLUGINS_SUBMIT_URL = `${MARKETPLACE_API_PLUGINS_URL}/submit`;
-const MARKETPLACE_API_MY_PLUGINS_URL = `${MARKETPLACE_API_BASE_URL}/my-plugins`;
+const MARKETPLACE_API_BASE_URL = api("/api/marketplace");
+const AUTH_API_BASE_URL = api("/api/auth");
+const MARKETPLACE_WEB_LOGIN_URL = web("/en/cli/login");
+const MARKETPLACE_WEB_BROWSE_URL = web("/en/marketplace");
+const MARKETPLACE_WEB_LISTINGS_URL = web("/en/marketplace-listings");
+const MARKETPLACE_API_PLUGINS_URL = api("/api/marketplace/plugins");
+const MARKETPLACE_API_PLUGINS_SUBMIT_URL = api("/api/marketplace/plugins/submit");
+const MARKETPLACE_API_MY_PLUGINS_URL = api("/api/marketplace/my-plugins");
 /**
  * Build plugin detail endpoint for plugin-level operations.
  * @param {string} pluginId
  * @returns {string}
  */
 function getMarketplaceApiPluginUrl(pluginId) {
+  if (!MARKETPLACE_API_PLUGINS_URL) throw new Error("Missing PAXEER_NETWORK_API_URL");
   return `${MARKETPLACE_API_PLUGINS_URL}/${encodeURIComponent(pluginId)}`;
 }
 

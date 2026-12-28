@@ -30,8 +30,8 @@ export const ReferralProvider: FC<PropsWithChildren<ReferralContextProps>> = (
   props,
 ) => {
   const {
-    becomeAnAffiliateUrl = "https://paxeer-network.network/",
-    learnAffiliateUrl = "https://paxeer-network.network/",
+    becomeAnAffiliateUrl,
+    learnAffiliateUrl,
     referralLinkUrl,
     chartConfig,
     overwrite,
@@ -154,7 +154,9 @@ export const ReferralProvider: FC<PropsWithChildren<ReferralContextProps>> = (
   }, []);
 
   const [tab, setTab] = useState<TabTypes>(() => {
-    const savedTab = localStorage.getItem("paxeerNetwork_affiliate_dashboard_tab");
+    const savedTab = localStorage.getItem(
+      "paxeerNetwork_affiliate_dashboard_tab",
+    );
     return (savedTab as TabTypes) || TabTypes.affiliate;
   });
 

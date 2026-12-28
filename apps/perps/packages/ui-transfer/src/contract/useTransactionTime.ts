@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useChains } from "@paxeer-network/hooks";
+import { useChains, useConfig } from "@paxeer-network/hooks";
 import { getBlockTime } from "./getBlockTime";
 import { getChainConfirmations } from "./getChainConfirmations";
 
 export const useTransactionTime = (chainId?: number | string) => {
+  const rpcUrl = useConfig("layerZeroRpcUrl");
   const [blockTime, setBlockTime] = useState(0);
   const [confirmations, setConfirmations] = useState(0);
   const timeMap = useRef<Record<string, number>>({});
@@ -44,21 +45,22 @@ export const useTransactionTime = (chainId?: number | string) => {
         });
     }
 
-    if (confirmationsMap.current[chainId]) {
-      setConfirmations(confirmationsMap.current[chainId]);
+    const route = `${chainId}:${rpcUrl}`;
+    if (confirmationsMap.current[route]) {
+      setConfirmations(confirmationsMap.current[route]);
     } else {
-      getChainConfirmations(chain)
+      getChainConfirmations(chain, rpcUrl)
         .then((confirmations) => {
           console.log("confirmations", chainId, confirmations);
           setConfirmations(confirmations);
           // record chain confirmations
-          confirmationsMap.current[chainId] = confirmations;
+          confirmationsMap.current[route] = confirmations;
         })
         .catch((error) => {
           console.error("getChainConfirmations error", error);
         });
     }
-  }, [chain]);
+  }, [chain, rpcUrl]);
 
   const transactionTime = useMemo(() => {
     if (blockTime && confirmations) {

@@ -14,7 +14,7 @@ import {
 import { SymbolLeverageSheetId } from "@paxeer-network/ui-leverage";
 import { SharePnLBottomSheetId } from "@paxeer-network/ui-share";
 import { CloseToLiqPriceIcon } from "@paxeer-network/ui-tpsl";
-import { Decimal } from "@paxeer-network/utils";
+import { perpetualsHelp, Decimal } from "@paxeer-network/utils";
 import { LIQ_DISTANCE_THRESHOLD } from "../../../../constants";
 import { FundingFeeButton } from "../../../fundingFeeHistory/fundingFeeButton";
 import { negateFee } from "../../../fundingFeeHistory/negateFee";
@@ -276,7 +276,7 @@ export const LiqPrice: FC<PositionCellState> = (props) => {
       </div>
       <div className="oui-mt-2">
         <a
-          href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/perpetual-futures/liquidations"
+          href={perpetualsHelp.liquidation}
           target="_blank"
           rel="noopener noreferrer"
           className="oui-text-primary oui-underline"

@@ -1,3 +1,4 @@
+import { useCampaignApi } from "../../../../useCampaignApi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useAccount,
@@ -114,7 +115,6 @@ export function useGeneralRankingScript(options?: GeneralRankingScriptOptions) {
       searchParams.set("address", args.address);
     }
 
-    // https://paxeer-network.network/docs/build-on-omnichain/evm-api/restful-api/private/get-builders-leaderboard
     return `/v1/broker/leaderboard/daily?${searchParams.toString()}`;
   };
 
@@ -401,6 +401,7 @@ const useCampaignRankingList = ({
   sort?: TableSort;
   searchValue?: string;
 }) => {
+  const campaignApi = useCampaignApi();
   const getUrl = (label?: string) => {
     if (!label) {
       return null;
@@ -413,7 +414,7 @@ const useCampaignRankingList = ({
     searchParams.set("size", "2000");
     searchParams.set("aggregate_by", "address");
 
-    return `https://api.paxeer-network.org/v1/public/campaign/ranking?${searchParams.toString()}`;
+    return `${campaignApi}/v1/public/campaign/ranking?${searchParams.toString()}`;
   };
 
   const { data: campaignData } = useQuery<GeneralRankingResponse["rows"]>(

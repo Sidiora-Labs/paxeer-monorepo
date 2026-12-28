@@ -1,11 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo } from "react";
 import { useDebouncedCallback } from "use-debounce";
-import {
-  API,
-  AssetHistoryStatusEnum,
-  EMPTY_LIST,
-} from "@paxeer-network/types";
+import { API, AssetHistoryStatusEnum, EMPTY_LIST } from "@paxeer-network/types";
 import { useEventEmitter } from "../../useEventEmitter";
 import { usePrivateQuery } from "../../usePrivateQuery";
 
@@ -25,7 +21,6 @@ type AssetHistoryOptions = {
 
 /**
  * Get asset history, including token deposits/withdrawals.
- * https://paxeer-network.network/docs/build-on-omnichain/evm-api/restful-api/private/get-asset-history#get-asset-history
  */
 export const useAssetsHistory = (
   options: AssetHistoryOptions,
@@ -76,14 +71,12 @@ export const useAssetsHistory = (
     return `/v1/asset/history?${searchParams.toString()}`;
   };
 
-  const { data, isLoading, isValidating, error, mutate } = usePrivateQuery<API.AssetHistory>(
-    getKey(),
-    {
+  const { data, isLoading, isValidating, error, mutate } =
+    usePrivateQuery<API.AssetHistory>(getKey(), {
       formatter: (data) => data,
       revalidateOnFocus: false,
       errorRetryInterval: 60 * 1000,
-    },
-  );
+    });
 
   const updateList = useDebouncedCallback(
     (data: any) => {
@@ -109,7 +102,11 @@ export const useAssetsHistory = (
   }, []);
 
   return useMemo(
-    () => [data?.rows ?? EMPTY_LIST, { meta: data?.meta, isLoading, isValidating, error, retry: mutate }] as const,
+    () =>
+      [
+        data?.rows ?? EMPTY_LIST,
+        { meta: data?.meta, isLoading, isValidating, error, retry: mutate },
+      ] as const,
     [data?.rows, data?.meta, isLoading, isValidating, error, mutate],
   );
 };

@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "清算価格",
   "tradingView.noScriptSrc": "TradingViewのポリシーにより、独自のライセンスを申請する必要があります。",
   "tradingView.noScriptSrc.1": "1. TradingView Advanced Chartライセンスを<0>こちら</0>から申請してください",
-  "tradingView.noScriptSrc.2": "2. <0>paxeer-network.network</0>の指示に従って設定してください。",
+  "tradingView.noScriptSrc.2": "2. チャートライブラリの設定手順に従ってください。",
   "connector.testnet": "テストネット",
   "connector.mainnet": "メインネット",
   "connector.connect": "接続",

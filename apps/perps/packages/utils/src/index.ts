@@ -12,4 +12,7 @@ export * from "./order";
 export * from "./tpsl";
 export * from "./formatNum";
 
+export { perpetualsHelp } from "./perpetualsHelp";
+export { isHttpUrl } from "./isHttpUrl";
+
 // export { dayjs };

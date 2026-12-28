@@ -151,19 +151,6 @@ const Content = ({
           />
         )}
       </div>
-      {/* TODO: wait for rwa detail page to be ready */}
-      {/* <a
-        href="https://paxeer-network.network/rwa"
-        target="_blank"
-        className="oui-flex oui-items-center oui-gap-x-1 oui-text-primary-darken oui-cursor-pointer"
-        onClick={(e) => {
-          e.stopPropagation();
-          console.log("Link clicked in tooltip");
-        }}
-      >
-        {t("trading.rwa.tooltip.checkDetailRules")}
-        <ArrowRightShortIcon color="primary" opacity={1} />
-      </a> */}
     </Flex>
   );
 };

@@ -1,3 +1,4 @@
+import { useCampaignApi } from "../../useCampaignApi";
 import React, {
   createContext,
   useContext,
@@ -34,6 +35,7 @@ export type TradingLeaderboardState = {
   href?: {
     /** default trading now button url */
     trading: string;
+    dashboard?: string;
   };
   currentCampaignId: string | number;
   currentCampaign?: CampaignConfig;
@@ -140,6 +142,7 @@ export const TradingLeaderboardProvider: React.FC<
     ? currentCampaign?.volume_scope.join(",")
     : currentCampaign?.volume_scope;
 
+  const campaignApi = useCampaignApi();
   const brokerId = useConfig("brokerId");
 
   const searchParams = useMemo(() => {
@@ -153,7 +156,7 @@ export const TradingLeaderboardProvider: React.FC<
 
   const { data: stats } = useQuery<CampaignStatsResponse>(
     campaignId !== "general"
-      ? `https://api.paxeer-network.org/v1/public/campaign/stats?${new URLSearchParams(searchParams).toString()}`
+      ? `${campaignApi}/v1/public/campaign/stats?${new URLSearchParams(searchParams).toString()}`
       : null,
     { revalidateOnFocus: false },
   );

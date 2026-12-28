@@ -32,6 +32,8 @@ export type TradingRewardsState = {
   totalEsOrderClaimedReward: [number | undefined, { refresh: () => void }];
   curEpochEstimate?: CurrentEpochEstimate;
   walletRewardsHistory: WalletRewardsHistoryReturns;
+  claimUrl?: string;
+  stakeUrl?: string;
   titleConfig: TitleConfig;
   statusInfo: StatusInfo | undefined;
   showEpochPauseCountdown?: boolean;
@@ -44,6 +46,8 @@ export const TradingRewardsContext = createContext<TradingRewardsState>(
 export const TradingRewardsProvider: React.FC<
   PropsWithChildren<{
     type?: TWType;
+    claimUrl?: string;
+    stakeUrl?: string;
     titleConfig?: TitleConfig;
     showEpochPauseCountdown?: boolean;
   }>
@@ -51,12 +55,7 @@ export const TradingRewardsProvider: React.FC<
   const {
     type = TWType.normal,
     showEpochPauseCountdown,
-    titleConfig = {
-      docOpenOptions: {
-        url: "https://paxeer-network.network/docs/introduction/tokenomics/trading-rewards",
-        target: "_blank",
-      },
-    },
+    titleConfig = {},
     children,
   } = props;
 
@@ -90,6 +89,8 @@ export const TradingRewardsProvider: React.FC<
       epochList,
       curEpochEstimate,
       walletRewardsHistory,
+      claimUrl: props.claimUrl,
+      stakeUrl: props.stakeUrl,
       titleConfig,
       brokerId,
       brokerName,
@@ -104,6 +105,8 @@ export const TradingRewardsProvider: React.FC<
     epochList,
     curEpochEstimate,
     walletRewardsHistory,
+    props.claimUrl,
+    props.stakeUrl,
     titleConfig,
     brokerId,
     brokerName,

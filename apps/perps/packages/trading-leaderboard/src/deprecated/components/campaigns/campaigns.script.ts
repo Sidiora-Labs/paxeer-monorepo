@@ -1,3 +1,4 @@
+import { useCampaignApi } from "../../../useCampaignApi";
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo, useCallback } from "react";
 import { useQuery, useMutation, useAccount } from "@paxeer-network/hooks";
@@ -30,12 +31,13 @@ export const useCampaignsScript = () => {
     );
   }, [currentCampaign]);
 
+  const campaignApi = useCampaignApi();
   const { state } = useAccount();
 
   const { data: userCampaigns, mutate: refreshUserCampaigns } =
     useQuery<UserCampaignsResponse>(
       currentCampaignId !== "general" && state.address
-        ? `https://api.paxeer-network.org/v1/public/campaigns?address=${state.address}`
+        ? `${campaignApi}/v1/public/campaigns?address=${state.address}`
         : null,
       { revalidateOnFocus: false },
     );

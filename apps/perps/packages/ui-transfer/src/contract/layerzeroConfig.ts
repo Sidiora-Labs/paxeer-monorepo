@@ -1,10 +1,5 @@
 export type PaxeerNetworkNetworkKey = "mainnet" | "testnet";
 
-export const PAXEER_NETWORK_RPC_URL = {
-  mainnet: "https://rpc.paxeer-network.network",
-  testnet: "https://testnet-rpc.paxeer-network.org",
-} as const;
-
 /** LayerZero EndpointV2 on paxeer-network L2. */
 export const PAXEER_NETWORK_ENDPOINT_V2 = {
   mainnet: "0x1a44076050125825900e736c501f859c50fE728c",
@@ -23,6 +18,8 @@ export const PAXEER_NETWORK_SOL_PEER_OAPP = {
   testnet: "0x5Bf771A65d057e778C5f0Ed52A0003316f94322D",
 } as const;
 
-export function getPaxeerNetworkNetworkKey(isMainnet: boolean): PaxeerNetworkNetworkKey {
+export function getPaxeerNetworkNetworkKey(
+  isMainnet: boolean,
+): PaxeerNetworkNetworkKey {
   return isMainnet ? "mainnet" : "testnet";
 }

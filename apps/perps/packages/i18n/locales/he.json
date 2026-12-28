@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "מחיר חיסול",
   "tradingView.noScriptSrc": "לפי מדיניות TradingView נדרש רישיון משלכם.",
   "tradingView.noScriptSrc.1": "1. הגישו בקשה לרישיון גרף מתקדם של TradingView <0>כאן</0>",
-  "tradingView.noScriptSrc.2": "2. עקבו אחר ההוראות ב‑<0>paxeer-network.network</0> להגדרה.",
+  "tradingView.noScriptSrc.2": "2. עקבו אחר הוראות ההגדרה של ספריית הגרפים.",
   "connector.testnet": "Testnet",
   "connector.mainnet": "Mainnet",
   "connector.connect": "התחברות",

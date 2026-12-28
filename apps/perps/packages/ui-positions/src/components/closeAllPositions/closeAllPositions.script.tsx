@@ -19,7 +19,7 @@ import {
 } from "@paxeer-network/types";
 import { cue, toast } from "@paxeer-network/ui";
 
-/** Limit: 1 request per 1 second. Max 10 orders per batch. @see https://paxeer-network.network/docs/build-on-omnichain/evm-api/restful-api/private/batch-create-order */
+/** Limit: 1 request per 1 second. Max 10 orders per batch. */
 const MAX_BATCH_ORDER_SIZE = 10;
 
 /** Delay between batch requests (ms). API limit: 1 request per 1 second. */

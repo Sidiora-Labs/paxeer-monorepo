@@ -20,7 +20,6 @@ import { tokenDisplayName } from "@paxeer-network/utils";
       },
       referral: {
         code: "WRECKED",
-        link: "https://paxeer-network.network",
         slogan: "Try paxeer-network now with:",
       }
     }

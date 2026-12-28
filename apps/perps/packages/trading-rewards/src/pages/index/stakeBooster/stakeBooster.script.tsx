@@ -1,20 +1,15 @@
 import { CurrentEpochEstimate } from "@paxeer-network/hooks";
 import { useTradingRewardsContext } from "../provider";
-import { ENVType, useGetEnv } from "@paxeer-network/hooks";
 import { useDataTap } from "@paxeer-network/react-app";
 import { Decimal } from "@paxeer-network/utils";
 import { useMemo } from "react";
 
 export const useStakeBoosterScript = () => {
-  const { curEpochEstimate } = useTradingRewardsContext();
+  const { stakeUrl, curEpochEstimate } = useTradingRewardsContext();
 
-  const env = useGetEnv();
-  const stakeNow = (e: any) => {
-    const url = `https://${
-      env !== ENVType.prod ? `${env}-` : ""
-    }app.paxeer-network.network/staking`;
-    window.open(url, "_blank");
-  };
+  const stakeNow = stakeUrl?.trim()
+    ? () => window.open(stakeUrl, "_blank", "noopener,noreferrer")
+    : undefined;
   const estimateValue = useDataTap(curEpochEstimate);
 
   const booster = useMemo(() => {
@@ -36,6 +31,5 @@ export const useStakeBoosterScript = () => {
     booster,
   };
 };
-
 
 export type StakeBoosterReturns = ReturnType<typeof useStakeBoosterScript>;

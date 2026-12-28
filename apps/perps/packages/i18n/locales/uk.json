@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "Ціна ліквідації",
   "tradingView.noScriptSrc": "Через політику TradingView вам потрібно подати заявку на власну ліцензію.",
   "tradingView.noScriptSrc.1": "1. Будь ласка, подайте заявку на ліцензію TradingView Advanced Chart <0>тут</0>",
-  "tradingView.noScriptSrc.2": "2. Дотримуйтесь інструкцій на <0>paxeer-network.network</0> для налаштування.",
+  "tradingView.noScriptSrc.2": "2. Дотримуйтеся вказівок із налаштування бібліотеки графіків.",
   "connector.testnet": "Тестова мережа",
   "connector.mainnet": "Основна мережа",
   "connector.connect": "Підключити",

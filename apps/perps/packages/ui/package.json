@@ -11,7 +11,7 @@
     "test": "vitest run"
   },
   "keywords": [],
-  "author": "paxeer-network.network",
+  "author": "Paxeer Network",
   "files": [
     "dist",
     "tailwind.config.js",

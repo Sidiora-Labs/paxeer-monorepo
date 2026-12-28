@@ -94,6 +94,8 @@ function getHttpTimeoutMs() {
  * @returns {Promise<Response>}
  */
 async function fetchWithTimeout(url, init, timeoutMs) {
+  if (!/^https?:\/\//i.test(url))
+    throw new Error("Missing PAXEER_NETWORK_API_URL");
   const controller = new AbortController();
   const timeoutId = setTimeout(() => {
     controller.abort(`Request timed out after ${timeoutMs}ms`);

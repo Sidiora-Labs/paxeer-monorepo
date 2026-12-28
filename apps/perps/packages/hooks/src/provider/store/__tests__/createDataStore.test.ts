@@ -62,6 +62,7 @@ const createStore = (
     storeName: "TEST_STORE",
     keyPath: "id",
     endpoint: "/v1/public/test",
+    baseUrl: "https://api.invalid",
     initData,
     fallbackData,
     ...config,
@@ -165,6 +166,14 @@ const flushWrites = async () => {
 };
 
 describe("createDataStore persistence", () => {
+  it.each([undefined, "", " ", "/api"])("does not request an unconfigured base %s", async (baseUrl) => {
+    const store = createStore(null, null, { baseUrl });
+    await store.getState().fetchData();
+    expect(mockFetcher).not.toHaveBeenCalled();
+    expect(store.getState().error?.message).toContain("baseUrl");
+    expect(store.getState().loading).toBe(false);
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockDB = createFakeDB();
@@ -466,22 +475,22 @@ describe("createDataStore persistence", () => {
   it.each([
     [
       "mainnet CORS",
-      "https://api.paxeer-network.org",
+      "https://api.invalid",
       new TypeError("Failed to fetch"),
     ],
     [
       "staging CORS",
-      "https://staging-api.paxeer-network.org",
+      "https://staging-api.invalid",
       new TypeError("Failed to fetch"),
     ],
-    ["502", "https://api.paxeer-network.org", new Error("Bad Gateway")],
+    ["502", "https://api.invalid", new Error("Bad Gateway")],
     [
       "invalid JSON",
-      "https://api.paxeer-network.org",
+      "https://api.invalid",
       new SyntaxError("Unexpected token"),
     ],
-    ["success false", "https://api.paxeer-network.org", new Error("success false")],
-    ["offline", "https://api.paxeer-network.org", new Error("Network offline")],
+    ["success false", "https://api.invalid", new Error("success false")],
+    ["offline", "https://api.invalid", new Error("Network offline")],
   ])("uses fallback data for %s", async (_name, baseUrl, error) => {
     mockFetcher.mockRejectedValue(error);
     const fallbackData = [{ id: "fallback" }];
@@ -844,7 +853,7 @@ describe("createDataStore persistence", () => {
     await awaitHydration(store);
     await store.getState().fetchData(undefined, { brokerId: "paxeer-network" });
 
-    expect(mockFetcher.mock.calls[0][0]).toBe("/v1/public/test");
+    expect(mockFetcher.mock.calls[0][0]).toBe("https://api.invalid/v1/public/test");
     expect(store.getState().dataOrigin).toBe("broker");
   });
 });

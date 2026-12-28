@@ -7,7 +7,12 @@ import { AccountStatusEnum } from "@paxeer-network/types";
 
 test("accounts start disconnected without a wallet", async () => {
   const account = new Account(
-    new DefaultConfigStore({}),
+    new DefaultConfigStore({
+      apiBaseUrl: "https://api.invalid",
+      publicWsUrl: "wss://public.invalid",
+      privateWsUrl: "wss://private.invalid",
+      operatorUrl: "https://operator.invalid",
+    }),
     new LocalStorageStore(),
     [new DefaultEVMWalletAdapter(new EthersProvider())],
   );

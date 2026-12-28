@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "سعر التصفية الإجبارية",
   "tradingView.noScriptSrc": "بموجب سياسة TradingView، ستحتاج إلى التقدم بطلب ترخيص خاص بك.",
   "tradingView.noScriptSrc.1": "1. يُرجى التقدم بطلب ترخيص الرسم البياني المتقدم من TradingView <0>هنا</0>",
-  "tradingView.noScriptSrc.2": "2. اتبع التعليمات على <0>paxeer-network.network</0> للإعداد.",
+  "tradingView.noScriptSrc.2": "2. اتبع تعليمات إعداد مكتبة الرسوم البيانية.",
   "connector.testnet": "Testnet",
   "connector.mainnet": "Mainnet",
   "connector.connect": "ربط",

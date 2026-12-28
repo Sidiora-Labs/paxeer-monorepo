@@ -185,18 +185,20 @@ export const VaultCard: FC<VaultCardScript> = (props) => {
               </div>
             </div>
             {/* View more link */}
-            <button
-              onClick={openVaultWebsite}
-              className="oui-flex oui-w-fit oui-items-center oui-gap-1 oui-text-xs oui-font-medium oui-text-primary"
-            >
-              <span>{t("vaults.card.viewMore")}</span>
-              <ArrowRightUpSquareFillIcon
-                className="oui-text-primary"
-                width={16}
-                height={16}
-                viewBox="0 0 18 18"
-              />
-            </button>
+            {openVaultWebsite && (
+              <button
+                onClick={openVaultWebsite}
+                className="oui-flex oui-w-fit oui-items-center oui-gap-1 oui-text-xs oui-font-medium oui-text-primary"
+              >
+                <span>{t("vaults.card.viewMore")}</span>
+                <ArrowRightUpSquareFillIcon
+                  className="oui-text-primary"
+                  width={16}
+                  height={16}
+                  viewBox="0 0 18 18"
+                />
+              </button>
+            )}
           </div>
 
           {/* KPI + LP block (gap-6 = 24px) */}

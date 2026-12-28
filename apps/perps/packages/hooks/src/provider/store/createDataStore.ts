@@ -1,3 +1,4 @@
+import { isHttpUrl } from "@paxeer-network/utils";
 import pathOr from "ramda/es/pathOr";
 import { create } from "zustand";
 import {
@@ -179,7 +180,7 @@ export interface DataStoreConfig<T> {
  *   storeName: "PAXEER_NETWORK_CHAIN_INFO",
  *   keyPath: "chain_id",
  *   endpoint: "/v1/public/chain_info",
- *   baseUrl: "https://api.paxeer-network.org"
+ *   baseUrl: configStore.get("apiBaseUrl")
  * });
  * ```
  */
@@ -250,7 +251,15 @@ export const createDataStore = <T>(config: DataStoreConfig<T>) => {
               hasBrokerContext && brokerId !== "paxeer-network"
                 ? `?broker_id=${encodeURIComponent(brokerId)}`
                 : "";
-            const url = `${dynamicBaseUrl || baseUrl || ""}${endpoint}${brokerIdQuery}`;
+            const origin = (dynamicBaseUrl ?? baseUrl)?.trim();
+            if (!isHttpUrl(origin)) {
+              set({
+                error: new Error(`Missing or invalid baseUrl for ${name}`),
+                loading: false,
+              });
+              return Promise.resolve(get().data);
+            }
+            const url = `${origin}${endpoint}${brokerIdQuery}`;
 
             if (
               activeRequest?.key === url &&

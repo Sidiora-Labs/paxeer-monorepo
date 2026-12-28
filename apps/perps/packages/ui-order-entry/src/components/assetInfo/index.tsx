@@ -1,4 +1,4 @@
-import { tokenDisplayName } from "@paxeer-network/utils";
+import { perpetualsHelp, tokenDisplayName } from "@paxeer-network/utils";
 import { useGetEstLiqPrice } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { OrderSide, OrderType } from "@paxeer-network/types";
@@ -39,7 +39,7 @@ export function AssetInfo(props: {
       </div>
       <div>
         <a
-          href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/perpetual-futures/liquidations"
+          href={perpetualsHelp.liquidation}
           target="_blank"
           rel="noopener noreferrer"
           className="oui-text-primary oui-underline"

@@ -41,9 +41,6 @@ import { FavoritesDropdownMenuWidget } from "../favoritesDropdownMenu";
 
 import { DataItem } from "./dataItem.ui";
 
-const RISK_NOTICE_LEARN_MORE_URL =
-  "https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/permissionless-listing";
-
 /** Part 1: Community-listed risk notice banner */
 export const SymbolInfoBarRiskNotice: React.FC<{
   className?: string;
@@ -67,12 +64,9 @@ export const SymbolInfoBarRiskNotice: React.FC<{
     ? "markets.symbolInfoBar.riskNotice.preLaunch.content"
     : "markets.symbolInfoBar.riskNotice.content";
   return (
-    <a
-      href={RISK_NOTICE_LEARN_MORE_URL}
-      target="_blank"
-      rel="noopener noreferrer"
+    <div
       className={cn(
-        "oui-symbol-info-bar-risk-notice oui-w-full oui-bg-warning-darken/10 oui-rounded-none oui-text-warning-darken hover:oui-cursor-pointer oui-block",
+        "oui-symbol-info-bar-risk-notice oui-w-full oui-bg-warning-darken/10 oui-rounded-none oui-text-warning-darken oui-block",
         className,
       )}
     >
@@ -88,11 +82,10 @@ export const SymbolInfoBarRiskNotice: React.FC<{
           {t(contentKey, {
             symbolWithBroker,
             brokerName,
-          })}{" "}
-          <span className="oui-underline">{t("common.learnMore")}</span>
+          })}
         </Text>
       </Flex>
-    </a>
+    </div>
   );
 };
 

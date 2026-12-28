@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "Fiyatı tasfiye",
   "tradingView.noScriptSrc": "TradingView politikası nedeniyle, kendi lisansınızı almanız gerekecektir.",
   "tradingView.noScriptSrc.1": "1. Lütfen TradingView Gelişmiş Grafik lisansınızı <0>buradan</0> alın",
-  "tradingView.noScriptSrc.2": "2. Kurulum için <0>paxeer-network.network</0> üzerindeki talimatları takip edin.",
+  "tradingView.noScriptSrc.2": "2. Grafik kitaplığının kurulum talimatlarını izleyin.",
   "connector.testnet": "Testnet",
   "connector.mainnet": "Mainnet",
   "connector.connect": "Bağlan",

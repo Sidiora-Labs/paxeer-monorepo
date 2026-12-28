@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "قیمت لیکوییدیشن",
   "tradingView.noScriptSrc": "طبق سیاست TradingView باید خودتان مجوز بگیرید.",
   "tradingView.noScriptSrc.1": "۱. برای مجوز چارت پیشرفتهٔ TradingView از <0>اینجا</0> درخواست دهید.",
-  "tradingView.noScriptSrc.2": "۲. طبق دستورالعمل‌های <0>paxeer-network.network</0> راه‌اندازی کنید.",
+  "tradingView.noScriptSrc.2": "۲. دستورالعمل‌های راه‌اندازی کتابخانه نمودار را دنبال کنید.",
   "connector.testnet": "تست‌نت",
   "connector.mainnet": "شبکه اصلی",
   "connector.connect": "اتصال",

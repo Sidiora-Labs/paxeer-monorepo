@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "Giá thanh lý",
   "tradingView.noScriptSrc": "Do chính sách của TradingView, bạn sẽ cần đăng ký giấy phép riêng.",
   "tradingView.noScriptSrc.1": "1. Vui lòng đăng ký giấy phép TradingView Advanced Chart <0>tại đây</0>",
-  "tradingView.noScriptSrc.2": "2. Làm theo hướng dẫn trên <0>paxeer-network.network</0> để thiết lập.",
+  "tradingView.noScriptSrc.2": "2. Làm theo hướng dẫn thiết lập thư viện biểu đồ.",
   "connector.testnet": "Testnet",
   "connector.mainnet": "Mainnet",
   "connector.connect": "Kết nối",

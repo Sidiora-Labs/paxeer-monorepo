@@ -10,15 +10,18 @@ export const useAsAnAffiliateScript = () => {
     isLoading,
     referralInfo,
     becomeAnAffiliateUrl,
+    onBecomeAnAffiliate,
     setShowHome,
     setTab,
   } = useReferralContext();
 
   const { wrongNetwork } = useAppContext();
 
-  const becomeAnAffiliate = () => {
-    window.open(becomeAnAffiliateUrl, "_blank");
-  };
+  const becomeAnAffiliate =
+    onBecomeAnAffiliate ??
+    (becomeAnAffiliateUrl?.trim()
+      ? () => window.open(becomeAnAffiliateUrl, "_blank", "noopener,noreferrer")
+      : undefined);
 
   const onEnterAffiliatePage = () => {
     setTab(TabTypes.affiliate);

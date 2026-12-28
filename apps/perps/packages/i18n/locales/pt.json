@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "Preço de liquidação",
   "tradingView.noScriptSrc": "Devido à política do TradingView, você precisará solicitar sua própria licença.",
   "tradingView.noScriptSrc.1": "1. Por favor, solicite sua licença do TradingView Advanced Chart <0>aqui</0>",
-  "tradingView.noScriptSrc.2": "2. Siga as instruções em <0>paxeer-network.network</0> para configurar.",
+  "tradingView.noScriptSrc.2": "2. Siga as instruções de configuração da biblioteca de gráficos.",
   "connector.testnet": "Testnet",
   "connector.mainnet": "Mainnet",
   "connector.connect": "Conectar",

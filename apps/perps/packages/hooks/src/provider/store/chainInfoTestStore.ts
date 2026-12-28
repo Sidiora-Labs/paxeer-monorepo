@@ -18,7 +18,6 @@ export const useTestnetChainsStore = createDataStore<API.Chain>({
   storeName: PAXEER_NETWORK_TEST_CHAIN_INFO.name,
   keyPath: PAXEER_NETWORK_TEST_CHAIN_INFO.keyPath,
   endpoint: "/v1/public/chain_info",
-  baseUrl: "https://testnet-api.paxeer-network.org",
   initData: testnetChainFallback,
   timeoutMs: CHAIN_INFO_TIMEOUT_MS,
   sanitizeData: sanitizeChainInfoData,

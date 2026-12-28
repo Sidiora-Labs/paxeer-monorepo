@@ -1,3 +1,4 @@
+import { useCampaignApi } from "../../../../useCampaignApi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useQuery } from "@paxeer-network/hooks";
 import { API } from "@paxeer-network/types";
@@ -281,6 +282,7 @@ const useCampaignRankingList = ({
   setStatistics: any;
 }) => {
   const [allCampaignData, setAllCampaignData] = useState<any[]>([]);
+  const campaignApi = useCampaignApi();
   const getUrl = (campaignId: string) => {
     const searchParams = new URLSearchParams();
     searchParams.set("campaign_id", campaignId);
@@ -288,7 +290,7 @@ const useCampaignRankingList = ({
     searchParams.set("size", "2000");
     searchParams.set("aggregate_by", "address");
 
-    return `https://api.paxeer-network.org/v1/public/campaign/ranking?${searchParams.toString()}`;
+    return `${campaignApi}/v1/public/campaign/ranking?${searchParams.toString()}`;
   };
 
   useEffect(() => {
@@ -298,7 +300,7 @@ const useCampaignRankingList = ({
         setAllCampaignData(res.map(formatCampaignData));
       },
     );
-  }, []);
+  }, [campaignApi]);
 
   const { data: campaignData, isLoading: isCampaignDataLoading } = useQuery<
     GeneralRankingResponse["rows"]

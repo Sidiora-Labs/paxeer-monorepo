@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
-import { useAccount, useCollateral, useGetEnv } from "@paxeer-network/hooks";
+import { useAccount, useCollateral } from "@paxeer-network/hooks";
 import { modal, useScreen } from "@paxeer-network/ui";
-import { VAULTS_WEBSITE_URLS } from "../../api/env";
+import { useVaultUrl } from "../../api/env";
 import { useSVApiUrl } from "../../hooks/useSVAPIUrl";
 import { useVaultLpInfoById, useVaultsStore } from "../../store/vaultsStore";
 import { VaultInfo } from "../../types/vault";
@@ -14,7 +14,7 @@ import { getBrokerIconUrl } from "./constants";
 export const useVaultCardScript = (vault: VaultInfo) => {
   const vaultLpInfo = useVaultLpInfoById(vault.vault_id);
   const { fetchVaultLpInfo } = useVaultsStore();
-  const env = useGetEnv();
+  const website = useVaultUrl("vaultWebsiteUrl");
   const { isMobile } = useScreen();
 
   const { state } = useAccount();
@@ -94,10 +94,14 @@ export const useVaultCardScript = (vault: VaultInfo) => {
     );
   };
 
-  const openVaultWebsite = () => {
-    const baseUrl = VAULTS_WEBSITE_URLS[env] || VAULTS_WEBSITE_URLS.prod;
-    window.open(`${baseUrl}/vaults/${vault.vault_address}`, "_blank");
-  };
+  const openVaultWebsite = website
+    ? () =>
+        window.open(
+          `${website}/vaults/${vault.vault_address}`,
+          "_blank",
+          "noopener,noreferrer",
+        )
+    : undefined;
 
   return {
     title: vault.vault_name,

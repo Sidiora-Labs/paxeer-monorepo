@@ -775,7 +775,7 @@
   "tradingView.displayControl.liquidationPrice": "Harga likuidasi",
   "tradingView.noScriptSrc": "Karena kebijakan TradingView, Anda perlu mengajukan lisensi sendiri.",
   "tradingView.noScriptSrc.1": "1. Silakan ajukan lisensi TradingView Advanced Chart Anda <0>di sini</0>",
-  "tradingView.noScriptSrc.2": "2. Ikuti petunjuk di <0>paxeer-network.network</0> untuk menyiapkan.",
+  "tradingView.noScriptSrc.2": "2. Ikuti petunjuk penyiapan pustaka grafik.",
   "connector.testnet": "Testnet",
   "connector.mainnet": "Mainnet",
   "connector.connect": "Hubungkan",

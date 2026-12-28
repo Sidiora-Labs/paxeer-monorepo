@@ -1,6 +1,5 @@
 import { PanelBoundary } from "../PanelBoundary";
 import { FC } from "react";
-import { ENVType, useGetEnv } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { useAppContext } from "@paxeer-network/react-app";
 import { Flex } from "@paxeer-network/ui";
@@ -14,7 +13,6 @@ import { PortfolioHandleMobile } from "./portfolioHandle.ui.mobile";
 import { PortfolioValueMobile } from "./portfolioVaule.ui.mobile";
 import { SettingRouterMobile } from "./settingRouter.ui.mobile";
 import { TraderCardMobile } from "./traderCard.ui.mobile";
-// import { TradingRewardsCardMobile } from "./tradingRewardsCard.ui.mobile";
 import { useRewardsDataScript } from "./useRewardsData.script";
 
 export type MobileOverviewProps = {
@@ -43,14 +41,6 @@ export const MobileOverview: FC<MobileOverviewProps> = (props) => {
   const rewardsData = useRewardsDataScript();
   const layoutContext = useLayoutContext();
   const { onRouteChange } = useAppContext();
-  const env = useGetEnv();
-
-  const goToClaim = () => {
-    const url = `https://${
-      env !== ENVType.prod ? `${env}-` : ""
-    }app.paxeer-network.network/tradingRewards`;
-    window.open(url, "_blank");
-  };
 
   const navigateToPortfolioHistory =
     typeof onRouteChange === "function"
@@ -132,10 +122,6 @@ export const MobileOverview: FC<MobileOverviewProps> = (props) => {
                 </PanelBoundary>
               )}
             </Flex>
-            {/* Disable trading rewards card for now. Set to row */}
-            {/* <Flex direction="column" className="oui-flex-1">
-            <TradingRewardsCardMobile {...rewardsData} goToClaim={goToClaim} />
-          </Flex> */}
           </Flex>
         )}
         <PanelBoundary>

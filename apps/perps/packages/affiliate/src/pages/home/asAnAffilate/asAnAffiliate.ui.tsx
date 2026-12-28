@@ -126,13 +126,15 @@ const Bottom: FC<AsAnAffiliateReturns> = (props) => {
 
     return (
       <>
-        <Button
-          variant="contained"
-          color="light"
-          onClick={props.becomeAnAffiliate}
-        >
-          {t("affiliate.asAffiliate.button")}
-        </Button>
+        {props.becomeAnAffiliate && (
+          <Button
+            variant="contained"
+            color="light"
+            onClick={props.becomeAnAffiliate}
+          >
+            {t("affiliate.asAffiliate.button")}
+          </Button>
+        )}
         <Flex
           direction={"column"}
           justify={"between"}

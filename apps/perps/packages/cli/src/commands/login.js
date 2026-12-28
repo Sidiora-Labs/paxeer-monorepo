@@ -57,6 +57,11 @@ module.exports = {
       );
   },
   handler: async (argv) => {
+    if (!MARKETPLACE_WEB_LOGIN_URL) {
+      error("Missing PAXEER_NETWORK_WEB_URL");
+      process.exitCode = 1;
+      return;
+    }
     heading("Login to paxeer-network Marketplace");
     info("This will open your browser to authenticate with your wallet.\n");
 

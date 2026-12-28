@@ -24,15 +24,17 @@ export const AvailableToClaim: FC<AvailableReturns> = (props) => {
         <Text className="oui-text-lg">
           {t("tradingRewards.availableClaim")}
         </Text>
-        <Flex
-          direction={"row"}
-          gap={1}
-          onClick={props.goToClaim}
-          className="oui-cursor-pointer oui-text-primary-light"
-        >
-          <Text size="sm">{t("tradingRewards.claim")}</Text>
-          <JumpIcon />
-        </Flex>
+        {props.goToClaim && (
+          <Flex
+            direction={"row"}
+            gap={1}
+            onClick={props.goToClaim}
+            className="oui-cursor-pointer oui-text-primary-light"
+          >
+            <Text size="sm">{t("tradingRewards.claim")}</Text>
+            <JumpIcon />
+          </Flex>
+        )}
       </Flex>
       <Flex direction={"row"} gap={3} width={"100%"}>
         <Statics title="ORDER" value={props.order} />

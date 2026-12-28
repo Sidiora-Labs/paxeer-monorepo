@@ -223,6 +223,11 @@ module.exports = {
       heading("Available Marketplace Plugins");
     }
 
+    if (!MARKETPLACE_API_PLUGINS_URL) {
+      error("Missing PAXEER_NETWORK_API_URL");
+      process.exitCode = 1;
+      return;
+    }
     const url = buildSearchUrl(argv);
 
     try {
@@ -289,7 +294,8 @@ module.exports = {
         `\nShowing ${plugins.length} of ${total} plugin(s) ` +
           `(page ${page}/${totalPages || 1})`,
       );
-      dim(`Browse plugins on the web: ${MARKETPLACE_WEB_BROWSE_URL}`);
+      if (MARKETPLACE_WEB_BROWSE_URL)
+        dim(`Browse plugins on the web: ${MARKETPLACE_WEB_BROWSE_URL}`);
     } catch (e) {
       // Surface target endpoint to make network/runtime failures actionable.
       const cause = e?.message || String(e);

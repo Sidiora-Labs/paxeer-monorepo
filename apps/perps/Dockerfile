@@ -23,6 +23,7 @@ RUN pnpm install --frozen-lockfile
 FROM ${NODE_IMAGE} AS builder
 WORKDIR /app
 COPY --from=deps /app ./
+COPY scripts/built-hosts.mjs scripts/built-hosts.txt ./scripts/
 RUN apk add --no-cache libc6-compat && corepack enable && corepack prepare "$(node -p 'require("./package.json").packageManager')" --activate
 COPY --from=charting /charting_library apps/web/public/static/charting_library
 COPY --from=charting /datafeeds apps/web/public/static/datafeeds
@@ -39,6 +40,7 @@ RUN set -eu; \
       test -s "apps/web/public/static/charting_library/$asset" || { echo "missing chart asset $asset from CHARTING_IMAGE" >&2; exit 1; }; \
     done
 ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production PAXEER_NETWORK_BUILD_DIR=.next-production
+ARG BUILT_HOSTS_ALSO=
 ARG NEXT_PUBLIC_AUTH_REDIRECT_URL=
 ARG NEXT_PUBLIC_DIRECT_PRICE_FEED_ORIGINS=
 ARG NEXT_PUBLIC_DISABLE_REALTIME_FOR_RENDER=

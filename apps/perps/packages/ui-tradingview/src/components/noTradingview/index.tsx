@@ -32,15 +32,7 @@ export const NoTradingview: React.FC = () => {
           />
         </p>
         <p className="oui-ps-0 oui-text-2xs oui-text-base-contrast-54 md:oui-ps-2 md:oui-text-base md:oui-text-base-contrast-80">
-          <Trans
-            i18nKey="tradingView.noScriptSrc.2"
-            components={[
-              <Link
-                key={"tradingview-config"}
-                url="https://paxeer-network.network/docs/sdks/react/components/trading#tradingviewconfig"
-              />,
-            ]}
-          />
+          {t("tradingView.noScriptSrc.2")}
         </p>
       </div>
     </div>

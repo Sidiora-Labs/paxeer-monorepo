@@ -62,7 +62,6 @@ export type ChartConfig = {
 export type ReferralContextProps = {
   //** click become an affiliate, If this method is implemented, the `becomeAnAffiliateUrl` will not work */
   onBecomeAnAffiliate?: () => void;
-  //** set become an affiliate url, default is `https://paxeer-network.network/` */
   becomeAnAffiliateUrl?: string;
   //** bind refferal code callback */
   bindReferralCodeState?: (
@@ -73,9 +72,7 @@ export type ReferralContextProps = {
   ) => void;
   //** click learn affilate, if this method is implemented, the `learnAffilateUrl` will not work */
   onLearnAffiliate?: () => void;
-  //** set learn affiliate url, default is `https://paxeer-network.network/` */
   learnAffiliateUrl?: string;
-  //** default is `https://paxeer-network.network/` */
   referralLinkUrl: string;
   //** referral index page */
   showReferralPage?: () => void;

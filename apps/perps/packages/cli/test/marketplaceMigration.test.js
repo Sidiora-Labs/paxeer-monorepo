@@ -6,6 +6,10 @@ const path = require("node:path");
 const { EventEmitter } = require("node:events");
 const { validateUpdatePayload } = require("../src/internal/marketplaceSchema");
 
+// The command fixtures mock HTTP but still construct marketplace URLs.
+process.env.PAXEER_NETWORK_API_URL = "https://api.invalid";
+process.env.PAXEER_NETWORK_WEB_URL = "https://web.invalid";
+
 const managedUrl = "/assets/marketplace/demo/cover.png";
 function writeValidCoverImage(filePath, width = 1280, height = 800) {
   const png = Buffer.alloc(24);

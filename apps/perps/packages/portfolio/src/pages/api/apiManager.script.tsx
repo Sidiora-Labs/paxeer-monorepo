@@ -65,12 +65,6 @@ export const useApiManagerScript = (props?: {
   const onCreateApiKey = () => {
     setShowCreateDialog(true);
   };
-  const onReadApiGuide = () => {
-    window.open(
-      "https://paxeer-network.network/docs/build-on-omnichain/evm-api/api-authentication#api-authentication",
-      "_blank",
-    );
-  };
 
   const hideCreateDialog = () => {
     setShowCreateDialog(false);
@@ -170,7 +164,10 @@ export const useApiManagerScript = (props?: {
   const doEdit = async (item: APIKeyItem, ip?: string): Promise<void> => {
     let future;
     if ((ip?.length || 0) === 0) {
-      future = resetPaxeerNetworkKeyIPRestriction(item.paxeerNetwork_key, "ALLOW_ALL_IPS");
+      future = resetPaxeerNetworkKeyIPRestriction(
+        item.paxeerNetwork_key,
+        "ALLOW_ALL_IPS",
+      );
     } else {
       future = setIPRestriction(item.paxeerNetwork_key, ip!);
     }
@@ -234,7 +231,6 @@ export const useApiManagerScript = (props?: {
     accountId: accountId ?? "--",
     userId: userId ?? "--",
     onCreateApiKey,
-    onReadApiGuide,
     showCreateDialog,
     hideCreateDialog,
     doCreate,

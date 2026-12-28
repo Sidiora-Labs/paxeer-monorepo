@@ -1,3 +1,4 @@
+import { perpetualsHelp } from "@paxeer-network/utils";
 import { useMemo, useState } from "react";
 import React from "react";
 import { useAccount } from "@paxeer-network/hooks";
@@ -196,7 +197,7 @@ const LiquidationTab: React.FC = () => {
             </div>
             <div>
               <a
-                href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/perpetual-futures/liquidations"
+                href={perpetualsHelp.liquidation}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="oui-text-primary"

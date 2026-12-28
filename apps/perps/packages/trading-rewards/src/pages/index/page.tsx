@@ -47,12 +47,16 @@ const StakeBooster: React.FC = () => {
 };
 
 export const HomePage: React.FC<{
+  claimUrl?: string;
+  stakeUrl?: string;
   titleConfig?: TitleConfig;
   className?: string;
   showEpochPauseCountdown?: boolean;
 }> = (props) => {
   return (
     <TradingRewardsProvider
+      claimUrl={props.claimUrl}
+      stakeUrl={props.stakeUrl}
       titleConfig={props.titleConfig}
       showEpochPauseCountdown={props.showEpochPauseCountdown}
     >

@@ -28,17 +28,7 @@ const TooltipContent: React.FC<{
         {t("transfer.LTV.description", {
           threshold: isLoading ? "-" : ltv_threshold,
         })}
-      </Text>{" "}
-      <a
-        href="https://paxeer-network.network/docs/introduction/trade-on-paxeer-network/multi-collateral"
-        target="_blank"
-        rel="noreferrer"
-        className={
-          "oui-text-xs oui-text-primary oui-underline oui-decoration-dashed oui-decoration-primary/40 oui-underline-offset-4"
-        }
-      >
-        {t("tradingLeaderboard.learnMore")}
-      </a>
+      </Text>
     </Box>
   );
 };

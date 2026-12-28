@@ -23,15 +23,17 @@ export const StakeBooster: FC<StakeBoosterReturns> = (props) => {
     >
       <Flex direction={"row"} justify={"between"} width={"100%"}>
         <Text className="oui-text-lg">{t("tradingRewards.stakeBooster")}</Text>
-        <Flex
-          direction={"row"}
-          gap={1}
-          onClick={props.stakeNow}
-          className="oui-cursor-pointer oui-text-primary-light"
-        >
-          <Text size="sm">{t("tradingRewards.stake")}</Text>
-          <JumpIcon />
-        </Flex>
+        {props.stakeNow && (
+          <Flex
+            direction={"row"}
+            gap={1}
+            onClick={props.stakeNow}
+            className="oui-cursor-pointer oui-text-primary-light"
+          >
+            <Text size="sm">{t("tradingRewards.stake")}</Text>
+            <JumpIcon />
+          </Flex>
+        )}
       </Flex>
       <Flex direction={"row"} gap={3} width={"100%"}>
         <Statics
