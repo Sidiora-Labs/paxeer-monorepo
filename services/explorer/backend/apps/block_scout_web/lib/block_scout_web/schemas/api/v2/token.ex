@@ -60,8 +60,7 @@ defmodule BlockScoutWeb.Schemas.API.V2.Token do
           type: :string,
           pattern: General.float_pattern(),
           nullable: true,
-          description:
-            "24-hour USD volume from recorded trades only, never from a price service. Null without trade records."
+          description: "24-hour USD volume from recorded trades only. Null when no trades are recorded."
         },
         total_supply: General.IntegerStringNullable,
         icon_url: General.URLNullable,

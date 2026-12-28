@@ -105,7 +105,7 @@ defmodule BlockScoutWeb.Schemas.API.V2.Stats.Response do
         gas_prices: %Schema{type: :object, nullable: true},
         gas_prices_update_in: %Schema{type: :integer, nullable: true},
         gas_used_today: %Schema{anyOf: [General.IntegerStringNullable, %Schema{type: :integer}]},
-        market_cap: General.FloatString,
+        market_cap: General.FloatStringNullable,
         network_utilization_percentage: %Schema{type: :number, nullable: true},
         secondary_coin_image: %Schema{type: :string, nullable: true},
         secondary_coin_price: General.FloatStringNullable,

@@ -16,6 +16,7 @@ defmodule Explorer.Market.Fetcher.Coin do
 
   @table_name :exchange_rates
   @max_failed_attempts 3
+  @price_lifetime 15 * 60
 
   @type t() :: %__MODULE__{
           native_coin_source: module() | :ignored | nil,
@@ -89,11 +90,11 @@ defmodule Explorer.Market.Fetcher.Coin do
   end
 
   defp handle_result({:ok, coin}, secondary_coin?, state) do
-    received = System.system_time(:second)
+    received = now()
     coin = if secondary_coin?, do: coin, else: add_coin_info_from_db(coin)
 
-    if config(:store) == :ets and not is_nil(coin.fiat_value) do
-      :ets.insert(table_name(), [{secondary_coin?, coin}, {{:received, secondary_coin?}, received}])
+    if config(:store) == :ets do
+      store_quote(secondary_coin?, coin, received)
     end
 
     if !secondary_coin? do
@@ -141,6 +142,42 @@ defmodule Explorer.Market.Fetcher.Coin do
     end
   end
 
+  # Only this server writes quotes. Check the stored price, even after it
+  # expires, so a partial response cannot displace a priced snapshot.
+  defp store_quote(key, %{fiat_value: nil} = coin, _) do
+    case :ets.lookup(table_name(), key) do
+      [{_, %{fiat_value: price}}] when not is_nil(price) -> :ok
+      _ -> :ets.insert(table_name(), {key, coin})
+    end
+  end
+
+  defp store_quote(key, coin, received) do
+    :ets.insert(table_name(), [{key, coin}, {{:received, key}, received}])
+  end
+
+  defp now do
+    case config(:clock) do
+      nil -> System.system_time(:second)
+      clock -> clock.()
+    end
+  end
+
+  @doc "Legacy quotes without a receipt keep their original read semantics."
+  def fresh?(nil, _now), do: true
+  def fresh?(times, now), do: now < expires_at(times)
+
+  @doc false
+  def expires_at({nil, source}), do: expires_at(source)
+  def expires_at({received, nil}), do: expires_at(received)
+  def expires_at({received, source}), do: expires_at(min(received, source))
+  def expires_at(time), do: time + @price_lifetime
+
+  @doc false
+  def received(secondary_coin?) do
+    table = table_name()
+    if :ets.whereis(table) != :undefined, do: :ets.lookup_element(table, {:received, secondary_coin?}, 2, nil)
+  end
+
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
@@ -184,11 +221,27 @@ defmodule Explorer.Market.Fetcher.Coin do
 
   defp do_get_coin_exchange_rate(secondary_coin?) do
     if config(:store) == :ets && config(:enabled) && :ets.whereis(table_name()) != :undefined do
-      case :ets.lookup(table_name(), secondary_coin?) do
-        [{_, coin} | _] -> coin
-        _ -> nil
+      case read_quote(secondary_coin?) do
+        {nil, _} ->
+          nil
+
+        {coin, received} ->
+          times = if received, do: {received, coin.last_updated && DateTime.to_unix(coin.last_updated)}
+
+          if fresh?(times, now()) do
+            coin
+          else
+            %{coin | fiat_value: nil, btc_value: nil, market_cap: nil, last_updated: nil, tvl: nil, volume_24h: nil}
+          end
       end
     end
+  end
+
+  # A single insert publishes both rows, but it can land between the two reads.
+  defp read_quote(key) do
+    receipt = received(key)
+    coin = :ets.lookup_element(table_name(), key, 2, nil)
+    if receipt == received(key), do: {coin, receipt}, else: read_quote(key)
   end
 
   @doc false

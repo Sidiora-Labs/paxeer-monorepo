@@ -84,6 +84,11 @@ defmodule BlockScoutWeb.API.V2.StatsController do
 
     gas_prices =
       case GasPriceOracle.get_gas_prices() do
+        {:ok, gas_prices} when is_map(gas_prices) and is_nil(exchange_rate.fiat_value) ->
+          Map.new(gas_prices, fn {tier, estimate} ->
+            {tier, estimate && Map.put(estimate, :fiat_price, nil)}
+          end)
+
         {:ok, gas_prices} ->
           gas_prices
 

@@ -33,11 +33,14 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
 
     pairs = if context[:wrapped], do: [[@flip, "PAX"]], else: []
 
+    state = start_supervised!({Agent, fn -> %{mode: context[:mode], now: @now, calls: []} end})
+    clock = fn -> Agent.get(state, & &1.now) end
+
     config = [
       {:explorer, Explorer.Market.Source,
        [native_coin_source: Chainflow, secondary_coin_source: Chainflow, tokens_source: Chainflow]},
       {:explorer, Chainflow, [base_url: base, coin_symbol: "PAX", secondary_coin_symbol: "SID", tokens: pairs]},
-      {:explorer, Coin, [store: :ets, enabled: true, table_name: :figures_test_quotes]},
+      {:explorer, Coin, [store: :ets, enabled: true, table_name: :figures_test_quotes, clock: clock]},
       {:tesla, :adapter, Tesla.Adapter.Mint}
     ]
 
@@ -97,7 +100,6 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
 
     stored = insert(:token, symbol: "OTHER", fiat_value: Decimal.new("5.25"))
     insert(:token, type: "ERC-721")
-    state = start_supervised!({Agent, fn -> %{mode: context[:mode], now: @now, calls: []} end})
 
     Bypass.expect(bypass, fn conn ->
       mode = Agent.get_and_update(state, fn data -> {data.mode, %{data | calls: [conn.request_path | data.calls]}} end)
@@ -105,7 +107,7 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
     end)
 
     opts = if context[:off], do: [api_url: "", metadata_url: ""], else: [api_url: base, metadata_url: base]
-    pid = start_supervised!({TokenFigures, [clock: fn -> Agent.get(state, & &1.now) end] ++ opts})
+    pid = start_supervised!({TokenFigures, [clock: clock] ++ opts})
     eventually(fn -> match?({:ok, _}, TokenFigures.read({:overview, @flip})) end)
     {:ok, stored: to_string(stored.contract_address_hash), server: pid, state: state}
   end
@@ -305,6 +307,118 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
              "price_1h_ago_usd" => nil,
              "hours_24h" => nil
            } = overview(@flip)
+  end
+
+  @tag off: true
+  test "a supply-only first quote reaches both supply APIs" do
+    :ets.delete(Coin.table_name(), false)
+    :ets.delete(Coin.table_name(), {:received, false})
+    coin = %{Token.null() | total_supply: Decimal.new(100), available_supply: Decimal.new(80)}
+    ref = make_ref()
+    assert {:noreply, _} = Coin.handle_info({ref, {{:ok, coin}, false}}, %Coin{tasks: %{ref => false}})
+    assert TokenFigures.Catalog.received(:native) == nil
+    assert_supply()
+  end
+
+  @tag off: true
+  test "live prices expire together while supply survives", %{server: server, state: state} do
+    start_stats()
+
+    for secondary <- [false, true] do
+      coin = :ets.lookup_element(Coin.table_name(), secondary, 2)
+      :ets.insert(Coin.table_name(), {secondary, %{coin | total_supply: Decimal.new(100), image_url: "/icon.png"}})
+    end
+
+    for {age, native, secondary} <- [{840, "2.93", "0.35"}, {960, nil, nil}] do
+      Agent.update(state, &%{&1 | now: @now + age})
+
+      if native do
+        send(server, :quotes)
+        :sys.get_state(server)
+      end
+
+      assert_prices(native, secondary)
+    end
+  end
+
+  @tag off: true
+  test "repeated answers cannot renew a frozen source price", %{server: server, state: state} do
+    start_stats()
+
+
+    for {age, source, native, secondary} <- [
+          {840, @now, "2.93", "0.35"},
+          {960, @now, nil, nil},
+          {961, @now + 961, "2.93", "0.35"},
+          {1920, nil, "2.93", "0.35"}
+        ] do
+      Agent.update(state, &%{&1 | now: @now + age})
+
+      for key <- [false, true] do
+        coin = :ets.lookup_element(Coin.table_name(), key, 2)
+
+        answer = %{
+          coin
+          | total_supply: Decimal.new(100),
+            image_url: "/icon.png",
+            last_updated: source && DateTime.from_unix!(source)
+        }
+
+        ref = make_ref()
+        assert {:noreply, _} = Coin.handle_info({ref, {{:ok, answer}, key}}, %Coin{tasks: %{ref => key}})
+        assert Coin.received(key) == @now + age
+      end
+
+      send(server, :quotes)
+      :sys.get_state(server)
+      assert_prices(native, secondary)
+    end
+  end
+
+  @tag off: true
+  test "a cached row expires at the source deadline before the next poll", %{server: server, state: state} do
+    refresh_quote(server, state, @now + 840, "0.42", @now)
+    assert %{"price_usd" => "0.42"} = overview(@sid)
+    Agent.update(state, &%{&1 | now: @now + 900})
+    assert %{"price_usd" => nil} = overview(@sid)
+  end
+
+  defp start_stats do
+    alias Explorer.Chain.Cache.Counters.{AddressesCount, AverageBlockTime}
+    start_supervised!(AddressesCount)
+    start_supervised!(AverageBlockTime)
+    previous = Application.fetch_env!(:explorer, AverageBlockTime)
+    Application.put_env(:explorer, AverageBlockTime, enabled: true, cache_period: 1_800_000)
+    on_exit(fn -> Application.put_env(:explorer, AverageBlockTime, previous) end)
+  end
+
+  defp assert_prices(native, secondary) do
+    stats = get(build_conn(), "/api/v2/stats") |> json_response(200)
+    assert %{"coin_price" => ^native, "secondary_coin_price" => ^secondary, "coin_image" => "/icon.png"} = stats
+    assert %{"ethusd" => ^native} = rpc("ethprice")
+    assert %{"coin_usd" => ^native} = rpc("coinprice")
+    assert %{"items" => items} = get(build_conn(), "/api/v2/market/tokens") |> json_response(200)
+    assert %{"price_usd" => ^secondary} = Enum.find(items, &(&1["symbol"] == "SID"))
+    assert %{"price_usd" => ^native, "total_supply" => "100", "circulating_supply" => "80"} = overview("native")
+    assert %{"price_usd" => ^secondary} = overview(@sid)
+    assert_supply()
+
+    if is_nil(native) do
+      assert %{"market_cap" => nil, "secondary_coin_market_cap" => nil, "coin_price_change_percentage" => nil} = stats
+      assert %{"ethbtc" => nil, "ethusd_timestamp" => nil} = rpc("ethprice")
+      assert %{"market_cap_usd" => nil, "fdv_usd" => nil} = overview("native")
+    end
+  end
+
+  defp rpc(action) do
+    get(build_conn(), "/api", module: "stats", action: action) |> json_response(200) |> Map.fetch!("result")
+  end
+
+  defp assert_supply do
+    assert rpc("ethsupplyexchange") == "100000000000000000000"
+
+    assert %{"total_supply" => "100", "circulating_supply" => "80"} =
+             get(build_conn(), "/api/v1/supply") |> Phoenix.ConnTest.json_response(200)
   end
 
   @tag off: true

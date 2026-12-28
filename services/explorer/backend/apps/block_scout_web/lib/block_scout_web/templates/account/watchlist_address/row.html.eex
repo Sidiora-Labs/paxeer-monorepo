@@ -11,6 +11,7 @@
     <%= balance_ether(@watchlist_address.fetched_coin_balance) %>
     <br>
 
+    <%= if @exchange_rate.fiat_value do %>
     <span class="address-current-balance">
       (<span
            data-wei-value="<%= if @watchlist_address.fetched_coin_balance, do: @watchlist_address.fetched_coin_balance.value %>"
@@ -22,6 +23,7 @@
            >
       </span>)
     </span>
+    <% end %>
   </td>
   <td>
     <%= link(gettext("Edit"), to: watchlist_address_path(@conn, :edit, @watchlist_address.id)) %>

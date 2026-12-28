@@ -209,7 +209,7 @@ defmodule BlockScoutWeb.API.V2.Helper do
         market_cap: nil
       })
       when is_nil(available_supply) or is_nil(fiat_value) do
-    Decimal.new(0)
+    nil
   end
 
   def market_cap(:standard, %{available_supply: available_supply, fiat_value: fiat_value}) do

@@ -41,6 +41,8 @@ Paxeer schemas live under `apps/explorer/lib/explorer/chain/paxeer_x/`,
 import runners under `apps/explorer/lib/explorer/chain/import/runner/paxeer_x/`,
 and migrations under `apps/explorer/priv/repo/migrations/`.
 
+Token `volume_24h` is the USD volume from recorded trades only and is null when no trades are recorded.
+
 The registered read APIs below are relative to `/api/v2` and use `GET`.
 [`api_router.ex`](apps/block_scout_web/lib/block_scout_web/routers/api_router.ex)
 and the linked controllers define their contracts. The first table describes

@@ -6,6 +6,7 @@ defmodule Explorer.Market.TokenFigures do
   use GenServer
   require Logger
 
+  alias Explorer.Market.Fetcher.Coin
   alias Explorer.Market.TokenFigures.{Budget, Catalog, History, Launchpad, Trades, Values}
 
   @empty Map.new(
@@ -22,6 +23,16 @@ defmodule Explorer.Market.TokenFigures do
   end
 
   def read(key) do
+    if key == :list or match?({:overview, _}, key) do
+      case :ets.lookup(__MODULE__, :quote_expiry) do
+        [{_, deadline, clock}] when is_integer(deadline) ->
+          if clock.() >= deadline, do: GenServer.call(__MODULE__, :expire_quotes)
+
+        _ ->
+          :ok
+      end
+    end
+
     case :ets.lookup(__MODULE__, key) do
       [{_, value}] -> {:ok, value}
       [] -> {:error, :not_found}
@@ -63,6 +74,11 @@ defmodule Explorer.Market.TokenFigures do
   end
 
   @impl true
+  def handle_call(:expire_quotes, _, state) do
+    quotes = fresh_quotes(state.quotes, state.clock.())
+    {:reply, :ok, if(quotes == state.quotes, do: state, else: publish(%{state | quotes: quotes}))}
+  end
+
   def handle_call({:permit, source, class}, _from, state) do
     {result, budget} = Budget.take(state.budget, source, class, System.monotonic_time(:millisecond))
     {:reply, result, %{state | budget: budget}}
@@ -117,7 +133,8 @@ defmodule Explorer.Market.TokenFigures do
         coin = Catalog.quote(feed)
         time = Values.unix(coin.last_updated) || received
 
-        if Values.string(coin.fiat_value) && time && now - time < 900 && received == Catalog.received(feed) do
+        if Values.string(coin.fiat_value) && time && Coin.fresh?({received, time}, now) &&
+             received == Catalog.received(feed) do
           Map.put(acc, address, {coin, time, received})
         else
           acc
@@ -364,7 +381,7 @@ defmodule Explorer.Market.TokenFigures do
 
   defp fresh_quotes(quotes, now) do
     Map.filter(quotes, fn {_, {_, time, received}} ->
-      now - time < 900 and (is_nil(received) or now - received < 900)
+      Coin.fresh?({received, time}, now)
     end)
   end
 
@@ -410,7 +427,15 @@ defmodule Explorer.Market.TokenFigures do
           cond do
             state.feeds[address] ->
               quote = state.quotes[address]
-              row = if quote, do: Map.merge(row, Catalog.figures(token, quote)), else: row
+
+              figures =
+                if quote do
+                  Catalog.figures(token, quote)
+                else
+                  Catalog.supply(token, Catalog.quote(state.feeds[address]))
+                end
+
+              row = Map.merge(row, figures)
               {row, spark} = summarize(row, hours, now, :chainflow)
               {Map.merge(row, History.minute_figures(minutes, row.price_usd, now)), spark}
 
@@ -420,8 +445,11 @@ defmodule Explorer.Market.TokenFigures do
               {row, spark} = History.older_closes(row, spark, days, pool.observed)
               {if(pool.observed, do: row, else: %{row | change_7d: nil, high_24h_usd: nil, low_24h_usd: nil}), spark}
 
-            is_nil(pool) && MapSet.member?(state.wrappers, address) && state.quotes["native"] ->
-              {Catalog.wrapper_figures(row, state.quotes["native"]), []}
+            is_nil(pool) && MapSet.member?(state.wrappers, address) ->
+              case state.quotes["native"] do
+                nil -> {%{row | stored_price_usd: nil}, []}
+                quote -> {Catalog.wrapper_figures(row, quote), []}
+              end
 
             true ->
               {row, []}
@@ -442,7 +470,14 @@ defmodule Explorer.Market.TokenFigures do
 
     updated = items |> Enum.map(& &1.updated_at) |> Enum.reject(&is_nil/1) |> Enum.max(fn -> nil end)
     list = Jason.encode!(%{updated_at: updated, items: items})
-    :ets.insert(__MODULE__, [{:list, list} | Enum.map(entries, fn {key, body, _} -> {key, body} end)])
+
+    deadline =
+      state.quotes
+      |> Enum.map(fn {_, {_, time, received}} -> Coin.expires_at({received, time}) end)
+      |> Enum.min(fn -> nil end)
+
+    bodies = Enum.map(entries, fn {key, body, _} -> {key, body} end)
+    :ets.insert(__MODULE__, [{:quote_expiry, deadline, state.clock}, {:list, list} | bodies])
     state
   end
 

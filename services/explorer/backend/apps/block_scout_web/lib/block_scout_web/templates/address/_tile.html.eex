@@ -14,8 +14,8 @@
     <span
       data-wei-value="<%= if @address.fetched_coin_balance, do: @address.fetched_coin_balance.value %>"
       <%= if !empty_exchange_rate?(@exchange_rate) do %>
-        data-usd-exchange-rate="<%= @exchange_rate.fiat_value %>">
-      <% end %>
+        data-usd-exchange-rate="<%= @exchange_rate.fiat_value %>"
+      <% end %>>
     </span>
   </td>
   <%= if balance_percentage_enabled?(@total_supply) do %>

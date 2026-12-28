@@ -211,17 +211,24 @@ defmodule Explorer.Market.TokenFigures.Catalog do
     }
   end
 
-  def received(feed) do
-    table = Explorer.Market.Fetcher.Coin.table_name()
-    if :ets.whereis(table) != :undefined, do: :ets.lookup_element(table, {:received, feed == :secondary}, 2, nil)
-  end
+  def received(feed), do: Explorer.Market.Fetcher.Coin.received(feed == :secondary)
 
   def quote(:native), do: Market.get_coin_exchange_rate()
   def quote(:secondary), do: Market.get_secondary_coin_exchange_rate()
 
+  def supply(token, quote) do
+    %{
+      circulating_supply: string(quote.available_supply),
+      total_supply: token.total_supply || string(quote.total_supply),
+      icon_url: token.icon_url || quote.image_url,
+      stored_price_usd: nil
+    }
+  end
+
   def figures(token, {quote, timestamp, received}) do
     native? = token.address == "native"
-    total = token.total_supply || string(quote.total_supply)
+    supply = supply(token, quote)
+    total = supply.total_supply
     price = string(quote.fiat_value)
     fdv = if total && price, do: Decimal.mult(price, total)
 
@@ -232,19 +239,15 @@ defmodule Explorer.Market.TokenFigures.Catalog do
         true -> quote.market_cap
       end
 
-    %{
+    Map.merge(supply, %{
       price_usd: price,
       price_source: "chainflow",
       updated_at: timestamp,
       observed_at: received,
       source_observed_at: unix(quote.last_updated),
-      circulating_supply: string(quote.available_supply),
-      total_supply: total,
       market_cap_usd: string(cap),
       fdv_usd: string(fdv),
-      volume_24h_usd: nil,
-      icon_url: token.icon_url || quote.image_url,
-      stored_price_usd: nil
-    }
+      volume_24h_usd: nil
+    })
   end
 end

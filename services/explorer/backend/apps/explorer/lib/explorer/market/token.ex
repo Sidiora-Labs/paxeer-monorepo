@@ -52,5 +52,7 @@ defmodule Explorer.Market.Token do
       image_url: nil
     }
 
-  def null?(token), do: token == null()
+  def null?(nil), do: true
+  def null?(%__MODULE__{fiat_value: nil}), do: true
+  def null?(_), do: false
 end

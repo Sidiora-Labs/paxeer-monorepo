@@ -5,6 +5,7 @@ defmodule Explorer.Market.Fetcher.CoinTest do
 
   alias Explorer.Market.MarketHistoryCache
   alias Explorer.Market.Token
+  alias Explorer.Market.TokenFigures.Catalog
   alias Explorer.Market.Fetcher.Coin
   alias Explorer.Market.Source.TestSource
 
@@ -42,6 +43,10 @@ defmodule Explorer.Market.Fetcher.CoinTest do
     end)
   end
 
+  test "a missing exchange rate has no dollar value" do
+    assert Token.null?(nil)
+  end
+
   test "init" do
     assert :ets.info(Coin.table_name()) == :undefined
 
@@ -75,6 +80,64 @@ defmodule Explorer.Market.Fetcher.CoinTest do
       {:ok, state: state}
     end
 
+    test "a source timestamp only limits coin reads with a receipt" do
+      now = System.system_time(:second)
+
+      quote = %{
+        Token.null()
+        | fiat_value: Decimal.new(2),
+          last_updated: DateTime.from_unix!(now - 900),
+          name: "Coin",
+          symbol: "C",
+          image_url: "/coin.png",
+          total_supply: Decimal.new(100)
+      }
+
+      :ets.insert(Coin.table_name(), {true, quote})
+      assert Coin.get_secondary_coin_exchange_rate() == quote
+      :ets.insert(Coin.table_name(), {{:received, true}, now})
+      assert Coin.get_secondary_coin_exchange_rate() == %{quote | fiat_value: nil, last_updated: nil}
+    end
+
+    test "supply can arrive before the first price without dating it", %{state: state} do
+      for amount <- [10, 20] do
+        quote = %{Token.null() | total_supply: Decimal.new(amount)}
+        ref = make_ref()
+        assert {:noreply, _} = Coin.handle_info({ref, {{:ok, quote}, false}}, %{state | tasks: %{ref => false}})
+        assert Coin.get_coin_exchange_rate().total_supply == quote.total_supply
+        assert Catalog.received(:native) == nil
+      end
+    end
+
+    test "a supply update cannot renew a price or displace it after expiry", %{state: state} do
+      priced = %{
+        Token.null()
+        | fiat_value: Decimal.new(2),
+          btc_value: Decimal.new(1),
+          market_cap: Decimal.new(20),
+          total_supply: Decimal.new(10),
+          name: "Coin",
+          symbol: "C",
+          image_url: "/coin.png"
+      }
+
+      ref = make_ref()
+      assert {:noreply, _} = Coin.handle_info({ref, {{:ok, priced}, true}}, %{state | tasks: %{ref => true}})
+      received = Catalog.received(:secondary)
+      assert is_integer(received)
+
+      for age <- [840, 900, 960] do
+        :ets.insert(Coin.table_name(), {{:received, true}, received - age})
+        update = %{Token.null() | total_supply: Decimal.new(30)}
+        ref = make_ref()
+        assert {:noreply, _} = Coin.handle_info({ref, {{:ok, update}, true}}, %{state | tasks: %{ref => true}})
+        assert Catalog.received(:secondary) == received - age
+        assert [{true, ^priced}] = :ets.lookup(Coin.table_name(), true)
+        expected = if age == 840, do: priced, else: %{priced | fiat_value: nil, btc_value: nil, market_cap: nil}
+        assert Explorer.Market.get_secondary_coin_exchange_rate() == expected
+      end
+    end
+
     test "with successful fetch", %{state: state} do
       expected_token = %Token{
         available_supply: Decimal.new("1000000.0"),
@@ -106,7 +169,8 @@ defmodule Explorer.Market.Fetcher.CoinTest do
         fetching = %{state | tasks: %{ref => true}}
         assert {:noreply, _} = Coin.handle_info({ref, {result, true}}, fetching)
         assert Explorer.Market.TokenFigures.Catalog.received(:secondary) == 100
-        assert Coin.get_secondary_coin_exchange_rate() == coin
+        assert [{true, ^coin}] = :ets.lookup(Coin.table_name(), true)
+        assert Coin.get_secondary_coin_exchange_rate().fiat_value == nil
       end
     end
 
