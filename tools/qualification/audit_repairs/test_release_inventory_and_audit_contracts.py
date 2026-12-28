@@ -219,6 +219,62 @@ def test_finding_13_public_audit_handles_every_search_status():
     assert 'bash scripts/ci/secret-scan.sh' in shell
 
 
+def run_public_audit(tmp_path, content, **settings):
+    root = tmp_path / 'repo'
+    for name in ('public-repo-audit.sh', 'secret-scan.sh', 'checked_rg.py'):
+        target = root / 'scripts/ci' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((CI / name).read_bytes())
+    (root / 'scripts/ci/public-repo-audit.sh').chmod(0o755)
+    for name in ('.editorconfig', '.gitattributes', 'CHANGELOG.md', 'CONTRIBUTING.md',
+                 'LICENSE', 'NOTICE', 'README.md', 'SECURITY.md', 'SUPPORT.md',
+                 'docs/QUALIFICATION.md', '.github/workflows/ci.yml'):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text('placeholder\n')
+    (root / '.gitignore').write_bytes((ROOT / '.gitignore').read_bytes())
+    for name in ('tools/noop.sh', 'spec/specgen', 'bin/go'):
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text('#!/bin/sh\nexit 0\n')
+        (root / name).chmod(0o755)
+    (root / 'notes.md').write_text(content)
+    subprocess.run(['git', 'init', '-q', str(root)], check=True)
+    subprocess.run(['git', '-C', str(root), 'add', '-f', '.'], check=True)
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith('PUBLIC_AUDIT_')}
+    environment.update(settings, PATH=str(root / 'bin') + os.pathsep + os.environ['PATH'])
+    return subprocess.run([str(root / 'scripts/ci/public-repo-audit.sh')], cwd=root,
+                          env=environment, text=True, capture_output=True, check=False)
+
+
+def test_public_audit_reads_private_patterns_from_the_environment(tmp_path):
+    settings = {'PUBLIC_AUDIT_PRIVATE_REFS': 'hidden-host-[0-9]+',
+                'PUBLIC_AUDIT_REQUIRE_PRIVATE_REFS': '1'}
+    found = run_public_audit(tmp_path / 'found', 'first\nsee hidden-host-17 here\n', **settings)
+    assert found.returncode == 1
+    assert 'private workspace or infrastructure reference found' in found.stderr
+    assert found.stdout == 'notes.md:2:[hidden]\n'
+    assert 'hidden-host' not in found.stdout + found.stderr
+    clean = run_public_audit(tmp_path / 'clean', 'nothing here\n', **settings)
+    assert clean.returncode == 0, clean.stderr
+    assert clean.stdout.endswith('public repository audit passed\n')
+
+
+def test_public_audit_never_hides_a_skipped_private_search(tmp_path):
+    skipped = run_public_audit(tmp_path / 'skipped', 'nothing here\n')
+    assert skipped.returncode == 0, skipped.stderr
+    assert 'private-reference search not run' in skipped.stdout
+    refused = run_public_audit(tmp_path / 'refused', 'nothing here\n',
+                               PUBLIC_AUDIT_REQUIRE_PRIVATE_REFS='1')
+    assert refused.returncode == 1
+    assert 'PUBLIC_AUDIT_PRIVATE_REFS is not set' in refused.stderr
+
+
+def test_public_audit_source_names_no_private_place():
+    shell = (CI / 'public-repo-audit.sh').read_text()
+    assert '/root/' not in shell
+    assert re.search(r'[0-9]+(\\?\.[0-9]+){3}', shell) is None
+
+
 def release_module():
     return embedded('beta-ledger-check.sh', 'PY_SOURCE', '\nparser = argparse.ArgumentParser')[0]
 

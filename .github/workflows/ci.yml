@@ -148,6 +148,9 @@ jobs:
       - name: Install audit dependencies
         run: sudo apt-get update && sudo apt-get install --yes golang-go ripgrep
       - name: Audit publication set
+        env:
+          PUBLIC_AUDIT_PRIVATE_REFS: ${{ secrets.PUBLIC_AUDIT_PRIVATE_REFS }}
+          PUBLIC_AUDIT_REQUIRE_PRIVATE_REFS: ${{ github.event_name == 'push' && '1' || '0' }}
         run: make public-audit
 
   c17:

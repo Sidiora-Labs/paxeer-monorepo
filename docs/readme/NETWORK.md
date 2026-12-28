@@ -274,7 +274,7 @@ make paxeer-ci             # node lint and tests
 make monorepo-ci           # every workspace: build, test and lint
 ```
 
-`make public-audit` runs `scripts/ci/public-repo-audit.sh`, which every change must pass. `scripts/ci/layout-check.sh` and `scripts/ci/vendor-verify.sh` check the layout and the vendored snapshots. A local pass is not authorization to deploy contracts, move custody, or handle real assets.
+`make public-audit` runs `scripts/ci/public-repo-audit.sh`, which every change must pass. Its search for private paths and hosts reads its pattern from `PUBLIC_AUDIT_PRIVATE_REFS`; without it the audit says that this search did not run. `scripts/ci/layout-check.sh` and `scripts/ci/vendor-verify.sh` check the layout and the vendored snapshots. A local pass is not authorization to deploy contracts, move custody, or handle real assets.
 
 ### Releases and Network Upgrades
 

@@ -135,14 +135,24 @@ audit_rg() {
         --hidden --no-heading --with-filename -n "$@" < "$publication_files_nul"
 }
 
-private_refs='(/root/(Layerx-protocol|project-Quorum|private-neo-v1|matrix|layerX)(/|$)|147\.93\.139\.18)'
-audit_status=0
-audit_rg '^scripts/ci/public-repo-audit\.sh$' "$private_refs" || audit_status=$?
-case $audit_status in
-    0) echo "private workspace or infrastructure reference found" >&2; exit 1 ;;
-    1) ;; # Every selected input was searched without a match.
-    *) echo "publication refused: private-reference search incomplete" >&2; exit 1 ;;
-esac
+# The patterns name private places, so they come from the environment and a hit
+# is reported by path and line only.
+private_refs=${PUBLIC_AUDIT_PRIVATE_REFS:-}
+private_search=''
+if [ -n "$private_refs" ]; then
+    audit_status=0
+    audit_rg '' -o --replace '[hidden]' "$private_refs" || audit_status=$?
+    case $audit_status in
+        0) echo "private workspace or infrastructure reference found" >&2; exit 1 ;;
+        1) ;; # Every selected input was searched without a match.
+        *) echo "publication refused: private-reference search incomplete" >&2; exit 1 ;;
+    esac
+elif [ "${PUBLIC_AUDIT_REQUIRE_PRIVATE_REFS:-0}" = 1 ]; then
+    echo "publication refused: PUBLIC_AUDIT_PRIVATE_REFS is not set" >&2
+    exit 1
+else
+    private_search=' (private-reference search not run: PUBLIC_AUDIT_PRIVATE_REFS is not set)'
+fi
 
 secret_scan_allowlist='^scripts/ci/public-repo-audit\.sh$'
 secret_scan_allowlist="$secret_scan_allowlist"'|^rpc/tests/mock_data/transactions/0x99d895ea71e5ce3a8b949ba7979a27c08080210a4ba9b46b0bb06f8126b6957d\.json$'
@@ -181,4 +191,4 @@ else
     exit 1
 fi
 
-echo "public repository audit passed"
+echo "public repository audit passed$private_search"

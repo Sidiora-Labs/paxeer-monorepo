@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// mgr3's own check of panel-steady-1: the whole rendered sequence of all four windows, "volume=buy+sell" in short form.
+// The whole rendered sequence of all four windows, "volume=buy+sell" in short form.
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
