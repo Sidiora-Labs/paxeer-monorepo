@@ -268,8 +268,12 @@ defmodule Explorer.Chain.TransactionTest do
       EthereumJSONRPC.Mox
       |> TestHelper.mock_generic_proxy_requests()
 
+      # Sequential factory addresses can land on a precompile, which uses its native ABI.
+      {:ok, hash} = Explorer.Chain.string_to_address_hash("0x1000000000000000000000000000000000000001")
+      call = build(:transaction_to_verified_contract)
+
       transaction =
-        :transaction_to_verified_contract
+        put_in(call.to_address.hash, hash)
         |> insert()
         |> Repo.preload(to_address: :smart_contract)
 

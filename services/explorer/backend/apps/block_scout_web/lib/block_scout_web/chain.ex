@@ -302,7 +302,7 @@ defmodule BlockScoutWeb.Chain do
     fiat_value_decimal = decimal_parse(params["fiat_value"])
 
     holders_count = parse_integer(holders_count_string)
-    token_name = if is_name_null, do: nil, else: name_string
+    token_name = if is_name_null in [true, "true"], do: nil, else: name_string
 
     case Hash.Address.cast(contract_address_hash_string) do
       {:ok, contract_address_hash} ->
@@ -907,6 +907,8 @@ defmodule BlockScoutWeb.Chain do
 
   def split_list_by_page(list_plus_one), do: Enum.split(list_plus_one, @page_size)
 
+  defp decimal_parse(nil), do: nil
+
   defp decimal_parse(input_string) do
     case Decimal.parse(input_string) do
       {decimal, ""} -> decimal
@@ -961,12 +963,12 @@ defmodule BlockScoutWeb.Chain do
          fiat_value: fiat_value
        }) do
     %{
-      market_cap: circulating_market_cap,
-      holders_count: holders_count,
+      market_cap: circulating_market_cap || "",
+      holders_count: holders_count || "",
       contract_address_hash: contract_address_hash,
-      name: token_name,
+      name: token_name || "",
       is_name_null: is_nil(token_name),
-      fiat_value: fiat_value
+      fiat_value: fiat_value || ""
     }
   end
 

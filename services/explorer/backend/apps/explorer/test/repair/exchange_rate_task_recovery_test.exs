@@ -160,6 +160,13 @@ defmodule Explorer.Repair.ExchangeRateTaskRecoveryTest do
     assert Process.alive?(pid)
   end
 
+  test "a newly received coin with an expired source timestamp has no price", %{fixture: fixture} do
+    set_mode(fixture, :stale)
+    start_supervised!(Coin)
+
+    assert %{symbol: "ETH", fiat_value: nil} = eventually(fn -> Coin.get_coin_exchange_rate() end)
+  end
+
   test "history-task-recovery persists other types after exhaustion and recovers on the next cycle and reopening", %{
     fixture: fixture
   } do
@@ -270,7 +277,8 @@ defmodule Explorer.Repair.ExchangeRateTaskRecoveryTest do
               "current_price" => %{"usd" => price, "btc" => 1},
               "market_cap" => %{"usd" => 100_500},
               "total_volume" => %{"usd" => 1000},
-              "last_updated" => "2018-04-01T00:00:00Z"
+              "last_updated" =>
+                if(mode == :stale, do: "2018-04-01T00:00:00Z", else: DateTime.to_iso8601(DateTime.utc_now()))
             }
           }
 
