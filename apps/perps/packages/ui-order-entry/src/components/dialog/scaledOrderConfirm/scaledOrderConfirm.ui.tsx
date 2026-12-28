@@ -219,6 +219,7 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
           size={"lg"}
           className={cn(
             "oui-scaledOrderConfirm-confirm-btn",
+            regionBlocked && "!oui-whitespace-normal oui-leading-tight",
             // Submit carries the side of the order: buy on profit, sell on loss.
             order.side === OrderSide.BUY
               ? "!oui-bg-trade-profit !oui-text-trade-profit-contrast hover:!oui-bg-trade-profit/80 active:!oui-bg-trade-profit/70"

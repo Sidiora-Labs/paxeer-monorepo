@@ -73,8 +73,9 @@ export default function TermsOfService() {
       </ul>
       <p>
         <strong>Restricted Jurisdictions</strong> include, without limitation:
-        the United States of America, Cuba, Iran, North Korea, Syria, Russia (in
-        respect of sanctioned activities), and any other jurisdiction in which
+        the United States of America, the Province of Ontario (Canada), Cuba,
+        Iran, North Korea, Syria, the Crimea, Donetsk and Luhansk regions,
+        Russia (in respect of sanctioned activities), and any other jurisdiction in which
         the use of decentralised perpetual trading is prohibited or would
         require regulatory authorisation that has not been obtained. This list
         may be updated from time to time without notice.

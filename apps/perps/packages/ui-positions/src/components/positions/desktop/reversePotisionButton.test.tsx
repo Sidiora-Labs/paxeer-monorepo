@@ -1,10 +1,16 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { applyRegion } from "@paxeer-network/paxeer-backend/region";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   isMobile: true,
+  paused: false,
   show: vi.fn(),
+}));
+
+vi.mock("@paxeer-network/paxeer-backend/marketPause", () => ({
+  useMarketPause: () => (state.paused ? { since: 1 } : undefined),
 }));
 
 vi.mock("@paxeer-network/i18n", () => ({
@@ -21,6 +27,12 @@ vi.mock("@paxeer-network/ui", async () => {
       <svg data-size={props.size} />
     ),
     Button: (props: React.ComponentProps<"button">) => <button {...props} />,
+    Tooltip: ({
+      content,
+      children,
+    }: React.PropsWithChildren<{ content: string }>) => (
+      <div data-tooltip={content}>{children}</div>
+    ),
     modal: { show: state.show },
     useScreen: () => ({ isMobile: state.isMobile, isDesktop: !state.isMobile }),
   };
@@ -34,11 +46,13 @@ const { ReversePositionButton } = await import("./reversePotisionButton");
 
 beforeEach(() => {
   state.isMobile = true;
+  state.paused = false;
   state.show.mockClear();
 });
 
 afterEach(() => {
   cleanup();
+  applyRegion("open");
 });
 
 describe("ReversePositionButton", () => {
@@ -64,5 +78,42 @@ describe("ReversePositionButton", () => {
     const button = screen.getByRole("button", { name: "Reverse Position" });
     expect(button.className).toContain("oui-size-4");
     expect(button.className).not.toContain("oui-size-11");
+  });
+
+  it.each([
+    ["restricted", "Not available in your region"],
+    ["unknown", "Location unavailable"],
+  ] as const)("explains %s without replacing the icon", (place, reason) => {
+    applyRegion(place);
+    const name = `Reverse Position: ${reason}`;
+    for (const isMobile of [false, true]) {
+      state.isMobile = isMobile;
+      const { unmount } = render(
+        <ReversePositionButton position={{ symbol: "BTC" }} />,
+      );
+      const button = screen.getByRole("button", { name });
+      expect(button.hasAttribute("disabled")).toBe(true);
+      expect(
+        button.closest("[data-tooltip]")?.getAttribute("data-tooltip"),
+      ).toBe(name);
+      expect(button.className).toContain(
+        isMobile ? "oui-size-11" : "oui-size-4",
+      );
+      expect(button.querySelector("svg")?.getAttribute("data-size")).toBe("16");
+      expect(button.textContent).toBe("");
+      fireEvent.click(button);
+      expect(state.show).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it("keeps a paused market disabled without a region warning", () => {
+    state.paused = true;
+    render(<ReversePositionButton position={{ symbol: "BTC" }} />);
+    const button = screen.getByRole("button", { name: "Reverse Position" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(button.closest("[data-tooltip]")).toBeNull();
+    fireEvent.click(button);
+    expect(state.show).not.toHaveBeenCalled();
   });
 });

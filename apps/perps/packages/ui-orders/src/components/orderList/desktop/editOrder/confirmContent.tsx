@@ -28,7 +28,9 @@ export const ConfirmContent = memo((props: ConfirmContentProps) => {
   } = props;
   const { t } = useTranslation();
 
-  const { regionBlocked, regionReason } = useRegionBlock(props.reduceOnly ? "reduce" : "open");
+  const { regionBlocked, regionReason } = useRegionBlock(
+    props.reduceOnly ? "reduce" : "open",
+  );
   const renderLabel = () => {
     const common = {
       values: { base, value: commify(value) },
@@ -77,7 +79,9 @@ export const ConfirmContent = memo((props: ConfirmContentProps) => {
       <div className="oui-mt-3 oui-text-sm oui-text-base-contrast-54">
         {t("orders.editOrder.replaces")}
       </div>
-      <div className="oui-mt-5 oui-grid oui-grid-cols-2 oui-gap-2">
+      <div
+        className={`oui-mt-5 oui-grid oui-gap-2 ${regionBlocked ? "oui-grid-cols-1" : "oui-grid-cols-2"}`}
+      >
         <Button
           color="secondary"
           size={"md"}
@@ -86,7 +90,12 @@ export const ConfirmContent = memo((props: ConfirmContentProps) => {
         >
           {t("common.cancel")}
         </Button>
-        <ThrottledButton size={"md"} loading={isSubmitting} disabled={regionBlocked} onClick={onConfirm}>
+        <ThrottledButton
+          size={"md"}
+          loading={isSubmitting}
+          disabled={regionBlocked}
+          onClick={onConfirm}
+        >
           {regionBlocked ? regionReason : t("common.confirm")}
         </ThrottledButton>
       </div>

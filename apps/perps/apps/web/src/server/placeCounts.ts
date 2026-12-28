@@ -41,29 +41,35 @@ function windowCounts() {
 
 export function placeCounts(mode: Mode) {
   let current = windowCounts();
+  let first = windowCounts();
   let windows = 0,
     total = 0;
   let accumulated = zeros(causes);
 
-  function record(code: Outcome) {
+  function record(code: Outcome, isFirst = false) {
     current.total++;
+    if (isFirst) first.total++;
     if (code === "open") {
       current.open++;
+      if (isFirst) first.open++;
       return "open";
     }
     if (Object.hasOwn(current.restricted, code)) {
       current.restricted[code]++;
+      if (isFirst) first.restricted[code]++;
       return "restricted";
     }
     current.unknown[code]++;
+    if (isFirst) first.unknown[code]++;
     return "unknown";
   }
 
   function flush() {
-    console.info("Place counts " + JSON.stringify({ mode, ...current }));
+    console.info("Place counts " + JSON.stringify({ mode, ...current, first }));
     total += current.total;
     for (const cause of causes) accumulated[cause] += current.unknown[cause];
     current = windowCounts();
+    first = windowCounts();
     windows++;
     if (total < 200 && windows < 6) return;
 

@@ -12,7 +12,7 @@ export function Attribution() {
 
 const useBrowserLayout =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
-const lifetime = 30 * 60_000;
+const repeat = 5 * 60_000;
 
 const delays = [5000, 15000, 60000];
 
@@ -43,14 +43,14 @@ export function RegionNotice({ page }: { page: { place?: Place } }) {
 
     function schedule() {
       clearTimeout(timer);
-      if (
-        current.current !== "unknown" ||
-        document.visibilityState !== "visible" ||
-        pending
-      )
-        return;
-      const delay = delays[Math.min(attempt, delays.length - 1)];
-      timer = setTimeout(refresh, Math.max(0, checked + delay - Date.now()));
+      if (document.visibilityState !== "visible" || pending) return;
+      const delay =
+        current.current === "unknown"
+          ? delays[Math.min(attempt, delays.length - 1)]
+          : repeat;
+      const remaining = checked + delay - Date.now();
+      if (remaining <= 0) void refresh();
+      else timer = setTimeout(refresh, remaining);
     }
 
     async function refresh() {
@@ -60,7 +60,6 @@ export function RegionNotice({ page }: { page: { place?: Place } }) {
       pending = controller;
       setChecking(true);
       const timeout = setTimeout(() => controller.abort(), 12000);
-      const previous = current.current;
       try {
         const response = await fetch("/api/place", {
           cache: "no-store",
@@ -71,6 +70,7 @@ export function RegionNotice({ page }: { page: { place?: Place } }) {
         if (
           !controller.signal.aborted &&
           isPlace(result?.place) &&
+          result.place !== "unknown" &&
           Object.keys(result).length === 1
         )
           update(result.place);
@@ -82,27 +82,22 @@ export function RegionNotice({ page }: { page: { place?: Place } }) {
           pending = undefined;
           setChecking(false);
           checked = Date.now();
-          attempt = previous === "unknown" ? attempt + 1 : 0;
+          attempt = current.current === "unknown" ? attempt + 1 : 0;
           schedule();
         }
       }
-    }
-
-    function visibility() {
-      if (Date.now() - checked >= lifetime) void refresh();
-      else schedule();
     }
 
     update(initial);
     setChecking(false);
     retry.current = refresh;
     schedule();
-    document.addEventListener("visibilitychange", visibility);
+    document.addEventListener("visibilitychange", schedule);
     return () => {
       disposed = true;
       clearTimeout(timer);
       pending?.abort();
-      document.removeEventListener("visibilitychange", visibility);
+      document.removeEventListener("visibilitychange", schedule);
     };
   }, [page, initial]);
 

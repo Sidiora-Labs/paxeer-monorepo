@@ -441,6 +441,7 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
         // Submit carries the side of the order: buy on profit, sell on loss.
         className={cn(
           "oui-confirm-btn",
+          regionBlocked && "!oui-whitespace-normal oui-leading-tight",
           side === OrderSide.BUY
             ? "!oui-bg-trade-profit !oui-text-trade-profit-contrast hover:!oui-bg-trade-profit/80 active:!oui-bg-trade-profit/70"
             : "!oui-bg-trade-loss !oui-text-trade-loss-contrast hover:!oui-bg-trade-loss/80 active:!oui-bg-trade-loss/70",

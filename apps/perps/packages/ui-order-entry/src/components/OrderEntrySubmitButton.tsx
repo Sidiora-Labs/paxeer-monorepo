@@ -8,7 +8,9 @@ import { cn, ThrottledButton } from "@paxeer-network/ui";
 import type { OrderEntrySubmitSectionProps } from "./orderEntry.injectabled";
 
 export function OrderEntrySubmitButton(props: OrderEntrySubmitSectionProps) {
-  const { regionBlocked, regionReason } = useRegionBlock(props.reduceOnly ? "reduce" : "open");
+  const { regionBlocked, regionReason } = useRegionBlock(
+    props.reduceOnly ? "reduce" : "open",
+  );
   const pause = useMarketPause(props.assetInfo.symbol);
   const blocked =
     !!pause &&
@@ -27,6 +29,7 @@ export function OrderEntrySubmitButton(props: OrderEntrySubmitSectionProps) {
       data-type={OrderSide.BUY}
       className={cn(
         "oui-orderEntry-submit-btn",
+        regionBlocked && "!oui-whitespace-normal oui-leading-tight",
         props.side === OrderSide.BUY
           ? "paxeer-network-order-entry-submit-button-buy"
           : "paxeer-network-order-entry-submit-button-sell oui-bg-trade-loss oui-text-trade-loss-contrast hover:oui-bg-danger/80 active:oui-bg-danger/70",

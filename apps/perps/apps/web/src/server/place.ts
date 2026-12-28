@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { BlockList, isIP } from "node:net";
 import { join } from "node:path";
 import type { GetServerSidePropsContext } from "next";
+import { getRequestMeta } from "next/dist/server/request-meta";
 import { packed, placeTable } from "./placeTable";
 import { placeCounts, placeMode, type Outcome } from "./placeCounts";
 import type { Place } from "@paxeer-network/paxeer-backend/region";
@@ -87,7 +88,7 @@ export function createLookup(
   const ready =
     mode === "off" ? Promise.resolve(undefined) : load().then(placeTable);
 
-  async function decide(req: IncomingMessage): Promise<Place> {
+  async function decide(req: IncomingMessage, first = false): Promise<Place> {
     if (mode === "off") return "open";
     const lookup = await ready.catch(() => undefined);
     let code: Outcome = "table_missing";
@@ -99,7 +100,7 @@ export function createLookup(
         code = "decision_error";
       }
     }
-    const place = counts.record(code);
+    const place = counts.record(code, first);
     return mode === "count" ? "open" : place;
   }
   return { ready, decide, flush: counts.flush, mode };
@@ -124,14 +125,20 @@ export function placeService() {
   return shared.__place;
 }
 
-export async function region(req: IncomingMessage, res: ServerResponse) {
+export async function region(
+  req: IncomingMessage,
+  res: ServerResponse,
+  first = false,
+) {
   res.setHeader("Cache-Control", "private, no-store");
-  return placeService().decide(req);
+  return placeService().decide(req, first);
 }
 
 export async function getServerSideProps({
   req,
   res,
 }: GetServerSidePropsContext) {
-  return { props: { place: await region(req, res) } };
+  // Next also runs server props for in-app navigation via /_next/data.
+  const first = !getRequestMeta(req, "isNextDataReq");
+  return { props: { place: await region(req, res, first) } };
 }

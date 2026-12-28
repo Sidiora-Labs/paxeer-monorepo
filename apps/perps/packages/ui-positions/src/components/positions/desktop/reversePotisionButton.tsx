@@ -4,6 +4,7 @@ import { useTranslation } from "@paxeer-network/i18n";
 import {
   ArrowLeftRightIcon,
   Button,
+  Tooltip,
   modal,
   useScreen,
 } from "@paxeer-network/ui";
@@ -16,12 +17,13 @@ export const ReversePositionButton = (props: { position: any }) => {
   const { t } = useTranslation();
 
   const { regionBlocked, regionReason } = useRegionBlock("open");
-  if (regionBlocked) return <button disabled className="oui-text-xs oui-opacity-60">{regionReason}</button>;
-  return (
+  const title = t("positions.reverse.title");
+  const label = regionBlocked ? `${title}: ${regionReason}` : title;
+  const button = (
     <Button
-      disabled={!!pause}
+      disabled={regionBlocked || !!pause}
       type="button"
-      aria-label={t("positions.reverse.title")}
+      aria-label={label}
       variant={isMobile ? "outlined" : "text"}
       color="secondary"
       size="sm"
@@ -44,4 +46,5 @@ export const ReversePositionButton = (props: { position: any }) => {
       />
     </Button>
   );
+  return regionBlocked ? <Tooltip content={label}>{button}</Tooltip> : button;
 };

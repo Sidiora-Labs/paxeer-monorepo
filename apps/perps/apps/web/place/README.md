@@ -18,3 +18,5 @@ Set PLACE_TRUSTED_PEERS to a comma-separated list of front addresses or CIDRs. O
 Set PLACE_MODE at runtime. The default, count, records decisions and returns open. Use on to enforce exits only for restricted and unknown locations. Use off to bypass lookup and table loading. The standalone entry point validates the table before listening in count and on. When refreshing the edition, update both range counts and check all IPv4 and IPv6 probes in placeTable.ts against the source CSV along with the digest.
 
 Place counts cover one ten-minute interval. The unknown bucket named unknown counts addresses with no table range. The alarm combines consecutive low-volume intervals until 200 decisions or one hour, then resets. More than 1% unknown with at least 200 decisions logs the largest cause. Check peer and header settings first for missing or malformed inputs.
+
+The top-level counts and alarm include every decision. The `first` field has the same buckets for full page loads only, so subtracting it from the top-level counts gives repeats from in-app navigation and `/api/place`.
