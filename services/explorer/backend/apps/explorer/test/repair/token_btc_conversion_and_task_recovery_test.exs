@@ -187,7 +187,10 @@ defmodule Explorer.Repair.TokenBtcConversionAndTaskRecoveryTest do
     Application.put_env(
       :explorer,
       Coin,
-      Keyword.put(Application.fetch_env!(:explorer, Coin), :fetch_btc_value, enabled)
+      Keyword.merge(Application.fetch_env!(:explorer, Coin),
+        fetch_btc_value: enabled,
+        clock: fn -> DateTime.to_unix(~U[2025-02-14 14:36:19Z]) end
+      )
     )
 
     Application.put_env(:explorer, Explorer.Market, fetch_btc_value: not enabled)

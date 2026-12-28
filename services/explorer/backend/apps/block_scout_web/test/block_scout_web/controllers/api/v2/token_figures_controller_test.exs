@@ -345,7 +345,6 @@ defmodule BlockScoutWeb.API.V2.TokenFiguresControllerTest do
   test "repeated answers cannot renew a frozen source price", %{server: server, state: state} do
     start_stats()
 
-
     for {age, source, native, secondary} <- [
           {840, @now, "2.93", "0.35"},
           {960, @now, nil, nil},
