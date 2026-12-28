@@ -15,6 +15,7 @@ import (
 // QuoterConfig bounds a dedicated account's resting orders. USD amounts use
 // the venue's 18-decimal scale; quoting always uses 1x leverage.
 type QuoterConfig struct {
+	Guard                   GuardConfig   `json:"guard"`
 	KeyFile                 string        `json:"-"`
 	Markets                 []uint64      `json:"markets"`
 	FirstMarket             *uint64       `json:"firstMarket,omitempty"`
@@ -45,7 +46,7 @@ const quoterPrefix = "PERPS_QUOTER_"
 
 // DefaultQuoterConfig is safe to inspect; KeyFile must be supplied at startup.
 func DefaultQuoterConfig() QuoterConfig {
-	return QuoterConfig{Levels: 2, SpreadBPS: 10, StepBPS: 10, LevelUSD: usdWhole(25),
+	return QuoterConfig{Guard: GuardConfig{Window: 30 * time.Minute}, Levels: 2, SpreadBPS: 10, StepBPS: 10, LevelUSD: usdWhole(25),
 		RefreshBPS: 5, MaxIndexGapBPS: 30, MaxQuoteAge: 30 * time.Second, MaxPositionUSD: usdWhole(500),
 		MaxPriceAge: 10 * time.Second, Interval: 2 * time.Second, RefusalLimit: 3,
 		Cooldown: 30 * time.Second, MaxTransactionsPerRound: 8, MaxOpenReads: DefaultMaxOpenReads, Mode: "dry"}
@@ -168,10 +169,16 @@ func loadQuoter() (*QuoterConfig, error) {
 			*v.target = raw == "true"
 		}
 	}
+	if err := q.Guard.load(); err != nil {
+		return nil, err
+	}
 	return &q, q.Validate()
 }
 
 func (q QuoterConfig) Validate() error {
+	if err := q.Guard.validate(); err != nil {
+		return err
+	}
 	if strings.TrimSpace(q.KeyFile) == "" {
 		return errors.New(quoterPrefix + "KEY_FILE is required")
 	}

@@ -20,7 +20,7 @@ into our next quotes. The index breaks that feedback loop.
 ## Configuration
 
 All amounts named `USD` are decimal dollar amounts, with up to 18 decimal
-places. Market ids include zero. Durations are whole seconds from 1 to 86400.
+places. Market ids include zero. Durations ending in `_SECONDS` are whole seconds from 1 to 86400.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -28,6 +28,13 @@ places. Market ids include zero. Durations are whole seconds from 1 to 86400.
 | `PERPS_RPC_URLS` | required | Comma-separated HTTP or HTTPS node endpoints. Startup selects an endpoint that answers with the expected chain id. |
 | `PERPS_QUOTER_KEY_FILE` | required | Mounted regular file containing one hexadecimal secp256k1 private key, optionally prefixed with `0x`. Permissions must be `0600` or `0400`. Used in dry mode to identify the account too. |
 | `PERPS_QUOTER_MARKETS` | `all` | All active markets, or distinct comma-separated unsigned market ids. |
+| `PERPS_QUOTER_GUARD_MOVE_BPS` | `0` | Stop an individual market beyond this move in either direction. 1000 means 10%. Zero disables the common threshold. |
+| `PERPS_QUOTER_GUARD_MARKET_BPS` | empty | Overrides by active numeric market id, for example `2=1500,7=1800`. Each threshold is a whole number from 0 through 9999. Zero disables that market's move test. Unknown ids, duplicate ids and bad numbers refuse startup. |
+| `PERPS_QUOTER_GUARD_WINDOW` | `30m` | Look back this far for the high and low. Use a positive Go duration up to 24h. |
+| `PERPS_QUOTER_MAX_LOSS_24H_USD` | `0` | Stop all markets at or beyond this rolling loss in dollars. Zero disables this test. |
+| `PERPS_QUOTER_GUARD_STATE_DIR` | unset | Required with either guard. Absolute path to a private writable persistent directory shared by successive processes for this account and mode. |
+| `PERPS_QUOTER_GUARD_CLEAR` | empty | Clear only the listed market holds, each with its exact start time. |
+| `PERPS_QUOTER_GUARD_CLEAR_LOSS` | empty | Clear only the account hold with this exact start time. |
 | `PERPS_QUOTER_FIRST_MARKET` | none | Market that is worked on first and looked at again after every other market with transactions. |
 | `PERPS_QUOTER_LEVELS` | `2` | Levels per side, from 1 through 16. |
 | `PERPS_QUOTER_SPREAD_BPS` | `10` | First level's distance from the index, in basis points. |
@@ -51,11 +58,75 @@ places. Market ids include zero. Durations are whole seconds from 1 to 86400.
 | `PERPS_QUOTER_HANDOVER` | `false` | Exactly `true` or `false`. A signal leaves resting orders for the next process when true; the stop variable still cancels them. |
 | `PORT` | `8081` | Private health listener port. |
 
-Spread, step and movement bounds are positive integers below 10000. USD bounds
+Spread, step and refresh bounds are positive integers below 10000. Enabled USD bounds
 must be positive and fit below 2^128 fixed-point units. Invalid configuration
 refuses startup. Configuration diagnostics omit the key file and the complete
 RPC endpoint, including path credentials. Neither health responses nor refusal
 logs contain the key or node credentials.
+
+## Operating the guards
+
+Keep the current offer sizes while enabling the guards. Use a private volume
+that supports file locking, sync and atomic rename. Stop the previous sender
+and check the book and index before the **first** activation. Mount an empty
+directory owned by the quoter and initialize it once, with overwrite disabled.
+Use a separate volume for dry runs.
+
+```sh
+export PERPS_QUOTER_GUARD_STATE_DIR=/var/lib/perps-quoter
+(set -C && umask 077 && printf 'INIT\n' > "$PERPS_QUOTER_GUARD_STATE_DIR/guard.json")
+export PERPS_QUOTER_GUARD_MOVE_BPS=1000
+export PERPS_QUOTER_GUARD_WINDOW=30m
+export PERPS_QUOTER_MAX_LOSS_24H_USD=3000
+```
+
+The first fresh index starts each market's history. A fall is measured from
+the highest index, a rise from the lowest. At 1000 bp a move from 100 to
+90 or 110 is allowed. One price unit farther stops the market. Even after
+a long gap the first fresh index is checked against the last good one.
+The ordinary stale-price and three-round rules still apply. Three agreeing
+rounds and a price recovery cannot release a guard hold.
+
+The node must serve historical headers, contract reads at least 24 hours
+back and complete collateral event logs. Before each round the quoter compares
+account equity now with equity at the last block at or before the rolling
+cutoff. It prices all open positions at the index and includes settled trades,
+fees and funding. Deposits, withdrawals and transfers are excluded.
+An account hold stops orders on every market and leaves positions open.
+
+Every restart, new image and handover must use the same current volume.
+Keep the guard settings in place. Never repeat initialization or restore an
+older snapshot to clear a hold. An unreadable account or missing, damaged
+or interrupted state freezes new orders and starts cancelling resting orders
+on the first affected round. The quoter retries each round under the normal
+transaction budget. Keep gas available. If the volume has a `guard.next`
+file, stop quoting and have the owner reconcile both versions before restoring
+the latest complete state. There is no timeout that authorizes a fresh start.
+Only one sender may run. Keep old images stopped and deny them the signing
+mount. An old binary has no knowledge of these holds.
+
+Read the private health response's `guard` object or the once-per-minute
+`quoter guard` log. The list `held` gives each market id, `since`, `low`,
+`lowTime`, `high` and `highTime` at the trigger. The account fields include
+`lossSince` while held, `result24hUsd`, `limitUsd`, `asOf`, `unreadable` and
+`historyUnreadable`. Guard prices and results are decimal strings. A blank
+result is unavailable or disabled. Keep these logs and health routes private.
+
+After checking the feed, the account and the cancellations, set the relevant
+variable on the **next** process. Replace the example ids and timestamps with
+the exact values from `held` or `lossSince`. A single id and time is enough
+to clear one market.
+
+```sh
+export PERPS_QUOTER_GUARD_CLEAR='2=2026-12-14T19:50:36.123456Z,7=2026-12-14T19:50:37Z'
+export PERPS_QUOTER_GUARD_CLEAR_LOSS='2026-12-14T20:01:02.345Z'
+```
+
+Restart with those settings, verify the named holds have cleared and omit
+the clear settings on later starts. The matching market starts a new window
+at the fresh index. Other markets keep their windows. The account clear
+starts counting from current index equity until the rolling cutoff passes it.
+This permits another full loss. Old timestamps cannot clear later holds.
 
 ## Fund the account
 
