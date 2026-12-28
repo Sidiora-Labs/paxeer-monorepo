@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "Saldo {{tokenName}} w sieci {{chainName}} wynosi {{balance}}, co jest niewystarczające, aby zrealizować Twoje żądanie wypłaty. Spróbuj ponownie później lub przełącz się na inną sieć, aby dokonać wypłaty.",
   "transfer.withdraw.minAmount.error": "Nie możesz wypłacić mniej niż {{minAmount}} {{currency}}. Proszę dostosować kwotę.",
   "transfer.withdraw.LTV.error": "Ta wypłata może wypchnąć Twój LTV powyżej {{threshold}}%, natychmiast wyzwalając automatyczną konwersję.",
+  "transfer.withdraw.inProgress": "Wypłata w toku. Sprawdzanie sieci może potrwać do 15 sekund. Sprawdź, czy w portfelu jest prośba o potwierdzenie.",
+  "transfer.withdraw.networkTimeout": "Sieć nie odpowiedziała na czas, więc nic nie wysłano. Spróbuj ponownie.",
   "transfer.withdraw.requested": "Wypłata zażądana",
   "transfer.withdraw.completed": "Wypłata zakończona",
   "transfer.withdraw.failed": "Wypłata nie powiodła się",

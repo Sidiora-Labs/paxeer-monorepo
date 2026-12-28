@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "{{chainName}} 上的 {{tokenName}} 余额为 {{balance}}，不能满足您的提现请求，请稍后再试或切换到其他链进行提现。",
   "transfer.withdraw.minAmount.error": "您提现的金额不能少于 {{minAmount}} {{currency}}，请调整金额。",
   "transfer.withdraw.LTV.error": "此提款可能会将您的LTV推高至{{threshold}}%以上，立即触发自动转换。",
+  "transfer.withdraw.inProgress": "正在处理提现。网络检查最多可能需要 15 秒。请查看钱包中是否有请求。",
+  "transfer.withdraw.networkTimeout": "网络未及时响应，因此未发送任何内容。请重试。",
   "transfer.withdraw.requested": "提款请求",
   "transfer.withdraw.completed": "提款完成",
   "transfer.withdraw.failed": "提款失败",

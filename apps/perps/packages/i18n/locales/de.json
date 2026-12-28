@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "Das Guthaben von {{tokenName}} auf {{chainName}} beträgt {{balance}} und ist nicht ausreichend, um deine Auszahlungsanfrage zu erfüllen. Bitte versuche es später erneut oder wechsle für die Auszahlung zu einer anderen Chain.",
   "transfer.withdraw.minAmount.error": "Sie können weniger als {{minAmount}} {{currency}} nicht abheben. Bitte passen Sie den Betrag an.",
   "transfer.withdraw.LTV.error": "Diese Auszahlung könnte Ihr LTV über {{threshold}}% drücken und sofort eine automatische Konvertierung auslösen.",
+  "transfer.withdraw.inProgress": "Auszahlung läuft. Die Netzwerkprüfung kann bis zu 15 Sekunden dauern. Prüfe deine Wallet auf eine Anfrage.",
+  "transfer.withdraw.networkTimeout": "Das Netzwerk hat nicht rechtzeitig geantwortet. Es wurde nichts gesendet. Bitte versuche es erneut.",
   "transfer.withdraw.requested": "Auszahlung angefordert",
   "transfer.withdraw.completed": "Auszahlung abgeschlossen",
   "transfer.withdraw.failed": "Auszahlung fehlgeschlagen",

@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "Saldo {{tokenName}} di {{chainName}} adalah {{balance}}, yang tidak cukup untuk memenuhi permintaan penarikan Anda. Silakan coba lagi nanti atau beralih ke chain lain untuk penarikan.",
   "transfer.withdraw.minAmount.error": "Anda tidak dapat menarik kurang dari {{minAmount}} {{currency}}. Silakan sesuaikan jumlahnya.",
   "transfer.withdraw.LTV.error": "Penarikan ini dapat mendorong LTV Anda melebihi {{threshold}}%, segera memicu konversi otomatis.",
+  "transfer.withdraw.inProgress": "Penarikan sedang diproses. Pemeriksaan jaringan dapat memakan waktu hingga 15 detik. Periksa permintaan di dompet Anda.",
+  "transfer.withdraw.networkTimeout": "Jaringan tidak merespons tepat waktu, jadi tidak ada yang dikirim. Silakan coba lagi.",
   "transfer.withdraw.requested": "Penarikan diminta",
   "transfer.withdraw.completed": "Penarikan selesai",
   "transfer.withdraw.failed": "Penarikan gagal",

@@ -8,10 +8,9 @@ export class SubmissionPreflightError extends Error {
   constructor(
     readonly operation: "simulation" | "gas" | "fees",
     readonly cause: unknown,
+    message = `Submission ${operation} could not reach an RPC endpoint`,
   ) {
-    super(`Submission ${operation} could not reach an RPC endpoint`, {
-      cause,
-    });
+    super(message, { cause });
     this.name = "SubmissionPreflightError";
   }
 }

@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "Баланс {{tokenName}} в сети {{chainName}} составляет {{balance}}, чего недостаточно для выполнения вашего запроса на вывод. Повторите попытку позже или переключитесь на другую сеть для вывода.",
   "transfer.withdraw.minAmount.error": "Вы не можете вывести менее {{minAmount}} {{currency}}. Пожалуйста, скорректируйте сумму.",
   "transfer.withdraw.LTV.error": "Этот вывод может подтолкнуть ваш LTV выше {{threshold}}%, немедленно запустив автоматическое преобразование.",
+  "transfer.withdraw.inProgress": "Вывод средств в процессе. Проверка сети может занять до 15 секунд. Проверьте, есть ли запрос в кошельке.",
+  "transfer.withdraw.networkTimeout": "Сеть не ответила вовремя, поэтому ничего не отправлено. Попробуйте ещё раз.",
   "transfer.withdraw.requested": "Запрошен вывод",
   "transfer.withdraw.completed": "Вывод завершен",
   "transfer.withdraw.failed": "Ошибка вывода",

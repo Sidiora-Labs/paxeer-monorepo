@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "Il saldo di {{tokenName}} su {{chainName}} è {{balance}}, insufficiente a soddisfare la tua richiesta di prelievo. Riprova più tardi o passa a un'altra chain per il prelievo.",
   "transfer.withdraw.minAmount.error": "Non puoi prelevare meno di {{minAmount}} {{currency}}. Regola l'importo.",
   "transfer.withdraw.LTV.error": "Questo prelievo potrebbe spingere il tuo LTV oltre il {{threshold}}%, attivando immediatamente una conversione automatica.",
+  "transfer.withdraw.inProgress": "Prelievo in corso. La verifica della rete può richiedere fino a 15 secondi. Controlla se ci sono richieste nel tuo wallet.",
+  "transfer.withdraw.networkTimeout": "La rete non ha risposto in tempo, quindi non è stato inviato nulla. Riprova.",
   "transfer.withdraw.requested": "Prelievo richiesto",
   "transfer.withdraw.completed": "Prelievo completato",
   "transfer.withdraw.failed": "Prelievo fallito",

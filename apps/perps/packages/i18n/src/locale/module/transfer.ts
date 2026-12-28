@@ -80,6 +80,10 @@ export const transfer = {
   "transfer.withdraw.LTV.error":
     "This withdrawal may push your LTV over {{threshold}}%, immediately triggering an auto-convert.",
 
+  "transfer.withdraw.inProgress":
+    "Withdrawal in progress. The network check can take up to 15 seconds. Check your wallet for a request.",
+  "transfer.withdraw.networkTimeout":
+    "The network did not answer in time, so nothing was sent. Please try again.",
   "transfer.withdraw.requested": "Withdraw requested",
   "transfer.withdraw.completed": "Withdraw completed",
   "transfer.withdraw.failed": "Withdraw failed",

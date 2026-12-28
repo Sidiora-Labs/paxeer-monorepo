@@ -68,6 +68,9 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
 
   const { t } = useTranslation();
   const { isMobile } = useScreen();
+  const feedback =
+    props.withdrawError ||
+    (props.slowWithdrawal && t("transfer.withdraw.inProgress"));
   const [addWalletOpen, setAddWalletOpen] = useState(false);
 
   const handleAddExternalWallet = (
@@ -111,7 +114,7 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
       id="oui-withdraw-form"
       className={textVariants({ weight: "semibold" })}
     >
-      <Box className="oui-mb-6 lg:oui-mb-8">
+      <Box className={feedback ? "oui-mb-1" : "oui-mb-6 lg:oui-mb-8"}>
         <BrokerWallet />
         <Box mt={4} mb={2}>
           <QuantityInput
@@ -278,23 +281,39 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
         qtyGreaterThanMaxAmount={qtyGreaterThanMaxAmount}
         message={props.warningMessage}
       />
-      <Flex justify="center">
-        {regionBlocked && <span>{regionReason}</span>}
-        <WithdrawAction
-          checkIsBridgeless={checkIsBridgeless}
-          networkId={props.networkId}
-          disabled={disabled || regionBlocked}
-          loading={loading}
-          onWithdraw={props.onWithdraw}
-          crossChainWithdraw={props.crossChainWithdraw}
-          currentChain={currentChain}
-          address={address}
-          quantity={quantity}
-          fee={fee}
-          withdrawTo={withdrawTo}
-          onTransfer={props.onTransfer}
-        />
-      </Flex>
+      <div
+        className={
+          isMobile && feedback
+            ? "oui-sticky oui-bottom-0 oui-z-10 oui-bg-base-8"
+            : undefined
+        }
+      >
+        {feedback && (
+          <div
+            role={props.withdrawError ? "alert" : "status"}
+            className="oui-mb-2 oui-max-h-16 oui-min-w-0 oui-overflow-y-auto oui-whitespace-normal oui-break-words oui-rounded oui-bg-warning-darken/10 oui-px-3 oui-py-2 oui-text-start oui-text-xs oui-font-normal oui-text-warning-darken"
+          >
+            {feedback}
+          </div>
+        )}
+        <Flex justify="center">
+          {regionBlocked && <span>{regionReason}</span>}
+          <WithdrawAction
+            checkIsBridgeless={checkIsBridgeless}
+            networkId={props.networkId}
+            disabled={disabled || regionBlocked}
+            loading={loading}
+            onWithdraw={props.onWithdraw}
+            crossChainWithdraw={props.crossChainWithdraw}
+            currentChain={currentChain}
+            address={address}
+            quantity={quantity}
+            fee={fee}
+            withdrawTo={withdrawTo}
+            onTransfer={props.onTransfer}
+          />
+        </Flex>
+      </div>
       {enableWithdrawToExternalWallet && (
         <AddWalletDialog
           open={addWalletOpen}

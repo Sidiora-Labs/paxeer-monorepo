@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "{{chainName}} üzerindeki {{tokenName}} bakiyesi {{balance}} olup, çekim talebinizi karşılamak için yetersizdir. Lütfen daha sonra tekrar deneyin veya çekim için başka bir ağa geçin.",
   "transfer.withdraw.minAmount.error": "{{minAmount}} {{currency}}’den daha az çekemezsiniz. Lütfen tutarı ayarlayın.",
   "transfer.withdraw.LTV.error": "Bu çekim, LTV'nizi {{threshold}}%'nin üzerine itebilir ve hemen otomatik dönüşümü tetikleyebilir.",
+  "transfer.withdraw.inProgress": "Para çekme işlemi sürüyor. Ağ kontrolü 15 saniyeye kadar sürebilir. Cüzdanınızda bir istek olup olmadığını kontrol edin.",
+  "transfer.withdraw.networkTimeout": "Ağ zamanında yanıt vermediği için hiçbir şey gönderilmedi. Lütfen tekrar deneyin.",
   "transfer.withdraw.requested": "Para çekme talep edildi",
   "transfer.withdraw.completed": "Para çekme tamamlandı",
   "transfer.withdraw.failed": "Para çekme başarısız oldu",

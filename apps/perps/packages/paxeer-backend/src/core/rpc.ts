@@ -22,7 +22,10 @@ import {
   fallback,
   http,
   type Transport,
+  type FallbackTransport,
+  type HttpTransport,
 } from "viem";
+import { precompileErrorName } from "./errors/classify";
 
 // api1 is a load-balanced pool and can briefly serve a stale chain head.
 const DEFAULT_PAXEER_RPCS = [2, 3, 9, 10, 14].map(
@@ -119,7 +122,7 @@ export interface PaxeerTransportOptions {
 export function buildPaxeerTransport(
   rank = true,
   options: PaxeerTransportOptions = {},
-): Transport {
+): FallbackTransport {
   const urls = getPaxeerRpcUrls();
   // viem accepts a single transport when the array has one element,
   // but using fallback() unconditionally simplifies upgrade paths
@@ -146,15 +149,14 @@ export function buildPaxeerTransport(
 export function buildPaxeerSubmissionTransport(): Transport {
   // Keep the write budget bounded. A failed or rate-limited node is replaced
   // by one of the next two, while rank keeps the recently healthy node first.
-  const transports = getPaxeerRpcUrls()
-    .slice(0, 3)
-    .map((url) =>
-      http(url, {
-        timeout: PAXEER_SUBMISSION_RPC_TIMEOUT_MS,
-        retryCount: 0,
-      }),
-    );
-  return fallback(transports, {
+  const urls = getPaxeerRpcUrls().slice(0, 3);
+  const transports = urls.map((url) =>
+    http(url, {
+      timeout: PAXEER_SUBMISSION_RPC_TIMEOUT_MS,
+      retryCount: 0,
+    }),
+  );
+  const ranked = fallback(transports, {
     rank: {
       interval: 30_000,
       sampleCount: 3,
@@ -167,32 +169,115 @@ export function buildPaxeerSubmissionTransport(): Transport {
     retryDelay: 200,
     // A decoded contract refusal is final for this request. Failover is only
     // for an unavailable or rate-limited endpoint.
-    shouldThrow: (error) => {
-      if (
-        error instanceof InternalRpcError ||
-        error instanceof RpcRequestError ||
-        error instanceof UserRejectedRequestError
-      )
-        return true;
-      if (error instanceof TimeoutError) return false;
-      if (error instanceof HttpRequestError) {
-        return !(
-          error.status === undefined ||
-          error.status === 429 ||
-          error.status >= 500
-        );
-      }
-      const value = error as { name?: unknown; message?: unknown };
-      const name = typeof value.name === "string" ? value.name : "";
-      const message =
-        typeof value.message === "string" ? value.message : String(error);
-      return (
-        error instanceof ContractFunctionExecutionError ||
-        error instanceof ContractFunctionRevertedError ||
-        name === "ContractFunctionRevertedError" ||
-        name === "ContractFunctionExecutionError" ||
-        /execution reverted|vm exception|revert(?:ed)?/i.test(message)
-      );
-    },
+    shouldThrow: isSubmissionRefusal,
   });
+  return withGasEstimates(ranked, urls);
+}
+
+function isSubmissionRefusal(error: Error) {
+  if (
+    error instanceof InternalRpcError ||
+    error instanceof RpcRequestError ||
+    error instanceof UserRejectedRequestError
+  )
+    return true;
+  if (error instanceof TimeoutError) return false;
+  if (error instanceof HttpRequestError) {
+    return !(
+      error.status === undefined ||
+      error.status === 429 ||
+      error.status >= 500
+    );
+  }
+  const value = error as { name?: unknown; message?: unknown };
+  const name = typeof value.name === "string" ? value.name : "";
+  const message =
+    typeof value.message === "string" ? value.message : String(error);
+  return (
+    error instanceof ContractFunctionExecutionError ||
+    error instanceof ContractFunctionRevertedError ||
+    name === "ContractFunctionRevertedError" ||
+    name === "ContractFunctionExecutionError" ||
+    /execution reverted|vm exception|revert(?:ed)?/i.test(message)
+  );
+}
+
+export function isHeightUnavailableError(raw: unknown): boolean {
+  let current: unknown = raw;
+  for (let depth = 0; depth < 12 && current; depth++) {
+    const message =
+      current instanceof Error ? current.message : String(current);
+    if (
+      /requested height .*not yet available|safe latest .*block height not yet available/i.test(
+        message,
+      )
+    )
+      return true;
+    if (typeof current !== "object") return false;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+// An estimate can take longer than the read timeout on a large account.
+// Reuse the last responsive endpoint without starting another ranker. Only
+// race read-only estimates, never wallet requests or ordinary RPC reads.
+export function withGasEstimates(
+  base: FallbackTransport | HttpTransport,
+  urls = getPaxeerRpcUrls(),
+): Transport {
+  return (config) => {
+    const transport = base(config);
+    let preferred = urls[0];
+    if (transport.value && "onResponse" in transport.value)
+      transport.value.onResponse(({ status, transport }) => {
+        if (status === "success" && transport.value?.url)
+          preferred = transport.value.url;
+      });
+    return {
+      ...transport,
+      request: ((request, options) => {
+        if (request.method !== "eth_estimateGas")
+          return transport.request(request, options);
+
+        const controller = new AbortController();
+        const first = preferred;
+        const others = urls.filter((url) => url !== first);
+        let hedge: ReturnType<typeof setTimeout> | undefined;
+        let deadline: ReturnType<typeof setTimeout>;
+        return new Promise((resolve, reject) => {
+          let pending = 0;
+          const launch = (url: string) => {
+            pending++;
+            const node = http(url, {
+              retryCount: 0,
+              timeout: 0,
+              fetchOptions: { signal: controller.signal },
+            })(config);
+            node.request(request).then(resolve, (error) => {
+              pending--;
+              if (controller.signal.aborted) return;
+              // A lagging or broken node cannot veto another node's estimate.
+              if (!isHeightUnavailableError(error) && precompileErrorName(error))
+                return reject(error);
+              if (others.length) launch(others.shift()!);
+              else if (!pending) reject(error);
+            });
+          };
+          deadline = setTimeout(() => {
+            reject(new TimeoutError({ body: request, url: first }));
+          }, PAXEER_SUBMISSION_RPC_TIMEOUT_MS);
+          if (others.length)
+            hedge = setTimeout(() => {
+              for (const url of others.splice(0)) launch(url);
+            }, PAXEER_READ_RPC_TIMEOUT_MS);
+          launch(first);
+        }).finally(() => {
+          clearTimeout(hedge);
+          clearTimeout(deadline);
+          controller.abort();
+        });
+      }) as typeof transport.request,
+    };
+  };
 }

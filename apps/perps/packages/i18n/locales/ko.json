@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "{{chainName}} 의 {{tokenName}} 잔액은 {{balance}} 로, 출금 요청을 충족하기에 부족합니다. 나중에 다시 시도하거나 다른 체인으로 전환하여 출금하세요.",
   "transfer.withdraw.minAmount.error": "{{minAmount}} {{currency}} 미만으로는 출금할 수 없습니다. 금액을 조정하세요.",
   "transfer.withdraw.LTV.error": "이 출금은 귀하의 LTV를 {{threshold}}% 이상으로 밀어올려 즉시 자동 변환을 트리거할 수 있습니다.",
+  "transfer.withdraw.inProgress": "출금 처리 중입니다. 네트워크 확인에 최대 15초가 걸릴 수 있습니다. 지갑에 요청이 도착했는지 확인하세요.",
+  "transfer.withdraw.networkTimeout": "네트워크가 제시간에 응답하지 않아 아무것도 전송되지 않았습니다. 다시 시도하세요.",
   "transfer.withdraw.requested": "출금 요청됨",
   "transfer.withdraw.completed": "출금 완료됨",
   "transfer.withdraw.failed": "출금 실패",

@@ -1,3 +1,5 @@
+import { precompileErrorName } from "../../core/errors/classify";
+import { SubmissionPreflightError } from "../../core/errors/submission";
 import { assertAvailable, contractAction } from "../../region";
 import {
   createWalletClient,
@@ -166,9 +168,20 @@ async function withCollateralSession<T>(
         const boundCall = { ...call, account: address, args: call.args ?? [] };
         await publicClient.simulateContract(boundCall);
         assertCurrent();
-        const gas = gasWithMargin(
-          await publicClient.estimateContractGas(boundCall),
-        );
+        let estimate: bigint;
+        try {
+          estimate = await publicClient.estimateContractGas(boundCall);
+        } catch (error) {
+          // A failed estimate is safe to retry. A later wallet timeout may not be.
+          if (call.functionName !== "withdraw" || precompileErrorName(error))
+            throw error;
+          throw new SubmissionPreflightError(
+            "gas",
+            error,
+            error instanceof Error ? error.message : undefined,
+          );
+        }
+        const gas = gasWithMargin(estimate);
         assertCurrent();
         const fees = await publicClient.estimateFeesPerGas();
         assertCurrent();
@@ -300,15 +313,15 @@ export async function deposit(
   });
 }
 
+const pendingWithdrawals = new Map<string, Promise<WaitForTxResult>>();
+
 /** Withdraw `amount` USDL base units from the account at 0x1015. */
 export async function withdraw(
   amount: bigint,
   account: Address,
   chainId: number = paxeerChain.id,
 ): Promise<WaitForTxResult> {
-  return withCollateralSession(account, chainId, (session) =>
-    session.write(buildWithdraw(amount)),
-  );
+  return withdrawOnce(account, chainId, amount);
 }
 
 /** Withdraw getAccount(account).withdrawable, never the idle balance. */
@@ -316,12 +329,22 @@ export async function withdrawAll(
   account: Address,
   chainId: number = paxeerChain.id,
 ): Promise<WaitForTxResult> {
-  return withCollateralSession(account, chainId, async (session) => {
+  return withdrawOnce(account, chainId);
+}
+
+function withdrawOnce(account: Address, chainId: number, amount?: bigint) {
+  const key = `${chainId}:${account.toLowerCase()}:${amount ?? "all"}`;
+  const pending = pendingWithdrawals.get(key);
+  if (pending) return pending;
+  const result = withCollateralSession(account, chainId, async (session) => {
+    if (amount !== undefined) return session.write(buildWithdraw(amount));
     const state = (await session.read(
       buildGetAccount(account),
     )) as AccountState;
     return session.write(buildWithdrawAll(accountViewFromState(state)));
-  });
+  }).finally(() => pendingWithdrawals.delete(key));
+  pendingWithdrawals.set(key, result);
+  return result;
 }
 
 export function useAccount() {

@@ -1,6 +1,9 @@
-import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
+import {
+  classifyError,
+  errorMessageForDisplay,
+} from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { tokenDisplayName } from "@paxeer-network/utils";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { ethers } from "ethers";
 import {
@@ -64,6 +67,20 @@ export const validateWalletAddress = (
 export type WithdrawFormScriptReturn = ReturnType<typeof useWithdrawFormScript>;
 
 const markPrice = 1;
+
+function withdrawalErrorCode(error: unknown) {
+  const code = classifyError(error).code;
+  // An estimator's nested RPC error cannot be a wallet decision.
+  if (code === "RPC_SUBMISSION_TIMEOUT" || code === "WALLET_USER_REJECTED")
+    return code;
+  for (let depth = 0; depth < 12 && error; depth++) {
+    if (typeof error !== "object" || !("cause" in error)) break;
+    error = error.cause;
+    if (classifyError(error).code === "WALLET_USER_REJECTED")
+      return "WALLET_USER_REJECTED";
+  }
+  return code;
+}
 
 export type WithdrawFormScriptOptions = {
   close?: () => void;
@@ -366,6 +383,33 @@ export const useWithdrawFormScript = (options: WithdrawFormScriptOptions) => {
     }
   }, [pendingTokenSymbol, sourceTokens, onSourceTokenChange, currentChain]);
 
+  const [withdrawError, setWithdrawError] = useState<string>();
+  const [slowWithdrawal, setSlowWithdrawal] = useState(false);
+  const revision = useRef(0);
+
+  useEffect(() => {
+    // A late failure belongs to the submitted details, never to an edit.
+    revision.current++;
+    setWithdrawError(undefined);
+  }, [
+    quantity,
+    sourceToken?.symbol,
+    currentChain?.id,
+    withdrawTo,
+    selectedWalletAddress,
+    address,
+    withdrawAccountIdState.toAccountId,
+  ]);
+
+  useEffect(() => {
+    if (!loading || withdrawTo !== WithdrawTo.Wallet) {
+      setSlowWithdrawal(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowWithdrawal(true), 3000);
+    return () => clearTimeout(timer);
+  }, [loading, withdrawTo]);
+
   const onWithdraw = async () => {
     if (
       disabled ||
@@ -380,6 +424,8 @@ export const useWithdrawFormScript = (options: WithdrawFormScriptOptions) => {
     }
 
     cue("confirm");
+    const submitted = ++revision.current;
+    setWithdrawError(undefined);
     setLoading(true);
     return withdraw({
       amount: quantity,
@@ -395,14 +441,15 @@ export const useWithdrawFormScript = (options: WithdrawFormScriptOptions) => {
         setQuantity("");
       })
       .catch((e) => {
-        if (e.message.indexOf("user rejected") !== -1) {
+        const code = withdrawalErrorCode(e);
+        if (code === "WALLET_USER_REJECTED") {
           toast.error(t("transfer.rejectTransaction"));
           return;
         }
         if (
-          e.message.indexOf(
+          e?.message?.includes(
             "Signing off chain messages with Ledger is not yet supported",
-          ) !== -1
+          )
         ) {
           ee.emit("wallet:sign-message-with-ledger-error", {
             message: e.message,
@@ -411,7 +458,12 @@ export const useWithdrawFormScript = (options: WithdrawFormScriptOptions) => {
           return;
         }
 
-        toast.error(errorMessageForDisplay(e));
+        const message =
+          code === "RPC_SUBMISSION_TIMEOUT"
+            ? t("transfer.withdraw.networkTimeout")
+            : errorMessageForDisplay(e);
+        toast.error(message);
+        if (revision.current === submitted) setWithdrawError(message);
       })
       .finally(() => {
         setLoading(false);
@@ -576,6 +628,8 @@ export const useWithdrawFormScript = (options: WithdrawFormScriptOptions) => {
     maxQuantity: maxAmount,
     disabled,
     loading,
+    withdrawError,
+    slowWithdrawal: loading && slowWithdrawal,
     unsettledPnL,
     wrongNetwork,
     settingChain,

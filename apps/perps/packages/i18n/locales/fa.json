@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "موجودی {{tokenName}} روی {{chainName}} برابر {{balance}} است و برای درخواست برداشت شما کافی نیست؛ بعداً امتحان کنید یا زنجیرهٔ دیگر.",
   "transfer.withdraw.minAmount.error": "نمی‌توان کمتر از {{minAmount}} {{currency}} برداشت کرد؛ مبلغ را تنظیم کنید.",
   "transfer.withdraw.LTV.error": "این برداشت ممکن است LTV را بالای {{threshold}}٪ ببرد و تبدیل خودکار فوری شود.",
+  "transfer.withdraw.inProgress": "برداشت در حال انجام است. بررسی شبکه ممکن است تا ۱۵ ثانیه طول بکشد. کیف پولتان را برای دیدن درخواست بررسی کنید.",
+  "transfer.withdraw.networkTimeout": "شبکه به‌موقع پاسخ نداد، بنابراین چیزی ارسال نشد. لطفاً دوباره تلاش کنید.",
   "transfer.withdraw.requested": "برداشت درخواست شد",
   "transfer.withdraw.completed": "برداشت انجام شد",
   "transfer.withdraw.failed": "برداشت ناموفق",

@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "El saldo de {{tokenName}} en {{chainName}} es {{balance}}, lo cual es insuficiente para satisfacer tu solicitud de retiro. Inténtalo de nuevo más tarde o cambia a otra cadena para retirar.",
   "transfer.withdraw.minAmount.error": "No puedes retirar menos de {{minAmount}} {{currency}}. Ajusta el monto.",
   "transfer.withdraw.LTV.error": "Este retiro puede empujar su LTV por encima del {{threshold}}%, activando inmediatamente una conversión automática.",
+  "transfer.withdraw.inProgress": "Retiro en curso. La comprobación de la red puede tardar hasta 15 segundos. Revisa si hay una solicitud en tu billetera.",
+  "transfer.withdraw.networkTimeout": "La red no respondió a tiempo, así que no se envió nada. Vuelve a intentarlo.",
   "transfer.withdraw.requested": "Retiro solicitado",
   "transfer.withdraw.completed": "Retiro completado",
   "transfer.withdraw.failed": "Retiro fallido",

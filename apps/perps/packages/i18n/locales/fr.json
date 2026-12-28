@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "Le solde de {{tokenName}} sur {{chainName}} est de {{balance}}, ce qui est insuffisant pour satisfaire votre demande de retrait. Veuillez réessayer plus tard ou passer à une autre chaîne pour le retrait.",
   "transfer.withdraw.minAmount.error": "Vous ne pouvez pas retirer moins de {{minAmount}} {{currency}}. Veuillez ajuster le montant.",
   "transfer.withdraw.LTV.error": "Ce retrait pourrait pousser votre LTV au-dessus de {{threshold}}%, déclenchant immédiatement une conversion automatique.",
+  "transfer.withdraw.inProgress": "Retrait en cours. La vérification du réseau peut prendre jusqu’à 15 secondes. Vérifiez si votre portefeuille affiche une demande.",
+  "transfer.withdraw.networkTimeout": "Le réseau n’a pas répondu à temps. Rien n’a été envoyé. Veuillez réessayer.",
   "transfer.withdraw.requested": "Retrait demandé",
   "transfer.withdraw.completed": "Retrait terminé",
   "transfer.withdraw.failed": "Échec du retrait",

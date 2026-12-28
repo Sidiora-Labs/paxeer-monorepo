@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "Баланс {{tokenName}} у мережі {{chainName}} становить {{balance}}, чого недостатньо для виконання вашого запиту на виведення. Спробуйте пізніше або перейдіть на іншу мережу для виведення.",
   "transfer.withdraw.minAmount.error": "Ви не можете вивести менше ніж {{minAmount}} {{currency}}. Будь ласка, скоригуйте суму.",
   "transfer.withdraw.LTV.error": "Цей вивід може підштовхнути ваш LTV вище {{threshold}}%, негайно запустивши автоматичне перетворення.",
+  "transfer.withdraw.inProgress": "Триває виведення коштів. Перевірка мережі може зайняти до 15 секунд. Перевірте, чи є запит у гаманці.",
+  "transfer.withdraw.networkTimeout": "Мережа не відповіла вчасно, тому нічого не надіслано. Спробуйте ще раз.",
   "transfer.withdraw.requested": "Запит на виведення",
   "transfer.withdraw.completed": "Виведення завершено",
   "transfer.withdraw.failed": "Помилка виведення",

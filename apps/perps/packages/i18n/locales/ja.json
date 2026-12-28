@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "{{chainName}} 上の {{tokenName}} の残高は {{balance}} で、出金要求を満たすには不十分です。後でもう一度お試しいただくか、別のチェーンに切り替えて出金してください。",
   "transfer.withdraw.minAmount.error": "{{minAmount}} {{currency}}未満は出金できません。金額を調整してください。",
   "transfer.withdraw.LTV.error": "この出金により、LTVが{{threshold}}%を超える可能性があり、自動変換が即座にトリガーされます。",
+  "transfer.withdraw.inProgress": "出金処理中です。ネットワークの確認には最大15秒かかることがあります。ウォレットにリクエストが届いていないか確認してください。",
+  "transfer.withdraw.networkTimeout": "ネットワークからの応答が時間内になかったため、何も送信されませんでした。もう一度お試しください。",
   "transfer.withdraw.requested": "出金リクエスト済み",
   "transfer.withdraw.completed": "出金完了",
   "transfer.withdraw.failed": "出金失敗",

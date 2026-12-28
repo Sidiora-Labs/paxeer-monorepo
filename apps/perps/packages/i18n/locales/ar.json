@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "رصيد {{tokenName}} على {{chainName}} هو {{balance}}، وهو غير كافٍ لتلبية طلب السحب. يُرجى المحاولة لاحقًا أو التبديل إلى سلسلة أخرى للسحب.",
   "transfer.withdraw.minAmount.error": "لا يمكنك سحب أقل من {{minAmount}} {{currency}}. يُرجى ضبط المبلغ.",
   "transfer.withdraw.LTV.error": "قد يدفعك هذا السحب إلى تجاوز نسبة القرض إلى القيمة (LTV) فوق {{threshold}}%، ما يؤدي إلى بدء تحويل تلقائي فوري.",
+  "transfer.withdraw.inProgress": "جارٍ السحب. قد يستغرق التحقق من الشبكة ما يصل إلى 15 ثانية. تحقق من وجود طلب في محفظتك.",
+  "transfer.withdraw.networkTimeout": "لم تستجب الشبكة في الوقت المحدد، لذا لم يتم إرسال شيء. يُرجى المحاولة مرة أخرى.",
   "transfer.withdraw.requested": "تم طلب السحب",
   "transfer.withdraw.completed": "اكتمل السحب",
   "transfer.withdraw.failed": "فشل السحب",

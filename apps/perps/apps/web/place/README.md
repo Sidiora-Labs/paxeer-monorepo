@@ -20,3 +20,5 @@ Set PLACE_MODE at runtime. The default, count, records decisions and returns ope
 Place counts cover one ten-minute interval. The unknown bucket named unknown counts addresses with no table range. The alarm combines consecutive low-volume intervals until 200 decisions or one hour, then resets. More than 1% unknown with at least 200 decisions logs the largest cause. Check peer and header settings first for missing or malformed inputs.
 
 The top-level counts and alarm include every decision. The `first` field has the same buckets for full page loads only, so subtracting it from the top-level counts gives repeats from in-app navigation and `/api/place`.
+
+An open page switches to exits only immediately on `unknown` or after ten minutes without a valid answer, even during a pending check. Visible pages retry unknown locations and failed open checks after 5 seconds, then 15 seconds, then every 60 seconds, and only a valid `open` lifts a restriction.

@@ -65,6 +65,7 @@ export const Toaster: FC<ToastProps> = (props) => {
           style: {},
         },
         error: {
+          duration: 8000,
           iconTheme: {
             primary: "rgb(var(--oui-color-danger))",
             secondary: "rgb(var(--oui-color-base-10))",

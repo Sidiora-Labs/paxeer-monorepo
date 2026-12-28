@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "Số dư {{tokenName}} trên {{chainName}} là {{balance}}, không đủ để đáp ứng yêu cầu rút của bạn. Vui lòng thử lại sau hoặc chuyển sang chuỗi khác để rút.",
   "transfer.withdraw.minAmount.error": "Bạn không thể rút ít hơn {{minAmount}} {{currency}}. Vui lòng điều chỉnh số tiền.",
   "transfer.withdraw.LTV.error": "Việc rút tiền này có thể đẩy LTV của bạn vượt quá {{threshold}}%, ngay lập tức kích hoạt chuyển đổi tự động.",
+  "transfer.withdraw.inProgress": "Đang rút tiền. Quá trình kiểm tra mạng có thể mất đến 15 giây. Hãy kiểm tra xem ví có yêu cầu nào không.",
+  "transfer.withdraw.networkTimeout": "Mạng không phản hồi kịp thời nên chưa có gì được gửi. Vui lòng thử lại.",
   "transfer.withdraw.requested": "Đã yêu cầu rút tiền",
   "transfer.withdraw.completed": "Đã hoàn thành rút tiền",
   "transfer.withdraw.failed": "Rút tiền thất bại",

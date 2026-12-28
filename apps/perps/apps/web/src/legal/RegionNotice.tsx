@@ -13,7 +13,7 @@ export function Attribution() {
 const useBrowserLayout =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 const repeat = 5 * 60_000;
-
+const maxAge = 10 * 60_000;
 const delays = [5000, 15000, 60000];
 
 function isPlace(value: unknown): value is Place {
@@ -28,14 +28,17 @@ export function RegionNotice({ page }: { page: { place?: Place } }) {
   const retry = React.useRef<() => void>();
 
   useBrowserLayout(() => {
-    let checked = Date.now();
+    let lastValid = Date.now();
+    let nextCheck = lastValid;
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout>;
+    let expiry: ReturnType<typeof setTimeout>;
     let pending: AbortController | undefined;
     let disposed = false;
 
     function update(next: Place) {
       if (next === "unknown" && current.current === "restricted") return;
+      if (next !== "unknown" || current.current !== "unknown") attempt = 0;
       current.current = next;
       applyRegion(next);
       setVisible(next);
@@ -44,13 +47,43 @@ export function RegionNotice({ page }: { page: { place?: Place } }) {
     function schedule() {
       clearTimeout(timer);
       if (document.visibilityState !== "visible" || pending) return;
-      const delay =
-        current.current === "unknown"
-          ? delays[Math.min(attempt, delays.length - 1)]
-          : repeat;
-      const remaining = checked + delay - Date.now();
+      const remaining = nextCheck - Date.now();
       if (remaining <= 0) void refresh();
       else timer = setTimeout(refresh, remaining);
+    }
+
+    function planNext(answer?: Place) {
+      const now = Date.now();
+      if (answer) {
+        lastValid = now;
+        clearTimeout(expiry);
+        if (answer === "open") expiry = setTimeout(expire, maxAge);
+        update(answer);
+      }
+      const retry =
+        current.current === "unknown" ||
+        (!answer && current.current === "open");
+      const delay = retry
+        ? delays[Math.min(attempt++, delays.length - 1)]
+        : repeat;
+      nextCheck = now + delay;
+      schedule();
+    }
+
+    // Expire independently of the retry timer, even during a pending request.
+    function expire() {
+      update("unknown");
+      if (!pending) planNext();
+    }
+
+    function visibilityChanged() {
+      const now = Date.now();
+      if (current.current === "open" && now - lastValid >= maxAge) {
+        clearTimeout(expiry);
+        expire();
+      }
+      if (now - lastValid >= repeat) nextCheck = now;
+      schedule();
     }
 
     async function refresh() {
@@ -60,6 +93,7 @@ export function RegionNotice({ page }: { page: { place?: Place } }) {
       pending = controller;
       setChecking(true);
       const timeout = setTimeout(() => controller.abort(), 12000);
+      let answer: Place | undefined;
       try {
         const response = await fetch("/api/place", {
           cache: "no-store",
@@ -70,34 +104,31 @@ export function RegionNotice({ page }: { page: { place?: Place } }) {
         if (
           !controller.signal.aborted &&
           isPlace(result?.place) &&
-          result.place !== "unknown" &&
           Object.keys(result).length === 1
         )
-          update(result.place);
+          answer = result.place;
       } catch {
-        // Keep the last decision on transport or parsing failures.
+        // A failed check does not renew the last valid decision.
       } finally {
         clearTimeout(timeout);
         if (!disposed) {
           pending = undefined;
           setChecking(false);
-          checked = Date.now();
-          attempt = current.current === "unknown" ? attempt + 1 : 0;
-          schedule();
+          planNext(answer);
         }
       }
     }
 
-    update(initial);
+    planNext(initial);
     setChecking(false);
     retry.current = refresh;
-    schedule();
-    document.addEventListener("visibilitychange", schedule);
+    document.addEventListener("visibilitychange", visibilityChanged);
     return () => {
       disposed = true;
       clearTimeout(timer);
+      clearTimeout(expiry);
       pending?.abort();
-      document.removeEventListener("visibilitychange", schedule);
+      document.removeEventListener("visibilitychange", visibilityChanged);
     };
   }, [page, initial]);
 

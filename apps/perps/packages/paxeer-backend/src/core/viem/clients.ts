@@ -16,6 +16,7 @@ import {
   buildPaxeerSubmissionTransport,
   buildPaxeerTransport,
   getPaxeerRpcUrls,
+  withGasEstimates,
 } from "@paxeer-network/paxeer-backend/core/rpc";
 
 let publicClientSingleton: PublicClient | null = null;
@@ -31,7 +32,7 @@ export function getPublicClient(): PublicClient {
     // request that landed on it, not the whole UI.
     publicClientSingleton = createPublicClient({
       chain: paxeerChain,
-      transport: buildPaxeerTransport(),
+      transport: withGasEstimates(buildPaxeerTransport()),
     });
   }
   return publicClientSingleton;
@@ -53,7 +54,10 @@ export function getPreflightEndpointClients(): readonly PublicClient[] {
   preflightEndpointClients ??= getPaxeerRpcUrls().map((url) =>
     createPublicClient({
       chain: paxeerChain,
-      transport: http(url, { timeout: 8_000, retryCount: 0 }),
+      transport: withGasEstimates(
+        http(url, { timeout: 8_000, retryCount: 0 }),
+        [url],
+      ),
     }),
   );
   return preflightEndpointClients;

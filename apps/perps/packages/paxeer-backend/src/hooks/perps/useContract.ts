@@ -1,4 +1,17 @@
-import { isAddress, TimeoutError, type Address, type Hash } from "viem";
+import {
+  isAddress,
+  stringify,
+  TimeoutError,
+  type Account,
+  type Address,
+  type Hash,
+  type WalletClient,
+} from "viem";
+import {
+  isHeightUnavailableError,
+  PAXEER_SUBMISSION_RPC_TIMEOUT_MS,
+} from "../../core/rpc";
+import { contractAction } from "../../region";
 import {
   getPublicClient,
   getWalletClient,
@@ -189,7 +202,6 @@ const PREFLIGHT_ACTION_BUDGET_MS = 10_000;
 const PREFLIGHT_INITIAL_READ_TIMEOUT_MS = 3_000;
 const PREFLIGHT_DUPLICATE_DELAY_MS = 2_500;
 const PREFLIGHT_TRANSPORT_RETRY_DELAYS_MS = [250, 500, 1_000, 2_000] as const;
-const PREFLIGHT_RECHECK_BUDGET_MS = 10_000;
 const PREFLIGHT_RECHECK_REQUEST_TIMEOUT_MS = 8_000;
 const PREFLIGHT_RECHECK_PAUSE_MS = 250;
 const PREFLIGHT_HEIGHT_RETRIES = 8;
@@ -209,23 +221,6 @@ export function recordObservedBlock(blockNumber: bigint | number) {
 export function resetObservedBlock() {
   highestObservedBlock = 0n;
   highestObservedAt = 0;
-}
-
-function isHeightUnavailableError(raw: unknown): boolean {
-  let current: unknown = raw;
-  for (let depth = 0; depth < 12 && current; depth++) {
-    const message =
-      current instanceof Error ? current.message : String(current);
-    if (
-      /requested height .*not yet available|safe latest .*block height not yet available/i.test(
-        message,
-      )
-    )
-      return true;
-    if (typeof current !== "object") return false;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
 }
 
 function isPreflightTransportError(raw: unknown): boolean {
@@ -555,7 +550,7 @@ async function recheckPreflight(
   },
 ): Promise<bigint> {
   const clients = getPreflightEndpointClients().slice(0, 6);
-  const deadline = Date.now() + PREFLIGHT_RECHECK_BUDGET_MS;
+  const deadline = Date.now() + PAXEER_SUBMISSION_RPC_TIMEOUT_MS;
   let lastTransportError: unknown = initialError;
   const blockNumber = await newestPreflightBlock(clients);
   if (blockNumber === undefined) {
@@ -571,11 +566,11 @@ async function recheckPreflight(
   }
 
   type Outcome =
-    | { kind: "success"; method: "simulate" | "estimate"; gas?: bigint }
+    | { kind: "success"; gas?: bigint }
     | { kind: "refusal"; error: unknown }
     | { kind: "undecoded-refusal"; error: unknown }
     | { kind: "transport"; error: unknown };
-  const outcomes: Promise<Outcome>[] = [];
+  const outcomes: Promise<Outcome & { method: "simulate" | "estimate" }>[] = [];
   const run = async (
     client: (typeof clients)[number],
     method: "simulate" | "estimate",
@@ -585,7 +580,9 @@ async function recheckPreflight(
     while (Date.now() < deadline) {
       try {
         const timeout = Math.min(
-          PREFLIGHT_RECHECK_REQUEST_TIMEOUT_MS,
+          method === "estimate"
+            ? PAXEER_SUBMISSION_RPC_TIMEOUT_MS
+            : PREFLIGHT_RECHECK_REQUEST_TIMEOUT_MS,
           Math.max(1, deadline - Date.now()),
         );
         if (method === "simulate") {
@@ -596,7 +593,7 @@ async function recheckPreflight(
             } as any),
             timeout,
           );
-          return { kind: "success", method };
+          return { kind: "success" };
         }
         const gas = await withTimeout<bigint>(
           client.estimateContractGas({
@@ -605,7 +602,7 @@ async function recheckPreflight(
           } as any) as Promise<bigint>,
           timeout,
         );
-        return { kind: "success", method, gas };
+        return { kind: "success", gas };
       } catch (error) {
         lastError = error;
         if (isHeightUnavailableError(error)) {
@@ -633,9 +630,16 @@ async function recheckPreflight(
       ? ["simulate"]
       : ["simulate", "estimate"];
   for (const method of methods)
-    for (const client of clients) outcomes.push(run(client, method));
+    for (const client of clients)
+      outcomes.push(
+        run(client, method).then((value) => ({ ...value, method })),
+      );
 
   let transportCount = 0;
+  // A fast estimate is not evidence that eth_call passed at the pinned head.
+  let simulated = false;
+  let simulationsLeft = clients.length;
+  let gas = options.initialGas;
   let undecodedRefusal: unknown;
   while (outcomes.length > 0 && Date.now() < deadline) {
     const settled = await Promise.race(
@@ -644,27 +648,21 @@ async function recheckPreflight(
       ),
     );
     outcomes.splice(settled.index, 1);
+    if (settled.value.method === "simulate") simulationsLeft--;
     if (settled.value.kind === "refusal") {
       throw markNotSent(settled.value.error);
     }
     if (settled.value.kind === "undecoded-refusal") {
       undecodedRefusal ??= settled.value.error;
-      continue;
+    } else if (settled.value.kind === "success") {
+      if (settled.value.method === "simulate") simulated = true;
+      else gas ??= settled.value.gas;
+      if (simulated && gas !== undefined) return gas;
+    } else {
+      transportCount++;
+      lastTransportError = settled.value.error;
     }
-    if (settled.value.kind === "success") {
-      if (
-        settled.value.method === "estimate" &&
-        settled.value.gas !== undefined
-      ) {
-        return settled.value.gas;
-      }
-      if (options.failed === "simulation" && options.initialGas !== undefined) {
-        return options.initialGas;
-      }
-      continue;
-    }
-    transportCount++;
-    lastTransportError = settled.value.error;
+    if (!simulated && !simulationsLeft) break;
   }
   if (undecodedRefusal !== undefined) throw markNotSent(undecodedRefusal);
   throw new SubmissionPreflightError(
@@ -705,13 +703,17 @@ async function estimateClampedFees(client = getSubmissionClient()): Promise<{
   return { maxFeePerGas, maxPriorityFeePerGas };
 }
 
-export async function writeContract(params: {
+type WriteParams = {
   address: Address;
   abi: readonly unknown[];
   functionName: string;
   args?: readonly unknown[];
   value?: bigint;
-}): Promise<`0x${string}`> {
+};
+
+const pendingWrites = new Map<string, Promise<Hash>>();
+
+export async function writeContract(params: WriteParams): Promise<Hash> {
   const walletClient = await getWalletClient();
   if (!walletClient) {
     log.error("No wallet client; wallet probably disconnected");
@@ -726,6 +728,34 @@ export async function writeContract(params: {
     throw markNotSent(new Error("No active account"));
   }
 
+  // Equal orders can be intentional, even with no client ID. The contract
+  // action distinguishes an explicit reduce-only placeOrder from an open.
+  if (["open", "sell", "swap"].includes(contractAction(params)))
+    return sendContract(params, walletClient, account);
+
+  // Share only an identical pending call. A later deliberate retry gets a
+  // fresh simulation, even when the first wallet request was rejected.
+  const key = stringify([
+    account.address,
+    params.address,
+    params.functionName,
+    params.args ?? [],
+    params.value ?? 0n,
+  ]);
+  const pending = pendingWrites.get(key);
+  if (pending) return pending;
+  const result = sendContract(params, walletClient, account).finally(() =>
+    pendingWrites.delete(key),
+  );
+  pendingWrites.set(key, result);
+  return result;
+}
+
+async function sendContract(
+  params: WriteParams,
+  walletClient: WalletClient,
+  account: Account,
+): Promise<Hash> {
   // Preflight: simulate the call against the public RPC so a genuine
   // revert surfaces its decoded reason HERE. Without this, the embedded
   // wallet backend simulates server-side and a revert comes back as an

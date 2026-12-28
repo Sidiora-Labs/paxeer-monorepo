@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "יתרת {{tokenName}} ב‑{{chainName}} היא {{balance}}, לא מספיקה לבקשת המשיכה. נסו מאוחר יותר או עברו לשרשרת אחרת.",
   "transfer.withdraw.minAmount.error": "לא ניתן למשוך פחות מ‑{{minAmount}} {{currency}}. התאימו את הסכום.",
   "transfer.withdraw.LTV.error": "משיכה זו עלולה להעביר את ה‑LTV מעל {{threshold}}% ולהפעיל המרה אוטומטית מיידית.",
+  "transfer.withdraw.inProgress": "המשיכה מתבצעת. בדיקת הרשת עשויה להימשך עד 15 שניות. כדאי לבדוק אם יש בקשה בארנק.",
+  "transfer.withdraw.networkTimeout": "הרשת לא הגיבה בזמן, ולכן לא נשלח דבר. נא לנסות שוב.",
   "transfer.withdraw.requested": "בקשת המשיכה נשלחה",
   "transfer.withdraw.completed": "המשיכה הושלמה",
   "transfer.withdraw.failed": "המשיכה נכשלה",

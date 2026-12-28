@@ -888,6 +888,8 @@
   "transfer.withdraw.vaultWarning": "Het saldo van {{tokenName}} op {{chainName}} is {{balance}}, wat onvoldoende is om aan je opnameverzoek te voldoen. Probeer het later opnieuw of schakel over naar een andere chain voor de opname.",
   "transfer.withdraw.minAmount.error": "Je kunt niet minder dan {{minAmount}} {{currency}} opnemen. Pas het bedrag aan.",
   "transfer.withdraw.LTV.error": "Deze opname kan uw LTV boven {{threshold}}% duwen, wat onmiddellijk een automatische conversie activeert.",
+  "transfer.withdraw.inProgress": "Opname bezig. De netwerkcontrole kan tot 15 seconden duren. Kijk of er een verzoek in je wallet staat.",
+  "transfer.withdraw.networkTimeout": "Het netwerk reageerde niet op tijd. Er is niets verzonden. Probeer het opnieuw.",
   "transfer.withdraw.requested": "Opname aangevraagd",
   "transfer.withdraw.completed": "Opname voltooid",
   "transfer.withdraw.failed": "Opname mislukt",

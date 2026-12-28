@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useMemo, useState } from "react";
 import {
   API,
@@ -101,7 +102,7 @@ export const useWithdraw = (options: UseWithdrawOptions) => {
           track(TrackerEventName.withdrawFailed, {
             wallet: state?.connectWallet?.name,
             network: targetChain?.network_infos.name,
-            msg: JSON.stringify(err),
+            msg: errorMessageForDisplay(err),
           });
           throw err;
         });
