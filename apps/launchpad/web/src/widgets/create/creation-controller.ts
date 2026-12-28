@@ -583,16 +583,10 @@ export class CreationController {
           const refusal = spendRefusal(error);
           if (refusal || error instanceof KnownCapabilityAdmissionError || error instanceof BatchFailed ||
               (!attempt.batchId && purchaseSubmissionError(error) instanceof KnownPurchaseNotSubmittedError)) {
-            try {
-              await this.storage.releaseUnsent(attempt);
-              if (staging) {
-                await staging;
-                await this.releaseImage(attempt);
-              }
-            } catch (cleanupError) {
-              if (!refusal) throw cleanupError;
-              this.set({ attempt, reviewed: undefined, phase: 'resolution_delayed', message: refusal });
-              throw error;
+            await this.storage.releaseUnsent(attempt);
+            if (staging) {
+              await staging;
+              await this.releaseImage(attempt);
             }
             this.set({
               attempt: undefined,
@@ -677,11 +671,7 @@ export class CreationController {
           attempt.createTxHash = hash(await this.chain.checkBatch(attempt.batchId, this.chain.scope(), attempt.sequential));
         } catch (error) {
           if (error instanceof BatchFailed && attempt.state === 'signing_locked') {
-            try {
-              await this.storage.releaseUnsent(attempt);
-            } catch (cleanupError) {
-              throw spendRefusal(error) ? error : cleanupError;
-            }
+            await this.storage.releaseUnsent(attempt);
             this.set({attempt: undefined, phase: 'draft'});
           }
           throw error;

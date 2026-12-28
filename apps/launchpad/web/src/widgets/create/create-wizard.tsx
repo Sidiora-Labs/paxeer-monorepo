@@ -37,8 +37,7 @@ import { accountSession, requireAccount } from '../profile/account-transport';
 import { Button, DisclosureRow, FormField, NoticeBar } from '@/ui/primitives';
 import { buttonClass } from '@/ui/primitives/button';
 import { formatPrice, formatTokenAmount, formatUsdl, shortAddress } from '@/utils/format';
-import { creationNotSent } from './creation-adapters';
-import { actionFailed, grantFailed, orderNotSent } from '../trading/transaction-controls/order-wallet';
+import { actionFailed, grantFailed } from '../trading/transaction-controls/order-wallet';
 import { plainCopy, plainLaunchError, plainLaunchStatus } from './launch-copy';
 import {
   runtimeCreationAdmission,
@@ -77,7 +76,7 @@ import {
 import { feeStrategyLabel } from './strategy-picker';
 import { useCreatePrefill } from './use-create-prefill';
 
-plainCopy(actionFailed, grantFailed, creationNotSent, orderNotSent);
+plainCopy(actionFailed, grantFailed);
 
 const idle: LaunchState = { phase: 'draft', busy: false, message: '' };
 const identityErrorKeys = new Set([

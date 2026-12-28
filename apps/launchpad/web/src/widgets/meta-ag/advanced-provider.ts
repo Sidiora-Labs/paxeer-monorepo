@@ -1227,11 +1227,8 @@ export async function createAdvancedProvider(options: AdvancedProviderOptions) {
           cause instanceof TransactionRejectedRpcError ||
           cause instanceof InvalidParamsRpcError
         );
-        if (rejected || spendRefusal(error)) {
-          try {
-            if (options.attempts.getItem(signingKey) === reservation) options.attempts.removeItem(signingKey);
-          } catch { /* The reservation still blocks. Preserve the wallet refusal. */ }
-        }
+        if ((rejected || spendRefusal(error)) && options.attempts.getItem(signingKey) === reservation)
+          options.attempts.removeItem(signingKey);
         throw error;
       }
       const attempt: CancelAttempt = {

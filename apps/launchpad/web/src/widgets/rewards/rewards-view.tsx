@@ -38,7 +38,7 @@ import { CashbackLedger } from './cashback-ledger';
 import { shortAddress } from '@/utils/format';
 import { USDL_ADDRESS } from '@/core/network/contracts';
 import { cn } from '@/lib/utils';
-type Claim={scope:string;rewardId:string;kind:'reconnect'|'cancelled'|'preparing'|'wallet'|'pending'|'confirmed'|'reverted'|'failed'|'uncertain';prepared?:RewardClaimResponse;receipt?:TransactionReceipt;hash?:Hex;error?:string;reserved?:boolean};
+type Claim={scope:string;rewardId:string;kind:'reconnect'|'cancelled'|'preparing'|'wallet'|'pending'|'confirmed'|'reverted'|'failed'|'uncertain';prepared?:RewardClaimResponse;receipt?:TransactionReceipt;hash?:Hex;error?:string};
 const claimLabel:Record<Claim['kind'],string>={reconnect:'Reconnect your wallet to claim',cancelled:'Claim cancelled in your wallet.',preparing:'Getting your claim ready...',wallet:'Confirm in your wallet',pending:'Claiming...',confirmed:'Claimed!',reverted:'Claim failed',failed:"Couldn't claim",uncertain:'Not sure if your claim went through'};
 /** The reward programs in plain words; backend detail rides on title / data-technical outside production only. */
 export function RewardProgramList({env,headingLevel=3}:{env?:string;headingLevel?:2|3}){const Heading=`h${headingLevel}` as const;return <div className="flex flex-col gap-3">{rewardPrograms.map(program=>{const view=rewardProgramView(program,env);return <article key={view.type} data-program={view.type} title={view.technical??undefined} data-technical={view.technical??undefined} className="sl-hairline p-3"><Heading className="text-sm font-semibold text-text">{view.title}</Heading><p className="mt-1 text-xs text-text-muted">{view.summary}</p><dl className="mt-1 flex flex-col"><KeyValueRow label="Status" value={view.status}/></dl></article>;})}</div>;}
@@ -273,11 +273,11 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    }
   } catch(e) {
    console.error('[rewards claim]',e);
-   let saved, unreadable = false;
-   try{saved=recovery.restore();}catch(error){unreadable = true; console.error('[rewards saved claim unavailable]',error);}
-   const refusal = spendRefusal(e);
+   let saved;
+   try{saved=recovery.restore();}catch(error){console.error('[rewards saved claim unavailable]',error);}
+   const refusal = !saved && spendRefusal(e);
    if (refusal) {
-    if (!scope.signal.aborted) setClaim({ ...attempt, prepared: saved?.prepared, hash: saved?.hash, kind: 'failed', reserved: !!saved || unreadable, error: refusal });
+    if (!scope.signal.aborted) setClaim({ ...attempt, kind: 'failed', error: refusal });
     return;
    }
    const rejected=isRewardClaimRejected(e)&&!saved;
@@ -310,7 +310,7 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
   } finally {operation.current=false;}
  }
  const subheadingLevel=headingLevel===1?2:3;const Subheading=`h${subheadingLevel}` as const;
- const claimBlocked=auth.waitingForSigner||!recoveryState.ready||operation.current||!!current?.reserved||!!current&&['preparing','wallet','pending','uncertain'].includes(current.kind);
+ const claimBlocked=auth.waitingForSigner||!recoveryState.ready||operation.current||!!current&&['preparing','wallet','pending','uncertain'].includes(current.kind);
  const arrival = useArrival();
  if(!rewards.owner && arrival)return <section className="rewards-presentation mx-auto flex min-w-0 w-full max-w-3xl flex-col gap-3 py-3">
   <SectionHeader level={headingLevel} title="Rewards"/>
@@ -336,7 +336,7 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    <Subheading className="text-base font-semibold text-text">{claimLabel[current.kind]}</Subheading>}
    {current.prepared&&<dl className="flex flex-col"><KeyValueRow label="Network fee (est.)" value={`${formatEther(BigInt(current.prepared.data.estimatedGasPaxRaw))} PAX`}/><KeyValueRow label="To" value={<span className="font-mono text-xs" title={current.prepared.data.transactionRequest.from} aria-label={current.prepared.data.transactionRequest.from}>{shortAddress(current.prepared.data.transactionRequest.from)}</span>}/><KeyValueRow label="Contract" value={<span className="font-mono text-xs" title={current.prepared.data.transactionRequest.to} aria-label={current.prepared.data.transactionRequest.to}>{shortAddress(current.prepared.data.transactionRequest.to)}</span>}/>{current.hash&&<KeyValueRow label="Transaction" value={<span className="font-mono text-xs" title={current.hash} aria-label={current.hash}>{shortAddress(current.hash)}</span>}/>}</dl>}
    {current.kind==='uncertain'&&<p role="alert" className="text-sm text-warning">We can't tell yet if your claim went through. Check your wallet activity, then check the transaction below before trying again</p>}
-   {(current.kind==='uncertain'||current.reserved&&current.prepared)&&<div className="flex flex-col gap-3">{!current.hash&&<FormField id="claim-recovery-hash" label="Transaction hash" mono inputProps={{value:recoveryHash,onChange:e=>setRecoveryHash(e.target.value),spellCheck:false,autoComplete:'off'}}/>}<div><Button variant="secondary" size="sm" disabled={operation.current||!recoveryState.ready} onClick={()=>void reconcile()}>Check transaction</Button></div></div>}
+   {current.kind==='uncertain'&&<div className="flex flex-col gap-3">{!current.hash&&<FormField id="claim-recovery-hash" label="Transaction hash" mono inputProps={{value:recoveryHash,onChange:e=>setRecoveryHash(e.target.value),spellCheck:false,autoComplete:'off'}}/>}<div><Button variant="secondary" size="sm" disabled={operation.current||!recoveryState.ready} onClick={()=>void reconcile()}>Check transaction</Button></div></div>}
    {current.kind==='reverted'&&<p role="alert" className="text-sm text-danger">Claim reverted. Check your rewards.</p>}
    {current.kind==='reconnect'&&<Button variant="primary" size="md" onClick={()=>{setClaim(null);openAuthModal('reconnect');}}>Reconnect</Button>}
    {current.error&&<p role="alert" className="text-sm text-danger">{current.error}</p>}

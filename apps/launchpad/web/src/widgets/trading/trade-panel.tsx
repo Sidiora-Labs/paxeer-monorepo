@@ -1,5 +1,4 @@
 'use client';
-import { SpendHint, useSpendField } from '@/ui/providers/spend-limits';
 import { formatUtc } from '@/utils/utc';
 import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 
@@ -269,15 +268,15 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
         ? { kind: 'sign-in' }
         : t.deploymentUnavailable
           ? { kind: 'deployment-unavailable' }
-          : t.isPending && !t.approveConfirming
-            ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
           : t.insufficientBalance
             ? { kind: 'insufficient', assetSymbol: spendSymbol }
             : !validAmount
               ? { kind: 'enter-amount' }
               : t.approveConfirming
                 ? { kind: 'approving', assetSymbol: spendSymbol }
-                : quoteActionState({ ...t, side, tokenSymbol });
+                : t.isPending
+                  ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
+                    : quoteActionState({ ...t, side, tokenSymbol });
 
   useEffect(() => {
     if (action.kind === 'ready' || action.kind === 'approve') t.journey?.actionOffered();
@@ -295,14 +294,12 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
   const result = (!t.amount || t.amount === previousAmount.current) && completion && completion.attempt.txHash !== dismissed &&
     completion.fill.isBuy === t.isBuy && completion.fill.pool.toLowerCase() === poolAddress.toLowerCase()
     ? completion.fill : undefined;
-  const lower = (amount: string) => { setUnit('native'); t.setAmount(amount); };
-  const withField = useSpendField(lower);
   const onAction = () => {
     if (action.kind === 'connect' || action.kind === 'sign-in') { openAuthModal('trade'); return; }
     if (action.kind === 'switch-network') { void t.switchToPaxeer(); return; }
     if (action.kind === 'quote-refresh') { t.retryQuote(); return; }
     if (!alternateInvalid) {
-      void withField(t.handleTrade);
+      void t.handleTrade();
     }
   };
 
@@ -356,8 +353,6 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
               hint={hint}
             />
 
-            {t.isBuy && <SpendHint amount={t.amount} set={lower} confirm={() => void withField(t.handleTrade, t.amount)}
-              disabled={action.kind !== 'ready' && action.kind !== 'approve'} />}
             {/* Buy takes 25, 50 or 100 percent of the USDL balance; sell has its one row of percent chips here. */}
             <ShareChips
               side={side}

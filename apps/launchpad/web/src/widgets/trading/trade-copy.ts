@@ -11,11 +11,6 @@ export const GENERIC_TRADE_ERROR = 'Something went wrong, try again';
 
 export const unclearTrade = 'Your trade may have gone through. Check your balance or your trades before you try again.';
 
-export const lostTrade = 'Your trade may have gone through. We’ve paused new trades so you don’t pay twice. Check your wallet activity before reloading this page.';
-export const orderNotSent = 'Spending is still enabled, but no order was sent. Try again to send only the order.';
-export const actionFailed = 'Spending is enabled, but the transaction failed. Try again to send only the transaction.';
-export const grantFailed = 'Spending could not be enabled. No order was placed.';
-
 export class UnclearTrade extends Error {
   constructor(cause: unknown) {
     super(unclearTrade, { cause });
@@ -86,7 +81,7 @@ export type TradeError = string | { spend: string };
 /** One plain sentence for a trade-panel failure; '' stays ''. */
 export function plainTradeError(text: TradeError | null | undefined, fallback: string = GENERIC_TRADE_ERROR): string {
   if (text && typeof text === 'object') return text.spend;
-  if (text === unclearTrade || text === lostTrade || text === orderNotSent || text === actionFailed || text === grantFailed) return text;
+  if (text === unclearTrade) return unclearTrade;
   if (!text) return '';
   if (isWalletRefusal(text)) return 'You cancelled in your wallet';
   for (const [pattern, copy] of rules) if (pattern.test(text)) return copy;

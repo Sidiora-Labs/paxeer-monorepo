@@ -3,15 +3,11 @@ import { strict as assert } from 'node:assert';
 import {
   createPublicClient,
   custom,
-  encodeFunctionData,
   erc20Abi,
   keccak256,
-  maxUint256,
-  parseAbi,
   parseTransaction,
   recoverTransactionAddress,
   toHex,
-  zeroAddress,
   type Address,
   type EIP1193Provider,
   type Hex,
@@ -114,52 +110,7 @@ export async function deploySwapChain() {
       },
     };
   }
-  // The panel also reads token metadata, spending permission and both pool homes.
-  const spender = CORE_DEPLOYMENT.launchpadPrecompile;
-  const decimals = encodeFunctionData({ abi: erc20Abi, functionName: 'decimals' });
-  const allowance = encodeFunctionData({
-    abi: erc20Abi, functionName: 'allowance', args: [account, spender],
-  });
-  const balanceOf = encodeFunctionData({
-    abi: erc20Abi, functionName: 'balanceOf', args: [account],
-  });
-  const panelCalls = tokens.flatMap((token, i) => [
-    {
-      to: token.toLowerCase(),
-      data: decimals,
-      result: toHex(6, { size: 32 }),
-    },
-    {
-      to: token.toLowerCase(),
-      data: allowance,
-      result: toHex(maxUint256),
-    },
-    {
-      to: spender.toLowerCase(),
-      data: encodeFunctionData({
-        abi: parseAbi(['function homeChainOf(address) view returns (uint64)']),
-        functionName: 'homeChainOf',
-        args: [pools[i]],
-      }),
-      result: toHex(0, { size: 32 }),
-    },
-  ]);
-  // The panel reads the empty address before either coin is selected.
-  for (const data of [decimals, allowance, balanceOf]) {
-    panelCalls.push({ to: zeroAddress, data, result: '0x' });
-  }
-  const submitted = new Map<Hex, {
-    receipt: (typeof recording.swaps)[number]['receipt'];
-    transaction: object;
-    timestamp: Hex;
-    index: number;
-  }>();
-  let heldAt: number | undefined;
-  function pauseMining() {
-    assert.equal(heldAt, undefined);
-    heldAt = stage;
-    return () => { heldAt = undefined; };
-  }
+  const submitted = new Map<Hex, { receipt: object; transaction: object }>();
 
   function expectedSwap(data: Hex, to: string) {
     const expected = recording.swaps[stage];
@@ -196,8 +147,7 @@ export async function deploySwapChain() {
             pending.started();
             await pending.resumed;
           }
-          const calls = recording.stages[heldAt ?? stage].calls;
-          return recordedCall([...calls, ...panelCalls], params);
+          return recordedCall(recording.stages[stage].calls, params);
         }
         case 'eth_estimateGas': {
           const tx = params[0] as { to: string; data: Hex };
@@ -248,8 +198,6 @@ export async function deploySwapChain() {
           assert.equal(from.toLowerCase(), account.toLowerCase());
           const hash = keccak256(raw);
           submitted.set(hash, {
-            index: stage,
-            timestamp: toHex(Math.floor(Date.now() / 1000)),
             receipt: {
               ...expected.receipt,
               transactionHash: hash,
@@ -273,44 +221,15 @@ export async function deploySwapChain() {
         case 'eth_getTransactionReceipt': {
           const result = submitted.get(params[0] as Hex);
           assert.ok(result, 'Receipt requested for an unsubmitted transaction');
-          if (result.index >= (heldAt ?? stage)) return null;
           return result.receipt;
         }
         case 'eth_getTransactionByHash': {
           const result = submitted.get(params[0] as Hex);
           assert.ok(result, 'Transaction requested for an unsubmitted hash');
-          if (result.index >= (heldAt ?? stage)) {
-            return {
-              ...result.transaction,
-              blockHash: null,
-              blockNumber: null,
-              transactionIndex: null,
-            };
-          }
           return result.transaction;
         }
-        case 'eth_blockNumber': {
-          const mined = heldAt ?? stage;
-          return mined
-            ? recording.swaps[mined - 1].receipt.blockNumber
-            : toHex(BigInt(recording.swaps[0].receipt.blockNumber) - 1n);
-        }
-        case 'eth_getBlockByNumber': {
-          const [number, full] = params;
-          assert.equal(typeof full, 'boolean');
-          const mined = heldAt ?? stage;
-          const result = [...submitted.values()].find(({ index, receipt }) =>
-            index < mined && (number === 'latest' ? index === mined - 1 : receipt.blockNumber === number),
-          );
-          if (!result) return null;
-          const { receipt, timestamp, transaction } = result;
-          return {
-            number: receipt.blockNumber,
-            hash: receipt.blockHash,
-            timestamp,
-            transactions: [full ? transaction : receipt.transactionHash],
-          };
-        }
+        case 'eth_blockNumber':
+          return recording.swaps[Math.max(0, stage - 1)].receipt.blockNumber;
         default:
           throw new Error(`Unrecorded swap RPC method: ${method}`);
       }
@@ -346,7 +265,6 @@ export async function deploySwapChain() {
     balance,
     quote,
     holdCalls,
-    pauseMining,
   };
 }
 

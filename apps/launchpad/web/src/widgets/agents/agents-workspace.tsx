@@ -4,7 +4,6 @@ import { formatUtc } from '@/utils/utc';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot } from 'lucide-react';
 import { formatEther, formatUnits, type Address, type Hex } from 'viem';
-import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { Avatar, Button, EmptyState, ErrorState, NoticeBar, Panel, Skeleton, StatusBadge } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { createOwnedAgent, type CreatedAgentKey } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk/agent-crypto';
@@ -59,7 +58,6 @@ export function AgentsWorkspace({ wallet, owner, userId, accessToken, reader, co
   const [invalid, setInvalid] = useState(false);
   const [inventory, setInventory] = useState<AgentInventory | null>(null);
   const [loadError, setLoadError] = useState<AgentFailure | null>(null);
-  const [fundFailure, setFundFailure] = useState<{ did: string; asset: AgentAsset; input: string; error: unknown }>();
   const [actionError, setActionError] = useState<AgentFailure | null>(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -96,9 +94,8 @@ export function AgentsWorkspace({ wallet, owner, userId, accessToken, reader, co
     return () => { active = false; };
   }, [wallet, expected, owner, reader, tick, invalid]);
 
-  async function run(action: () => Promise<void>, success: string, onRefusal?: (error: unknown) => void) {
+  async function run(action: () => Promise<void>, success: string) {
     if (lock.current || !current.current) return;
-    let refresh = true;
     lock.current = true; setBusy(true); setActionError(null); setNotice('');
     try {
       expected.assertCurrent();
@@ -106,13 +103,10 @@ export function AgentsWorkspace({ wallet, owner, userId, accessToken, reader, co
       expected.assertCurrent();
       setNotice(success);
     } catch (cause) {
-      if (current.current && onRefusal && spendRefusal(cause)) {
-        refresh = false;
-        onRefusal(cause);
-      } else if (current.current) setActionError(agentFailure(cause));
+      if (current.current) setActionError(agentFailure(cause));
     } finally {
       lock.current = false;
-      if (current.current) { setBusy(false); if (refresh) reload(); }
+      if (current.current) { setBusy(false); reload(); }
     }
   }
 
@@ -130,7 +124,6 @@ export function AgentsWorkspace({ wallet, owner, userId, accessToken, reader, co
 
   async function transfer(row: AgentRow, kind: 'fund' | 'sweep', asset: AgentAsset, input: string) {
     await run(async () => {
-      setFundFailure(undefined);
       const record = await wallet.getWallet(expected);
       if (record.wallet.address.toLowerCase() !== owner.toLowerCase() || record.wallet.chain_id !== 125)
         throw new Error('The embedded wallet changed.');
@@ -147,8 +140,7 @@ export function AgentsWorkspace({ wallet, owner, userId, accessToken, reader, co
       const status = { hash: response.tx_hash, kind: kind === 'fund' ? 'Funding' : 'Sweep', amount: input, symbol: selectedAsset.symbol, result: 'Submitted; awaiting confirmation', error: false };
       setTransaction(status);
       await checkReceipt(status);
-    }, 'Transfer submitted. Its result is shown below.', kind === 'fund'
-      ? error => setFundFailure({ did: row.summary.did, asset, input, error }) : undefined);
+    }, 'Transfer submitted. Its result is shown below.');
   }
 
   if (invalid) return <NoticeBar wrap>Your embedded wallet session changed. Sign in again to manage agents.</NoticeBar>;
@@ -195,7 +187,7 @@ export function AgentsWorkspace({ wallet, owner, userId, accessToken, reader, co
       </Panel>
       {row.balanceError ? <ErrorState message={row.balanceError} onRetry={reload} /> : null}
       {row.detail.wallet ? <div className="grid min-w-0 gap-3 lg:grid-cols-2">
-        <AgentTransferForm key={`fund:${row.summary.did}`} kind="fund" refusal={fundFailure?.did === row.summary.did ? fundFailure : undefined} owner={owner} busy={busy} balances={inventory?.ownerBalances ?? null} onSend={(asset, amount) => void transfer(row, 'fund', asset, amount)} />
+        <AgentTransferForm key={`fund:${row.summary.did}`} kind="fund" owner={owner} busy={busy} balances={inventory?.ownerBalances ?? null} onSend={(asset, amount) => void transfer(row, 'fund', asset, amount)} />
         <AgentTransferForm key={`sweep:${row.summary.did}`} kind="sweep" owner={owner} busy={busy} balances={row.balances} onSend={(asset, amount) => void transfer(row, 'sweep', asset, amount)} />
       </div> : <NoticeBar wrap>This agent has not provisioned a wallet. Ask the agent to finish provisioning before funding or sweeping.</NoticeBar>}
       <AgentLimitsForm key={`limits:${row.summary.did}`} quoteDecimals={row.balances?.quoteDecimals ?? null} busy={busy} onSave={(preset: AgentPreset, transaction, day, approval) => void run(() => saveAgentLimits(wallet, expected, row, owner, preset, transaction, day, approval), 'Limits saved. The agent remains frozen; review them before unfreezing.')} />
