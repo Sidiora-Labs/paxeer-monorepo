@@ -22,6 +22,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/receipt"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/deployment"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 )
@@ -45,6 +46,7 @@ type row struct {
 	PriceWad, Height, Index, LogIndex                string
 	seq                                              uint64
 	hidden                                           bool
+	awaitQualification                               bool
 
 	height   uint64
 	log      kernel.Log
@@ -66,8 +68,9 @@ type Overlay struct {
 	poolListeners    int
 	listListeners    int
 
-	emitter common.Address
-	decoder *decode.Decoder
+	emitter  common.Address
+	decoder  *decode.Decoder
+	manifest deployment.Manifest
 
 	logger *slog.Logger
 	height uint64
@@ -79,7 +82,7 @@ type subscription struct {
 }
 
 func New(emitter string, logger *slog.Logger) *Overlay {
-	return &Overlay{commits: make(chan observation, 4), rows: make(map[key]row), emitter: common.HexToAddress(emitter), decoder: decode.NewDecoder(), logger: logger}
+	return &Overlay{manifest: deployment.Current(), commits: make(chan observation, 4), rows: make(map[key]row), emitter: common.HexToAddress(emitter), decoder: decode.NewDecoder(), logger: logger}
 }
 
 // EnableDisplay switches on the volatile SSE surface. Shadow mode leaves the
@@ -162,6 +165,9 @@ func (o *Overlay) Accept(f kernel.Frame) bool {
 			r.Side = "sell"
 			r.Token, r.Quote = input, output
 		}
+		// Preview has no discovery epochs. Wait for the canonical decision on
+		// listed addresses so a rehydrated market can still win.
+		r.awaitQualification = receipt.OldPoolCandidate(o.manifest, common.HexToAddress(pool))
 		r.log.Data = bytes.Clone(l.Data)
 		r.log.Topics = slices.Clone(l.Topics)
 		o.rows[key{f.Hash, *l.Ord}] = r
@@ -199,6 +205,7 @@ func (o *Overlay) compare(ctx context.Context, c observation) {
 			o.logger.Warn("trade comparison unavailable")
 			return
 		}
+		omitted := q.OmittedTrades()
 		for n, l := range logs {
 			seen[l.TxHash] = true
 			k := key{l.TxHash, uint32(n)}
@@ -207,6 +214,10 @@ func (o *Overlay) compare(ctx context.Context, c observation) {
 				continue
 			}
 			equal := l.BlockNumber == r.height && l.Address == r.log.Address && bytes.Equal(l.Data, r.log.Data) && slices.Equal(l.Topics, r.log.Topics)
+			if equal && slices.ContainsFunc(omitted, func(trade receipt.OmittedTrade) bool { return trade.LogIndex == l.Index }) {
+				delete(o.rows, k)
+				continue
+			}
 			index := strconv.FormatUint(uint64(l.Index), 10)
 			if equal {
 				fills, e := q.Fills(ctx)
@@ -216,6 +227,7 @@ func (o *Overlay) compare(ctx context.Context, c observation) {
 			}
 			o.record(r, equal, now)
 			if equal && o.listeners != nil && !r.hidden {
+				r.awaitQualification = false
 				r.LogIndex, r.received = index, now
 				o.rows[k] = r
 			} else {
@@ -293,7 +305,7 @@ func (o *Overlay) snapshotPools(pools map[string]struct{}) []row {
 	defer o.mu.Unlock()
 	rows := make([]row, 0)
 	for _, r := range o.rows {
-		if _, wanted := pools[r.Pool]; wanted && !r.hidden {
+		if _, wanted := pools[r.Pool]; wanted && !r.hidden && !r.awaitQualification {
 			rows = append(rows, r)
 		}
 	}

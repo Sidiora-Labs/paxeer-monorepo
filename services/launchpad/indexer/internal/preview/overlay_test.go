@@ -298,3 +298,14 @@ func TestDisplayPoolListValidationAndIsolation(t *testing.T) {
 		break
 	}
 }
+
+func TestOldPoolWaitsForQualification(t *testing.T) {
+	f := swap()
+	old := "0x67e1b3d89c1c660f06589a94d9e58d5f540c83f5"
+	f.Logs[0].Topics[1] = common.HexToHash(old)
+	o := New(f.Logs[0].Address.Hex(), slog.Default())
+	o.EnableDisplay()
+	if !o.Accept(f) || len(o.snapshot(old)) != 0 || len(o.rows) != 1 {
+		t.Fatal("listed preview exposed or lost before qualification")
+	}
+}

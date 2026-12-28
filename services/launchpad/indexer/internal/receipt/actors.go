@@ -73,6 +73,9 @@ func tenantReceiptActors(ctx context.Context, a Qualification, b Bundle, markets
 		}
 		market, admitted := bindings[common.BytesToAddress(word[12:])]
 		if !admitted {
+			if rpc, ok := a.(*RPCQualification); ok && rpc.oldPool(common.BytesToAddress(word[12:])) {
+				continue
+			}
 			return nil, fmt.Errorf("%w: source-attested actor market binding required", ErrQualification)
 		}
 		outputToken := market.Token

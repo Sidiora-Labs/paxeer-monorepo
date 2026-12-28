@@ -140,6 +140,7 @@ type Processor struct {
 	stopHeartbeat    func()
 	stopCompleteness func()
 	pendingCanonical *store.CanonicalBatch
+	pendingOmissions []receipt.OmittedTrade
 	deps             Deps
 	monitored        []string
 	nftCache         map[string]*int64
@@ -584,9 +585,11 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 				p.clearCanonicalLease()
 			} else {
 				p.pendingCanonical = &batch
+				p.pendingOmissions = omittedTrades(receipts)
 			}
 			return err
 		}
+		p.recordOmissions(omittedTrades(receipts))
 		if p.deps.AfterCommit != nil {
 			p.deps.AfterCommit(ctx, batch, receipts)
 		}
@@ -653,6 +656,24 @@ func (p *Processor) fetchQualifiedWithLease(ctx context.Context, from, to uint64
 	}
 }
 
+var omittedTradeCount atomic.Uint64
+
+func omittedTrades(receipts []*receipt.QualifiedReceipt) []receipt.OmittedTrade {
+	var trades []receipt.OmittedTrade
+	for _, q := range receipts {
+		trades = append(trades, q.OmittedTrades()...)
+	}
+	return trades
+}
+
+// Report only confirmed commits. A retry or historical verification must not
+// count the same swap again.
+func (p *Processor) recordOmissions(trades []receipt.OmittedTrade) {
+	for _, trade := range trades {
+		p.deps.Logger.Info("old pool trade omitted", "height", trade.Height, "transaction", trade.Transaction.Hex(), "pool", strings.ToLower(trade.Pool.Hex()), "log_index", trade.LogIndex, "omitted_total", omittedTradeCount.Add(1))
+	}
+}
+
 // reconcilePendingCanonical retains the candidate on an unavailable database;
 // only a definitive reconciliation result permits another source range.
 func (p *Processor) reconcilePendingCanonical(ctx context.Context) (bool, error) {
@@ -660,6 +681,10 @@ func (p *Processor) reconcilePendingCanonical(ctx context.Context) (bool, error)
 	if err != nil {
 		return false, err
 	}
+	if committed {
+		p.recordOmissions(p.pendingOmissions)
+	}
+	p.pendingOmissions = nil
 	if committed && p.deps.AfterCommit != nil {
 		p.deps.AfterCommit(ctx, *p.pendingCanonical, nil)
 	}

@@ -71,6 +71,7 @@ type QualifiedReceipt struct {
 	envelopes  []*decode.DecodedEnvelope
 	provenance map[string]accounting.Provenance
 	selected   map[uint32]bool
+	omitted    []OmittedTrade
 }
 
 func digest(v any) ([32]byte, error) {
@@ -188,7 +189,8 @@ func (q *QualifiedReceipt) seal() ([32]byte, error) {
 		Envelopes  []*decode.DecodedEnvelope
 		Provenance map[string]accounting.Provenance
 		Selected   map[uint32]bool
-	}{q.issuer.nonce, q.bundle, q.sender, q.fills, q.events, q.envelopes, q.provenance, q.selected})
+		Omitted    []OmittedTrade
+	}{q.issuer.nonce, q.bundle, q.sender, q.fills, q.events, q.envelopes, q.provenance, q.selected, q.omitted})
 }
 func (q *QualifiedReceipt) validate(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
@@ -312,15 +314,13 @@ func Qualify(ctx context.Context, r *decode.Registry, a Qualification, b Bundle)
 		}
 		decoded[i] = env
 		if env.Status == valueDecoded && env.Event != nil {
-			q.envelopes = append(q.envelopes, env)
+
 			lIndexUint32, conversionErr := checked.Convert[uint32](l.Index)
 			if conversionErr != nil {
 				return nil, conversionErr
 			}
 			q.selected[lIndexUint32] = true
-			if env.Family != nil && (env.Family.Authority == "primary" || env.Family.Authority == valueNative) {
-				q.events = append(q.events, env.Event)
-			}
+
 			if authority, ok := a.(provenanceQualification); ok {
 				key := strings.ToLower(l.Address.Hex())
 				if _, exists := q.provenance[key]; !exists {
@@ -350,6 +350,13 @@ func Qualify(ctx context.Context, r *decode.Registry, a Qualification, b Bundle)
 			return nil, fmt.Errorf("%w: Swap family at log %d: status=%s reason=%s role=%s", ErrQualification, owned.Receipt.Logs[i].Index, env.Status, env.FailureReason, env.EmitterRole)
 		}
 		l := owned.Receipt.Logs[i]
+		if rpc, ok := a.(*RPCQualification); ok && len(l.Topics) > 1 && oldPools[common.BytesToAddress(l.Topics[1][:])] != (common.Address{}) {
+			pool, err := swapPool(owned, env, l)
+			if err == nil && rpc.oldPool(pool) {
+				q.omitted = append(q.omitted, OmittedTrade{l.BlockNumber, l.TxHash, pool, l.Index})
+				continue
+			}
+		}
 		f, err := makeFill(ctx, a, owned, env, l, sender, receiptDigest, headerDigest)
 		if err != nil {
 			return nil, fmt.Errorf("%w: fill at log %d: %v", ErrQualification, l.Index, err)
@@ -365,6 +372,19 @@ func Qualify(ctx context.Context, r *decode.Registry, a Qualification, b Bundle)
 			return nil, fmt.Errorf("%w: fill: %v", ErrQualification, err)
 		}
 		q.fills = append(q.fills, f)
+	}
+	var skip map[uint]bool
+	if len(q.omitted) > 0 {
+		skip = oldTradeLogs(decoded, q.omitted, a.(*RPCQualification).options.Manifest)
+	}
+	for _, env := range decoded {
+		if env.Status != valueDecoded || env.Event == nil || skip[env.Raw.Order.Log] {
+			continue
+		}
+		q.envelopes = append(q.envelopes, env)
+		if env.Family != nil && (env.Family.Authority == "primary" || env.Family.Authority == valueNative) {
+			q.events = append(q.events, env.Event)
+		}
 	}
 	for i := range q.fills {
 		q.fills[i].Attribution = attribute(owned, decoded, q.fills[i], sender, receiptDigest, q.fills...)
@@ -413,25 +433,32 @@ func Qualify(ctx context.Context, r *decode.Registry, a Qualification, b Bundle)
 	}
 	return q, nil
 }
-func makeFill(ctx context.Context, a Qualification, b Bundle, env *decode.DecodedEnvelope, l *types.Log, sender string, receiptHash, headerHash [32]byte) (accounting.FillV1, error) {
-	var f accounting.FillV1
+func swapPool(b Bundle, env *decode.DecodedEnvelope, l *types.Log) (common.Address, error) {
 	if !qualifiedSwapFamily(env, l) {
-		return f, ErrQualification
+		return common.Address{}, ErrQualification
 	}
 	if env.Event.Args["timestamp"] != strconv.FormatUint(b.Header.Time, 10) || env.Event.Args["blockNumber"] != b.Header.Number.String() {
-		return f, fmt.Errorf("%w: Swap time/block differs from receipt header", ErrQualification)
+		return common.Address{}, fmt.Errorf("%w: Swap time/block differs from receipt header", ErrQualification)
 	}
 	poolID, ok := env.Event.Args["poolId"].(string)
 	if !ok || len(poolID) != 66 || !strings.HasPrefix(poolID, "0x") {
-		return f, ErrQualification
+		return common.Address{}, ErrQualification
 	}
 	poolBytes, err := hex.DecodeString(poolID[2:])
 	if err != nil || !bytes.Equal(poolBytes[:12], make([]byte, 12)) {
-		return f, ErrQualification
+		return common.Address{}, ErrQualification
 	}
 	pool := common.BytesToAddress(poolBytes[12:])
 	if pool == (common.Address{}) || pool == l.Address {
-		return f, ErrQualification
+		return common.Address{}, ErrQualification
+	}
+	return pool, nil
+}
+func makeFill(ctx context.Context, a Qualification, b Bundle, env *decode.DecodedEnvelope, l *types.Log, sender string, receiptHash, headerHash [32]byte) (accounting.FillV1, error) {
+	var f accounting.FillV1
+	pool, err := swapPool(b, env, l)
+	if err != nil {
+		return f, err
 	}
 	authorityBundle, err := clone(b)
 	if err != nil {
