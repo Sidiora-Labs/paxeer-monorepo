@@ -6,7 +6,8 @@ import { afterEach, onTestFinished, expect, test, vi } from 'vitest';
 import { encodeFunctionData, maxUint256, parseAbi, toHex, type Hex, type WalletClient } from 'viem';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { CORE_DEPLOYMENT as d } from '@/core/network/deployment';
-import { approvalCall, sendAtomic } from '@/widgets/trading/transaction-controls/order-wallet';
+import { approvalCall, orderNotSent, sendAtomic } from '@/widgets/trading/transaction-controls/order-wallet';
+import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { createPaxeerEIP1193Provider } from './eip1193';
 import type { PaxeerWallet, TxRequest } from './sdk';
 
@@ -242,6 +243,117 @@ test.each([1, 2])('spending refusal on leg %i clears the reservation and permits
 });
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+function approvalPress(mode: 'slow' | 'refuse' | 'fail' | 'prompt' | 'slow order' = 'slow') {
+  vi.useFakeTimers();
+  const chain = backend();
+  onTestFinished(() => chain.provider.destroy());
+  chain.state.included = 2;
+  const send = chain.sendTransaction.getMockImplementation()!;
+  if (mode === 'slow order') chain.sendTransaction.mockImplementationOnce(send);
+  if (mode !== 'prompt') chain.sendTransaction.mockImplementationOnce(async tx => {
+    await delay(6000);
+    if (mode === 'refuse') throw new PaxeerWalletError('Approval refused.', 'spend_tx_limit', 403);
+    return send(tx);
+  });
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  const visible = (value: boolean) => {
+    visibility.mockReturnValue(value ? 'visible' : 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const controller = new AbortController();
+  const request = vi.fn(async (args: Parameters<typeof chain.provider.request>[0]) => {
+    if (mode === 'fail' && args.method === 'wallet_sendCalls') {
+      mode = 'slow';
+      await delay(6000);
+      throw new Error('No response');
+    }
+    return chain.provider.request(args);
+  });
+  const wallet = { account: { address: from }, chain: { id: 125 }, request } as unknown as WalletClient;
+  const submitted = vi.fn();
+  const press = () => sendAtomic(wallet, from, batch.calls, submitted, true, 'trade', undefined, controller.signal)
+    .catch(error => spendRefusal(error) ?? error.message);
+  return { ...chain, send, visible, controller, press, submitted, request };
+}
+
+test.each(['return', 'stay hidden', 'abort', 'visible'])('approval id at 6000 ms, %s', async mode => {
+  const { press, sent, status, submitted, visible, controller, request } = approvalPress();
+  const result = press();
+  await vi.advanceTimersByTimeAsync(1000);
+  if (mode === 'abort') controller.abort();
+  else if (mode !== 'visible') visible(false);
+  await vi.advanceTimersByTimeAsync(2000);
+  if (mode === 'return') visible(true);
+  await vi.advanceTimersByTimeAsync(2999);
+  expect(submitted).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(submitted).toHaveBeenCalledTimes(1);
+  const id = submitted.mock.calls[0][0];
+  if (mode === 'stay hidden' || mode === 'abort') {
+    expect(request.mock.calls.map(([arg]) => arg.method)).toEqual(['wallet_sendCalls']);
+    expect(await result).toMatch(/trade may have gone through/);
+    visible(true);
+    expect(await status(id)).toMatchObject({ status: 600, receipts: [{ status: '0x1' }] });
+  }
+  await vi.advanceTimersByTimeAsync(60000);
+  expect.soft(sent.map(tx => tx.data)).toEqual(mode === 'visible' ? [approval.data, buy.data] : [approval.data]);
+  if (mode === 'visible') expect(await result).toBe(hash(2));
+  if (mode === 'return') expect(await result).toBe(orderNotSent);
+  expect(await status(id)).toMatchObject({ status: mode === 'visible' ? 200 : 600 });
+});
+
+test.each(['refuse', 'fail'] as const)('hidden first send at 6000 ms, %s, clean up and retry', async mode => {
+  const { press, sent, visible } = approvalPress(mode);
+  const added = vi.spyOn(document, 'addEventListener');
+  const removed = vi.spyOn(document, 'removeEventListener');
+  const result = press();
+  await vi.advanceTimersByTimeAsync(1000);
+  visible(false);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await result).toMatch(mode === 'refuse' ? /^Approval refused\. Nothing was sent\.$/ : /trade may have gone through/);
+  expect(sent).toEqual([]);
+  const listeners = added.mock.calls.filter(([type]) => type === 'visibilitychange');
+  expect(listeners.length).toBeGreaterThan(0);
+  for (const [type, listener] of listeners) expect(removed).toHaveBeenCalledWith(type, listener);
+  visible(true);
+  const next = press();
+  await vi.advanceTimersByTimeAsync(7000);
+  expect(await next).toBe(hash(2));
+  expect(sent.map(tx => tx.data)).toEqual([approval.data, buy.data]);
+});
+
+test.each([1, 2])('hiding to read the code for call %i still permits one confirmed order', async leg => {
+  const { press, sent, visible, sendTransaction, send } = approvalPress('prompt');
+  let prompt: import('./spend').SpendPrompt | undefined;
+  onTestFinished(showPayments(value => { prompt = value; }));
+  if (leg === 2) sendTransaction.mockImplementationOnce(send);
+  sendTransaction.mockRejectedValueOnce(new PaxeerWalletError('Limit reached', 'spend_tx_limit', 403, {
+    limit_usd: '1', amount_usd: '2', free_today_usd: '1', confirm: 'email',
+  }));
+  const result = press();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(!!prompt?.approval).toBe(leg === 1);
+  visible(false);
+  await vi.advanceTimersByTimeAsync(2000);
+  visible(true);
+  await prompt!.confirm!({ id: 'payment', code: '123456' });
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(await result).toBe(hash(2));
+  expect(sent.map(tx => tx.data)).toEqual([approval.data, buy.data]);
+});
+
+test('hiding while sending the order still returns the order receipt', async () => {
+  const { press, sent, visible } = approvalPress('slow order');
+  const result = press();
+  await vi.advanceTimersByTimeAsync(1000);
+  visible(false);
+  await vi.advanceTimersByTimeAsync(2000);
+  visible(true);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(await result).toBe(hash(2));
+  expect(sent.map(tx => tx.data)).toEqual([approval.data, buy.data]);
+});
 
 function delayedBatch(slow: string, repeat = false) {
   vi.useFakeTimers();

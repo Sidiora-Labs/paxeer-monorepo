@@ -1,4 +1,4 @@
-import { spendRefusal } from '@/core/wallet-sdk/spend-refusal';
+import { RefusedAfterApproval, spendRefusal } from '@/core/wallet-sdk/spend-refusal';
 import { revertReason } from './launch-revert';
 import { launchData, previewBuy, simulateLaunch, verifyLaunchBuy, type LaunchBuy } from './launch-order';
 import type { LaunchAttempt } from './creation-storage';
@@ -192,6 +192,7 @@ export class ChainCreationAdapter {
      return await pending;
    } catch (error) {
      if (!(error instanceof BatchFailed)) throw error;
+     if (error instanceof RefusedAfterApproval) throw new RefusedAfterApproval(error.reason, creationNotSent, error);
      if (error.message === orderNotSent) throw new BatchFailed(creationNotSent, { cause: error });
      // Only diagnose a failed atomic batch after checkAtomic validates its identity.
      const result = error.cause as { atomic?: boolean; receipts?: { status: string; transactionHash: Hex; revertData?: Hex }[] } | undefined;

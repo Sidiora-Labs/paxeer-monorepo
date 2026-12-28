@@ -138,6 +138,8 @@ export async function withSpendLimits<T>(
   return new Promise<T>((resolve, reject) => {
     let submitting = false;
     let mayPay = !!info.approval;
+    let codeExpiresAt = 0;
+    let codeError = '';
     function close() {
       review?.signal.removeEventListener('abort', prompt.cancel);
       binding.batch?.signal.removeEventListener('abort', prompt.cancel);
@@ -156,7 +158,16 @@ export async function withSpendLimits<T>(
       amount: review && (!info.approval || !info.unlimited) ? review.amount : limit?.amount, maximum: limit?.maximum,
       cancel() {
         close();
-        if (!submitting) reject(refusal);
+        if (submitting) return;
+        // The initial limit describes why we asked for a code. Once approval
+        // has settled, explain why the action itself wasn't signed.
+        if (binding.batch && !info.approval && prompt.confirm) {
+          const now = Date.now();
+          const reason = prompt.deadline && now >= prompt.deadline ? 'This price expired.'
+            : codeExpiresAt && now >= codeExpiresAt ? 'That code expired.'
+            : codeError || 'Payment cancelled.';
+          reject(new SpendRefusal(reason));
+        } else reject(refusal);
       },
     };
     if (review) {
@@ -203,6 +214,8 @@ export async function withSpendLimits<T>(
         check();
         if (!challenge?.id || !challenge.sent_to || !Number.isFinite(Date.parse(challenge.expires_at)))
           throw new Error('Invalid challenge');
+        codeExpiresAt = Date.parse(challenge.expires_at);
+        codeError = '';
         return challenge;
       };
       prompt.confirm = async confirmation => {
@@ -216,6 +229,8 @@ export async function withSpendLimits<T>(
         } catch (caught) {
           submitting = false;
           if (caught instanceof PaxeerWalletError && caught.code.startsWith('confirmation_')) {
+            if (caught.code === 'confirmation_wrong') codeError = 'That code didn’t match.';
+            if (caught.code === 'confirmation_expired') codeError = 'That code expired.';
             if (active !== prompt) reject(refusal);
             else binding.batch?.waitingForUser(true);
             throw caught;

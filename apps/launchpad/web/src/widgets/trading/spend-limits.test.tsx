@@ -10,6 +10,9 @@ import { createPaxeerEIP1193Provider } from '@/core/wallet-sdk/embedded_sdk/embe
 import { SpendProvider } from '@/ui/providers/spend-limits';
 import { ChainTradeProvider, productionTradeDeployment as deployment, TradeExecutionProvider } from './transaction-controls/providers';
 import { ChainLaunchAdapter } from '../create-chain/chain-adapters';
+import { ChainCreationAdapter, creationNotSent } from '../create/creation-adapters';
+import { verifyCost } from '../create/creation-domain';
+import { plainLaunchError } from '../create/launch-copy';
 import { AgentTransferForm } from '../agents/agent-forms';
 import { PaxeerWalletError } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk/types';
 import SwapPanel, { pendingSwaps } from '../swap/swap-panel';
@@ -17,7 +20,7 @@ import TransferPanel from '../funding/transfer-panel';
 import { QuickTradeCard } from '../terminal/right-rail/quick-trade-card';
 import { defaultPresets } from '../terminal/presets-store';
 import TradePanel from './trade-panel';
-import { lostTrade, unclearTrade } from './trade-copy';
+import { lostTrade, orderNotSent, unclearTrade } from './trade-copy';
 
 let signer = privateKeyToAccount(generatePrivateKey());
 let address = signer.address;
@@ -38,6 +41,7 @@ let allowance: bigint;
 const statuses: string[] = [];
 let receiptWait: (() => Promise<void>) | undefined;
 let grant: { data: Hex; to: Hex } | undefined;
+let orders: number;
 const client = {
   transport: {}, getChainId: async () => 125, getBytecode: async () => '0x01',
   estimateGas: async () => 21000n, getGasPrice: async () => 1n, getBalance: async () => maxUint256,
@@ -141,6 +145,7 @@ async function play(url: string, init: RequestInit) {
   if (path === 'sign') return Response.json({ address, chain_id: 125, signed_tx: await signer.signTransaction({
     chainId: 125, type: 'eip1559', to: pool, gas: 21000n, nonce: 0, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n,
   }) });
+  orders++;
   return Response.json({ ...result, address });
 }
 
@@ -160,6 +165,7 @@ beforeEach(() => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   allowance = maxUint256;
   grant = undefined;
+  orders = 0;
   receiptWait = undefined;
   statuses.length = 0;
   requests = [];
@@ -516,7 +522,9 @@ test.each([
     }
     expect(dialog()).toBeNull();
     expect(document.body.textContent).not.toMatch(/may have gone through|Check status/);
-    expect(document.body.textContent).toContain('Nothing was sent.');
+    expect(document.body.textContent).toContain(orderNotSent);
+    expect(document.body.textContent).not.toContain('Nothing was sent.');
+    expect(orders).toBe(0);
     expect(localStorage.getItem(key)).toBeNull();
     expect(sessionStorage.length).toBe(0);
     expect(pendingSwaps.size).toBe(0);
@@ -603,6 +611,64 @@ async function payCode() {
   await twice('Confirm payment');
   const payment = JSON.parse(requests.at(-2)!.body);
   expect(JSON.parse(requests.at(-1)!.body)).toEqual({ ...payment, confirmation: { id: 'payment', code: '123456' } });
+}
+
+// Exercise the wizard's actual approval + create-and-buy submission and error renderer.
+async function prepareLaunch() {
+  await render(null);
+  const scope = { creator: address, chainId: 125, epoch: 1 };
+  const network = { ...deployment, chainId: 125, usdlSpender: deployment.spender, poolRegistry: deployment.registry,
+    factory: pool, protocolConfig: pool, opticalRegistry: pool };
+  const adapter = new ChainCreationAdapter(
+    { ...client, simulateContract: async () => ({ result: true }) } as unknown as PublicClient,
+    { ...wallet, getAddresses: async () => [address], getChainId: async () => 125 } as unknown as WalletClient,
+    network, () => scope, async () => {},
+  );
+  const firstBuyRaw = '200000000';
+  return adapter.prepareOrder({
+    draftId: 'batch', version: 2, creator: address, chainId: 125, name: 'Ember', symbol: 'EMBR',
+    description: '', tags: [], socialLinks: [], uploadRefs: [], firstBuyRaw,
+    opticalSelection: 'standard', updatedAt: Date.now(), feeStrategy: 0,
+  }, scope, {
+    order: { atomic: false, sequential: true, buy: { pool, token: address, output: '1000', deadline: Math.floor(Date.now()/1000) + 300 } },
+    cost: verifyCost(network, { revision: network.revision, decimals: 6, feeRaw: '1000000', gasRaw: '1' }, firstBuyRaw),
+    balances: { usdl: '500000000', pax: '10', allowance: '0' }, blockHeight: '42', blockHash: zeroHash,
+    gasStage: 'approval', observedAt: Date.now(),
+  });
+}
+
+for (const panel of ['buy', 'quick', 'swap', 'wizard'] as const) {
+  test.each(['cancel', 'expiry', 'limit', 'wrong', 'unsigned'])(panel + ' after approval explains %s', async outcome => {
+    allowance = 0n;
+    confirm = outcome === 'limit' ? 'none' : 'email';
+    if (outcome === 'unsigned') refusal = refusals[3];
+    let launch: Promise<string> | undefined;
+    if (panel === 'wizard') {
+      const submit = await prepareLaunch();
+      await act(async () => { launch = submit(vi.fn()).catch(error => plainLaunchError(error)); });
+      await tick();
+    } else {
+      await openPanel(panel);
+      await act(async () => main(panel).click());
+      await tick();
+    }
+    expect(grant).toBeDefined();
+    expect(statuses).toHaveLength(1);
+    if (outcome !== 'limit' && outcome !== 'unsigned') await click('Confirm by e-mail');
+    if (outcome === 'expiry') await tick(361000);
+    if (outcome === 'wrong') {
+      confirmed = () => Response.json({ error: 'confirmation_wrong', attempts_left: 0 }, { status: 403 });
+      await code();
+    }
+    await click(outcome === 'expiry' ? 'Start again' : 'Cancel');
+    expect(dialog()).toBeNull();
+    expect(orders).toBe(0);
+    const text = launch ? await launch : document.body.textContent;
+    expect(text).toContain(panel === 'wizard' ? creationNotSent : orderNotSent);
+    expect(text).not.toContain('Nothing was sent.');
+    expect(text).toContain(outcome === 'expiry' ? 'price expired' : outcome === 'cancel' ? 'cancelled' :
+      outcome === 'wrong' ? 'code didn’t match' : outcome === 'unsigned' ? 'not signed' : refusals[0][2]);
+  });
 }
 
 for (const panel of ['buy', 'quick', 'swap'] as const) {

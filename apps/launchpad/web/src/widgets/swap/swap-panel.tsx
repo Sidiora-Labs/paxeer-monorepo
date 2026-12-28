@@ -493,7 +493,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
         if (signal.aborted) return;
         if (error instanceof BatchFailed) {
           const spend = spendRefusal(error);
-          const action = error.message === orderNotSent || error.message === actionFailed;
+          const action = !!spend || error.message === orderNotSent || error.message === actionFailed;
           setRecovered(finishSwapRecovery(recoveryKey, text) ? 'unknown' : action ? undefined : 'failed');
           if (spend || action) setHomeError(spend ? { spend } : error.message);
         } else setRecovered('unknown');

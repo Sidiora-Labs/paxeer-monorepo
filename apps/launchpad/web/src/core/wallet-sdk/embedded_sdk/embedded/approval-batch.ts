@@ -26,6 +26,10 @@ type Signer = { address: Address; binding: SigningSession; review?: SpendReview 
 // extension (or an unrelated confirmation) must keep its normal timeout.
 const dispatches = new Set<string>();
 export function dispatchingPayment(id: string) { return dispatches.has(id); }
+// withSpendLimits presents just one prompt at a time. An explicit confirmation
+// after returning to this prompt still authorizes this specific approval.
+let approvalPrompt: string | undefined;
+export function pendingApprovalPrompt() { return approvalPrompt; }
 type Rpc = (method: string, params: unknown) => Promise<unknown>;
 
 export const STATUS_TIMEOUT_MS = 5000;
@@ -163,6 +167,8 @@ export function approvalBatches(
       batch: {
         signal,
         waitingForUser(waiting) {
+          if (waiting && !batch.hashes.length) approvalPrompt = batch.id;
+          else if (approvalPrompt === batch.id) approvalPrompt = undefined;
           clearTimeout(timer);
           if (!waiting && !signal.aborted)
             timer = setTimeout(() => controller.abort(new Error('Wallet answer lost.')), 60000);
@@ -196,6 +202,7 @@ export function approvalBatches(
     } finally {
       clearTimeout(timer);
       dispatches.delete(batch.id);
+      if (approvalPrompt === batch.id) approvalPrompt = undefined;
     }
     batch.dispatching = false;
     save(key, batch);
