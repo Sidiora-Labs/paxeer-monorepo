@@ -9,23 +9,23 @@
       /* Brand roles: apps/explorer/toolkit/theme/foundations/palette.ts */
       :root {
         color-scheme: light dark;
-        --sl-canvas-light: #FFFFFF;
+        --sl-canvas-light: #F7F8FA;
         --sl-canvas-dark: #0B0C10;
         --sl-canvas: var(--sl-canvas-dark);
-        --sl-surface-1-light: #F7F8FA;
+        --sl-surface-1-light: #FFFFFF;
         --sl-surface-1-dark: #111319;
         --sl-surface-1: var(--sl-surface-1-dark);
-        --sl-surface-2-light: #FFFFFF;
-        --sl-surface-2-dark: #171A21;
+        --sl-surface-2-light: #EDF0F5;
+        --sl-surface-2-dark: #1D222D;
         --sl-surface-2: var(--sl-surface-2-dark);
-        --sl-surface-3-light: rgba(16,18,24,0.08);
-        --sl-surface-3-dark: rgba(255,255,255,0.08);
+        --sl-surface-3-light: #DFE4EC;
+        --sl-surface-3-dark: #303645;
         --sl-surface-3: var(--sl-surface-3-dark);
-        --sl-surface-hover-light: #FFFFFF;
-        --sl-surface-hover-dark: #171A21;
+        --sl-surface-hover-light: #EDF0F5;
+        --sl-surface-hover-dark: #1D222D;
         --sl-surface-hover: var(--sl-surface-hover-dark);
-        --sl-surface-active-light: rgba(43,79,218,0.10);
-        --sl-surface-active-dark: rgba(79,125,255,0.14);
+        --sl-surface-active-light: #EAF0FF;
+        --sl-surface-active-dark: #1D2945;
         --sl-surface-active: var(--sl-surface-active-dark);
         --sl-text-light: #0E1016;
         --sl-text-dark: #F2F4F8;
@@ -33,44 +33,44 @@
         --sl-text-muted-light: #4B5262;
         --sl-text-muted-dark: #A0A8B8;
         --sl-text-muted: var(--sl-text-muted-dark);
-        --sl-text-faint-light: #667085;
-        --sl-text-faint-dark: #8A94A6;
+        --sl-text-faint-light: #59657A;
+        --sl-text-faint-dark: #A1ABBE;
         --sl-text-faint: var(--sl-text-faint-dark);
-        --sl-text-disabled-light: #667085;
-        --sl-text-disabled-dark: #8A94A6;
+        --sl-text-disabled-light: #59657A;
+        --sl-text-disabled-dark: #A1ABBE;
         --sl-text-disabled: var(--sl-text-disabled-dark);
         --sl-control-edge-light: rgba(16,18,24,0.55);
         --sl-control-edge-dark: rgba(255,255,255,0.40);
         --sl-control-edge: var(--sl-control-edge-dark);
         --sl-accent-light: #2B4FDA;
-        --sl-accent-dark: #4F7DFF;
+        --sl-accent-dark: #87A8FF;
         --sl-accent: var(--sl-accent-dark);
         --sl-accent-hover-light: #2B4FDA;
-        --sl-accent-hover-dark: #4F7DFF;
+        --sl-accent-hover-dark: #87A8FF;
         --sl-accent-hover: var(--sl-accent-hover-dark);
         --sl-accent-active-light: #2B4FDA;
-        --sl-accent-active-dark: #4F7DFF;
+        --sl-accent-active-dark: #87A8FF;
         --sl-accent-active: var(--sl-accent-active-dark);
         --sl-on-accent-light: #FFFFFF;
         --sl-on-accent-dark: #0B0C10;
         --sl-on-accent: var(--sl-on-accent-dark);
-        --sl-accent-soft-light: rgba(43,79,218,0.10);
-        --sl-accent-soft-dark: rgba(79,125,255,0.14);
+        --sl-accent-soft-light: #EAF0FF;
+        --sl-accent-soft-dark: #1D2945;
         --sl-accent-soft: var(--sl-accent-soft-dark);
-        --sl-danger-light: #D1343B;
-        --sl-danger-dark: #FF5C5C;
+        --sl-danger-light: #B32333;
+        --sl-danger-dark: #FF838B;
         --sl-danger: var(--sl-danger-dark);
-        --sl-danger-soft-light: rgba(209,52,59,0.10);
-        --sl-danger-soft-dark: rgba(255,92,92,0.14);
+        --sl-danger-soft-light: #FDE9EB;
+        --sl-danger-soft-dark: #3B1F29;
         --sl-danger-soft: var(--sl-danger-soft-dark);
-        --sl-warning-light: #945700;
+        --sl-warning-light: #824B00;
         --sl-warning-dark: #F5B544;
         --sl-warning: var(--sl-warning-dark);
-        --sl-warning-soft-light: rgba(180,106,0,0.10);
-        --sl-warning-soft-dark: rgba(245,181,68,0.14);
+        --sl-warning-soft-light: #FFF2D9;
+        --sl-warning-soft-dark: #392C18;
         --sl-warning-soft: var(--sl-warning-soft-dark);
         --sl-focus-light: #2B4FDA;
-        --sl-focus-dark: #4F7DFF;
+        --sl-focus-dark: #87A8FF;
         --sl-focus: var(--sl-focus-dark);
         --space-1: 0.25rem;
         --space-2: 0.5rem;
@@ -97,9 +97,9 @@
         --weight-normal: 500;
         --weight-medium: 600;
         --weight-bold: 700;
-        --radius-badge: 999px;
-        --radius-control: 6px;
-        --radius-panel: 8px;
+        --radius-badge: 6px;
+        --radius-control: 8px;
+        --radius-panel: 12px;
         --border: 1px;
         --focus-width: 3px;
         --focus-offset: 3px;
@@ -273,9 +273,11 @@
         border-color: var(--sl-accent-active);
       }
       :where(button, input, textarea):disabled {
-        color: var(--sl-text-muted);
+        color: var(--sl-text-disabled);
+        opacity: 1;
+        -webkit-text-fill-color: currentColor;
         background: var(--sl-surface-2);
-        border-color: var(--sl-surface-3);
+        border-color: var(--sl-control-edge);
         cursor: not-allowed;
       }
       a {
@@ -541,6 +543,7 @@
           --sl-text: CanvasText;
           --sl-text-muted: CanvasText;
           --sl-text-faint: CanvasText;
+          --sl-text-disabled: CanvasText;
           --sl-control-edge: ButtonText;
           --sl-accent: LinkText;
           --sl-accent-hover: LinkText;
@@ -570,10 +573,20 @@
         descent-override: 22.48%;
         line-gap-override: 0%;
       }
+      @font-face {
+        font-family: Inter;
+        src: url("/fonts/Inter-latin.woff2") format("woff2");
+        font-style: normal;
+        font-weight: 100 900;
+        font-display: swap;
+      }
     </style>
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+      href="/fonts/Inter-latin.woff2"
     />
   </head>
   <body>

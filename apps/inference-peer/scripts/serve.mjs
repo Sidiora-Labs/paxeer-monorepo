@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { pipeline } from "node:stream/promises";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const inter = "/fonts/Inter-latin.woff2";
 const types = new Map([
   [".html", "text/html; charset=utf-8"],
   [".js", "text/javascript; charset=utf-8"],
@@ -56,7 +57,9 @@ export function createPeerServer() {
         );
         return;
       }
+      const isFont = pathname === inter;
       if (
+        !isFont &&
         pathname !== "/" &&
         pathname !== "/index.html" &&
         !pathname.startsWith("/src/") &&
@@ -74,7 +77,9 @@ export function createPeerServer() {
         local === ".." ||
         local.startsWith(`..${sep}`) ||
         isAbsolute(local) ||
-        (local !== "index.html" &&
+        (isFont && path !== resolve(root, `.${inter}`)) ||
+        (!isFont &&
+          local !== "index.html" &&
           !local.startsWith(`src${sep}`) &&
           !local.startsWith(`engine${sep}`))
       ) {
@@ -83,13 +88,14 @@ export function createPeerServer() {
         return;
       }
       const metadata = await stat(path);
-      if (!metadata.isFile() || !types.has(extname(path))) {
+      const type = isFont ? "font/woff2" : types.get(extname(path));
+      if (!metadata.isFile() || !type) {
         response.writeHead(404);
         response.end();
         return;
       }
       response.writeHead(200, {
-        "content-type": types.get(extname(path)),
+        "content-type": type,
         "content-length": metadata.size,
       });
       if (request.method === "HEAD") response.end();

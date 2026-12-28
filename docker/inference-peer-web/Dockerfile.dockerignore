@@ -9,5 +9,7 @@
 !apps/inference-peer/scripts/**
 !apps/inference-peer/src/
 !apps/inference-peer/src/**
+!apps/inference-peer/fonts/
+!apps/inference-peer/fonts/**
 !apps/inference-peer/engine/
 !apps/inference-peer/engine/**

@@ -407,6 +407,25 @@ async function static_server_serves_modules_probe_and_rejects_private_paths(t) {
     module.headers.get("cross-origin-embedder-policy"),
     "require-corp",
   );
+  const font = await fetch(`${origin}/fonts/Inter-latin.woff2`);
+  assert.equal(font.status, 200);
+  assert.equal(font.headers.get("content-type"), "font/woff2");
+  const bytes = Buffer.from(await font.arrayBuffer());
+  assert.equal(bytes.toString("ascii", 0, 4), "wOF2");
+  assert.deepEqual(
+    bytes,
+    await readFile(new URL("../fonts/Inter-latin.woff2", import.meta.url)),
+  );
+  const head = await fetch(`${origin}/fonts/Inter-latin.woff2`, {
+    method: "HEAD",
+  });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("content-type"), "font/woff2");
+  assert.equal(head.headers.get("content-length"), String(bytes.length));
+  assert.match(
+    await readFile(new URL("../fonts/OFL.txt", import.meta.url), "utf8"),
+    /SIL OPEN FONT LICENSE/i,
+  );
   const probe = await fetch(`${origin}/probe`);
   assert.equal(probe.headers.get("content-length"), "65536");
   assert.equal((await probe.arrayBuffer()).byteLength, 65536);
@@ -421,6 +440,8 @@ async function static_server_serves_modules_probe_and_rejects_private_paths(t) {
     "65536",
   );
   for (const path of [
+    "/fonts/OFL.txt",
+    "/fonts/other.woff2",
     "/package.json",
     "/test/page.test.mjs",
     "/src/%2e%2e%2fpackage.json",
@@ -617,16 +638,32 @@ async function page_names_the_families_and_radii_of_the_explorer() {
     assert.ok(fallback);
     assert.ok(localFallback);
     assert.equal(normalize(localFallback[1]), normalize(fallback[1]));
-    const stylesheet = documentSource.match(
-      /fonts\.body\?\.url\s*\?\?\s*'([^']+)'/,
+    assert.match(
+      documentSource,
+      /href="\/explorer\/static\/fonts\/Inter-latin\.woff2"/,
     );
-    assert.ok(stylesheet);
-    assert.deepEqual(
-      [...document.querySelectorAll('head link[rel="stylesheet"]')].map(
-        (link) => link.href,
-      ),
-      [stylesheet[1]],
+    assert.equal(document.querySelector("base[href]"), null);
+    const preload = document.querySelector(
+      'link[rel="preload"][as="font"][type="font/woff2"][crossorigin]',
     );
+    assert.equal(preload?.getAttribute("href"), "/fonts/Inter-latin.woff2");
+    assert.equal(
+      document.querySelectorAll(
+        'link[as="font"], link[as="style"], link[rel~="stylesheet"]',
+      ).length,
+      1,
+    );
+    assert.match(
+      style,
+      /@font-face\s*\{[^}]*font-family:\s*Inter;[^}]*src:\s*url\("\/fonts\/Inter-latin\.woff2"\) format\("woff2"\);/,
+    );
+    const css = [...document.querySelectorAll("style, [style]")]
+      .map((node) => node.getAttribute("style") ?? node.textContent)
+      .join("\n");
+    assert.doesNotMatch(css, /@import|\/\//i);
+    assert.deepEqual(css.match(/url\([^)]*\)/gi), [
+      'url("/fonts/Inter-latin.woff2")',
+    ]);
     for (const [local, source] of [
       ["control", "control"],
       ["panel", "card"],

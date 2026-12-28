@@ -4,6 +4,7 @@ ENV PORT=8080
 COPY apps/inference-peer/package.json apps/inference-peer/index.html apps/inference-peer/NOTICE apps/inference-peer/LICENSE-ENGINE ./
 COPY apps/inference-peer/scripts ./scripts
 COPY apps/inference-peer/src ./src
+COPY apps/inference-peer/fonts ./fonts
 COPY apps/inference-peer/engine ./engine
 USER 65532:65532
 EXPOSE 8080
