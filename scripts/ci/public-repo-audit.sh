@@ -10,7 +10,9 @@ secret_files_nul=$(mktemp)
 gitlinks=$(mktemp)
 declared_submodules=$(mktemp)
 undeclared_gitlinks=$(mktemp)
-trap 'rm -f "$publication_files" "$publication_files_nul" "$secret_files_nul" "$gitlinks" "$declared_submodules" "$undeclared_gitlinks"' EXIT HUP INT TERM
+reviewed_files=$(mktemp)
+unreviewed_files_nul=$(mktemp)
+trap 'rm -f "$publication_files" "$publication_files_nul" "$secret_files_nul" "$gitlinks" "$declared_submodules" "$undeclared_gitlinks" "$reviewed_files" "$unreviewed_files_nul"' EXIT HUP INT TERM
 
 git ls-files --cached --others --exclude-standard > "$publication_files"
 git ls-files --cached --others --exclude-standard -z > "$publication_files_nul"
@@ -40,6 +42,9 @@ mutable_action_refs=$(find .github/workflows -type f \( -name '*.yml' -o -name '
         ref = $0
         sub(/^[[:space:]]*(-[[:space:]]*)?uses:[[:space:]]*/, "", ref)
         sub(/[[:space:]#].*$/, "", ref)
+        if (ref ~ /^".*"$/ || ref ~ /^\047.*\047$/) {
+            ref = substr(ref, 2, length(ref) - 2)
+        }
         if (ref ~ /^\.\//) {
             next
         }
@@ -92,20 +97,26 @@ done <<'EOF'
 *.vsix
 EOF
 
+reviewed_large_files='^spec/layerx-merge/spec\.kvx$'
 large_file=''
 while IFS= read -r publication_file; do
-    if [ -f "$publication_file" ] && [ "$(wc -c < "$publication_file")" -gt 52428800 ]; then
+    [ -f "$publication_file" ] || continue
+    publication_size=$(wc -c < "$publication_file")
+    [ "$publication_size" -gt 52428800 ] || continue
+    if [ "$publication_size" -gt 83886080 ] ||
+        ! printf '%s\n' "$publication_file" | grep -Eq -- "$reviewed_large_files"; then
         large_file=$publication_file
         break
     fi
 done < "$publication_files"
 if [ -n "$large_file" ]; then
-    echo "publishable file exceeds 50 MiB: $large_file" >&2
+    echo "publishable file exceeds 50 MiB (80 MiB if reviewed): $large_file" >&2
     exit 1
 fi
 
 reviewed_symlinks='^spec/specgen$'
 reviewed_symlinks="$reviewed_symlinks"'|^core/deps/cosmwasm/packages/vm/testdata/floaty\.wasm$'
+reviewed_symlinks="$reviewed_symlinks"'|^services/explorer/swagger\.yaml$'
 root_real=$(pwd -P)
 symlinks=''
 while IFS= read -r publication_file; do
@@ -167,7 +178,21 @@ if ! bash scripts/ci/secret-scan.sh --self-test; then
 fi
 python3 "$root/scripts/ci/checked_rg.py" --select-only --gitlinks "$gitlinks" \
     --exclude "$secret_scan_allowlist" < "$publication_files_nul" > "$secret_files_nul"
-if ! bash scripts/ci/secret-scan.sh < "$secret_files_nul"; then
+# Reviewed test keys are left out only while the whole file is the one reviewed.
+reviewed_test_keys=scripts/ci/reviewed-test-keys.sha256
+if [ -s "$reviewed_test_keys" ]; then
+    LC_ALL=C sha256sum --check "$reviewed_test_keys" 2>/dev/null \
+        | sed -n 's/: OK$//p' > "$reviewed_files" || true
+    filter_status=0
+    LC_ALL=C grep -zvxFf "$reviewed_files" "$secret_files_nul" > "$unreviewed_files_nul" || filter_status=$?
+    if [ "$filter_status" -gt 1 ]; then
+        echo "publication refused: reviewed test keys could not be left out" >&2
+        exit 1
+    fi
+else
+    cp "$secret_files_nul" "$unreviewed_files_nul"
+fi
+if ! bash scripts/ci/secret-scan.sh < "$unreviewed_files_nul"; then
     echo "secret-shaped material found in publication set" >&2
     exit 1
 fi

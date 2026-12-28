@@ -219,7 +219,7 @@ def test_finding_13_public_audit_handles_every_search_status():
     assert 'bash scripts/ci/secret-scan.sh' in shell
 
 
-def run_public_audit(tmp_path, content, **settings):
+def run_public_audit(tmp_path, content, prepare=None, **settings):
     root = tmp_path / 'repo'
     for name in ('public-repo-audit.sh', 'secret-scan.sh', 'checked_rg.py'):
         target = root / 'scripts/ci' / name
@@ -239,6 +239,8 @@ def run_public_audit(tmp_path, content, **settings):
     (root / 'notes.md').write_text(content)
     subprocess.run(['git', 'init', '-q', str(root)], check=True)
     subprocess.run(['git', '-C', str(root), 'add', '-f', '.'], check=True)
+    if prepare:
+        prepare(root)
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith('PUBLIC_AUDIT_')}
     environment.update(settings, PATH=str(root / 'bin') + os.pathsep + os.environ['PATH'])
@@ -267,6 +269,93 @@ def test_public_audit_never_hides_a_skipped_private_search(tmp_path):
                                PUBLIC_AUDIT_REQUIRE_PRIVATE_REFS='1')
     assert refused.returncode == 1
     assert 'PUBLIC_AUDIT_PRIVATE_REFS is not set' in refused.stderr
+
+
+def test_public_audit_reads_quoted_action_pins(tmp_path):
+    def workflow(reference):
+        return lambda root: (root / '.github/workflows/ci.yml').write_text(
+            'steps:\n  - uses: ' + reference + ' # v1\n')
+
+    pin = 'a' * 40
+    for case, quote in enumerate(('', '"', "'")):
+        accepted = run_public_audit(tmp_path / ('pinned%d' % case), 'nothing here\n',
+                                    prepare=workflow(quote + 'owner/action@' + pin + quote))
+        assert accepted.returncode == 0, accepted.stderr
+        for number, revision in enumerate(('v1', 'a' * 39, 'g' * 40)):
+            refused = run_public_audit(tmp_path / ('loose%d%d' % (case, number)), 'nothing here\n',
+                                       prepare=workflow(quote + 'owner/action@' + revision + quote))
+            assert refused.returncode == 1
+            assert 'immutable commit pins' in refused.stderr
+
+
+def test_public_audit_limits_the_reviewed_large_file(tmp_path):
+    def sized(name, size):
+        def prepare(root):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            with (root / name).open('wb') as stream:
+                stream.truncate(size)
+        return prepare
+
+    reviewed = 'spec/layerx-merge/spec.kvx'
+    for case, (name, size, status) in enumerate((
+            (reviewed, 80 << 20, 0), (reviewed, (80 << 20) + 1, 1),
+            ('other.kvx', 50 << 20, 0), ('other.kvx', (50 << 20) + 1, 1),
+            ('copy/' + reviewed, (50 << 20) + 1, 1))):
+        result = run_public_audit(tmp_path / str(case), 'nothing here\n', prepare=sized(name, size))
+        assert result.returncode == status, (name, size, result.stderr)
+        assert status == 0 or 'publishable file exceeds' in result.stderr
+
+
+def test_public_audit_follows_the_reviewed_api_link_only_inside(tmp_path):
+    def link(name, target):
+        def prepare(root):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).symlink_to(target)
+        return prepare
+
+    reviewed = 'services/explorer/swagger.yaml'
+    inside = run_public_audit(tmp_path / 'inside', 'nothing here\n', prepare=link(reviewed, '../../notes.md'))
+    assert inside.returncode == 0, inside.stderr
+    outside = run_public_audit(tmp_path / 'outside', 'nothing here\n', prepare=link(reviewed, '/etc/hostname'))
+    assert outside.returncode == 1
+    assert 'does not resolve inside the repository' in outside.stderr
+    other = run_public_audit(tmp_path / 'other', 'nothing here\n', prepare=link('other.yaml', 'notes.md'))
+    assert other.returncode == 1
+    assert 'require explicit publication review' in other.stderr
+
+
+def test_public_audit_accepts_a_reviewed_test_key_only_unchanged(tmp_path):
+    marker = '-----%s PRIVATE KEY-----\n'
+    key = marker % 'BEGIN' + ('QUJD' * 16 + '\n') * 2 + marker % 'END'
+    name = 'tests/fixtures/loopback key.txt'
+
+    def keyed(listed, content=key, path=name):
+        def prepare(root):
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(content)
+            (root / 'scripts/ci/reviewed-test-keys.sha256').write_text(''.join(
+                hashlib.sha256(text.encode()).hexdigest() + '  ' + entry + '\n' for entry, text in listed))
+        return prepare
+
+    for case, (prepare, status) in enumerate((
+            (keyed([(name, key)]), 0),
+            (keyed([(name, key), ('tests/gone.txt', key)]), 0),
+            (keyed([]), 1),
+            (keyed([(name, key)], content=key.replace('QUJD', 'QUJE')), 1),
+            (keyed([(name, key)], content=key + key.replace('QUJD', 'QUJE')), 1),
+            (keyed([(name, key)], path='copy/' + name), 1))):
+        result = run_public_audit(tmp_path / str(case), 'nothing here\n', prepare=prepare)
+        assert result.returncode == status, (case, result.stdout, result.stderr)
+        assert status == 0 or 'secret-shaped material found' in result.stderr
+        assert 'QUJ' not in result.stdout + result.stderr
+
+
+def test_public_audit_key_list_names_exact_files_once():
+    lines = (CI / 'reviewed-test-keys.sha256').read_text().splitlines()
+    assert lines and all(re.fullmatch(r'[0-9a-f]{64}  [A-Za-z0-9_./-]+', line) for line in lines)
+    names = [line[66:] for line in lines]
+    assert names == sorted(set(names))
+    assert all((ROOT / name).is_file() for name in names)
 
 
 def test_public_audit_source_names_no_private_place():

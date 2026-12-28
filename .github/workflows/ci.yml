@@ -272,6 +272,10 @@ jobs:
         with:
           node-version: '24.22.0'
           package-manager-cache: false
+      - name: Install inference peer test dependencies
+        if: matrix.directory == 'apps/inference-peer'
+        working-directory: ${{ matrix.directory }}
+        run: npm ci --workspaces=false --ignore-scripts --no-audit --no-fund
       - name: Run Node.js suite
         working-directory: ${{ matrix.directory }}
         run: npm run ${{ matrix.script }}
@@ -282,7 +286,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        directory: [sdk/js, sdk/chainflow/typescript, apps/web, contracts/launchpad]
+        directory: [sdk/js, sdk/chainflow/typescript, apps/web]
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -297,11 +301,7 @@ jobs:
           node-version: '24.22.0'
           package-manager-cache: false
       - name: Install package dependencies
-        if: matrix.directory != 'sdk/chainflow/typescript'
         run: npm ci --workspaces=false --no-audit --no-fund
-      - name: Install Chainflow dependencies
-        if: matrix.directory == 'sdk/chainflow/typescript'
-        run: npm install --workspaces=false --no-package-lock --no-audit --no-fund
       - name: Run package suite
         run: npm test
 
@@ -352,7 +352,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        directory: [sdk/names, services/wallet/ceremony/legacy-import, tools/names]
+        directory: [sdk/names, services/wallet/ceremony/legacy-import, tools/names, contracts/launchpad]
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -415,6 +415,8 @@ jobs:
         run: pnpm test
 
   js-explorer-env-tests:
+    env:
+      SKIP_YARN_COREPACK_CHECK: '1'
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     defaults:

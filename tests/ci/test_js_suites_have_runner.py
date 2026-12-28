@@ -360,6 +360,59 @@ def workflow_coverage(manifests):
     return covered
 
 
+def suite_commands(directory):
+    jobs = yaml.load(
+        (ROOT / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
+    )["jobs"]
+    for job in jobs.values():
+        default = job.get("defaults", {}).get("run", {}).get("working-directory", ".")
+        for row in matrix_rows(job):
+            for step in job.get("steps", []):
+                if "run" not in step or not step_applies(step, row):
+                    continue
+                if expand_matrix(step.get("working-directory", default), row) == directory:
+                    yield expand_matrix(step["run"], row), {**job.get("env", {}), **step.get("env", {})}
+
+
+def test_inference_peer_installs_before_testing():
+    commands = [shlex.split(command) for command, _ in suite_commands("apps/inference-peer")]
+    install = next(i for i, args in enumerate(commands) if args[:2] == ["npm", "ci"])
+    assert commands.index(["npm", "run", "test"]) > install
+
+
+def test_chainflow_uses_its_own_lockfile():
+    directory = "sdk/chainflow/typescript"
+    commands = [shlex.split(command) for command, _ in suite_commands(directory)]
+    before_test = commands[:commands.index(["npm", "test"])]
+    assert not any(args[:2] == ["npm", "install"] for args in before_test)
+    assert any(args[:2] == ["npm", "ci"] and "--workspaces=false" in args
+               for args in before_test)
+
+    package = ROOT / directory
+    manifest = json.loads((package / "package.json").read_text())
+    lock = json.loads((package / "package-lock.json").read_text())
+    assert lock["lockfileVersion"] == 3
+    for section in ("dependencies", "devDependencies"):
+        assert lock["packages"][""][section] == manifest[section]
+
+
+def test_launchpad_contracts_use_frozen_pnpm():
+    commands = [command for command, _ in suite_commands("contracts/launchpad")]
+    assert not any(command.startswith("npm ci") for command in commands)
+    install = next(i for i, command in enumerate(commands)
+                   if command.startswith("pnpm install ") and "--frozen-lockfile" in command)
+    assert commands.index("pnpm test") > install
+
+
+def test_explorer_validator_uses_its_own_yarn():
+    commands = [
+        (command, env) for command, env in suite_commands("apps/explorer/deploy/tools/envs-validator")
+        if command.startswith("yarn ")
+    ]
+    assert [command for command, _ in commands] == ["yarn install --frozen-lockfile", "yarn test"]
+    assert all(env.get("SKIP_YARN_COREPACK_CHECK") == "1" for _, env in commands)
+
+
 def test_js_test_scripts_have_runner():
     manifests = tracked_manifests()
     packages = packages_with_tests(manifests)

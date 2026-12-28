@@ -26,8 +26,10 @@ scan() (
     run_rg 'gh[pousr]_[A-Za-z0-9]{36,}' | report github-token >> "$scan_hits" || return $?
     run_rg 'xox[baprs]-[A-Za-z0-9-]{20,}' | report slack-token >> "$scan_hits" || return $?
     run_rg 'sk_live_[A-Za-z0-9]{20,}' | report stripe-live-key >> "$scan_hits" || return $?
+    # Count 40 body characters across JSON line breaks, including a
+    # second level of escaping. Report only the header, never the body.
     python3 "$script_dir/checked_rg.py" --no-match-ok -- --hidden -U -l \
-        '-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----(\\[nr]|[\r\n \t"'"'"'+`]|(Proc-Type|DEK-Info|Comment): [^\r\n\\]*)+[A-Za-z0-9+/]{40,}' \
+        '-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----(\\{1,2}[nr]|[\r\n \t"'"'"'+`]|(Proc-Type|DEK-Info|Comment): [^\r\n\\]*)+([A-Za-z0-9+/](\\{1,2}[nr])*){40}' \
         < "$scan_list" \
         | while IFS= read -r pem_file; do
             printf '%s\0' "$pem_file" | python3 "$script_dir/checked_rg.py" --no-match-ok -- \
@@ -70,9 +72,17 @@ self_test() {
     printf 'let pem = String::from("%s PRIVATE KEY-----\\n"));\nfor line in encoded.as_bytes().chunks(64) {\n' "$pem_begin" > "$fixture/neg-pem-header.rs"
     printf "for raw in [b'%s PRIVATE KEY-----']:\n" "$pem_begin" > "$fixture/neg-pem-header.py"
     printf 'PrivateTLSKeyPEM: "%s PRIVATE KEY-----",\n\t\tSocialCursorKey: strings.Repeat("A", 43), Name: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOP"\n' "$pem_begin" > "$fixture/neg-pem-header.go"
+    # Assemble synthetic JSON in memory, including a JSON-encoded string
+    # whose escaped line breaks have themselves been escaped.
+    local start="$pem_begin PRIVATE KEY-----" end='-----END PRIVATE KEY-----'
+    local nl='\n' doubled='\\n'
+    printf '{"fixture":"%s"}\n' "$start$nl$pem_body$nl$end" > "$fixture/pos-json.json"
+    printf '{"fixture":"%s"}\n' "$start$nl${pem_body:0:32}$nl${pem_body:32}$nl$end" > "$fixture/pos-json-split.json"
+    printf '{"fixture":"%s"}\n' "$start$doubled$pem_body$doubled$end" > "$fixture/pos-json-doubled.json"
+    printf '{"fixture":"%s"}\n' "$start$nl${pem_body:0:20}$nl${pem_body:20:19}$nl$end" > "$fixture/neg-json-short.json"
     self_test_failed=0
     for case_file in "$fixture"/*; do
-        if printf '%s\0' "$case_file" | scan > /dev/null; then case_hit=0; else case_hit=1; fi
+        if printf '%s\0' "$case_file" | scan > /dev/null; then case_hit=0; else case_hit=$?; fi
         case "${case_file##*/}:$case_hit" in
             pos-*:1 | neg-*:0) ;;
             *)
