@@ -3,115 +3,13 @@ package quoter
 import (
 	"context"
 	"math/big"
+	"sort"
 	"time"
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 )
-
-// Keep only completed log ranges. A restart reconstructs them from the node.
-// The archive baseline is the last committed block at or before now - 24h.
-type lossHistory struct {
-	floor         uint64
-	from, through uint64
-	flows         []cashFlow
-}
-
-type cashFlow struct {
-	height uint64
-	amount *big.Int
-}
-
-func (r *RPC) accountResult(ctx context.Context, reset *accountPoint, maxAge time.Duration) (accountPoint, *big.Int, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var point accountPoint
-	if err := r.settle(ctx); err != nil {
-		return point, nil, err
-	}
-	head, err := r.client.HeaderByNumber(ctx, nil)
-	if err != nil || !head.Number.IsUint64() || head.Time < 86400 {
-		return point, nil, errGuardState
-	}
-	point.Height = head.Number.Uint64()
-	point.Time = time.Unix(int64(head.Time), 0).UTC()
-	cutoff := point.Time.Add(-24 * time.Hour)
-	var base accountPoint
-	if reset != nil && reset.Time.After(cutoff) {
-		if reset.Height > point.Height || reset.Time.After(point.Time) {
-			return point, nil, errGuardState
-		}
-		base = *reset
-	} else {
-		past, err := r.historyBlock(ctx, head, uint64(cutoff.Unix()))
-		if err != nil {
-			return point, nil, err
-		}
-		base.Height = past.Number.Uint64()
-		base.Equity, err = r.indexEquity(ctx, past, maxAge)
-		if err != nil {
-			return point, nil, err
-		}
-	}
-	flow, err := r.netFlows(ctx, base.Height+1, point.Height)
-	if err != nil {
-		return point, nil, err
-	}
-	point.Equity, err = r.indexEquity(ctx, head, maxAge)
-	if err != nil {
-		return point, nil, err
-	}
-	result := new(big.Int).Sub(point.Equity, base.Equity)
-	return point, result.Sub(result, flow), nil
-}
-
-func (r *RPC) historyBlock(ctx context.Context, head *types.Header, cutoff uint64) (*types.Header, error) {
-	high := head.Number.Uint64()
-	low := max(uint64(1), r.history.floor)
-	read := func(height uint64) (*types.Header, error) {
-		n := new(big.Int).SetUint64(height)
-		h, err := r.client.HeaderByNumber(ctx, n)
-		if err != nil || h.Number.Cmp(n) != 0 || h.Time == 0 {
-			return nil, errGuardState
-		}
-		return h, nil
-	}
-	if low >= high {
-		return nil, errGuardState
-	}
-	best, err := read(low)
-	if err != nil || best.Time > cutoff {
-		return nil, errGuardState
-	}
-	// Gallop forward from the previous floor to bracket the new boundary.
-	for step := uint64(1); low+step < high; step *= 2 {
-		h, err := read(low + step)
-		if err != nil {
-			return nil, err
-		}
-		if h.Time > cutoff {
-			high = low + step
-			break
-		}
-		low += step
-		best = h
-	}
-	for low+1 < high {
-		mid := low + (high-low)/2
-		h, err := read(mid)
-		if err != nil {
-			return nil, err
-		}
-		if h.Time <= cutoff {
-			low, best = mid, h
-		} else {
-			high = mid
-		}
-	}
-	r.history.floor = low
-	return best, nil
-}
 
 // AccountMargin already includes fees, deficits, realized trades and unsettled
 // funding. Replace only the signed mark component, using keeper floor division
@@ -212,43 +110,36 @@ func externalFlow(account common.Address, l types.Log) (*big.Int, error) {
 	return amount, nil
 }
 
-func (r *RPC) netFlows(ctx context.Context, from, to uint64) (*big.Int, error) {
-	c := &r.history
-	if c.from == 0 || from < c.from || c.through < from-1 || c.through > to {
-		c.flows = nil
-		c.through = from - 1
-	}
-	c.from = from
-	for c.through < to {
-		first, last := c.through+1, to
-		if last-c.through > 2000 {
-			last = c.through + 2000
-		}
+// Commit a page only after validating every event. The journal contains
+// only blocks with net external flows for this account, in height order.
+func (r *RPC) scanFlows(ctx context.Context, record *lossRecord, through, to uint64) error {
+	for through < to {
+		first, last := through+1, minHeight(through+2000, to)
 		logs, err := r.client.FilterLogs(ctx, ethereum.FilterQuery{FromBlock: new(big.Int).SetUint64(first), ToBlock: new(big.Int).SetUint64(last), Addresses: []common.Address{venueAddress}, Topics: [][]common.Hash{{depositID, withdrawalID, transferID}}})
 		if err != nil || logs == nil {
-			return nil, errGuardState
+			return errGuardState
 		}
-		var page []cashFlow
+		sort.Slice(logs, func(i, j int) bool { return logs[i].BlockNumber < logs[j].BlockNumber })
 		for _, l := range logs {
 			amount, err := externalFlow(r.account, l)
 			if err != nil || l.BlockNumber < first || l.BlockNumber > last {
-				return nil, errGuardState
+				return errGuardState
 			}
-			if amount.Sign() != 0 {
-				page = append(page, cashFlow{l.BlockNumber, amount})
+			if amount.Sign() == 0 {
+				continue
+			}
+			n := len(record.Changes)
+			if n > 0 && record.Changes[n-1].Height == l.BlockNumber {
+				change := &record.Changes[n-1]
+				change.Amount.Add(change.Amount, amount)
+			} else {
+				if n >= maxChanges {
+					return errGuardState
+				}
+				record.Changes = append(record.Changes, flowChange{l.BlockNumber, amount})
 			}
 		}
-		c.flows = append(c.flows, page...)
-		c.through = last
+		through = last
 	}
-	kept := c.flows[:0]
-	total := new(big.Int)
-	for _, flow := range c.flows {
-		if flow.height >= from {
-			kept = append(kept, flow)
-			total.Add(total, flow.amount)
-		}
-	}
-	c.flows = kept
-	return total, nil
+	return nil
 }

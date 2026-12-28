@@ -46,7 +46,7 @@ const quoterPrefix = "PERPS_QUOTER_"
 
 // DefaultQuoterConfig is safe to inspect; KeyFile must be supplied at startup.
 func DefaultQuoterConfig() QuoterConfig {
-	return QuoterConfig{Guard: GuardConfig{Window: 30 * time.Minute}, Levels: 2, SpreadBPS: 10, StepBPS: 10, LevelUSD: usdWhole(25),
+	return QuoterConfig{Guard: GuardConfig{HistoryStaleLimit: 2 * time.Hour, Window: 30 * time.Minute}, Levels: 2, SpreadBPS: 10, StepBPS: 10, LevelUSD: usdWhole(25),
 		RefreshBPS: 5, MaxIndexGapBPS: 30, MaxQuoteAge: 30 * time.Second, MaxPositionUSD: usdWhole(500),
 		MaxPriceAge: 10 * time.Second, Interval: 2 * time.Second, RefusalLimit: 3,
 		Cooldown: 30 * time.Second, MaxTransactionsPerRound: 8, MaxOpenReads: DefaultMaxOpenReads, Mode: "dry"}

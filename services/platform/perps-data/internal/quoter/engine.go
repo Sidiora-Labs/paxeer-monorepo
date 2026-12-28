@@ -321,7 +321,9 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 		defer func() {
 			if !e.guardFresh(now.Add(time.Since(started))) {
 				e.guard.resultFailed = true
-				e.log.Error("quoter guard account expired")
+				e.guard.state.Reason = "historyUnavailable"
+				e.log.Error("quoter guard account expired", "reason", e.guard.state.Reason)
+				e.persistGuard()
 				e.reportGuard()
 			}
 			if e.guard.blocksAll() {

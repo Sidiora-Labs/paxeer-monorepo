@@ -26,13 +26,18 @@ type HeldMarket struct {
 }
 
 type GuardHealth struct {
-	Held              []HeldMarket `json:"held"`
-	LossSince         *time.Time   `json:"lossSince,omitempty"`
-	Result            string       `json:"result24hUsd"`
-	Limit             string       `json:"limitUsd"`
-	AsOf              *time.Time   `json:"asOf,omitempty"`
-	Unreadable        bool         `json:"unreadable"`
-	HistoryUnreadable bool         `json:"historyUnreadable"`
+	Reason              string       `json:"reason"`
+	HistoryShort        bool         `json:"historyShort"`
+	HistorySeconds      int64        `json:"historySeconds"`
+	HistoryStale        bool         `json:"historyStale"`
+	HistoryStaleSeconds int64        `json:"historyStaleSeconds"`
+	Held                []HeldMarket `json:"held"`
+	LossSince           *time.Time   `json:"lossSince,omitempty"`
+	Result              string       `json:"result24hUsd"`
+	Limit               string       `json:"limitUsd"`
+	AsOf                *time.Time   `json:"asOf,omitempty"`
+	Unreadable          bool         `json:"unreadable"`
+	HistoryUnreadable   bool         `json:"historyUnreadable"`
 }
 
 type guard struct {
@@ -92,6 +97,16 @@ func (g *guard) health() *GuardHealth {
 		return nil
 	}
 	h := &GuardHealth{Held: []HeldMarket{}, Limit: "0", Unreadable: g.historyFailed || g.resultFailed, HistoryUnreadable: g.historyFailed}
+	h.Reason = g.state.Reason
+	if current, base := g.state.LastAccount, g.state.History.Base; current != nil && base != nil {
+		age := current.Time.Sub(base.Time)
+		h.HistorySeconds = int64(age / time.Second)
+		h.HistoryShort = g.state.History.Short && age < day
+		if age >= day+time.Minute {
+			h.HistoryStale = true
+			h.HistoryStaleSeconds = int64((age - day) / time.Second)
+		}
+	}
 	if g.cfg.MaxLoss != nil {
 		h.Limit = usdText(g.cfg.MaxLoss)
 	}
@@ -144,49 +159,91 @@ type accountReader interface {
 	accountResult(context.Context, *accountPoint, time.Duration) (accountPoint, *big.Int, error)
 }
 
+type recordReader interface {
+	recordResult(context.Context, *guardState, time.Duration) (accountPoint, *big.Int, error)
+}
+
 func (e *Engine) startGuard(ctx context.Context, now time.Time) {
 	g := e.guard
 	g.result = nil
 	g.resultFailed = false
 	g.historyFailed = g.load() != nil
 	if g.historyFailed {
-		e.log.Error("quoter guard history unavailable")
+		g.state.Reason = "stateUnavailable"
+		e.log.Error("quoter guard history unavailable", "reason", g.state.Reason)
 	} else if g.cfg.MaxLoss != nil {
 		if !e.readLoss(ctx, now) {
 			g.resultFailed = true
-			e.log.Error("quoter guard account unreadable")
+			g.state.Reason = "historyUnavailable"
+			e.log.Error("quoter guard account unreadable", "reason", g.state.Reason)
 		}
+		e.persistGuard()
 	}
 	e.reportGuard()
 }
 
 func (e *Engine) readLoss(ctx context.Context, now time.Time) bool {
 	g := e.guard
-	reader, ok := e.chain.(accountReader)
-	if !ok {
-		return false
-	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	p, result, err := reader.accountResult(ctx, g.state.Reset, e.cfg.MaxPriceAge)
+	var p accountPoint
+	var result *big.Int
+	var err error
+	next := g.state
+	switch reader := e.chain.(type) {
+	case recordReader:
+		p, result, err = reader.recordResult(ctx, &next, e.cfg.MaxPriceAge)
+	case accountReader:
+		p, result, err = reader.accountResult(ctx, next.Reset, e.cfg.MaxPriceAge)
+	default:
+		return false
+	}
 	at := now.Add(time.Since(e.roundStarted))
 	prev := g.state.LastAccount
 	if err != nil || result == nil || p.Equity == nil || p.Time.After(at.Add(clockSkew)) || at.Sub(p.Time) > e.cfg.MaxPriceAge || prev != nil && (p.Height < prev.Height || p.Time.Before(prev.Time)) {
 		return false
 	}
+	g.state = next
 	g.result = result
 	g.state.LastAccount = &p
+	g.state.Reason = ""
+	if base := g.state.History.Base; base != nil {
+		age := p.Time.Sub(base.Time)
+		switch {
+		case g.state.History.Short && age < time.Hour:
+			g.state.Reason = "historyTooShort"
+			g.resultFailed = true
+		case age >= day+time.Minute:
+			limit := g.cfg.HistoryStaleLimit
+			if limit == 0 {
+				limit = 2 * time.Hour
+			}
+			g.state.Reason = "historyStale"
+			if age-day > limit {
+				g.state.Reason = "historyExpired"
+				g.resultFailed = true
+			}
+		}
+		if g.state.Reason != "" {
+			e.log.Warn("quoter guard history degraded", "reason", g.state.Reason, "historySeconds", int64(age/time.Second))
+		}
+	}
 	if !g.state.LossSince.IsZero() {
-		if g.cfg.ClearLoss.Equal(g.state.LossSince) {
+		if !g.resultFailed && g.cfg.ClearLoss.Equal(g.state.LossSince) {
 			g.state.LossSince = time.Time{}
 			g.state.Reset = &p
+			if g.state.History.Base != nil {
+				g.state.History.advance(&p)
+			}
 			g.result = new(big.Int)
 		}
 	} else if result.Cmp(new(big.Int).Neg(g.cfg.MaxLoss)) <= 0 {
 		g.state.LossSince = at.UTC()
-		e.log.Error("quoter guard loss hold", "since", g.state.LossSince, "result24hUsd", usdText(result), "limitUsd", usdText(g.cfg.MaxLoss))
+		e.log.Error("quoter guard loss hold", "reason", "loss", "since", g.state.LossSince, "result24hUsd", usdText(result), "limitUsd", usdText(g.cfg.MaxLoss))
 	}
-	e.persistGuard()
+	if !g.state.LossSince.IsZero() && !g.resultFailed {
+		g.state.Reason = "loss"
+	}
 	return true
 }
 
@@ -198,7 +255,8 @@ func (e *Engine) persistGuard() {
 	e.guard.dirty = false
 	if e.guard.save() != nil {
 		e.guard.historyFailed = true
-		e.log.Error("quoter guard cannot store history")
+		e.guard.state.Reason = "stateUnavailable"
+		e.log.Error("quoter guard cannot store history", "reason", e.guard.state.Reason)
 	}
 }
 

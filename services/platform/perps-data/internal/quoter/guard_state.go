@@ -22,6 +22,8 @@ type guardState struct {
 	LossSince   time.Time
 	Reset       *accountPoint
 	LastAccount *accountPoint
+	History     lossRecord
+	Reason      string `json:"reason,omitempty"`
 }
 
 type indexPoint struct {
@@ -39,6 +41,7 @@ type accountPoint struct {
 	Height uint64
 	Time   time.Time
 	Equity *big.Int
+	Flows  *big.Int
 }
 
 func (g *guard) path(file string) string { return filepath.Join(g.cfg.StateDir, file) }
@@ -50,12 +53,20 @@ func (g *guard) load() error {
 		return err
 	}
 	g.dir = dir
+	info, err := dir.Stat()
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0222 == 0 {
+		return errGuardState
+	}
 	if err = syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		g.busy = errors.Is(err, syscall.EWOULDBLOCK)
 		return err
 	}
 	// An interrupted write may contain a newer hold. Never silently fall back.
 	if _, err = os.Stat(g.path("guard.next")); !errors.Is(err, os.ErrNotExist) {
+		return errGuardState
+	}
+	info, err = os.Stat(g.path("guard.json"))
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxGuardBytes {
 		return errGuardState
 	}
 	raw, err := os.ReadFile(g.path("guard.json"))
@@ -75,6 +86,9 @@ func (g *guard) load() error {
 	if !bytes.Equal(sum[:], raw[:sha256.Size]) || json.Unmarshal(body, &next) != nil || next.Version != 1 || next.Owner != g.owner || next.Markets == nil || next.Revision == 0 || next.Revision < g.state.Revision {
 		return errGuardState
 	}
+	if !next.History.valid(next.LastAccount, next.Reset) {
+		return errGuardState
+	}
 	g.state = next
 	return nil
 }
@@ -91,6 +105,9 @@ func (g *guard) save() error {
 	body, err := json.Marshal(g.state)
 	if err != nil {
 		return err
+	}
+	if len(body)+sha256.Size > maxGuardBytes {
+		return errGuardState
 	}
 	sum := sha256.Sum256(body)
 	f, err := os.OpenFile(g.path("guard.next"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)

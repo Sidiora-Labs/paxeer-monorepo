@@ -122,6 +122,20 @@ func NewRPC(ctx context.Context, cfg *config.Config) (*RPC, error) {
 			chain, readErr := client.ChainID(attempt)
 			if readErr == nil && chain.Cmp(r.chain) == 0 {
 				r.client = client
+				if cfg.Quoting.Guard.MaxLoss != nil {
+					urls := cfg.Quoting.Guard.HistoryRPCURLs
+					if len(urls) == 0 {
+						urls = cfg.RPCURLs
+					}
+					for _, url := range urls {
+						// HTTP dialing is lazy. These clients never own a signer.
+						if url == endpoint {
+							r.history.clients = append(r.history.clients, client)
+						} else if c, err := ethclient.DialContext(ctx, url); err == nil {
+							r.history.clients = append(r.history.clients, c)
+						}
+					}
+				}
 				cancel()
 				return r, nil
 			}
@@ -138,7 +152,14 @@ func NewRPC(ctx context.Context, cfg *config.Config) (*RPC, error) {
 	}
 	return nil, last
 }
-func (r *RPC) Close()                  { r.client.Close() }
+func (r *RPC) Close() {
+	for _, c := range r.history.clients {
+		if c != r.client {
+			c.Close()
+		}
+	}
+	r.client.Close()
+}
 func (r *RPC) Account() common.Address { return r.account }
 func (r *RPC) String() string          { return "perps quoter RPC" }
 func (r *RPC) GoString() string        { return r.String() }
@@ -379,7 +400,9 @@ func (r *RPC) orderDetails(ctx context.Context, at *big.Int, ids []*big.Int, mar
 			continue
 		}
 		r.orderMarkets[ids[i].String()] = o.MarketId.Uint64()
-		if (market != nil && o.MarketId.Uint64() != *market) || o.Status > 1 {
+		// Venue-enforced reductions are never quoter offers. Leave them
+		// available to the account owner even while a guard drains the book.
+		if o.ReduceOnly || (market != nil && o.MarketId.Uint64() != *market) || o.Status > 1 {
 			continue
 		}
 		remaining := new(big.Int).Sub(o.SizeBase, o.FilledBase)

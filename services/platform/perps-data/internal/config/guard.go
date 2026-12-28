@@ -11,13 +11,15 @@ import (
 )
 
 type GuardConfig struct {
-	MoveBPS   uint64
-	MarketBPS map[uint64]uint64
-	Window    time.Duration
-	MaxLoss   *big.Int
-	StateDir  string               `json:"-"`
-	Clear     map[uint64]time.Time `json:"-"`
-	ClearLoss time.Time            `json:"-"`
+	HistoryRPCURLs    []string `json:"-"`
+	HistoryStaleLimit time.Duration
+	MoveBPS           uint64
+	MarketBPS         map[uint64]uint64
+	Window            time.Duration
+	MaxLoss           *big.Int
+	StateDir          string               `json:"-"`
+	Clear             map[uint64]time.Time `json:"-"`
+	ClearLoss         time.Time            `json:"-"`
 }
 
 func (g GuardConfig) Enabled() bool {
@@ -32,6 +34,19 @@ func (g GuardConfig) Threshold(id uint64) uint64 {
 }
 
 func (g *GuardConfig) load() error {
+	if raw, ok := os.LookupEnv(quoterPrefix + "HISTORY_RPC_URLS"); ok {
+		g.HistoryRPCURLs = splitList(raw)
+		if len(g.HistoryRPCURLs) != len(strings.Split(raw, ",")) {
+			return errors.New("invalid PERPS_QUOTER_HISTORY_RPC_URLS")
+		}
+	}
+	if raw, ok := os.LookupEnv(quoterPrefix + "HISTORY_STALE_LIMIT"); ok {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d <= 0 {
+			return errors.New("invalid PERPS_QUOTER_HISTORY_STALE_LIMIT")
+		}
+		g.HistoryStaleLimit = d
+	}
 	g.StateDir = os.Getenv(quoterPrefix + "GUARD_STATE_DIR")
 	var err error
 	if raw, ok := os.LookupEnv(quoterPrefix + "GUARD_MOVE_BPS"); ok {
@@ -88,6 +103,14 @@ func (g *GuardConfig) load() error {
 }
 
 func (g GuardConfig) validate() error {
+	if g.HistoryRPCURLs != nil {
+		if err := validateList(quoterPrefix+"HISTORY_RPC_URLS", g.HistoryRPCURLs); err != nil {
+			return err
+		}
+	}
+	if g.HistoryStaleLimit < 0 {
+		return errors.New("invalid PERPS_QUOTER_HISTORY_STALE_LIMIT")
+	}
 	if !g.Enabled() && len(g.Clear) == 0 && g.ClearLoss.IsZero() {
 		return nil
 	}

@@ -32,6 +32,8 @@ places. Market ids include zero. Durations ending in `_SECONDS` are whole second
 | `PERPS_QUOTER_GUARD_MARKET_BPS` | empty | Overrides by active numeric market id, for example `2=1500,7=1800`. Each threshold is a whole number from 0 through 9999. Zero disables that market's move test. Unknown ids, duplicate ids and bad numbers refuse startup. |
 | `PERPS_QUOTER_GUARD_WINDOW` | `30m` | Look back this far for the high and low. Use a positive Go duration up to 24h. |
 | `PERPS_QUOTER_MAX_LOSS_24H_USD` | `0` | Stop all markets at or beyond this rolling loss in dollars. Zero disables this test. |
+| `PERPS_QUOTER_HISTORY_RPC_URLS` | `PERPS_RPC_URLS` | Ordered comma-separated HTTP(S) endpoints for historical reads only. |
+| `PERPS_QUOTER_HISTORY_STALE_LIMIT` | `2h` | Positive Go duration limiting how much longer than a day a missing baseline may make the window. |
 | `PERPS_QUOTER_GUARD_STATE_DIR` | unset | Required with either guard. Absolute path to a private writable persistent directory shared by successive processes for this account and mode. |
 | `PERPS_QUOTER_GUARD_CLEAR` | empty | Clear only the listed market holds, each with its exact start time. |
 | `PERPS_QUOTER_GUARD_CLEAR_LOSS` | empty | Clear only the account hold with this exact start time. |
@@ -87,12 +89,39 @@ a long gap the first fresh index is checked against the last good one.
 The ordinary stale-price and three-round rules still apply. Three agreeing
 rounds and a price recovery cannot release a guard hold.
 
-The node must serve historical headers, contract reads at least 24 hours
-back and complete collateral event logs. Before each round the quoter compares
-account equity now with equity at the last block at or before the rolling
-cutoff. It prices all open positions at the index and includes settled trades,
-fees and funding. Deposits, withdrawals and transfers are excluded.
-An account hold stops orders on every market and leaves positions open.
+For full coverage from the first round, include a node retaining more than
+24 hours of headers, historical contract state and complete collateral logs
+(about 455,000 blocks per day). Block 1 is unnecessary. The quoter tries
+the list in order, passing over pruned nodes for a full day. It checks the
+chain ID and a shared block hash against the trading node. Historical
+connections never sign or send orders. The trading node supplies the current
+account and new logs.
+
+The first scan takes about 228 log requests of up to 2,000 blocks each.
+The guard saves cumulative external flows through the current height and
+resumes at the next block, including after handover. Each minute it saves
+height, block time, index equity and cumulative flows. The newest sample
+at least 24 hours old supplies the baseline. Trades, fees and funding count.
+Deposits, withdrawals and transfers do not. Only initial startup and gaps
+(including minutes before sampling began) need older data.
+
+On a fresh volume with only short history the oldest readable point stays
+fixed while the window grows. Check `guard.historyShort` and
+`guard.historySeconds`. Below one hour `guard.reason` is
+`historyTooShort` and no offers are placed. From one hour the house can
+quote subject to both brakes. If a full baseline later falls in a gap
+and cannot be recovered, the previous point stays fixed. From the first
+missing minute `historyStale`, `historyStaleSeconds` and warnings report
+the extension. Beyond the stale limit `historyExpired` stops offers.
+An unreadable result gives `historyUnavailable`, a disk failure gives
+`stateUnavailable` and an actual loss hold gives `loss`. Watch
+`guard.reason` in health and `reason` in logs and guard state.
+All stops drain resting quotes. Venue reduce-only orders remain available.
+
+Allow space for 26 hours of samples (at most 1,561), the baseline and
+up to 8,192 account flow changes by block. The guard file is capped at
+16 MiB, with up to another 16 MiB during atomic replacement. Leave free
+space for filesystem overhead. An exceeded bound stops quoting.
 
 Every restart, new image and handover must use the same current volume.
 Keep the guard settings in place. Never repeat initialization or restore an
