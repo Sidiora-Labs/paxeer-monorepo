@@ -29,7 +29,7 @@ export const useScaffoldScript = (options: ScaffoldScriptOptions) => {
   const [topNavbarRef, topNavbarHeight] = useRefAndHeight(
     !isMobile && options.mainNavProps?.reserveBand ? 64 : 48,
   );
-  const [footerRef, footerHeight] = useRefAndHeight(29);
+  const [footerRef, footerHeight] = useRefAndHeight(33);
   const [bottomNavRef, bottomNavHeight] = useRefAndHeight(64);
   const [announcementRef, announcementHeight] = useRefAndHeight(0, [
     showAnnouncement,
@@ -141,7 +141,11 @@ const useRefAndHeight = (
   const [height, setHeight] = useState(defaultHeight);
 
   useObserverElement(ref.current, (entry) => {
-    setHeight(entry.contentRect.height);
+    // Match the first measurement, including the fixed footer's top border.
+    setHeight(
+      entry.borderBoxSize?.[0]?.blockSize ??
+        entry.target.getBoundingClientRect().height,
+    );
   });
 
   useLayoutEffect(() => {

@@ -26,8 +26,8 @@ export const PortfolioLayoutMobile: FC<
       <Flex
         direction={"column"}
         width={"100%"}
-        height={"100%"}
-        className="oui-bg-base-10"
+        className="oui-min-h-screen oui-bg-base-10"
+        style={{ minHeight: "100dvh" }}
       >
         <header className="oui-scaffold-topNavbar oui-sticky oui-top-0 oui-z-10 oui-flex oui-h-panel-header oui-w-full oui-items-center oui-border-b oui-border-line-4 oui-bg-base-10">
           <MainNavMobile
@@ -37,13 +37,10 @@ export const PortfolioLayoutMobile: FC<
             routerAdapter={props.routerAdapter}
           />
         </header>
+        {props.belowTopBar}
         <Box
-          className="oui-scaffold-container oui-min-h-[calc(100vh-44px)] oui-w-full oui-pt-2"
-          style={{
-            // Use dvh when available, with the className vh value as a fallback for older WebViews.
-            minHeight: "calc(100dvh - 44px)",
-            paddingBottom: contentBottomPadding,
-          }}
+          className="oui-scaffold-container oui-w-full oui-grow oui-pt-2"
+          style={{ paddingBottom: contentBottomPadding }}
         >
           {props.current === PortfolioLeftSidebarPath.Overview && (
             <PortfolioTabs

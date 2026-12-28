@@ -1,5 +1,5 @@
 "use client";
-import { Attribution } from "../legal/RegionNotice";
+import { Attribution, RegionStrip } from "../legal/RegionNotice";
 import React, {
   memo,
   useState,
@@ -316,6 +316,7 @@ function NativePages() {
     onRouteChange: navigate,
   };
   const scaffold = {
+    belowTopBar: <RegionStrip />,
     bottomNavProps,
     mainNavProps: navigation,
     routerAdapter: { onRouteChange: navigate, currentPath: path },

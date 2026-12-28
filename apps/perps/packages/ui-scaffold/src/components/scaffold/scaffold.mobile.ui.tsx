@@ -47,6 +47,7 @@ export const MobileScaffold: React.FC<
           <MainNavMobile {...mainNavProps} routerAdapter={routerAdapter} />
         )}
       </header>
+      {props.belowTopBar}
 
       <Box
         className={cn(

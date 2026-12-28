@@ -7,6 +7,7 @@ import { SquareOutlinedIcon } from "@paxeer-network/ui/icon/squareOutlined";
 import { TradingActiveIcon } from "@paxeer-network/ui/icon/tradingActiveIcon";
 import { TradingInactiveIcon } from "@paxeer-network/ui/icon/tradingInactiveIcon";
 import { APPLICATION_NAME } from "../PageMetadata";
+import { RegionStrip } from "../legal/RegionNotice";
 import { EarlyTradeHeader } from "./EarlyTradeHeader";
 
 export type FrameProps = {
@@ -140,6 +141,7 @@ export function WorkspaceFrame({
           className={subpage ? "max-xl:!oui-hidden" : undefined}
         />
       </header>
+      <RegionStrip />
       {!title && <EarlyTradeHeader initialSymbol={symbol} />}
       <main aria-busy={!failed} className="oui-scaffold-container">
         {title ? (

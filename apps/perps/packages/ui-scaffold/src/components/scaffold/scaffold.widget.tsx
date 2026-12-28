@@ -28,6 +28,7 @@ export type ScaffoldProps = {
    * custom top bar component
    */
   topBar?: ReactNode;
+  belowTopBar?: ReactNode;
   /**
    * custom top nav props
    */

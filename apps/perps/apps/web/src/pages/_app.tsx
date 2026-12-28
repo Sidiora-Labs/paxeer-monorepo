@@ -26,8 +26,9 @@ export default function WebApp({ Component, pageProps, origin }: AppProps & { or
   return (
     <PublicOrigin.Provider value={origin}>
       <div>
-        <RegionNotice page={pageProps} />
-        {React.createElement(Component, pageProps)}
+        <RegionNotice page={pageProps}>
+          {React.createElement(Component, pageProps)}
+        </RegionNotice>
       </div>
     </PublicOrigin.Provider>
   );

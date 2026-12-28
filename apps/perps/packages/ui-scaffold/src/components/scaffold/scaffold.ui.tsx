@@ -92,7 +92,7 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
   return (
     <div
       style={{
-        height: `calc(100vh - var(--region-height, 0px) - ${footerHeight}px)`,
+        height: `calc(100vh - ${footerHeight}px)`,
         paddingLeft: showRail ? rail.width : undefined,
       }}
       className={cn(
@@ -108,7 +108,7 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
       <Box
         ref={topNavbarRef}
         className={cn(
-          "oui-scaffold-topNavbar oui-bg-base-10",
+          "oui-scaffold-topNavbar oui-shrink-0 oui-bg-base-10",
           classNames?.topNavbar,
         )}
       >
@@ -121,10 +121,11 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
           <MainNavWidget {...mainNavProps}>{railNav}</MainNavWidget>
         )}
       </Box>
+      {props.belowTopBar}
       <div
         className={cn(
           "oui-scaffold-container",
-          "oui-relative oui-h-full",
+          "oui-relative oui-min-h-0 oui-flex-1",
           // 1024px - 6px (scrollbar widt) = 1018px
           !showRail && "oui-min-w-[1018px]",
           classNames?.container,
