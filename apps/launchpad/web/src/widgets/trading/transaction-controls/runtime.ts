@@ -4,7 +4,7 @@ import { cachedPermit, forgetPermit, permitValue, permitRouterAbi, readPermit, s
 import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchOptions, withOrderGas } from "./order-wallet";
 import { getAddress, maxUint256, encodeFunctionData, erc20Abi, type Hash } from 'viem';
 import type { AccountScope } from '@/core/wallet-sdk/session';
-import { isWalletRefusal } from '../trade-copy';
+import { isWalletRefusal, unclearTrade, UnclearTrade } from '../trade-copy';
 import {
   approvalMayContinue,
   approvalPlan,
@@ -756,7 +756,7 @@ export class TradeJourney {
               this.patch({ batch: 'checking' });
               try { this.storage.setItem(this.batchKey, JSON.stringify(batch)); }
               catch { this.patch({ storageError: 'Batch sent. Local recovery storage unavailable. Check wallet activity.' }); }
-            }, sequential);
+            }, sequential, 'trade');
           } catch (error) {
             if (error instanceof BatchFailed) this.finishBatch();
             else if (this.state.batch) this.patch({ batch: 'pending' });
@@ -791,7 +791,7 @@ export class TradeJourney {
             inspection = await check(scope, false);
           }
           this.patch({ prompt: 'order' });
-          hash = await sendOrder(wallet, account, withOrderGas(trade, inspection.actionGas));
+          hash = await sendOrder(wallet, account, withOrderGas(trade, inspection.actionGas), 125, 'trade');
           if (permit) forgetPermit(permit, value);
         }
         const pools = this.provider.submittedPools;
@@ -942,7 +942,8 @@ export class TradeJourney {
           } },
         );
       } catch (error) {
-        if (isWalletRefusal(error)) {
+        // Keep the original quote transition independent of the displayed warning.
+        if (isWalletRefusal(error instanceof UnclearTrade ? error.cause : error)) {
           if (this.context && executableQuote(quote, this.context, Date.now())) {
             this.patch({
               quote,
@@ -960,7 +961,7 @@ export class TradeJourney {
             staleQuote: quote,
             staleQuoteReason: simulated ? 'submission' : priceChanged(error) ? 'movement' : 'simulation',
             quoteStatus: 'stale',
-            quoteError: `${failureReason(error)}. Refresh quote before signing.`,
+            quoteError: error instanceof UnclearTrade ? unclearTrade : `${failureReason(error)}. Refresh quote before signing.`,
           });
         }
         throw error;
@@ -1076,6 +1077,7 @@ export class TradeJourney {
   }
 }
 export function failureReason(error: unknown): string {
+  if (error instanceof UnclearTrade) return unclearTrade;
   if (isWalletRefusal(error)) return 'User rejected the request.';
   if (error instanceof Error) {
     const detail =

@@ -1,3 +1,4 @@
+import { tradeSendError } from '../trade-copy';
 import { transportFailure } from '@/core/read-transport';
 import { takeAnswer } from '@/core/wallet-sdk/embedded_sdk/embedded/send-receipt';
 import { orderMined } from '@/core/wallet-sdk/embedded_sdk/embedded/order-review';
@@ -885,14 +886,18 @@ export class ChainTradeProvider {
     )
       throw new Error('simulation_or_quote_expired');
     this.simulations.delete(reviewKey);
-    return this.walletClient!.sendTransaction({
-      account: scope.account,
-      chain: this.walletClient!.chain,
-      to: this.deployment.router,
-      data,
-      value: 0n,
-      gas: orderGas(data, execution),
-    });
+    try {
+      return await this.walletClient!.sendTransaction({
+        account: scope.account,
+        chain: this.walletClient!.chain,
+        to: this.deployment.router,
+        data,
+        value: 0n,
+        gas: orderGas(data, execution),
+      });
+    } catch (error) {
+      throw tradeSendError(error);
+    }
   }
   private async receiptRead<T>(
     signal: AbortSignal | undefined,

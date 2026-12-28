@@ -595,7 +595,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
       if (needsApproval && mode) {
         setTxHash(await sendAtomic(wallet, address, [approve, trade], id => {
           localStorage.setItem(recoveryKey, JSON.stringify({ action: 'swap', id, call: trade, sequential }));
-        }, sequential));
+        }, sequential, 'trade'));
         localStorage.removeItem(recoveryKey);
         return;
       }
@@ -642,7 +642,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
             next.amountIn !== amountIn || next.slippageBps !== slippageBps || next.chainId !== chainId ||
             Date.now() - quoteUpdatedAt >= 30000 || deadline < BigInt(Math.floor(Date.now()/1000) + 125)) throw new Error('Order changed. Refresh the price.');
       }
-      const hash = await sendOrder(wallet, address, trade, chainId);
+      const hash = await sendOrder(wallet, address, trade, chainId, 'trade');
       if (permit) forgetPermit(permit, value);
       if (needsApproval) localStorage.removeItem(recoveryKey);
       if (!home?.registryNumber) {

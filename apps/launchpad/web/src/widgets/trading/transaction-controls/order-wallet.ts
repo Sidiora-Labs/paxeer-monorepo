@@ -1,3 +1,4 @@
+import { tradeSendError, UnclearTrade } from '../trade-copy';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { encodeFunctionData, erc20Abi, maxUint256, numberToHex, type Address, type Hex, type WalletClient } from 'viem';
 
@@ -40,22 +41,37 @@ export async function batchOptions(wallet: WalletClient, account: Address) {
 
 // Connector clients already track accountsChanged and chainChanged. Bind both
 // fields in the request and never retry a send, even on an ambiguous failure.
-export async function sendOrder(wallet: WalletClient, from: Address, call: OrderCall, chainId = 125) {
+export async function sendOrder(wallet: WalletClient, from: Address, call: OrderCall, chainId = 125, purpose?: 'trade') {
   if (wallet.chain?.id !== chainId || wallet.account?.address.toLowerCase() !== from.toLowerCase())
     throw new Error('Wallet or chain changed. Refresh the order.');
-  return wallet.request({ method: 'eth_sendTransaction', params: [{ from, ...call, chainId: numberToHex(chainId) }] }, { retryCount: 0 });
+  try {
+    return await wallet.request({ method: 'eth_sendTransaction', params: [{ from, ...call, chainId: numberToHex(chainId) }] }, { retryCount: 0 });
+  } catch (error) {
+    throw purpose === 'trade' ? tradeSendError(error) : error;
+  }
 }
 
-export async function sendAtomic(wallet: WalletClient, from: Address, calls: OrderCall[], submitted?: (id: string) => void, sequential = false) {
+export async function sendAtomic(wallet: WalletClient, from: Address, calls: OrderCall[], submitted?: (id: string) => void, sequential = false, purpose?: 'trade') {
   if (sequential && (calls.length !== 2 || !/^0x095ea7b3[0-9a-f]{128}$/i.test(calls[0].data) ||
       calls[1].data.startsWith('0x095ea7b3'))) throw new Error('Expected one spending grant and one action.');
   if (wallet.chain?.id !== 125 || wallet.account?.address.toLowerCase() !== from.toLowerCase())
     throw new Error('Wallet or chain changed. Refresh the order.');
-  const { id } = await wallet.request({ method: 'wallet_sendCalls', params: [{
-    version: '2.0.0', from, chainId: '0x7d', atomicRequired: !sequential, calls,
-  }] }, { retryCount: 0 });
-  submitted?.(id);
-  return checkAtomic(wallet, from, id, undefined, sequential);
+  let id: string;
+  try {
+    ({ id } = await wallet.request({ method: 'wallet_sendCalls', params: [{
+      version: '2.0.0', from, chainId: '0x7d', atomicRequired: !sequential, calls,
+    }] }, { retryCount: 0 }));
+  } catch (error) {
+    throw purpose === 'trade' ? tradeSendError(error) : error;
+  }
+  try {
+    submitted?.(id);
+    return await checkAtomic(wallet, from, id, undefined, sequential);
+  } catch (error) {
+    // After an id, a refused status lookup cannot establish that the trade failed.
+    if (purpose !== 'trade' || error instanceof BatchFailed) throw error;
+    throw new UnclearTrade(error);
+  }
 }
 
 export class BatchFailed extends Error {}

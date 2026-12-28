@@ -8,11 +8,38 @@
 
 export const GENERIC_TRADE_ERROR = 'Something went wrong, try again';
 
+export const unclearTrade = 'Your trade may have gone through. Check your balance or your trades before you try again.';
+
+export class UnclearTrade extends Error {
+  constructor(cause: unknown) {
+    super(unclearTrade, { cause });
+  }
+}
+
+// Only classify errors at a trade send. A transport cancellation alone says nothing about consent.
+export function tradeSendError(error: unknown) {
+  const seen = new Set<unknown>();
+  let current = error;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const detail = current as { code?: unknown; name?: unknown; message?: unknown; shortMessage?: unknown; cause?: unknown };
+    if (detail.code === 4001 || detail.code === -32602 || detail.code === 3 || detail.name === 'UserRejectedRequestError' || detail.name === 'ChainMismatchError')
+      return error;
+    for (const text of [current, detail.shortMessage, detail.message]) {
+      if (typeof text === 'string' && /user (?:denied|rejected)|request rejected|rejected the request|insufficient funds/i.test(text))
+        return error;
+    }
+    current = detail.cause;
+  }
+  return new UnclearTrade(error);
+}
+
 const walletRefusalPattern = /user rejected|user denied|rejected the request|denied transaction|cancelled|canceled/i;
 
 export function isWalletRefusal(error: unknown): boolean {
   const seen = new Set<unknown>();
   while (error && !seen.has(error)) {
+    if (error instanceof UnclearTrade) return false;
     if (typeof error === 'string') return walletRefusalPattern.test(error);
     if (typeof error !== 'object') return false;
     seen.add(error);
@@ -48,6 +75,7 @@ const rules: ReadonlyArray<readonly [RegExp, string]> = [
 
 /** One plain sentence for a trade-panel failure; '' stays ''. */
 export function plainTradeError(text: string | null | undefined, fallback: string = GENERIC_TRADE_ERROR): string {
+  if (text === unclearTrade) return unclearTrade;
   if (!text) return '';
   if (isWalletRefusal(text)) return 'You cancelled in your wallet';
   for (const [pattern, copy] of rules) if (pattern.test(text)) return copy;

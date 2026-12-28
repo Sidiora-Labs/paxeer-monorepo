@@ -1,3 +1,4 @@
+import { tradeSendError } from '../trading/trade-copy';
 import { receiptTiming } from '@/core/chain-timing';
 import {
   publicActions,
@@ -146,6 +147,11 @@ export async function submitHomeChainTrade(wallet: WalletClient, home: HomeChain
   const request = { address: router, abi: reviewedRouterAbi, functionName: isBuy ? 'buy' as const : 'sell' as const, args: [pool, amount, minimum, deadline] as const, account, chain: client.chain };
   await client.simulateContract(request);
   if (Date.now() >= quoteExpiresAt || deadline <= BigInt(Math.floor(Date.now() / 1000))) throw new Error('Trade quote expired. Review again.');
-  const hash = await wallet.writeContract(request);
+  let hash: Hash;
+  try {
+    hash = await wallet.writeContract(request);
+  } catch (error) {
+    throw tradeSendError(error);
+  }
   return confirmHomeTransaction(client, hash, { account, target: router, data: encodeFunctionData({ abi: reviewedRouterAbi, functionName: request.functionName, args: request.args }) });
 }
