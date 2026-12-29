@@ -395,6 +395,13 @@ HTTP 500 with `{ "error": "internal error" }`.
 - `markets@totals`: `data` is the totals object.
 - `<SYMBOL>@market`: `data` is one market record.
 
+Every row in `markets@all` and `<SYMBOL>@market` includes `mark_time` in
+both the initial snapshot and live updates. It is the time of the block
+that set `perp_mark_price`, in milliseconds since January 1, 1970 UTC.
+It is `null` if the mark or its block time is missing. A newer recorded
+mark at the same price advances `mark_time` on the next update.
+`price_time` remains the index feed's own timestamp.
+
 These topics send subscribe snapshots and full replacements every five
 seconds while watched. Funding types and units match REST. The frame envelope
 supplies the sequence; REST wrappers (`ts`, `markets`, `market`, `totals`) are

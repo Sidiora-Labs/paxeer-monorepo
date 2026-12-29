@@ -84,6 +84,7 @@ func TestMarkPrice24h(t *testing.T) {
 		`"price_time":null,"price_stale":null,"price_max_age_ms":null}`
 	at := strconv.FormatInt(now.Add(-2*time.Hour).UnixMilli(), 10)
 	next := now.Truncate(time.Hour).Add(time.Hour).UnixMilli()
+	streamMarket := strings.TrimSuffix(fmt.Sprintf(market, "null", next), "}") + `,"mark_time":` + at + "}"
 	for i, tc := range []struct{ symbol, index, legacyTicker, mark string }{
 		{"BTC", "83", "150", "150"},
 		{"ETH", "85", "90", "90"},
@@ -117,8 +118,8 @@ func TestMarkPrice24h(t *testing.T) {
 			check("/api/markets/"+tc.symbol, serveOK(t, mux, "/api/markets/"+tc.symbol)["market"], tc.index, fmt.Sprintf(market, at, next))
 			check("/api/tickers", tickers[i], tc.legacyTicker, fmt.Sprintf(entry, at))
 			check("/api/ticker/"+tc.symbol, serveOK(t, mux, "/api/ticker/"+tc.symbol)["data"], tc.legacyTicker, fmt.Sprintf(ticker, at))
-			check(feeds.TopicMarketsAll, frames[i], tc.index, fmt.Sprintf(market, "null", next))
-			check(tc.symbol+"@market", snapshot(tc.symbol+"@market"), tc.index, fmt.Sprintf(market, "null", next))
+			check(feeds.TopicMarketsAll, frames[i], tc.index, streamMarket)
+			check(tc.symbol+"@market", snapshot(tc.symbol+"@market"), tc.index, streamMarket)
 		})
 	}
 }
@@ -235,9 +236,14 @@ func TestPriceWindow(t *testing.T) {
 		}
 		if tc.symbol == "ETH" {
 			wantNumber(t, topic, "last_price", 125)
-			checkMarket(topic, tc.price, "last_price")
+			checkMarket(topic, tc.price, "last_price", "mark_time")
 		} else {
-			checkMarket(topic, tc.price)
+			checkMarket(topic, tc.price, "mark_time")
+		}
+		if tc.symbol == "AVAX" {
+			wantNull(t, topic, "mark_time")
+		} else {
+			wantNumber(t, topic, "mark_time", float64(now.Add(-2*time.Hour).UnixMilli()))
 		}
 		if string(topic["mark_price_24h"]) != string(rec["mark_price_24h"]) {
 			t.Fatalf("%s mark_price_24h differs from REST", tc.symbol)

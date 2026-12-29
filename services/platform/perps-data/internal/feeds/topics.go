@@ -555,12 +555,19 @@ func (p *Providers) Held(topic string) (json.RawMessage, bool) {
 	return data, true
 }
 
+// Only market topics carry the mark's block time. Keep it with the price
+// when a held subscription refreshes the independent index freshness fields.
+type marketRecord struct {
+	records.MarketRecord
+	MarkTime *int64 `json:"mark_time"`
+}
+
 // A subscription may reuse a body built before the last reading expired.
 // Refresh just the three fields without reloading the underlying market.
 func (p *Providers) marketSnapshot(topic string, data json.RawMessage) (json.RawMessage, error) {
 	prices := p.Prices.Read()
 	if topic == TopicMarketsAll {
-		var rows []records.MarketRecord
+		var rows []marketRecord
 		if err := json.Unmarshal(data, &rows); err != nil {
 			return nil, err
 		}
@@ -569,7 +576,7 @@ func (p *Providers) marketSnapshot(topic string, data json.RawMessage) (json.Raw
 		}
 		return json.Marshal(rows)
 	}
-	var row records.MarketRecord
+	var row marketRecord
 	if err := json.Unmarshal(data, &row); err != nil {
 		return nil, err
 	}
@@ -1253,7 +1260,7 @@ func (p *Providers) marketFrames(ctx context.Context, watched []string) []Frame 
 }
 
 // totalsOf sums the platform totals over the market records.
-func totalsOf(recs []records.MarketRecord) records.Totals {
+func totalsOf(recs []marketRecord) records.Totals {
 	var t records.Totals
 	for _, r := range recs {
 		t.TotalTrades += r.TradesCount
@@ -1297,7 +1304,7 @@ const rollingSQL = `SELECT m.market_id::text, m.symbol, m.name, s.volume_7d / $1
 // next whole UTC funding hour. last_funding_rate_hourly and perp_funding_rate
 // are the settled hourly rate and funding_8h eight times it, all three from
 // the same latest FundingSettled row.
-func (p *Providers) records(ctx context.Context, syms []string) (result0 []records.MarketRecord, resultErr error) {
+func (p *Providers) records(ctx context.Context, syms []string) (result0 []marketRecord, resultErr error) {
 	now := time.Now()
 	markets := p.markets.Load()
 	q := rollingSQL
@@ -1324,10 +1331,10 @@ func (p *Providers) records(ctx context.Context, syms []string) (result0 []recor
 			resultErr = closeErr
 		}
 	}()
-	var out []records.MarketRecord
+	var out []marketRecord
 	for rows.Next() {
 		var (
-			r                                    records.MarketRecord
+			r                                    marketRecord
 			vol7, vol30, change, volContract     sql.NullString
 			oiContracts, hourly, funding8h, last sql.NullString
 			trades                               sql.NullInt64
@@ -1386,12 +1393,16 @@ func (p *Providers) records(ctx context.Context, syms []string) (result0 []recor
 	}
 	for i := range out {
 		r := &out[i]
-		s, err := markets.symbol.PerpStatsByID(ctx, r.Symbol, r.MarketID)
+		s, markAt, err := markets.symbol.MarketStatsByID(ctx, r.Symbol, r.MarketID)
 		if err != nil {
 			return nil, err
 		}
 		r.Price, r.Volume24h, r.OpenInterest = s.IndexPrice, s.Volume24h, s.OpenInterest
 		r.PerpMarkPrice, r.PerpIndexPrice, r.PerpBasisBps = s.MarkPrice, s.IndexPrice, s.BasisBps
+		if s.MarkPrice != nil && markAt != nil {
+			ms := markAt.UnixMilli()
+			r.MarkTime = &ms
+		}
 		r.PerpLongShortRatio, r.PerpLiqVolume24h = s.LongShortRatio, s.LiqVolume24h
 		r.PerpOIUSD, r.PerpVolume24hUSD = s.OpenInterest, s.Volume24h
 	}

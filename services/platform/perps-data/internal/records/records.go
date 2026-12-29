@@ -228,15 +228,18 @@ var LatestMarketIndexSQL = `SELECT index_price, block_time FROM (
     FROM (` + LatestAggregateSQL("m.market_id", "", "") + `) a
  ) u ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1`
 
-// latestMarkSQL reads the latest mark of perps.mark_prices and the latest index
-// of either a MarkPriceUpdated row or a successful pricefeed aggregate: the
-// pricefeed emits an aggregate for every updated aggregate, while perps logs
-// MarkPriceUpdated only when its mark changes (contracts/pricefeed.md, Events).
-var latestMarkSQL = `SELECT mp.mark_price / $2::numeric, i.index_price / $2::numeric,
- round((mp.mark_price - i.index_price) * 10000 / NULLIF(i.index_price, 0), 3), i.block_time
+// The latest index can come from a newer aggregate. Market topics need
+// the time of the selected mark, while /price needs the index time.
+const latestPriceColumns = `SELECT mp.mark_price / $2::numeric, i.index_price / $2::numeric,
+ round((mp.mark_price - i.index_price) * 10000 / NULLIF(i.index_price, 0), 3), `
+
+var latestPriceSources = `
  FROM (SELECT $1::numeric AS market_id) m
  LEFT JOIN LATERAL (` + LatestMarketMarkSQL + `) mp ON true
  CROSS JOIN LATERAL (` + LatestMarketIndexSQL + `) i`
+
+var latestMarkSQL = latestPriceColumns + "i.block_time" + latestPriceSources
+var marketTopicPricesSQL = latestPriceColumns + "mp.block_time" + latestPriceSources
 
 const fillWindowSQL = `SELECT (array_agg(f.price ORDER BY f.block, f.tx_index, f.log_index, f.sub))[1] / $3::numeric,
 	max(f.price) / $3::numeric, min(f.price) / $3::numeric,
@@ -276,13 +279,12 @@ type latestMark struct {
 	at                 *time.Time
 }
 
-func (s *Symbol) latestMark(ctx context.Context, market string) (latestMark, error) {
+func (s *Symbol) latestMark(ctx context.Context, market, query string) (latestMark, error) {
 	var (
 		mark, index, basis sql.NullString
-		at                 time.Time
 		out                latestMark
 	)
-	err := s.db.QueryRowContext(ctx, latestMarkSQL, market, USDScale).Scan(&mark, &index, &basis, &at)
+	err := s.db.QueryRowContext(ctx, query, market, USDScale).Scan(&mark, &index, &basis, &out.at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -298,7 +300,6 @@ func (s *Symbol) latestMark(ctx context.Context, market string) (latestMark, err
 	if out.basis, err = Decimal(basis); err != nil {
 		return out, err
 	}
-	out.at = &at
 	return out, nil
 }
 
@@ -376,7 +377,7 @@ func (s *Symbol) Price(ctx context.Context, symbol string) (Price, error) {
 		return Price{}, ErrUnknownSymbol
 	}
 	body := Price{Symbol: symbol}
-	mark, err := s.latestMark(ctx, market)
+	mark, err := s.latestMark(ctx, market, latestMarkSQL)
 	if err != nil {
 		return body, err
 	}
@@ -442,23 +443,34 @@ func (s *Symbol) PerpStats(ctx context.Context, symbol string) (PerpStats, error
 
 // MarkByID reads only the prices needed to update a subscribed book.
 func (s *Symbol) MarkByID(ctx context.Context, market string) (mark, index, basis *float64, err error) {
-	m, err := s.latestMark(ctx, market)
+	m, err := s.latestMark(ctx, market, latestMarkSQL)
 	return m.mark, m.index, m.basis, err
 }
 
 // PerpStatsByID uses the feed's already resolved market identity.
 func (s *Symbol) PerpStatsByID(ctx context.Context, symbol, market string) (PerpStats, error) {
+	stats, _, err := s.perpStatsByID(ctx, symbol, market, latestMarkSQL)
+	return stats, err
+}
+
+// MarketStatsByID returns the market topic's stats and the block time
+// read from the same row as MarkPrice.
+func (s *Symbol) MarketStatsByID(ctx context.Context, symbol, market string) (PerpStats, *time.Time, error) {
+	return s.perpStatsByID(ctx, symbol, market, marketTopicPricesSQL)
+}
+
+func (s *Symbol) perpStatsByID(ctx context.Context, symbol, market, query string) (PerpStats, *time.Time, error) {
 	window, err := s.fillWindow(ctx, market)
 	if err != nil {
-		return PerpStats{}, err
+		return PerpStats{}, nil, err
 	}
 	state, err := s.marketState(ctx, market)
 	if err != nil {
-		return PerpStats{}, err
+		return PerpStats{}, nil, err
 	}
-	mark, err := s.latestMark(ctx, market)
+	mark, err := s.latestMark(ctx, market, query)
 	if err != nil {
-		return PerpStats{}, err
+		return PerpStats{}, nil, err
 	}
 	body := PerpStats{
 		Stats:        statsFrom(symbol, window, state),
@@ -471,7 +483,7 @@ func (s *Symbol) PerpStatsByID(ctx context.Context, symbol, market string) (Perp
 		ratio := *state.longOI / *state.shortOI
 		body.LongShortRatio = &ratio
 	}
-	return body, nil
+	return body, mark.at, nil
 }
 
 const spotTokenSQL = `SELECT token FROM perps.spot_token_registry

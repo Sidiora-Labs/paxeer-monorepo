@@ -610,6 +610,8 @@ func TestFeeds(t *testing.T) {
 		reset(t, db)
 		block(t, db, 5, 1)
 		markPrice(t, db, 0, 4, "100.5", "100")
+		markAt := time.Now().UTC().Add(-time.Minute).Truncate(time.Millisecond)
+		exec(t, db, "UPDATE perps.mark_prices SET block_time = $1 WHERE market_id = 0 AND block = 4", markAt)
 		fill(t, db, 0, 5, 0, 1, 2, true, "100", "250")
 		insert(t, db, fact{table: "open_interest", kind: "oi", block: 5, logIndex: 1, emitter: perpsAddr, account: perpsAddr,
 			args: []string{"market_id", "long_oi", "short_oi", "delta_usd", "is_increase"}, values: []any{0, e18(t, "300"), e18(t, "100"), "0", true}})
@@ -639,7 +641,7 @@ func TestFeeds(t *testing.T) {
 		}
 		p := providers(t, db)
 		rec := decodeJSON[map[string]any](t, subscribe(t, p, "BTC@market"))
-		if len(rec) != 30 {
+		if len(rec) != 31 {
 			t.Fatalf("record has %d fields: %v", len(rec), rec)
 		}
 		next := float64(time.Now().UTC().Truncate(time.Hour).Add(time.Hour).UnixMilli())
@@ -649,7 +651,7 @@ func TestFeeds(t *testing.T) {
 			"last_updated": float64(time.Unix(1_700_000_005, 0).UnixMilli()), "perp_mark_price": 100.5, "perp_index_price": 100.0,
 			"perp_basis_bps": 50.0, "perp_funding_rate": "0.0000125", "perp_next_funding_ms": next, "perp_long_short_ratio": 3.0,
 			"perp_liq_volume_24h": 0.0, "perp_oi_contracts": 400.0 / 100.5, "perp_oi_usd": 400.0, "perp_volume_24h_contracts": 2.5,
-			"perp_volume_24h_usd": 250.0, "price_time": nil, "price_stale": nil, "price_max_age_ms": nil,
+			"perp_volume_24h_usd": 250.0, "price_time": nil, "price_stale": nil, "price_max_age_ms": nil, "mark_time": float64(markAt.UnixMilli()),
 		}
 		if !reflect.DeepEqual(rec, want) {
 			t.Fatalf("record\n got %v\nwant %v", rec, want)
