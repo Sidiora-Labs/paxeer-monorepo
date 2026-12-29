@@ -39,6 +39,8 @@ console.log(platform_mw_agent());
 
 Branch on the result's `kind` for refusals and holds. Catch `AgentMiddlewareError` and inspect `code` for invalid inputs or verification failures. Resume an uncertain submission before considering a new spend.
 
+For plain Asset 5 `payExact` calldata, optional read-only `AgentBudgetLedger.lookup({ tenant, idempotencyKey })` returns the prior reservation, returns `undefined` on a confirmed miss or throws on uncertainty. A miss or absent lookup gives `pay-exact-unavailable` before reserve. Use `resume` for a signed attempt.
+
 ## Compatibility
 
 Paxeer X v7.2.0, chain ID 125. The middleware uses LayerX SDK 0.1.0 and x402 v2. The example reads the network and runs a local helper. It does not authorize or verify any payment.

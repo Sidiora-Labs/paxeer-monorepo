@@ -102,6 +102,8 @@ export interface BudgetReleaseTransition extends BudgetTransition {
 }
 
 export interface AgentBudgetLedger {
+  /** Read without reserving. Return undefined only for a confirmed miss, and throw on uncertainty. */
+  lookup?(key: { readonly tenant: string; readonly idempotencyKey: string }): Promise<BudgetReservation | undefined>;
   reserve(request: {
     readonly tenant: string;
     readonly idempotencyKey: string;
@@ -308,23 +310,31 @@ export class AgentMiddleware {
         ...(this.#commitments === undefined ? {} : { commitments: this.#commitments }),
       });
     }
-    if (this.#budgets === undefined) throw new PlatformSdkError({ code: "unavailable-capability", retry: "never" });
-    const reserved = await this.#budgets.reserve({
-      tenant: request.tenant,
-      idempotencyKey: request.preparation.idempotency_key,
-      requestDigest,
-      amount,
-      asset: request.asset,
-    });
-    if (reserved.kind === "exhausted") {
-      protocolAmount(reserved.available);
-      return { kind: "budget-refused", code: "budget-refusal", retry: "never", available: reserved.available };
-    }
-    if (reserved.kind === "conflict") {
-      throw new AgentMiddlewareError("idempotency-conflict");
-    }
+    const key = { tenant: request.tenant, idempotencyKey: request.preparation.idempotency_key };
     const budget = { requestDigest, amount, asset: request.asset };
-    const reservation = validateBudgetReservation(reserved.reservation, budget);
+    let reservation: BudgetReservation;
+    if (resume === undefined && plainPayExact(request.preparation)) {
+      // Plain Asset 5 always builds send(bytes). Never create or release a reservation here.
+      let prior: BudgetReservation | undefined;
+      try {
+        prior = await this.#budgets?.lookup?.(key);
+      } catch {
+        throw new PlatformSdkError({ code: "unknown-outcome", retry: "unknown-outcome" });
+      }
+      if (prior === undefined) throw new AgentMiddlewareError("pay-exact-unavailable");
+      if (prior?.requestDigest !== requestDigest) throw new AgentMiddlewareError("idempotency-conflict");
+      reservation = validateBudgetReservation(prior, budget);
+      if (reservation.state === "reserved") return { kind: "unknown", reservation };
+    } else {
+      if (this.#budgets === undefined) throw new PlatformSdkError({ code: "unavailable-capability", retry: "never" });
+      const reserved = await this.#budgets.reserve({ ...key, ...budget });
+      if (reserved.kind === "exhausted") {
+        protocolAmount(reserved.available);
+        return { kind: "budget-refused", code: "budget-refusal", retry: "never", available: reserved.available };
+      }
+      if (reserved.kind === "conflict") throw new AgentMiddlewareError("idempotency-conflict");
+      reservation = validateBudgetReservation(reserved.reservation, budget);
+    }
     if (reservation.state === "held") {
       return {
         kind: "approval-hold",
@@ -603,6 +613,7 @@ export class AgentMiddleware {
 }
 
 export type AgentMiddlewareErrorCode =
+  | "pay-exact-unavailable"
   | "invalid-request"
   | "invalid-signature"
   | "idempotency-conflict"
@@ -612,7 +623,9 @@ export type AgentMiddlewareErrorCode =
 
 export class AgentMiddlewareError extends Error {
   public constructor(public readonly code: AgentMiddlewareErrorCode) {
-    super(code);
+    super(code === "pay-exact-unavailable"
+      ? "Exact payment preparation is unavailable. For a previous attempt, resume with the original signed transaction and submission reference."
+      : code);
     this.name = "AgentMiddlewareError";
   }
 }
@@ -739,6 +752,15 @@ function sameRefusal(left: AgentRefusal, right: AgentRefusal): boolean {
     && left.retryAfterMs === right.retryAfterMs
     && left.protocolResultCode === right.protocolResultCode
     && left.submissionState === right.submissionState;
+}
+
+const PAY_EXACT_SELECTOR = toHex(keccak256(new TextEncoder().encode(
+  "payExact(bytes32,bytes32,bytes32,uint128,uint64,bytes32)",
+)).subarray(0, 4));
+
+function plainPayExact(p: DaemonPreparation): boolean {
+  return !("variant" in p) && p.activity_type === "65541"
+    && p.payload.length === 2 * (4 + 6 * 32) && p.payload.startsWith(PAY_EXACT_SELECTOR);
 }
 
 function validateSpend(request: AgentSpendRequest): void {
