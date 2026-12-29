@@ -170,7 +170,7 @@ const DOCS_TOOLS: ToolDefinition[] = [
   {
     name: "paxeerNetwork_docs_fetch_sdk_source",
     description:
-      "Fetch source file text from the public paxeer-network JS SDK GitHub repo (PaxeerNetworkNetwork/js-sdk). Default ref is branch `main` unless `PAXEER_NETWORK_SDK_GITHUB_REF` is set. If that ref returns HTTP 404 (e.g. unpublished local SHA), the tool retries once on `main`. Repo-relative paths only (e.g. packages/ui/src/button/button.tsx). Optional line/endLine returns excerpt; data.text is always full file.",
+      "Fetch source file text from the public paxeer-network JS SDK GitHub repo (Paxeer-Network/js-sdk). Default ref is branch `main` unless `PAXEER_NETWORK_SDK_GITHUB_REF` is set. If that ref returns HTTP 404 (e.g. unpublished local SHA), the tool retries once on `main`. Repo-relative paths only (e.g. packages/ui/src/button/button.tsx). Optional line/endLine returns excerpt; data.text is always full file.",
     inputSchema: {
       relPath: z
         .string()

@@ -25,7 +25,7 @@ const {
 } = require("../../internal/paxeerNetworkSdkDocsMcpDetect");
 const path = require("path");
 
-const TEMPLATE_REPO = "PaxeerNetworkNetwork/paxeer-network-plugin-template";
+const TEMPLATE_REPO = "Paxeer-Network/paxeer-network-plugin-template";
 
 /**
  * Validate npm package name for scoped and unscoped formats.

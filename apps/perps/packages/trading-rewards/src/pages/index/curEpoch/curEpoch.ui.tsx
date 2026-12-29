@@ -419,7 +419,7 @@ const TwitterLInk: FC = () => {
       itemAlign={"center"}
       justify={"center"}
       className="oui-group oui-cursor-pointer oui-fill-base-contrast-36 oui-text-sm  oui-text-base-contrast-36 group-hover:oui-text-base-contrast-80"
-      onClick={() => window.open("https://x.com/PaxeerNetworkNetwork")}
+      onClick={() => window.open("https://x.com/paxeernetwork")}
     >
       <div className="oui-cursor-pointer oui-fill-base-contrast-36 oui-text-sm oui-text-base-contrast-36  group-hover:oui-text-base-contrast-80">
         {t("tradingRewards.eopchStatus.linkDescription")}

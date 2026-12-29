@@ -71,7 +71,7 @@ function main() {
 
   // Network info
   const networkVars = {
-    RPC_URL: meta.network === "125" ? "https://mainnet-beta.rpc.hyperpaxeer.com/rpc" : "http://127.0.0.1:8545",
+    RPC_URL: meta.network === "125" ? "https://api3.mainnet-beta.paxeer.network" : "http://127.0.0.1:8545",
     CHAIN_ID: meta.network,
     EXPLORER_URL: "https://paxscan.paxeer.app",
     USDL_ADDRESS: meta.usdl,

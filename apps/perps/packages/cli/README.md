@@ -2,6 +2,14 @@
 
 CLI toolkit for scaffolding plugins and modules, authenticating with Marketplace, submitting and managing plugins, and installing MCP / agent skill integrations.
 
+## Status
+
+This toolkit is in development. Today:
+
+- `@paxeer-network/devkit` and `@paxeer-network/sdk-docs` are not on npm yet, so the npm commands below and `mcp install` do not work yet.
+- The Marketplace is not open yet. `login`, `submit`, `search`, `list`, `update`, `view`, `disable` and `delete` have no server to talk to.
+- The plugin template and the agent skills repository are not published yet, so `create plugin` and `skills install` stop with an error.
+
 ## Requirements
 
 - **Node.js** v20.19.0 or newer.
@@ -71,7 +79,7 @@ Scaffold new artifacts (interactive).
 
 | Subcommand      | Description                                                                                                                                                                      |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create plugin` | Clone and render the plugin template (`PaxeerNetworkNetwork/paxeer-network-plugin-template`), prompt for name/plugin id/interceptor target, and optionally generate `.paxeer-network-manifest.json`. |
+| `create plugin` | Clone and render the plugin template (`Paxeer-Network/paxeer-network-plugin-template`), prompt for name/plugin id/interceptor target, and optionally generate `.paxeer-network-manifest.json`. |
 | `create module` | Guided flow for module type (`page`, `component`, `hook`, `utils`, `module`). **File generation is not implemented yet**—it only collects choices and prints a summary.          |
 
 ```bash

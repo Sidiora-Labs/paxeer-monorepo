@@ -24,7 +24,7 @@ const MODULE_TYPES = ["page", "component", "hook", "utils", "module"];
 
 /**
  * Reduce PAXEER_NETWORK_API_URL to the origin the CLI appends API paths to. Before
- * the dex.paxeer-network.network migration this variable held a full API base, so an
+ * the dex.paxeer.network migration this variable held a full API base, so an
  * existing `/api`, `/api/marketplace`, or `/api/auth` suffix is stripped
  * instead of being duplicated.
  * @param {string | undefined} value
@@ -44,12 +44,12 @@ function toApiOrigin(value) {
 // under /api/auth while marketplace routes live under /api/marketplace, so
 // the two bases must be derived from the same origin separately.
 const MARKETPLACE_API_ORIGIN =
-  toApiOrigin(process.env.PAXEER_NETWORK_API_URL) || "https://dex-api.paxeer-network.network";
+  toApiOrigin(process.env.PAXEER_NETWORK_API_URL) || "https://dex-api.paxeer.network";
 const MARKETPLACE_API_BASE_URL = `${MARKETPLACE_API_ORIGIN}/api/marketplace`;
 const AUTH_API_BASE_URL = `${MARKETPLACE_API_ORIGIN}/api/auth`;
 
 const MARKETPLACE_WEB_BASE_URL = (
-  process.env.PAXEER_NETWORK_WEB_URL || "https://dex.paxeer-network.network"
+  process.env.PAXEER_NETWORK_WEB_URL || "https://dex.paxeer.network"
 ).replace(/\/+$/, "");
 // The web app forces a $lang prefix; the CLI always uses the default locale.
 const MARKETPLACE_WEB_LOGIN_URL = `${MARKETPLACE_WEB_BASE_URL}/en/cli/login`;
@@ -72,8 +72,8 @@ function getMarketplaceApiPluginUrl(pluginId) {
 const CLI_CALLBACK_PORT = 9876;
 const CLI_LOGIN_TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes
 
-/** GitHub shorthand for https://github.com/PaxeerNetworkNetwork/paxeer-network-skills (Vercel skills CLI). */
-const PAXEER_NETWORK_SKILLS_REPO = "PaxeerNetworkNetwork/paxeer-network-skills";
+/** GitHub shorthand for https://github.com/Paxeer-Network/paxeer-network-skills (Vercel skills CLI). */
+const PAXEER_NETWORK_SKILLS_REPO = "Paxeer-Network/paxeer-network-skills";
 
 /** Default skill IDs from paxeer-network-skills README (install all four non-interactively). */
 const PAXEER_NETWORK_PLUGIN_SKILL_NAMES = [

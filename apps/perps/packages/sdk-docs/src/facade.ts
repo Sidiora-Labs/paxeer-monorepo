@@ -49,7 +49,7 @@ export type AiDocsFacade = {
   getGuardrails: () => DocsResult<NarrativeDocBody>;
   getComponentDoc: (query: string) => DocsResult<NarrativeDocBody>;
   searchDocs: (input: SearchDocsInput) => Promise<DocsResult<SearchDocsData>>;
-  /** Fetches source from GitHub (PaxeerNetworkNetwork/js-sdk) at manifest ref or env overrides. */
+  /** Fetches source from GitHub (Paxeer-Network/js-sdk) at manifest ref or env overrides. */
   fetchSdkSource: (
     input: FetchSdkSourceInput,
   ) => Promise<DocsResult<SdkGithubSourceData>>;

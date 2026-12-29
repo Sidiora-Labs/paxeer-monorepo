@@ -56,7 +56,7 @@ if (fs.existsSync(qmdDb)) {
 }
 
 if (process.env.PAXEER_NETWORK_SDK_FETCH_SMOKE === "1") {
-  /* Local manifest gitSha may not exist on github.com/PaxeerNetworkNetwork/js-sdk; default ref for smoke. */
+  /* Local manifest gitSha may not exist on github.com/Paxeer-Network/js-sdk; default ref for smoke. */
   if (!process.env.PAXEER_NETWORK_SDK_GITHUB_REF) {
     process.env.PAXEER_NETWORK_SDK_GITHUB_REF = "main";
   }

@@ -11,7 +11,7 @@ const { execSync } = require("child_process");
 
 /**
  * Download a template from a GitHub repository using degit.
- * @param {string} repo - e.g. "PaxeerNetworkNetwork/paxeer-network-plugin-template"
+ * @param {string} repo - e.g. "Paxeer-Network/paxeer-network-plugin-template"
  * @param {string} targetDir - local directory to clone into
  * @param {object} options
  * @param {boolean} options.force - overwrite existing files (default: true)
@@ -115,7 +115,7 @@ async function isNonEmptyDir(dirPath) {
 /**
  * Verify a GitHub repo exists before attempting clone.
  * Uses `git ls-remote` which fails fast if repo doesn't exist.
- * @param {string} repo - e.g. "PaxeerNetworkNetwork/paxeer-network-plugin-template"
+ * @param {string} repo - e.g. "Paxeer-Network/paxeer-network-plugin-template"
  * @returns {Promise<boolean>}
  */
 async function verifyGitHubRepo(repo) {
@@ -153,7 +153,7 @@ async function verifyGitHubRepo(repo) {
 /**
  * Run the full template generation pipeline.
  * @param {object} config
- * @param {string} config.repo - GitHub repo (e.g. "PaxeerNetworkNetwork/paxeer-network-plugin-template")
+ * @param {string} config.repo - GitHub repo (e.g. "Paxeer-Network/paxeer-network-plugin-template")
  * @param {string} config.targetDir - local output directory
  * @param {object} config.vars - template variables
  * @param {string} config.vars.name - the PascalCase name (e.g. "MyPlugin")

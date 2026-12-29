@@ -124,7 +124,7 @@ module.exports = {
       .positional("source", {
         type: "string",
         describe:
-          "GitHub owner/repo, URL, or local path (default: PaxeerNetworkNetwork/paxeer-network-skills)",
+          "GitHub owner/repo, URL, or local path (default: Paxeer-Network/paxeer-network-skills)",
       })
       .option("list", {
         type: "boolean",

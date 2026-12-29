@@ -6,7 +6,7 @@ import type { DocsResult } from "./types.js";
 /** Max raw response body size to load into memory (MCP / accidental huge files). */
 const MAX_RAW_BYTES = 2 * 1024 * 1024;
 
-const DEFAULT_OWNER = "PaxeerNetworkNetwork";
+const DEFAULT_OWNER = "Paxeer-Network";
 const DEFAULT_REPO = "js-sdk";
 const DEFAULT_BRANCH = "main";
 const DEFAULT_CONTEXT_LINES = 15;
