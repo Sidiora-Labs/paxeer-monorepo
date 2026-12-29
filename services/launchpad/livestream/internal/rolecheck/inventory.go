@@ -10,6 +10,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -47,7 +48,14 @@ var inventoryJSON []byte
 // and by the connected runtime's operation ledger.
 var sharedFunctions = map[string]map[string]bool{
 	sharedRoot + "/auth/ledger.go":              {"Ledger.ExecuteValidatedTx": true, "AppendAudit": true},
-	sharedRoot + "/db/production/migrations.go": {"CatalogFingerprint": true, "CheckReadiness": true, "checkPrivilege": true, "checkUnexpectedPrivileges": true},
+	sharedRoot + "/db/production/migrations.go": {"CatalogFingerprint": true, "checkSchema": true, "checkPrivilege": true, "checkUnexpectedPrivileges": true},
+}
+
+// budgetMilliseconds holds the default start-up limits that the shared schema
+// check writes into its SET statement.
+var budgetMilliseconds = map[string]int64{
+	"startup.budget.statement.Milliseconds()": 3000,
+	"startup.budget.lock.Milliseconds()":      1000,
 }
 
 // Statements reads SQL from the service's call expressions and constants. The
@@ -240,6 +248,10 @@ func sqlText(expr ast.Expr, constants map[string]ast.Expr, schema string) (strin
 				}
 				args := make([]any, 0, len(value.Args)-1)
 				for _, arg := range value.Args[1:] {
+					if limit, ok := budgetMilliseconds[types.ExprString(arg)]; ok {
+						args = append(args, limit)
+						continue
+					}
 					text, err := sqlText(arg, constants, schema)
 					if err != nil {
 						return "", err

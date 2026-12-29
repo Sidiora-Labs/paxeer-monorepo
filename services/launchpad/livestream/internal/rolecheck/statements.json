@@ -172,11 +172,25 @@
     "sha256": "1fe6597d9b18359a9d660503897d5f8e6e80975ecf41d13d0ec8eb359ccbcc07"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations:CheckReadiness:1",
+    "id": "sdk/launchpad/shared/db/production/migrations:checkSchema:1",
     "package": "sdk/launchpad/shared/db/production",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
+    "function": "checkSchema",
     "ordinal": 1,
+    "role": "livestream_runtime",
+    "kind": "SET",
+    "tables": [],
+    "sequences": [],
+    "functions": [],
+    "columns": [],
+    "sha256": "eb7415c388f2002a3ed581a398056dd806849ad0ffe77c2a2acb8054321c43ce"
+  },
+  {
+    "id": "sdk/launchpad/shared/db/production/migrations:checkSchema:2",
+    "package": "sdk/launchpad/shared/db/production",
+    "file": "sdk/launchpad/shared/db/production/migrations.go",
+    "function": "checkSchema",
+    "ordinal": 2,
     "role": "livestream_runtime",
     "kind": "SET",
     "tables": [],
@@ -186,11 +200,11 @@
     "sha256": "61c76c8e91835753ad815b5ede1f69c482545fa445aa1dd64dd9bd49ebd58739"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations:CheckReadiness:2",
+    "id": "sdk/launchpad/shared/db/production/migrations:checkSchema:3",
     "package": "sdk/launchpad/shared/db/production",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "ordinal": 2,
+    "function": "checkSchema",
+    "ordinal": 3,
     "role": "livestream_runtime",
     "kind": "SELECT",
     "tables": [
@@ -218,11 +232,11 @@
     "sha256": "42dd3a2afc5eb35c837b4322e0345d95332463054549bd9f5bcc0a63639b8d2b"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations:CheckReadiness:3",
+    "id": "sdk/launchpad/shared/db/production/migrations:checkSchema:4",
     "package": "sdk/launchpad/shared/db/production",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "ordinal": 3,
+    "function": "checkSchema",
+    "ordinal": 4,
     "role": "livestream_runtime",
     "kind": "SELECT",
     "tables": [],
@@ -239,11 +253,11 @@
     "sha256": "353e202ed3da1bdef8d25cc68d67020ccaf5b6cae54e048862b79bbd6c1f917b"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations:CheckReadiness:4",
+    "id": "sdk/launchpad/shared/db/production/migrations:checkSchema:5",
     "package": "sdk/launchpad/shared/db/production",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "ordinal": 4,
+    "function": "checkSchema",
+    "ordinal": 5,
     "role": "livestream_runtime",
     "kind": "SELECT",
     "tables": [
@@ -261,11 +275,11 @@
     "sha256": "5270e61437fbfd155ad089b16dc9db455ceb07ba0e5fc06e73f3f212ca5cf068"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations:CheckReadiness:5",
+    "id": "sdk/launchpad/shared/db/production/migrations:checkSchema:6",
     "package": "sdk/launchpad/shared/db/production",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "ordinal": 5,
+    "function": "checkSchema",
+    "ordinal": 6,
     "role": "livestream_runtime",
     "kind": "SELECT",
     "tables": [],

@@ -241,6 +241,12 @@ func (r *sourceReader) evaluate(expr ast.Expr, path string, fn *ast.FuncDecl, be
 			}
 			args := make([]any, 0, len(e.Args)-1)
 			for _, argument := range e.Args[1:] {
+				if value, ok := bindings[expressionName(argument)]; ok {
+					if number, err := strconv.ParseInt(value, 10, 64); err == nil {
+						args = append(args, number)
+						continue
+					}
+				}
 				value, err := next(argument, before)
 				if err != nil {
 					return "", err
