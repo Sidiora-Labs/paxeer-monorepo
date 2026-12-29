@@ -141,6 +141,22 @@ Get aggregator health
 
 List display-scaled market summaries
 
+The list and single summary share `MarketRecord`. The optional `price_status`
+can be `ok`, `held` (last guarded price), `unavailable` or a future string.
+Check each of `price`, `change_24h`, `perp_mark_price`, `perp_index_price` and
+`perp_basis_bps` for null before doing arithmetic. The ticker list omits a
+withheld market. A single ticker request returns HTTP 503 in that case.
+
+For both summary endpoints, `row.price` and `row.change24h` are `Option<f64>`.
+Missing and null numbers in these five fields serialize as JSON null.
+
+```rust
+match row.price {
+    Some(price) => println!("{} {price}", row.symbol),
+    None => println!("{} price unavailable", row.symbol),
+}
+```
+
 - HTTP: `GET /api/markets/markets`
 - Response body: `application/json`
 - Errors: `401, 403, 404, 405, 429, 500, 502, 504`

@@ -552,8 +552,10 @@ func (cfg *RequestConfig) Execute() (err error) {
 
 		// Load the contents into the error format if it is provided.
 		aerr := apierror.Error{Request: cfg.Request, Response: res, StatusCode: res.StatusCode}
+		// A gateway may return an empty or plain-text 503. Keep the status and
+		// original response body available even when there is no JSON error object.
 		err = aerr.UnmarshalJSON(contents)
-		if err != nil {
+		if err != nil && res.StatusCode != http.StatusServiceUnavailable {
 			return err
 		}
 		return &aerr

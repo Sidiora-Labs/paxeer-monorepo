@@ -15,7 +15,7 @@ After the release is tagged, install it in a new consumer module.
 mkdir chainflow-example
 cd chainflow-example
 go mod init example.com/chainflow-example
-go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.1.0
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.2.0
 ```
 
 Save the example as `main.go`, then build the consumer.
@@ -30,6 +30,8 @@ go build ./...
 Save this as `main.go` and run `go run .` after installation.
 The public `GET /health` returns `ok` without a key. It checks the gateway
 only. It cannot confirm data freshness or upstream availability.
+With `REST_API_KEY` set, the example also lists market prices. A withheld
+price leaves the row in the list. A change of zero is a real value.
 
 ```go
 package main
@@ -38,6 +40,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 
 	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
@@ -50,8 +53,33 @@ func main() {
 		log.Fatal(err)
 	}
 	fmt.Println(strings.TrimSpace(*health))
+	if os.Getenv("REST_API_KEY") == "" {
+		return
+	}
+	market, err := client.Markets.List(context.Background())
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, row := range market.Markets {
+		if row.Price == nil {
+			fmt.Println(row.Symbol, "price unavailable")
+		} else {
+			fmt.Println(row.Symbol, *row.Price)
+		}
+	}
 }
 ```
+
+## Guarded market prices
+
+The list and single summary share `MarketRecord`. The optional `price_status`
+can be `ok`, `held` (last guarded price), `unavailable` or a future string.
+Check each of `price`, `change_24h`, `perp_mark_price`, `perp_index_price` and
+`perp_basis_bps` for null before doing arithmetic. The ticker list omits a
+withheld market. A single ticker request returns HTTP 503 in that case.
+
+Check `Price` and `Change24h` for `nil` before dereferencing. The three perpetual fields now use `*float64` too.
+Use `row.JSON.Price.IsMissing()` to distinguish omission from explicit null. Check `PriceStatus` for `nil` before reading it.
 
 ## Main calls
 

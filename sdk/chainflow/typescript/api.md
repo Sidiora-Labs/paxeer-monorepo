@@ -287,12 +287,21 @@ const marketsHealth = await client.markets.listHealth();
 
 ### List display-scaled market summaries
 
+The list and single summary share `MarketRecord`. The optional `price_status`
+can be `ok`, `held` (last guarded price), `unavailable` or a future string.
+Check each of `price`, `change_24h`, `perp_mark_price`, `perp_index_price` and
+`perp_basis_bps` for null before doing arithmetic. The ticker list omits a
+withheld market. A single ticker request returns HTTP 503 in that case.
+
 | Direction | Type |
 | --- | --- |
 | Response | [`MarketListResponse`](./src/resources/markets.ts) |
 
 ```ts
 const market = await client.markets.list();
+for (const row of market.markets) {
+  console.log(row.symbol, row.price ?? 'price unavailable');
+}
 ```
 
 ### Get one display-scaled market summary
@@ -302,7 +311,8 @@ const market = await client.markets.list();
 | Response | [`MarketRetrieveResponse`](./src/resources/markets.ts) |
 
 ```ts
-const market = await client.markets.retrieve('BTC');
+const row = (await client.markets.retrieve('BTC')).market;
+console.log(row.symbol, row.price ?? 'price unavailable');
 ```
 
 ### Get display-scaled aggregate totals

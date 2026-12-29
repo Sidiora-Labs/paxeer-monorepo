@@ -361,6 +361,34 @@ selected from mark-price rows and successful pricefeed aggregates. Market
 topic records use the rolling-statistics update block instead. Neither value
 is a per-field freshness guarantee.
 
+### Chainflow market summaries
+
+The [Chainflow clients](../../sdk/chainflow/README.md) use a separate gateway.
+Its `GET /api/markets/markets` and `GET /api/markets/markets/{SYMBOL}` keep
+the row even when a price is withheld. For example, these fields can appear
+together in the BTC row.
+
+```json
+{
+  "symbol": "BTC",
+  "price_status": "unavailable",
+  "price": null,
+  "change_24h": null,
+  "perp_mark_price": null,
+  "perp_index_price": null,
+  "perp_basis_bps": null
+}
+```
+
+Show “price unavailable” when the price is null or absent. Preserve numeric
+zero, including `change_24h: 0`. The three perpetual fields can also be absent.
+The optional `price_status` is `ok` for a current price, `held` for the last
+guarded price or `unavailable` when withheld. Accept older rows without a
+status and future status strings. Check each value before using it.
+
+Chainflow omits a withheld market from `GET /api/markets/tickers`.
+`GET /api/markets/ticker/{SYMBOL}` returns HTTP 503 for that market.
+
 ### Funding contract
 
 | Field | Wire type | Meaning |

@@ -28,13 +28,31 @@ For REST-only use, omit `[websockets]`.
 Save this as `quickstart.py` and run `python quickstart.py` after installation.
 The public `GET /health` returns `ok` without a key. It checks the gateway
 only. It cannot confirm data freshness or upstream availability.
+With `REST_API_KEY` set, the example also lists market prices. A withheld
+price leaves the row in the list. A change of zero is a real value.
 
 ```python
+import os
+
 from chainflow_data_gateway import ChainflowDataGateway
 
 with ChainflowDataGateway() as client:
     print(client.gateway.list_health().strip())
+    if os.getenv("REST_API_KEY"):
+        for row in client.markets.list().markets:
+            print(row.symbol, row.price if row.price is not None else "price unavailable")
 ```
+
+## Guarded market prices
+
+The list and single summary share `MarketRecord`. The optional `price_status`
+can be `ok`, `held` (last guarded price), `unavailable` or a future string.
+Check each of `price`, `change_24h`, `perp_mark_price`, `perp_index_price` and
+`perp_basis_bps` for null before doing arithmetic. The ticker list omits a
+withheld market. A single ticker request returns HTTP 503 in that case.
+
+Guard `price` and `change_24h` with `is not None` so a real zero stays visible.
+Use `"price" in row.model_fields_set` to check presence. Accept missing and unfamiliar `price_status` values.
 
 ## Main calls
 

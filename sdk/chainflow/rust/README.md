@@ -12,7 +12,7 @@ In a new binary project (`cargo new feed`, then `cd feed`), add this to your `Ca
 
 ```toml
 [dependencies]
-sidioralabs-chainflow-data-gateway = "0.1.0" # x-release-please-version
+sidioralabs-chainflow-data-gateway = "0.2.0" # x-release-please-version
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 
@@ -28,18 +28,40 @@ cargo add tokio --features rt-multi-thread,macros
 Save this as `src/main.rs` and run `cargo run` after installation.
 The public `GET /health` returns `ok` without a key. It checks the gateway
 only. It cannot confirm data freshness or upstream availability.
+With `REST_API_KEY` set, the example also lists market prices. A withheld
+price leaves the row in the list. A change of zero is a real value.
 
 ```rust,no_run
 use chainflow_data_gateway::ChainflowDataGatewayClient;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = ChainflowDataGatewayClient::builder().build()?;
+    let client = ChainflowDataGatewayClient::from_env()?;
     let response = client.gateway().list_health().send().await?;
     println!("{}", std::str::from_utf8(&response)?.trim());
+    if std::env::var("REST_API_KEY").is_ok_and(|key| !key.is_empty()) {
+        let response = client.markets().list().send().await?;
+        for row in response.markets {
+            match row.price {
+                Some(price) => println!("{} {price}", row.symbol),
+                None => println!("{} price unavailable", row.symbol),
+            }
+        }
+    }
     Ok(())
 }
 ```
+
+## Guarded market prices
+
+The list and single summary share `MarketRecord`. The optional `price_status`
+can be `ok`, `held` (last guarded price), `unavailable` or a future string.
+Check each of `price`, `change_24h`, `perp_mark_price`, `perp_index_price` and
+`perp_basis_bps` for null before doing arithmetic. The ticker list omits a
+withheld market. A single ticker request returns HTTP 503 in that case.
+
+Match `price` and `change24h` on `Some(value)` and `None` before doing arithmetic.
+Missing and null prices both decode to `None` and serialize as `null`. Use `price_status.as_deref()` to check for `Some("held")`.
 
 ## Main calls
 

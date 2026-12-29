@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
+	consumer "example.com/chainflow-example"
 	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
 	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
-	consumer "example.com/chainflow-example"
 	"github.com/gorilla/websocket"
 )
 
@@ -37,7 +37,7 @@ func assertConsumerExampleInstallation(t *testing.T, path string) {
 	for _, required := range []string{
 		"module github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go",
 		"mkdir chainflow-example\ncd chainflow-example\ngo mod init example.com/chainflow-example",
-		"go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.1.0", "go mod tidy\ngo build ./...",
+		"go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.2.0", "go mod tidy\ngo build ./...",
 	} {
 		if !strings.Contains(doc, required) {
 			t.Errorf("%s lacks consumer instruction %q", path, required)
@@ -53,7 +53,7 @@ func assertConsumerExampleInstallation(t *testing.T, path string) {
 	manifestPath := "testdata/consumer_example/go.mod"
 	manifest := readConsumerExampleFile(t, manifestPath)
 	for _, directive := range []string{
-		"module example.com/chainflow-example\n", "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go v0.1.0\n",
+		"module example.com/chainflow-example\n", "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go v0.2.0\n",
 		"replace github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go => ../..\n",
 	} {
 		if !strings.Contains(manifest, directive) {

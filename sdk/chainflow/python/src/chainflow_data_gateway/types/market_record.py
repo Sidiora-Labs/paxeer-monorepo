@@ -17,9 +17,12 @@ class MarketRecord(BaseModel):
 
     symbol_full: str
 
-    price: float
+    price: Optional[float] = None
 
-    change_24h: float
+    change_24h: Optional[float] = None
+
+    price_status: Optional[str] = None
+    """Guard state when supplied. Future status values are preserved."""
 
     volume_24h: float
 

@@ -1,6 +1,6 @@
 {
   "name": "@sidioralabs/chainflow-data-gateway",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Chainflow Data Gateway client for Paxeer price feeds, market data, explorer observations and WebSocket streams.",
   "author": "Sidiora Labs",
   "type": "module",
@@ -45,7 +45,7 @@
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.cjs.json && node scripts/finalize-build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cjs.json --noEmit",
     "prepack": "npm run build",
-    "test": "npm run build && node --experimental-strip-types --test tests/*.test.ts"
+    "test": "npm run build && tsc --ignoreConfig --noEmit --strict --skipLibCheck --target es2023 --module nodenext --types node tests/markets.test.ts && node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
     "ws": "^8.18.0",

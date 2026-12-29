@@ -4,6 +4,7 @@ package chainflowdatagateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -268,36 +269,38 @@ func (r MarketsHealthService) IsKnown() bool {
 }
 
 type MarketRecord struct {
-	Change24h      float64 `json:"change_24h" api:"required"`
-	EstFundingRate float64 `json:"est_funding_rate" api:"required"`
-	Funding8h      float64 `json:"funding_8h" api:"required"`
+	Change24h      *float64 `json:"change_24h" api:"required,nullable"`
+	EstFundingRate float64  `json:"est_funding_rate" api:"required"`
+	Funding8h      float64  `json:"funding_8h" api:"required"`
 	// Unix epoch milliseconds.
-	LastUpdated            int64   `json:"last_updated" api:"required"`
-	OpenInterest           float64 `json:"open_interest" api:"required"`
-	Price                  float64 `json:"price" api:"required"`
-	ReportedOpenInterest   float64 `json:"reported_open_interest" api:"required"`
-	ReportedVolume24h      float64 `json:"reported_volume_24h" api:"required"`
-	Symbol                 Symbol  `json:"symbol" api:"required"`
-	SymbolFull             string  `json:"symbol_full" api:"required"`
-	TradesCount            float64 `json:"trades_count" api:"required"`
-	Volume24h              float64 `json:"volume_24h" api:"required"`
-	Volume30d              float64 `json:"volume_30d" api:"required"`
-	Volume7d               float64 `json:"volume_7d" api:"required"`
-	Amount24h              float64 `json:"amount_24h" api:"nullable"`
-	High24h                float64 `json:"high_24h" api:"nullable"`
-	Low24h                 float64 `json:"low_24h" api:"nullable"`
-	PerpBasisBps           float64 `json:"perp_basis_bps"`
-	PerpFundingRate        float64 `json:"perp_funding_rate"`
-	PerpIndexPrice         float64 `json:"perp_index_price"`
-	PerpLiqVolume24h       float64 `json:"perp_liq_volume_24h"`
-	PerpLongShortRatio     float64 `json:"perp_long_short_ratio"`
-	PerpMarkPrice          float64 `json:"perp_mark_price"`
-	PerpNextFundingMs      float64 `json:"perp_next_funding_ms"`
-	PerpOiContracts        float64 `json:"perp_oi_contracts"`
-	PerpOiUsd              float64 `json:"perp_oi_usd"`
-	PerpVolume24hContracts float64 `json:"perp_volume_24h_contracts"`
-	PerpVolume24hUsd       float64 `json:"perp_volume_24h_usd"`
-	Price24h               float64 `json:"price_24h"`
+	LastUpdated            int64    `json:"last_updated" api:"required"`
+	OpenInterest           float64  `json:"open_interest" api:"required"`
+	Price                  *float64 `json:"price" api:"required,nullable"`
+	ReportedOpenInterest   float64  `json:"reported_open_interest" api:"required"`
+	ReportedVolume24h      float64  `json:"reported_volume_24h" api:"required"`
+	Symbol                 Symbol   `json:"symbol" api:"required"`
+	SymbolFull             string   `json:"symbol_full" api:"required"`
+	TradesCount            float64  `json:"trades_count" api:"required"`
+	Volume24h              float64  `json:"volume_24h" api:"required"`
+	Volume30d              float64  `json:"volume_30d" api:"required"`
+	Volume7d               float64  `json:"volume_7d" api:"required"`
+	Amount24h              float64  `json:"amount_24h" api:"nullable"`
+	High24h                float64  `json:"high_24h" api:"nullable"`
+	Low24h                 float64  `json:"low_24h" api:"nullable"`
+	PerpBasisBps           *float64 `json:"perp_basis_bps" api:"nullable"`
+	PerpFundingRate        float64  `json:"perp_funding_rate"`
+	PerpIndexPrice         *float64 `json:"perp_index_price" api:"nullable"`
+	PerpLiqVolume24h       float64  `json:"perp_liq_volume_24h"`
+	PerpLongShortRatio     float64  `json:"perp_long_short_ratio"`
+	PerpMarkPrice          *float64 `json:"perp_mark_price" api:"nullable"`
+	PerpNextFundingMs      float64  `json:"perp_next_funding_ms"`
+	PerpOiContracts        float64  `json:"perp_oi_contracts"`
+	PerpOiUsd              float64  `json:"perp_oi_usd"`
+	PerpVolume24hContracts float64  `json:"perp_volume_24h_contracts"`
+	PerpVolume24hUsd       float64  `json:"perp_volume_24h_usd"`
+	// Guard state when supplied. Future status values are preserved.
+	PriceStatus *string `json:"price_status,omitempty"`
+	Price24h    float64 `json:"price_24h"`
 	// Unix epoch milliseconds.
 	PriceUpdatedAt int64            `json:"price_updated_at"`
 	JSON           marketRecordJSON `json:"-"`
@@ -333,14 +336,48 @@ type marketRecordJSON struct {
 	PerpOiUsd              apijson.Field
 	PerpVolume24hContracts apijson.Field
 	PerpVolume24hUsd       apijson.Field
+	PriceStatus            apijson.Field
 	Price24h               apijson.Field
 	PriceUpdatedAt         apijson.Field
 	raw                    string
 	ExtraFields            map[string]apijson.Field
 }
 
-func (r *MarketRecord) UnmarshalJSON(data []byte) (err error) {
-	return apijson.UnmarshalRoot(data, r)
+func (r *MarketRecord) UnmarshalJSON(data []byte) error {
+	// A reused destination must not retain a price when the next row omits it or sends null.
+	var record MarketRecord
+	if err := apijson.UnmarshalRoot(data, &record); err != nil {
+		return err
+	}
+	*r = record
+	return nil
+}
+
+// MarshalJSON preserves omitted keys as well as explicit nulls on decoded records.
+func (r MarketRecord) MarshalJSON() ([]byte, error) {
+	// The outer pointer controls omission, the inner pointer encodes number or null.
+	number := func(value *float64, field apijson.Field) **float64 {
+		if value == nil && field.IsMissing() {
+			return nil
+		}
+		return &value
+	}
+	type record MarketRecord
+	return json.Marshal(struct {
+		record
+		Price          **float64 `json:"price,omitempty"`
+		Change24h      **float64 `json:"change_24h,omitempty"`
+		PerpMarkPrice  **float64 `json:"perp_mark_price,omitempty"`
+		PerpIndexPrice **float64 `json:"perp_index_price,omitempty"`
+		PerpBasisBps   **float64 `json:"perp_basis_bps,omitempty"`
+	}{
+		record:         record(r),
+		Price:          number(r.Price, r.JSON.Price),
+		Change24h:      number(r.Change24h, r.JSON.Change24h),
+		PerpMarkPrice:  number(r.PerpMarkPrice, r.JSON.PerpMarkPrice),
+		PerpIndexPrice: number(r.PerpIndexPrice, r.JSON.PerpIndexPrice),
+		PerpBasisBps:   number(r.PerpBasisBps, r.JSON.PerpBasisBps),
+	})
 }
 
 func (r marketRecordJSON) RawJSON() string {

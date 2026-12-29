@@ -438,6 +438,12 @@ fmt.Println(market)
 
 ### List display-scaled market summaries
 
+The list and single summary share `MarketRecord`. The optional `price_status`
+can be `ok`, `held` (last guarded price), `unavailable` or a future string.
+Check each of `price`, `change_24h`, `perp_mark_price`, `perp_index_price` and
+`perp_basis_bps` for null before doing arithmetic. The ticker list omits a
+withheld market. A single ticker request returns HTTP 503 in that case.
+
 | Direction | Type |
 | --- | --- |
 | Response | [`MarketListResponse`](./market.go) |
@@ -448,7 +454,13 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(market)
+for _, row := range market.Markets {
+	if row.Price == nil {
+		fmt.Println(row.Symbol, "price unavailable")
+	} else {
+		fmt.Println(row.Symbol, *row.Price)
+	}
+}
 ```
 
 ### Get one display-scaled market summary
@@ -463,7 +475,12 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(market)
+row := market.Market
+if row.Price == nil {
+	fmt.Println(row.Symbol, "price unavailable")
+} else {
+	fmt.Println(row.Symbol, *row.Price)
+}
 ```
 
 ### Get display-scaled aggregate totals

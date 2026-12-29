@@ -3,7 +3,7 @@ module example.com/chainflow-example
 go 1.25
 
 require (
-	github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go v0.1.0
+	github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go v0.2.0
 	github.com/gorilla/websocket v1.5.3
 )
 

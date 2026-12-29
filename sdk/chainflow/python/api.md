@@ -378,6 +378,12 @@ market = client.markets.list_health()
 
 ### List display-scaled market summaries
 
+The list and single summary share `MarketRecord`. The optional `price_status`
+can be `ok`, `held` (last guarded price), `unavailable` or a future string.
+Check each of `price`, `change_24h`, `perp_mark_price`, `perp_index_price` and
+`perp_basis_bps` for null before doing arithmetic. The ticker list omits a
+withheld market. A single ticker request returns HTTP 503 in that case.
+
 `GET /api/markets/markets`.
 
 | Direction | Type |
@@ -386,6 +392,8 @@ market = client.markets.list_health()
 
 ```python
 market = client.markets.list()
+for row in market.markets:
+    print(row.symbol, row.price if row.price is not None else "price unavailable")
 ```
 
 ### Get one display-scaled market summary
@@ -397,9 +405,8 @@ market = client.markets.list()
 | Response | [`MarketRetrieveResponse`](./src/chainflow_data_gateway/types/market_retrieve_response.py) |
 
 ```python
-market = client.markets.retrieve(
-    symbol="BTC",
-)
+row = client.markets.retrieve(symbol="BTC").market
+print(row.symbol, row.price if row.price is not None else "price unavailable")
 ```
 
 ### Get display-scaled aggregate totals

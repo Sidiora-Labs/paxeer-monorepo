@@ -285,12 +285,24 @@ let response = client.markets().list_health().send().await?;
 
 ### List display-scaled market summaries
 
+The list and single summary share `MarketRecord`. The optional `price_status`
+can be `ok`, `held` (last guarded price), `unavailable` or a future string.
+Check each of `price`, `change_24h`, `perp_mark_price`, `perp_index_price` and
+`perp_basis_bps` for null before doing arithmetic. The ticker list omits a
+withheld market. A single ticker request returns HTTP 503 in that case.
+
 | Direction | Type |
 | --- | --- |
 | Response | [`MarketsListResponse`](./src/models/markets.rs) |
 
 ```rust
 let response = client.markets().list().send().await?;
+for row in response.markets {
+    match row.price {
+        Some(price) => println!("{} {price}", row.symbol),
+        None => println!("{} price unavailable", row.symbol),
+    }
+}
 ```
 
 ### Get one display-scaled market summary
@@ -300,7 +312,11 @@ let response = client.markets().list().send().await?;
 | Response | [`MarketsRetrieveResponse`](./src/models/markets.rs) |
 
 ```rust
-let response = client.markets().retrieve(Symbol::Btc).send().await?;
+let row = client.markets().retrieve(Symbol::Btc).send().await?.market;
+match row.price {
+    Some(price) => println!("{} {price}", row.symbol),
+    None => println!("{} price unavailable", row.symbol),
+}
 ```
 
 ### Get display-scaled aggregate totals

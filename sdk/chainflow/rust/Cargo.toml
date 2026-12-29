@@ -1,6 +1,6 @@
 [package]
 name = "sidioralabs-chainflow-data-gateway"
-version = "0.1.0" # x-release-please-version
+version = "0.2.0" # x-release-please-version
 edition = "2024"
 rust-version = "1.85"
 description = "Rust library to access the Chainflow Data Gateway API"

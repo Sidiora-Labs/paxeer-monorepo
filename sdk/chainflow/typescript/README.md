@@ -19,13 +19,31 @@ npm install @sidioralabs/chainflow-data-gateway
 Save this as `quickstart.mjs` and run `node quickstart.mjs` after installation.
 The public `GET /health` returns `ok` without a key. It checks the gateway
 only. It cannot confirm data freshness or upstream availability.
+With `REST_API_KEY` set, the example also lists market prices. A withheld
+price leaves the row in the list. A change of zero is a real value.
 
 ```js
 import ChainflowDataGateway from '@sidioralabs/chainflow-data-gateway';
 
 const client = new ChainflowDataGateway();
 console.log((await client.gateway.listHealth()).trim());
+if (process.env.REST_API_KEY) {
+  for (const row of (await client.markets.list()).markets) {
+    console.log(row.symbol, row.price ?? 'price unavailable');
+  }
+}
 ```
+
+## Guarded market prices
+
+The list and single summary share `MarketRecord`. The optional `price_status`
+can be `ok`, `held` (last guarded price), `unavailable` or a future string.
+Check each of `price`, `change_24h`, `perp_mark_price`, `perp_index_price` and
+`perp_basis_bps` for null before doing arithmetic. The ticker list omits a
+withheld market. A single ticker request returns HTTP 503 in that case.
+
+Narrow `price` and `change_24h` with `!= null` before arithmetic. Use `??` for display so zero stays visible.
+Use `Object.hasOwn(row, "price")` to check presence. Accept missing and unfamiliar `price_status` values.
 
 ## Main calls
 

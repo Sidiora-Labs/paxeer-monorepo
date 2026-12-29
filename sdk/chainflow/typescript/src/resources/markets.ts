@@ -155,11 +155,13 @@ export interface MarketRecord {
   /**
    * @format double
    */
-  price: number;
+  price: number | null;
   /**
    * @format double
    */
-  change_24h: number;
+  change_24h: number | null;
+  /** Guard state when supplied. Future status values are preserved. */
+  price_status?: string;
   /**
    * @format double
    */
@@ -205,15 +207,15 @@ export interface MarketRecord {
   /**
    * @format double
    */
-  perp_mark_price?: number;
+  perp_mark_price?: number | null;
   /**
    * @format double
    */
-  perp_index_price?: number;
+  perp_index_price?: number | null;
   /**
    * @format double
    */
-  perp_basis_bps?: number;
+  perp_basis_bps?: number | null;
   /**
    * @format double
    */

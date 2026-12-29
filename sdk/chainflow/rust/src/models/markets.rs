@@ -17,10 +17,13 @@ pub type UnixMilliseconds = i64;
 pub struct MarketRecord {
     pub symbol: Symbol,
     pub symbol_full: String,
-    #[serde(serialize_with = "crate::number::serialize")]
-    pub price: f64,
-    #[serde(rename = "change_24h", serialize_with = "crate::number::serialize")]
-    pub change24h: f64,
+    #[serde(default, serialize_with = "crate::number::option::serialize")]
+    pub price: Option<f64>,
+    #[serde(rename = "change_24h", default, serialize_with = "crate::number::option::serialize")]
+    pub change24h: Option<f64>,
+    /// Guard state when supplied. Future status values are preserved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_status: Option<String>,
     #[serde(rename = "volume_24h", serialize_with = "crate::number::serialize")]
     pub volume24h: f64,
     #[serde(serialize_with = "crate::number::serialize")]
@@ -35,23 +38,11 @@ pub struct MarketRecord {
     pub volume30d: f64,
     #[serde(serialize_with = "crate::number::serialize")]
     pub trades_count: f64,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "crate::number::option::serialize"
-    )]
+    #[serde(default, serialize_with = "crate::number::option::serialize")]
     pub perp_mark_price: Option<f64>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "crate::number::option::serialize"
-    )]
+    #[serde(default, serialize_with = "crate::number::option::serialize")]
     pub perp_index_price: Option<f64>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "crate::number::option::serialize"
-    )]
+    #[serde(default, serialize_with = "crate::number::option::serialize")]
     pub perp_basis_bps: Option<f64>,
     #[serde(
         default,

@@ -16,7 +16,7 @@ After the release is tagged, install it in a new consumer module.
 mkdir chainflow-example
 cd chainflow-example
 go mod init example.com/chainflow-example
-go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.1.0
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.2.0
 ```
 
 Save the example as `main.go`, then build the consumer.
