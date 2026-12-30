@@ -142,13 +142,10 @@ ownership, pause, balance, and supply rules. See
 [`mirror.go`](../../modules/layerxledger/keeper/mirror.go), and
 [`supply.go`](../../modules/layerxledger/keeper/supply.go).
 
-## Transfers and derived subaccount funding
+## Transfers
 
-Use a native bank `MsgSend` to fund a derived bank subaccount with the correct
-denomination and raw amount. Derive its native address with the owning
-account codec and verify the destination before signing. For EVM wallets,
-transfer a native denomination through its registered ERC-20 pointer. The
-bank `send(address,address,string,uint256)` entry point is restricted to
+For EVM wallets, transfer a native denomination through its registered ERC-20
+pointer. The bank `send(address,address,string,uint256)` entry point is restricted to
 that denomination's pointer contract; calling it directly from a wallet
 fails authorization. The five-argument overload additionally accepts a
 `bytes32 contextHash` and emits `LayerXReceipt` for a nonzero transfer when

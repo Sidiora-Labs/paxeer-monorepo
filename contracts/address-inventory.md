@@ -96,10 +96,8 @@ empty contract. See [retirement helpers](../precompiles/common/retire.go) and
 [custody retirement state](../modules/layerxcustody/keeper/retire.go).
 These compatibility ABIs do not define the network's current finality rule.
 
-Current funding is a [bank send](../precompiles/bank/Bank.sol) to the derived
-[program or account address](../modules/lxphost/accountmap.go). Read asset
-metadata through bank `0x1001` and pointerview `0x100a`. Verify finality from the
-committed block and CometBFT commit; native state queries use per-key ICS23
+Read asset metadata through bank `0x1001` and pointerview `0x100a`.
+Verify finality from the committed block and CometBFT commit; native state queries use per-key ICS23
 proofs at that height, while EVM storage uses `eth_getProof`. Historical ABI
 rows below identify compatibility sources, not replacement funding or proof
 endpoints.

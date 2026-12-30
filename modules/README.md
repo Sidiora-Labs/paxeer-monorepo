@@ -30,7 +30,7 @@ commit its block. Kernel execution and native balances share chain state.
 - [`tokenfactory`](tokenfactory/) — account-created native token denominations with admin and issuer controls.
 - [`store`](store/) — module-level store integration helper `GetCachedContext`, which returns a cached context and its cache.
 - [`layerxanchor`](layerxanchor/) — retired checkpoint and bond machinery behind `0x1014`, with retained types and state for compatibility. Use committed blocks for finality and committed application state with per-key proofs for state verification. Compatibility calls are governed by the merge and subsequent store-deletion gates.
-- [`layerxcustody`](layerxcustody/) — custody compatibility types, state, and retirement handling behind `0x1013`. Deposits, proof-carrying withdrawals, forced exits, and deposit-root publication are retired. Fund derived sub-accounts through native bank sends; use native bank or ledger moves for withdrawals and `layerxbridge` for outward transfers.
+- [`layerxcustody`](layerxcustody/) — custody compatibility types, state, and retirement handling behind `0x1013`. Deposits, proof-carrying withdrawals, forced exits, and deposit-root publication are retired. Use `layerxbridge` for outward transfers.
 - [`layerxexchange`](layerxexchange/) — retired exchange-intent submission and proof-based settlement machinery, with retained types and state for compatibility. Use the native `perps` module at `0x1015` for orders, positions, and margin.
 
 The settlement compatibility directories retain historical state and retirement

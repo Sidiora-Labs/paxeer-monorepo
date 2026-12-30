@@ -197,7 +197,7 @@ uncertain send or restart. A missing receipt is not authorization to create
 a second payment. Restarting the boundary reloads its trust configuration and
 continues reading chain receipts without replaying submissions. For funding
 producers and the distinction between wallet and subaccount destinations,
-see [Assets and tokens](Assets.md#transfers-and-derived-subaccount-funding).
+see [Assets and tokens](Assets.md#transfers).
 
 ## Tests
 
