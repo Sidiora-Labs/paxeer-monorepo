@@ -10,8 +10,9 @@ Guest code stages typed 402LXP transfer requests without mutating balances. The 
 
 A program may hold value in an ordinary protocol account derived from its
 program identifier and a public seed. Anyone can reproduce the account
-identifier; nobody can turn that identifier into authority. Funding is an
-ordinary principal-funded 402LXP transfer to the derived account. Spending is
+identifier; nobody can turn that identifier into authority. Funding is a
+402LXP transfer from the calling principal to the derived account, staged
+by the program in its own call under the principal's `Transfer402` grant. Spending is
 a separate `ProgramSpend` grant binding the owner program, seed, rederived
 source, asset, destination and cumulative amount ceiling. Only the deriving
 program's own frame can stage that debit, and the kernel transfer primitive is

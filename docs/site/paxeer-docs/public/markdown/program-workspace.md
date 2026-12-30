@@ -30,7 +30,7 @@ Rust workspace packages use edition 2021 and declare a minimum Rust version of 1
 2. Define canonical calldata and responses, entrypoint bounds, storage scopes, and required grants. Select the guest ABI that supplies those host imports.
 3. Keep state transitions deterministic. Consume admitted oracle or web evidence through host calls rather than adding a network client to execution.
 4. Compile a WASM artifact, generate its canonical interface, and retain the artifact hash and interface together.
-5. Deploy with the chosen upgrade policy, verify the receipt, register any program-owned accounts, and fund them through native transfers.
+5. Deploy with the chosen upgrade policy, verify the receipt, and register any program-owned accounts.
 6. Simulate a bounded call, submit the signed activity, and verify committed terminal evidence.
 
 Rust examples cover escrow, naming, LXT-721, merchant payments, constant-product swaps, LXT-20, vaults, and web readers. C and AssemblyScript provide paid-counter guests. A reference application is an executable contract: preserve its documented selectors and authorization requirements when adapting it.

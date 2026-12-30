@@ -86,7 +86,10 @@ def test_custody_credit_docs_are_retired() -> None:
     pages = {
         "docs/wiki/Bridge.md": "has no custody-credit activity",
         "docs/wiki/Programs.md": "kernel custody credit activity and its light client are retired",
-        f"{SITE}/programs/page.tsx": "a principal funds it through an ordinary transfer",
+        f"{SITE}/programs/page.tsx": (
+            "A principal funds it by calling the program with a Transfer402 grant "
+            "for that Asset, that account and a maximum amount"
+        ),
         "docs/wiki/Custody.md": "funding a per-asset ledger account affect different balances",
         f"{SITE}/custody/page.tsx": "layerxcustody precompile at 0x0000000000000000000000000000000000001013 is disabled",
     }

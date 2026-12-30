@@ -264,7 +264,7 @@ program_id32 || "LXPA1" || asset_id32 || seed_length:u32_be || seed
 ```
 
 Register the program account for the chosen Asset before funding it. Funding
-uses an ordinary principal-funded `Transfer402` grant; spending uses the
+uses a principal-funded `Transfer402` grant; spending uses the
 separate bounded `ProgramSpend` capability. Derivation is not registration,
 funding, or debit authority.
 

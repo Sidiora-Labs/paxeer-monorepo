@@ -200,7 +200,7 @@ Deriving an account conveys **no authority**. Program value accounts are registe
 - debits require program authority bound to the deriving program's own frame and exact
   seed (re-derived and checked at transfer time), never a principal signature.
 
-A principal can **fund** a program account (an ordinary `402LXP` credit leg) but can never
+A principal can **fund** a program account (a `402LXP` leg the deriving program stages in its own call, under the principal's `Transfer402` grant) but can never
 **authorize debits** as if it owned the account.
 
 #### Downward-only spending grants

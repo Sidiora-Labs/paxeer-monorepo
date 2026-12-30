@@ -41,7 +41,7 @@ export default function Modules() {
       <h2>Retired settlement compatibility</h2>
       <p>These directories retain legacy types, historical state handling, and retirement checks. They do not provide a separate execution or settlement domain:</p>
       <table><thead><tr><th>Module</th><th>Status</th><th>EVM entry point</th></tr></thead><tbody>
-        <tr><td><code>layerxcustody</code></td><td>Legacy custody registry and retirement handling. Deposits, proof-carrying withdrawals, forced exits, and deposit-root publication are retired. Fund derived sub-accounts through native bank sends; use <code>layerxbridge</code> for outward transfers</td><td><code>0x1013</code></td></tr>
+        <tr><td><code>layerxcustody</code></td><td>Legacy custody registry and retirement handling. Deposits, proof-carrying withdrawals, forced exits, and deposit-root publication are retired. Use <code>layerxbridge</code> for outward transfers</td><td><code>0x1013</code></td></tr>
         <tr><td><code>layerxanchor</code></td><td>Retired checkpoint and bond machinery. Use committed blocks for finality and committed application state with per-key proofs for state verification</td><td><code>0x1014</code></td></tr>
         <tr><td><code>layerxexchange</code></td><td>Retired exchange-intent submission and proof-based settlement machinery. Use the native <code>perps</code> module at <code>0x1015</code> for orders, positions, and margin</td><td><code>0x1015</code> (superseded by <code>perps</code>)</td></tr>
       </tbody></table>

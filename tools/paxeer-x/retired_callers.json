@@ -54,7 +54,7 @@
         "LayerXCustody"
       ],
       "deleted_trees": [],
-      "replacement": "funding a kernel sub-account is a bank send to the derived sub-account address; asset facts come from bank 0x1001 name, symbol, decimals and supply and from pointerview 0x100A"
+      "replacement": "asset facts come from bank 0x1001 name, symbol, decimals and supply and from pointerview 0x100A"
     },
     "exchange-intents": {
       "req": "11005",
@@ -239,7 +239,7 @@
         "src/modules/bridge/lxp_bridge_light.c",
         "custodyproof/light.go"
       ],
-      "replacement": "kernel balances are bank balances of derived sub-accounts, so no cross-domain credit exists; custodyproof/verify.go stays as the commit and header verifier"
+      "replacement": "no cross-domain credit exists; custodyproof/verify.go stays as the commit and header verifier"
     },
     "custody-disclosure": {
       "req": "11020",

@@ -23,8 +23,8 @@ An address of 'none' means the record declares no precompile address.
 | checkpoint-evidence | 9 | none | removed | none | remove SettlementAnchored (agent-api major 2); CheckpointFinalised means block commit verified through the commit and header verifier |
 | checkpoint-finality | 9 | none | removed | none | use block commit as finality plus an ICS23 proof of LXP program state at the height; retention timers key on block commit |
 | custody-claims | 6 | none | LXP_MODULE_DISABLED | none | a withdrawal is a native bank or layerxledger move at commit, an outward transfer is 0x1016 bridgeOut, and there is no forced exit or deposit-root publication after the plan height |
-| custody-credit | 1 | none | deleted | src/modules/bridge/lxp_bridge_credit.c, src/modules/bridge/lxp_bridge_light.c, custodyproof/light.go | kernel balances are bank balances of derived sub-accounts, so no cross-domain credit exists; custodyproof/verify.go stays as the commit and header verifier |
-| custody-deposit | 6 | none | LXP_MODULE_DISABLED | none | funding a kernel sub-account is a bank send to the derived sub-account address; asset facts come from bank 0x1001 name, symbol, decimals and supply and from pointerview 0x100A |
+| custody-credit | 1 | none | deleted | src/modules/bridge/lxp_bridge_credit.c, src/modules/bridge/lxp_bridge_light.c, custodyproof/light.go | no cross-domain credit exists; custodyproof/verify.go stays as the commit and header verifier |
+| custody-deposit | 6 | none | LXP_MODULE_DISABLED | none | asset facts come from bank 0x1001 name, symbol, decimals and supply and from pointerview 0x100A |
 | custody-disclosure | 9 | none | removed | none | a deposit is a native balance, so the reserve account and its credit disclosure are removed |
 | da | 1 | none | deleted | src/network/lxp_da_bundle.c, src/storage/lxp_da_verified.c | committed block data is the availability record; the separate pre-merge daemon and its DA bundle build and storage are removed |
 | dual-market-ids | 11 | none | deleted | services/interop/crates/layerx-intent-ingester/src/submit.rs | one market id lives in the exchange store and 0x1015 getMarket reads it |

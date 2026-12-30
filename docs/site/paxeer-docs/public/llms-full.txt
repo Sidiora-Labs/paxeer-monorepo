@@ -1209,7 +1209,7 @@ External-chain bridging moves value between a foreign vault and a Paxeer bank de
 | Boundary | Asset backing | Acceptance evidence |
 | --- | --- | --- |
 | External chain ↔ Paxeer X | Foreign-chain vault or Solana custody program | Threshold attestor signatures, registered chain and asset, caps, unique source event |
-| Transfers within Paxeer | Native bank balances and derived sub-accounts | Successful transaction execution in a committed block |
+| Transfers within Paxeer | Native bank balances | Successful transaction execution in a committed block |
 
 ## External-chain connectors
 
@@ -2132,7 +2132,7 @@ Build Solidity applications on Paxeer X and integrate wrapped PAX, token pointer
 
 ## Custody and settlement
 
-On Paxeer mainnet-beta, the LayerX kernel inside paxd executes and orders each transaction and builds each block; validators check and commit it to settle transactions. Funding uses native bank balances and derived sub-accounts. The `LayerXCustody.sol` ABI is in `precompiles/layerxcustody/LayerXCustody.sol`; `contracts/src/precompiles/ILayerXCustody.sol` is a Solidity interface. Custody calls at `0x1013` are disabled on the merged network. The checkpoint anchor at `0x1014` is also disabled once its store-delete upgrade is active.
+On Paxeer mainnet-beta, the LayerX kernel inside paxd executes and orders each transaction and builds each block; validators check and commit it to settle transactions. Funding uses native bank balances. The `LayerXCustody.sol` ABI is in `precompiles/layerxcustody/LayerXCustody.sol`; `contracts/src/precompiles/ILayerXCustody.sol` is a Solidity interface. Custody calls at `0x1013` are disabled on the merged network. The checkpoint anchor at `0x1014` is also disabled once its store-delete upgrade is active.
 
 Choose the interface for the native module your application uses and verify its authorization requirements. A deployed Solidity contract and a native precompile have distinct call targets and state. A receipt is final when its block is committed; see the [settlement guide](https://docs.paxeer.app/settlement) for related evidence.
 
@@ -7672,7 +7672,7 @@ These directories retain legacy types, historical state handling, and retirement
 
 | Module | Status | EVM entry point |
 | --- | --- | --- |
-| `layerxcustody` | Legacy custody registry and retirement handling. Deposits, proof-carrying withdrawals, forced exits, and deposit-root publication are retired. Fund derived sub-accounts through native bank sends; use `layerxbridge` for outward transfers | `0x1013` |
+| `layerxcustody` | Legacy custody registry and retirement handling. Deposits, proof-carrying withdrawals, forced exits, and deposit-root publication are retired. Use `layerxbridge` for outward transfers | `0x1013` |
 | `layerxanchor` | Retired checkpoint and bond machinery. Use committed blocks for finality and committed application state with per-key proofs for state verification | `0x1014` |
 | `layerxexchange` | Retired exchange-intent submission and proof-based settlement machinery. Use the native `perps` module at `0x1015` for orders, positions, and margin | `0x1015` (superseded by `perps`) |
 
@@ -9671,7 +9671,7 @@ Rust workspace packages use edition 2021 and declare a minimum Rust version of 1
 2. Define canonical calldata and responses, entrypoint bounds, storage scopes, and required grants. Select the guest ABI that supplies those host imports.
 3. Keep state transitions deterministic. Consume admitted oracle or web evidence through host calls rather than adding a network client to execution.
 4. Compile a WASM artifact, generate its canonical interface, and retain the artifact hash and interface together.
-5. Deploy with the chosen upgrade policy, verify the receipt, register any program-owned accounts, and fund them through native transfers.
+5. Deploy with the chosen upgrade policy, verify the receipt, and register any program-owned accounts.
 6. Simulate a bounded call, submit the signed activity, and verify committed terminal evidence.
 
 Rust examples cover escrow, naming, LXT-721, merchant payments, constant-product swaps, LXT-20, vaults, and web readers. C and AssemblyScript provide paid-counter guests. A reference application is an executable contract: preserve its documented selectors and authorization requirements when adapting it.
@@ -9788,7 +9788,7 @@ Lifecycle states are active, deprecated, and tombstoned. Deprecated or tombstone
 
 Storage access, events, calls, transfers, receipt reads, shared storage, balance views, and program spending are separate grants. A callee cannot obtain authority beyond its parent. Identity fields remain bound; monetary ceilings only narrow. Capability escalation refuses the composition rather than committing a partial transfer set.
 
-A program account is derived from the program ID and an exact seed. Derivation alone grants no ownership, registration, funding, or debit authority. The owner registers the account for an Asset; a principal funds it through an ordinary transfer. A `ProgramSpend` grant separately binds the owner program, seed, source account, Asset, destination, and maximum amount. Only the deriving program frame stages the debit, and repeated transfers consume the ceiling cumulatively.
+A program account is derived from the program ID and an exact seed. Derivation alone grants no ownership, registration, funding, or debit authority. The owner registers the account for an Asset. A principal funds it by calling the program with a `Transfer402` grant for that Asset, that account and a maximum amount; the program, on guest ABI 2 or later, moves the funds from the principal's LayerX account into its own account within that call. A `ProgramSpend` grant separately binds the owner program, seed, source account, Asset, destination, and maximum amount. Only the deriving program frame stages the debit, and repeated transfers consume the ceiling cumulatively.
 
 ```
 program account = SHA-256(

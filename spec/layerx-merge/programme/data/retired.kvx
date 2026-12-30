@@ -47,7 +47,7 @@ symbols = ["depositToken", "CUSTODY_PRECOMPILE", "layerxcustody", "layerxCustody
 owner_domain = 6
 refusal = "LXP_MODULE_DISABLED"
 deleted_trees = []
-replacement = "funding a kernel sub-account is a bank send to the derived sub-account address; asset facts come from bank 0x1001 name, symbol, decimals and supply and from pointerview 0x100A"
+replacement = "asset facts come from bank 0x1001 name, symbol, decimals and supply and from pointerview 0x100A"
 
 [component.exchange-intents]
 req = "11005"
@@ -154,7 +154,7 @@ symbols = ["lxp_bridge_credit", "lxp_bridge_light", "layerx-custody-proof", "bri
 owner_domain = 1
 refusal = "deleted"
 deleted_trees = ["src/modules/bridge/lxp_bridge_credit.c", "src/modules/bridge/lxp_bridge_light.c", "custodyproof/light.go"]
-replacement = "kernel balances are bank balances of derived sub-accounts, so no cross-domain credit exists; custodyproof/verify.go stays as the commit and header verifier"
+replacement = "no cross-domain credit exists; custodyproof/verify.go stays as the commit and header verifier"
 
 [component.custody-disclosure]
 req = "11020"

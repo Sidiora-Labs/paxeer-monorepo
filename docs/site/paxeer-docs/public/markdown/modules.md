@@ -35,7 +35,7 @@ These directories retain legacy types, historical state handling, and retirement
 
 | Module | Status | EVM entry point |
 | --- | --- | --- |
-| `layerxcustody` | Legacy custody registry and retirement handling. Deposits, proof-carrying withdrawals, forced exits, and deposit-root publication are retired. Fund derived sub-accounts through native bank sends; use `layerxbridge` for outward transfers | `0x1013` |
+| `layerxcustody` | Legacy custody registry and retirement handling. Deposits, proof-carrying withdrawals, forced exits, and deposit-root publication are retired. Use `layerxbridge` for outward transfers | `0x1013` |
 | `layerxanchor` | Retired checkpoint and bond machinery. Use committed blocks for finality and committed application state with per-key proofs for state verification | `0x1014` |
 | `layerxexchange` | Retired exchange-intent submission and proof-based settlement machinery. Use the native `perps` module at `0x1015` for orders, positions, and margin | `0x1015` (superseded by `perps`) |
 

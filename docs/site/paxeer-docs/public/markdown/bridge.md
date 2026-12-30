@@ -11,7 +11,7 @@ External-chain bridging moves value between a foreign vault and a Paxeer bank de
 | Boundary | Asset backing | Acceptance evidence |
 | --- | --- | --- |
 | External chain ↔ Paxeer X | Foreign-chain vault or Solana custody program | Threshold attestor signatures, registered chain and asset, caps, unique source event |
-| Transfers within Paxeer | Native bank balances and derived sub-accounts | Successful transaction execution in a committed block |
+| Transfers within Paxeer | Native bank balances | Successful transaction execution in a committed block |
 
 ## External-chain connectors
 
