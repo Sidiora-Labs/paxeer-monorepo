@@ -5,14 +5,11 @@ export interface PendingSend { clientMessageId: string; target: string; kind: 'd
 export class ConversationState {
   private rows: ReadonlyMap<string, ChatMessage> = new Map();
   readonly pending = new Map<string, PendingSend>();
-  /** Messages this account reported: they stay away through live updates and replays. */
-  private readonly reported = new Set<string>();
   constructor(private readonly actor = '') {}
   readThrough = 0n;
   cursor = '';
   apply(message: ChatMessage) {
     const previous = this.rows;
-    if ('reportedByViewer' in message && message.reportedByViewer) this.reported.add(message.id);
     this.rows = projectMessage(this.rows, message);
     if (message.clientMessageId) {
       const pending = this.pending.get(message.clientMessageId);
@@ -21,8 +18,7 @@ export class ConversationState {
     for (const [key, pending] of this.pending) if (pending.id === message.id) this.pending.delete(key);
     return previous !== this.rows;
   }
-  hide(id: string) { this.reported.add(id); }
-  get messages() { return orderedMessages(this.rows).filter(row => !this.reported.has(row.id)); }
+  get messages() { return orderedMessages(this.rows); }
   get unreadCount() { return this.messages.filter(row => !row.deleted && row.sender.toLowerCase() !== this.actor && BigInt(row.sequence) > this.readThrough).length; }
   read(through: string) { if (!/^(0|[1-9][0-9]{0,18})$/.test(through)) throw new Error('Invalid read marker'); const value = BigInt(through); if (value > this.readThrough) this.readThrough = value; }
   acknowledge(clientId: string, id: string, sequence: string, revision: string) {

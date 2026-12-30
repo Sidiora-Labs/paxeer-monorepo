@@ -1,14 +1,12 @@
 'use client';
 import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useAccount } from 'wagmi';
-import { ChatError, getPoolMessages, getDmMessages, markConversationRead, reportPoolMessage, reviseChatMessage, type PoolMessage, type ReportReason } from '@/core/clients/chat-api';
+import { ChatError, getPoolMessages, getDmMessages, markConversationRead, reviseChatMessage, type PoolMessage } from '@/core/clients/chat-api';
 import * as chatWs from '@/core/clients/chat-ws';
 import { reportUserFacingError, UserFacingError } from '@/core/user-facing-error';
 import { accountEpoch, accountSession, subscribeAccount } from '@/widgets/profile/account-transport';
 import { ConversationState, type PendingSend } from './conversation-state';
 
-export type ReportRetry = { id: string; sequence: string; sessionEpoch: number; poolAddress: string; wallet: string | undefined };
-export type ReportOutcome = { category: ReportReason } | 'failed' | 'limited' | 'unconfirmed';
 const serverEpoch = () => 0;
 function useChatSession(wallet: string | undefined, connected: boolean) {
   const sessionEpoch = useSyncExternalStore(subscribeAccount, accountEpoch, serverEpoch);
@@ -53,8 +51,6 @@ function useConversation(kind: 'pool' | 'dm', target: string, conversationId: st
     const current = state.current;
     const rows: PoolMessage[] = current.messages.map(row => ({ ...row, poolAddress: row.poolAddress ?? '' }));
     for (const pending of current.pending.values()) rows.push({ id: pending.id ?? pending.clientMessageId, clientMessageId: pending.clientMessageId, conversationId, poolAddress: kind === 'pool' ? target : '', sender: pending.sender, content: pending.content, replyToId: pending.replyToId, createdAt: pending.createdAt, sequence: pending.sequence ?? '0', revision: pending.revision ?? '1', deleted: false, sendState: pending.state });
-    // Replays can mark a message reported without changing its revision.
-    if (kind === 'pool') setReplyTo(previous => previous ? rows.find(row => row.id === previous.id && !row.deleted) ?? null : null);
     setMessages(rows);
   }, [conversationId, kind, target]);
   const transmit = useCallback((pending: PendingSend) => {
@@ -169,38 +165,10 @@ function useConversation(kind: 'pool' | 'dm', target: string, conversationId: st
     try {const updated=await reviseChatMessage(message.id,message.revision,content,remove);if(generation!==epoch.current)return false;state.current.apply(updated);publish();setError(undefined);return true;}
     catch(cause){if(generation===epoch.current)setError(reportUserFacingError(cause,'Could not update your message, try again','chat-edit'));return false;}
   },[address,publish,session]);
-  // A history reset can remount a row while an older request is still pending.
-  const latestReport = useRef(new Map<string, { generation: number }>());
-  const reportMessage = useCallback(async (message: PoolMessage | ReportRetry, reason: ReportReason): Promise<ReportOutcome | null> => {
-    if (kind !== 'pool') return null;
-    if ('sessionEpoch' in message) {
-      if (message.sessionEpoch !== sessionEpoch || message.wallet !== address || message.poolAddress.toLowerCase() !== target) return null;
-    } else if (message.conversationId !== conversationId || message.deleted || message.sequence === '0' || message.sender.toLowerCase() === address?.toLowerCase()) return null;
-    if (!session || accountSession() !== session || !address || renderedWallet.current !== address.toLowerCase()) return null;
-    const generation = epoch.current;
-    const attempt = { generation };
-    const pending = latestReport.current;
-    // Refusing a new attempt says nothing about a still-pending earlier one.
-    const overtaken = pending.get(message.id)?.generation === generation;
-    pending.set(message.id, attempt);
-    const current = () => generation === epoch.current && pending.get(message.id) === attempt;
-    try {
-      const category = await reportPoolMessage(message.id, reason);
-      if (!current()) return null;
-      state.current.hide(message.id); publish();
-      return { category };
-    } catch (cause) {
-      if (!current()) return null;
-      if (overtaken || !(cause instanceof ChatError) || cause.status >= 500 || cause.status < 400) return 'unconfirmed';
-      return cause.status === 429 ? 'limited' : 'failed';
-    } finally {
-      if (pending.get(message.id) === attempt) pending.delete(message.id);
-    }
-  }, [address, conversationId, kind, publish, session, sessionEpoch, target]);
   const connectChat = useCallback(async () => { chatWs.refreshAuthorization(); return isConnected; }, [isConnected]);
   const retryHistory = useCallback(() => replayHistory.current(), []);
   const currentScope = !!session && accountSession() === session && renderedSession.current === session;
-  return { sessionEpoch, retryHistory, messages: currentScope && renderedWallet.current === address?.toLowerCase() ? messages : [], loading, error, wsStatus, sendMessage, retryMessage, reviseMessage, reportMessage, connectChat, loadMore, replyTo: currentScope && renderedWallet.current === address?.toLowerCase() ? replyTo : null, setReplyTo, isAuthenticated: currentScope && renderedWallet.current === address?.toLowerCase() && wsStatus === 'connected', isConnected, wallet: address, markRead, cancelMarkRead, unreadCount: currentScope ? state.current.unreadCount : 0 };
+  return { sessionEpoch, retryHistory, messages: currentScope && renderedWallet.current === address?.toLowerCase() ? messages : [], loading, error, wsStatus, sendMessage, retryMessage, reviseMessage, connectChat, loadMore, replyTo: currentScope && renderedWallet.current === address?.toLowerCase() ? replyTo : null, setReplyTo, isAuthenticated: currentScope && renderedWallet.current === address?.toLowerCase() && wsStatus === 'connected', isConnected, wallet: address, markRead, cancelMarkRead, unreadCount: currentScope ? state.current.unreadCount : 0 };
 }
 export function usePoolChat(poolAddress: string) { return useConversation('pool', poolAddress.toLowerCase(), `pool:${poolAddress.toLowerCase()}`); }
 export function useDmChat(conversationId: string, peerAddress: string) {
