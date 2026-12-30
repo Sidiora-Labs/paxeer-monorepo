@@ -27,6 +27,8 @@ final when its block is committed.
 | [launchpad/](launchpad/) | Launchpad cache, storage, delivery, coverage, and production checks. |
 | [loadtest/](loadtest/) | The `paxload` transaction generator, sender, profiles, and statistics. |
 | [names/](names/) | The `paxnames` CLI for publishing and verifying content-addressed sites. |
+| [old-proofs/](old-proofs/) | Local answers to the five proof checks of the retired `layerxVerify` address. |
+| [old-records/](old-records/) | A read command for the stored records of the retired LayerX custody and exchange modules. |
 | [ops/](ops/) | Backup, restore, monitoring, and keyring utilities. |
 | [paxctl/](paxctl/) | The `seictl` node-management CLI, sidecar, and workflow packages. |
 | [paxeer-x/](paxeer-x/) | Network build fragments, release scripts, governance helpers, and checks. |
