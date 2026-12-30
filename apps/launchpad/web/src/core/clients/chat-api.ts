@@ -5,7 +5,7 @@ export type SendState = 'submitting' | 'persisted' | 'delivered' | 'rejected' | 
 export interface PoolMessage {
   id: string; poolAddress: string; sender: string; content: string; replyToId: string | null;
   createdAt: number; sequence: string; revision: string; deleted: boolean;
-  conversationId: string; clientMessageId?: string; sendState?: SendState;
+  conversationId: string; clientMessageId?: string; sendState?: SendState; reportedByViewer?: boolean;
 }
 export interface DmMessage extends Omit<PoolMessage, 'poolAddress'> { poolAddress?: string }
 export interface DmConversation { id: string; peer: string; lastMessageAt: number | null; unreadCount: number; readThroughSequence: string; muted: boolean }
@@ -24,11 +24,12 @@ function bearer(): string {
   if (!token) throw new ChatError(401, 'Application sign-in required');
   return token;
 }
-export async function chatRequest(path: string, init: RequestInit = {}): Promise<unknown> {
+export async function chatRequest(path: string, init: RequestInit = {}, expectedStatus?: number): Promise<unknown> {
   const scope = requireAccount();
   const signal = AbortSignal.any([scope.signal, AbortSignal.timeout(8000), ...(init.signal ? [init.signal] : [])]);
   const headers = new Headers(init.headers); headers.set('Accept', 'application/json'); headers.set('Authorization', `Bearer ${bearer()}`);
   const response = await fetch(socialWriteUrl(path), { ...init, signal, credentials: 'omit', cache: 'no-store', redirect: 'error', headers });
+  if (response.ok && expectedStatus !== undefined && response.status !== expectedStatus) throw new ChatError(response.status, 'Unexpected chat status');
   const value: unknown = await response.json().catch(() => { throw new ChatError(response.status, `Chat request failed (${response.status})`); });
   if (!response.ok) {
     const error = value as { code?: string; error?: string; next_cursor?: string };
@@ -47,7 +48,7 @@ export function decodeMessage(value: unknown): PoolMessage {
   const sequence = text(row.sequence, 'sequence'), revision = text(row.revision, 'revision');
   if (!/^[1-9][0-9]{0,18}$/.test(sequence) || !/^[1-9][0-9]{0,18}$/.test(revision)) throw new Error('Invalid durable position');
   if (typeof row.created_at !== 'number' || !Number.isSafeInteger(row.created_at) || typeof row.deleted !== 'boolean') throw new Error('Invalid chat timestamp or tombstone');
-  return { id: text(row.id, 'id'), poolAddress: typeof row.pool_address === 'string' ? row.pool_address : '', conversationId: text(row.conversation_id, 'conversation'), clientMessageId: typeof row.client_message_id === 'string' ? row.client_message_id : undefined, sender: text(row.sender, 'sender'), content: row.deleted ? '' : text(row.content, 'content'), replyToId: typeof row.reply_to_id === 'string' && !row.deleted ? row.reply_to_id : null, createdAt: row.created_at, sequence, revision, deleted: row.deleted, sendState: 'persisted' };
+  return { id: text(row.id, 'id'), poolAddress: typeof row.pool_address === 'string' ? row.pool_address : '', conversationId: text(row.conversation_id, 'conversation'), clientMessageId: typeof row.client_message_id === 'string' ? row.client_message_id : undefined, sender: text(row.sender, 'sender'), content: row.deleted ? '' : text(row.content, 'content'), replyToId: typeof row.reply_to_id === 'string' && !row.deleted ? row.reply_to_id : null, createdAt: row.created_at, sequence, revision, deleted: row.deleted, sendState: 'persisted', ...(row.reported_by_viewer === true && { reportedByViewer: true }) };
 }
 async function history(conversationId: string, opts?: { limit?: number; before?: string; cursor?: string; signal?: AbortSignal }): Promise<HistoryPage<PoolMessage>> {
   const params = new URLSearchParams({ conversation_id: conversationId, limit: String(opts?.limit ?? 50) });
@@ -71,6 +72,21 @@ export async function markConversationRead(id: string, through: string) {
 export async function deletePoolMessage(pool: string, id: string, expectedRevision?: string): Promise<boolean> {
   await chatRequest('/v2/chat/revise', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message_id: id, expected_revision: expectedRevision, content: '', remove: true }) });
   return true;
+}
+const reportRank = { scam_or_phishing: 0, abuse_or_threats: 1, sexual_or_child_danger: 2, other: 0 };
+export type ReportReason = keyof typeof reportRank;
+function isReportReason(value: unknown): value is ReportReason {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(reportRank, value);
+}
+export async function reportPoolMessage(id: string, reason: ReportReason): Promise<ReportReason> {
+  const value = record(await chatRequest('/v2/safety/reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetType: 'message', targetId: id, category: reason, description: '' }) }, 200));
+  // A retry can keep the earlier reason. Only the service knows which one stands.
+  const category = value.category;
+  if (typeof value.ID !== 'string' || !value.ID.trim() || value.TargetType !== 'message' || value.TargetID !== id ||
+      !isReportReason(category) || reportRank[category] < reportRank[reason]) {
+    throw new Error('Unconfirmed report');
+  }
+  return category;
 }
 export interface ChatTicket { ticket: string; expiresAt: string; subprotocol: 'sidiora.v2' }
 /** sha256 of the JSON array of the sorted topics, lowercase hex (shared/auth contract.go StreamFilterDigest). */
