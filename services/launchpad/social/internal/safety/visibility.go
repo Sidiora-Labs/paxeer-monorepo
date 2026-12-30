@@ -2,9 +2,7 @@ package safety
 
 import (
 	"context"
-	"encoding/json"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -47,8 +45,7 @@ func (s *Store) SetVisibility(ctx context.Context, caseID string, expected int64
 		return v, s.denial(ctx, p, "visibility")
 	}
 	// The target key is locked even when another case references the same target.
-	_, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, v.TargetType+":"+v.TargetID)
-	if e != nil {
+	if e = lockTarget(ctx, tx, v.TargetType, v.TargetID); e != nil {
 		return v, e
 	}
 	var revision int64
@@ -78,18 +75,7 @@ func (s *Store) SetVisibility(ctx context.Context, caseID string, expected int64
 		}
 	}
 	v.Revision = revision + 1
-	_, e = tx.Exec(ctx, `INSERT INTO safety_visibility(target_type,target_id,revision,status,case_id)VALUES($1,$2,$3,$4,$5) ON CONFLICT(target_type,target_id) DO UPDATE SET revision=EXCLUDED.revision,status=EXCLUDED.status,case_id=EXCLUDED.case_id`, v.TargetType, v.TargetID, v.Revision, status, caseID)
-	if e != nil {
-		return v, e
-	}
-	if _, e = audit(ctx, tx, p, &caseID, "visibility_"+status, reason, "policy-v1", v.Revision); e != nil {
-		return v, e
-	}
-	payload, e := json.Marshal(v)
-	if e != nil {
-		return v, e
-	}
-	if _, e = tx.Exec(ctx, `INSERT INTO safety_outbox(id,kind,entity_id,revision,payload)VALUES($1,'visibility_changed',$2,$3,$4)`, uuid.NewString(), v.TargetType+":"+v.TargetID, v.Revision, payload); e != nil {
+	if e = recordVisibility(ctx, tx, p, v, reason, "policy-v1"); e != nil {
 		return v, e
 	}
 	return v, tx.Commit(ctx)

@@ -323,13 +323,7 @@ func (r *socialConnectedRuntime) createFrozenReport(w http.ResponseWriter, req *
 		frozenError(w, req, err)
 		return
 	}
-	var category, state string
-	if err = r.pool.QueryRow(req.Context(), `SELECT category,state FROM chat.safety_cases WHERE id=$1`, report.ID).Scan(&category, &state); err != nil {
-		frozenError(w, req, err)
-		return
-	}
-	report.State = state
-	out, err := frozenReport(report, actor, category)
+	out, err := frozenReport(report, actor, report.EffectiveCategory)
 	if err != nil {
 		frozenError(w, req, err)
 		return

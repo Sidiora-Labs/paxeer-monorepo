@@ -34,10 +34,14 @@ func moderation(r *http.Request) *safety.Store {
 	return s
 }
 func moderationError(w http.ResponseWriter, e error) {
-	if safety.HTTPStatus(e) == http.StatusServiceUnavailable {
+	status, retry := safety.RateLimitStatus(e)
+	if status == http.StatusServiceUnavailable {
 		slog.Error("social moderation request failed", "error", e)
 	}
-	sharedhttp.WriteError(w, safety.HTTPStatus(e), "Moderation rejected", e.Error())
+	if retry != "" {
+		w.Header().Set("Retry-After", retry)
+	}
+	sharedhttp.WriteError(w, status, "Moderation rejected", e.Error())
 }
 func decodeModeration(w http.ResponseWriter, r *http.Request, v any) bool {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))

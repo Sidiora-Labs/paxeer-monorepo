@@ -40,8 +40,11 @@ const DefaultMaxMessageLength = 500 // Unicode code points after sanitization.
 type DurableStore struct {
 	MaxMessageLength int
 	// Admission accounts only for new messages, after authorization and deduplication.
-	Admission          SendPolicy
-	Projection         func(context.Context, DurableMessage) (DurableMessage, error)
+	Admission  SendPolicy
+	Projection func(context.Context, DurableMessage) (DurableMessage, error)
+	// Reported answers which coin chat messages the reading wallet has reported.
+	// History marks them for that wallet alone; events for everybody never do.
+	Reported           func(ctx context.Context, tx pgx.Tx, viewer string, messages []string) (map[string]bool, error)
 	ReadPolicy         func(context.Context, pgx.Tx, string, string) error
 	PendingOutboxLimit int
 	MaxOutboxAge       time.Duration
@@ -66,6 +69,8 @@ type DurableMessage struct {
 	Revision       int64  `json:"revision,string"`
 	CreatedAt      int64  `json:"created_at"`
 	Deleted        bool   `json:"deleted"`
+	// ReportedByViewer is set in History only.
+	ReportedByViewer bool `json:"reported_by_viewer,omitempty"`
 }
 
 func (s *DurableStore) now() time.Time {
@@ -437,6 +442,20 @@ func (s *DurableStore) History(ctx context.Context, actor, conv, token string, l
 	}
 	if err = rows.Err(); err != nil {
 		return page, err
+	}
+	rows.Close()
+	if s.Reported != nil && kind == poolResource && len(page.Messages) > 0 {
+		ids := make([]string, len(page.Messages))
+		for i, m := range page.Messages {
+			ids[i] = m.ID
+		}
+		reported, e := s.Reported(ctx, tx, actor, ids)
+		if e != nil {
+			return page, e
+		}
+		for i := range page.Messages {
+			page.Messages[i].ReportedByViewer = reported[page.Messages[i].ID]
+		}
 	}
 	page.Next, err = s.cursor(actor, conv, after, version)
 	return page, err

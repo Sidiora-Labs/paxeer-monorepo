@@ -703,6 +703,7 @@
     "kind": "SELECT",
     "tables": [
       "chat.chat_conversations",
+      "chat.chat_members",
       "chat.chat_messages"
     ],
     "sequences": [],
@@ -714,10 +715,12 @@
       "c.kind",
       "m.conversation_id",
       "m.id",
-      "m.sender"
+      "m.sender",
+      "v.conversation_id",
+      "v.wallet"
     ],
     "bindings": {},
-    "sql": "SELECT CASE WHEN c.kind='pool' THEN substring(c.id from 6) ELSE '' END,m.sender FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id WHERE m.id=$1"
+    "sql": "SELECT CASE WHEN c.kind='pool' THEN substring(c.id from 6) ELSE '' END,m.sender FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id WHERE m.id=$1 AND (c.kind='pool' OR EXISTS(SELECT 1 FROM chat_members v WHERE v.conversation_id=c.id AND v.wallet=$2))"
   },
   {
     "id": "app/app.go:socialTargetResolver.Resolve:2",
@@ -1381,26 +1384,6 @@
     ],
     "bindings": {},
     "sql": "SELECT revision FROM chat.interaction_comments WHERE id=$1 AND NOT removed"
-  },
-  {
-    "id": "app/frozen.go:socialConnectedRuntime.createFrozenReport:1",
-    "file": "services/launchpad/social/internal/app/frozen.go",
-    "function": "socialConnectedRuntime.createFrozenReport",
-    "ordinal": 1,
-    "role": "chat_runtime",
-    "kind": "SELECT",
-    "tables": [
-      "chat.safety_cases"
-    ],
-    "sequences": [],
-    "functions": [],
-    "columns": [
-      "category",
-      "id",
-      "state"
-    ],
-    "bindings": {},
-    "sql": "SELECT category,state FROM chat.safety_cases WHERE id=$1"
   },
   {
     "id": "app/frozen.go:socialConnectedRuntime.createFrozenCallout:1",
@@ -7184,20 +7167,48 @@
     "role": "chat_runtime",
     "kind": "SELECT",
     "tables": [
+      "chat.chat_messages",
+      "chat.safety_actions",
       "chat.safety_cases"
     ],
     "sequences": [],
-    "functions": [],
+    "functions": [
+      "pg_catalog.count",
+      "pg_catalog.lower"
+    ],
     "columns": [
-      "id",
-      "pool_id",
-      "revision",
-      "state",
-      "target_id",
-      "target_type"
+      "a.case_id",
+      "a.kind",
+      "a.reason",
+      "a.revision",
+      "c.category",
+      "c.created_at",
+      "c.id",
+      "c.pool_id",
+      "c.revision",
+      "c.state",
+      "c.target_id",
+      "c.target_type",
+      "m.content",
+      "m.conversation_id",
+      "m.deleted_at",
+      "m.id",
+      "m.sender",
+      "r.affected_wallet",
+      "r.reporter",
+      "r.state",
+      "r.target_id",
+      "r.target_type",
+      "x.category",
+      "x.id",
+      "x.target_id",
+      "x.target_type",
+      "y.case_id",
+      "y.kind",
+      "y.reason"
     ],
     "bindings": {},
-    "sql": "SELECT id,target_type,target_id,pool_id,state,revision FROM safety_cases WHERE ($1='' OR state=$1) AND id::text>$2 AND ($3 OR pool_id=ANY($4::text[])) ORDER BY id::text LIMIT $5"
+    "sql": "SELECT c.id,c.target_type,c.target_id,c.pool_id,c.state,c.revision,COALESCE((SELECT a.reason FROM safety_actions a WHERE a.case_id=c.id AND a.kind='report_raised' ORDER BY a.revision DESC LIMIT 1),c.category),c.created_at,(SELECT count(DISTINCT lower(r.reporter)) FROM safety_cases r WHERE r.target_type=c.target_type AND r.target_id=c.target_id AND r.state IN ('open','triaged') AND lower(r.reporter)<>lower(r.affected_wallet)),COALESCE(m.sender,''),CASE WHEN m.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM safety_cases x WHERE x.target_type=c.target_type AND x.target_id=c.target_id AND (x.category='sexual_or_child_danger' OR EXISTS(SELECT 1 FROM safety_actions y WHERE y.case_id=x.id AND y.kind='report_raised' AND y.reason='sexual_or_child_danger'))) THEN COALESCE(m.content,'') ELSE '' END FROM safety_cases c LEFT JOIN chat_messages m ON c.target_type='message' AND c.pool_id<>'' AND m.id=c.target_id AND m.conversation_id='pool:'||c.pool_id WHERE ($1='' OR c.state=$1) AND c.id::text>$2 AND ($3 OR c.pool_id=ANY($4::text[])) ORDER BY c.id::text LIMIT $5"
   },
   {
     "id": "safety/list.go:Store.ListBans:1",
@@ -8025,10 +8036,10 @@
     "sql": "SELECT target_type,target_id,pool_id,affected_wallet FROM safety_cases WHERE id=$1 FOR UPDATE"
   },
   {
-    "id": "safety/visibility.go:Store.SetVisibility:2",
-    "file": "services/launchpad/social/internal/safety/visibility.go",
-    "function": "Store.SetVisibility",
-    "ordinal": 2,
+    "id": "safety/threshold.go:lockTarget:1",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "lockTarget",
+    "ordinal": 1,
     "role": "chat_runtime",
     "kind": "SELECT",
     "tables": [],
@@ -8042,10 +8053,10 @@
     "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
   },
   {
-    "id": "safety/visibility.go:Store.SetVisibility:3",
+    "id": "safety/visibility.go:Store.SetVisibility:2",
     "file": "services/launchpad/social/internal/safety/visibility.go",
     "function": "Store.SetVisibility",
-    "ordinal": 3,
+    "ordinal": 2,
     "role": "chat_runtime",
     "kind": "SELECT",
     "tables": [
@@ -8062,10 +8073,10 @@
     "sql": "SELECT revision FROM safety_visibility WHERE target_type=$1 AND target_id=$2"
   },
   {
-    "id": "safety/visibility.go:Store.SetVisibility:4",
-    "file": "services/launchpad/social/internal/safety/visibility.go",
-    "function": "Store.SetVisibility",
-    "ordinal": 4,
+    "id": "safety/threshold.go:recordVisibility:1",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "recordVisibility",
+    "ordinal": 1,
     "role": "chat_runtime",
     "kind": "INSERT",
     "tables": [
@@ -8087,10 +8098,10 @@
     "sql": "INSERT INTO safety_visibility(target_type,target_id,revision,status,case_id)VALUES($1,$2,$3,$4,$5) ON CONFLICT(target_type,target_id) DO UPDATE SET revision=EXCLUDED.revision,status=EXCLUDED.status,case_id=EXCLUDED.case_id"
   },
   {
-    "id": "safety/visibility.go:Store.SetVisibility:5",
-    "file": "services/launchpad/social/internal/safety/visibility.go",
-    "function": "Store.SetVisibility",
-    "ordinal": 5,
+    "id": "safety/threshold.go:recordVisibility:2",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "recordVisibility",
+    "ordinal": 2,
     "role": "chat_runtime",
     "kind": "INSERT",
     "tables": [
@@ -10010,5 +10021,221 @@
     ],
     "bindings": {},
     "sql": "WITH p AS (SELECT pool,token,creator FROM chat.social_canonical_pools()),\nm AS (\n\tSELECT p.pool,v.status,v.revision FROM p JOIN safety_visibility v ON v.target_type='pool' AND v.target_id=p.pool\n\tUNION ALL\n\tSELECT p.pool,v.status,v.revision FROM p JOIN safety_visibility v ON v.target_type='token' AND v.target_id=p.token\n),\nverdict AS (SELECT pool,bool_or(status='removed') AS removed,max(revision) AS revision FROM m GROUP BY pool)\nSELECT p.pool,NOT COALESCE(verdict.removed,false) AND erased.wallet IS NULL,COALESCE(verdict.revision,0)\nFROM p LEFT JOIN verdict ON verdict.pool=p.pool LEFT JOIN interaction_erased_wallets erased ON erased.wallet=p.creator\nORDER BY p.pool LIMIT 100001"
+  },
+  {
+    "id": "safety/threshold.go:limitReports:1",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "limitReports",
+    "ordinal": 1,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.hashtextextended",
+      "pg_catalog.pg_advisory_xact_lock"
+    ],
+    "columns": [],
+    "bindings": {},
+    "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
+  },
+  {
+    "id": "safety/threshold.go:limitReports:2",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "limitReports",
+    "ordinal": 2,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "chat.safety_cases"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.bool_or",
+      "pg_catalog.count",
+      "pg_catalog.now"
+    ],
+    "columns": [
+      "created_at",
+      "reporter",
+      "target_id",
+      "target_type"
+    ],
+    "bindings": {},
+    "sql": "SELECT count(*) FILTER (WHERE created_at>now()-interval '1 hour'),COALESCE(bool_or(target_type=$2 AND target_id=$3),false) FROM safety_cases WHERE reporter=$1"
+  },
+  {
+    "id": "safety/threshold.go:hideReported:1",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "hideReported",
+    "ordinal": 1,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "chat.safety_cases",
+      "chat.safety_visibility"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.count",
+      "pg_catalog.lower"
+    ],
+    "columns": [
+      "affected_wallet",
+      "reporter",
+      "state",
+      "target_id",
+      "target_type"
+    ],
+    "bindings": {},
+    "sql": "SELECT count(DISTINCT lower(reporter)),EXISTS(SELECT 1 FROM safety_visibility WHERE target_type=$1 AND target_id=$2) FROM safety_cases WHERE target_type=$1 AND target_id=$2 AND state IN ('open','triaged') AND lower(reporter)<>lower(affected_wallet)"
+  },
+  {
+    "id": "safety/threshold.go:removeActioned:1",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "removeActioned",
+    "ordinal": 1,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "chat.safety_cases"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "id",
+      "pool_id",
+      "target_id",
+      "target_type"
+    ],
+    "bindings": {},
+    "sql": "SELECT target_type,target_id,pool_id FROM safety_cases WHERE id=$1"
+  },
+  {
+    "id": "safety/threshold.go:removeActioned:2",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "removeActioned",
+    "ordinal": 2,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "chat.safety_visibility"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "revision",
+      "status",
+      "target_id",
+      "target_type"
+    ],
+    "bindings": {},
+    "sql": "SELECT revision,status FROM safety_visibility WHERE target_type=$1 AND target_id=$2"
+  },
+  {
+    "id": "safety/threshold.go:Store.restoreDismissed:1",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "Store.restoreDismissed",
+    "ordinal": 1,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "chat.safety_cases"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "affected_wallet",
+      "id",
+      "pool_id",
+      "target_id",
+      "target_type"
+    ],
+    "bindings": {},
+    "sql": "SELECT target_type,target_id,pool_id,affected_wallet FROM safety_cases WHERE id=$1"
+  },
+  {
+    "id": "safety/threshold.go:Store.restoreDismissed:2",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "Store.restoreDismissed",
+    "ordinal": 2,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "chat.safety_actions",
+      "chat.safety_cases",
+      "chat.safety_visibility"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "a.actor",
+      "a.case_id",
+      "a.kind",
+      "a.revision",
+      "c.state",
+      "c.target_id",
+      "c.target_type",
+      "v.case_id",
+      "v.revision",
+      "v.status",
+      "v.target_id",
+      "v.target_type"
+    ],
+    "bindings": {},
+    "sql": "SELECT v.revision FROM safety_visibility v WHERE v.target_type=$1 AND v.target_id=$2 AND v.status='removed' AND EXISTS(SELECT 1 FROM safety_actions a WHERE a.case_id=v.case_id AND a.actor=$3 AND a.kind=$4 AND a.revision=v.revision) AND NOT EXISTS(SELECT 1 FROM safety_cases c WHERE c.target_type=v.target_type AND c.target_id=v.target_id AND c.state='actioned')"
+  },
+  {
+    "id": "safety/threshold.go:ReportedMessages:1",
+    "file": "services/launchpad/social/internal/safety/threshold.go",
+    "function": "ReportedMessages",
+    "ordinal": 1,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "chat.safety_cases"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "reporter",
+      "target_id",
+      "target_type"
+    ],
+    "bindings": {},
+    "sql": "SELECT target_id FROM safety_cases WHERE reporter=$1 AND target_type='message' AND target_id=ANY($2::text[])"
+  },
+  {
+    "id": "safety/raise.go:RaiseReport:1",
+    "file": "services/launchpad/social/internal/safety/raise.go",
+    "function": "RaiseReport",
+    "ordinal": 1,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "chat.safety_actions",
+      "chat.safety_cases"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "a.case_id",
+      "a.kind",
+      "a.reason",
+      "a.revision",
+      "c.category",
+      "c.id",
+      "c.revision",
+      "c.state",
+      "p.id",
+      "p.reason",
+      "p.revision",
+      "p.state",
+      "u.id",
+      "u.revision",
+      "u.state"
+    ],
+    "bindings": {},
+    "sql": "WITH prior AS (\n SELECT c.id,c.state,c.revision,COALESCE((\n  SELECT a.reason FROM safety_actions a WHERE a.case_id=c.id AND a.kind='report_raised'\n  ORDER BY a.revision DESC LIMIT 1),c.category) AS reason\n FROM safety_cases c WHERE c.id=$1\n), changed AS (\n UPDATE safety_cases c SET state='open',revision=c.revision+1\n FROM prior p WHERE c.id=p.id AND (\n  ($2::text='sexual_or_child_danger' AND p.reason<>'sexual_or_child_danger') OR\n  ($2::text='abuse_or_threats' AND p.reason NOT IN ('sexual_or_child_danger','abuse_or_threats')))\n RETURNING c.id,c.state,c.revision\n)\nSELECT COALESCE(u.state,p.state),COALESCE(u.revision,p.revision),\n CASE WHEN u.id IS NULL THEN p.reason ELSE $2::text END,u.id IS NOT NULL\nFROM prior p LEFT JOIN changed u ON u.id=p.id"
   }
 ]

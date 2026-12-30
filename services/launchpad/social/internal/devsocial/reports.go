@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/media/social/internal/safety"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -165,6 +166,12 @@ func (rt *Runtime) intakeReport(ctx context.Context, tx pgx.Tx, report v2.Report
 	if err != nil {
 		return err
 	}
+	// The receipt event below carries the resulting revision, including a raise.
+	c := safety.Case{ID: caseID, PoolID: pool}
+	if _, err = safety.RaiseReport(ctx, tx, &c, reasonText); err != nil {
+		return err
+	}
+	revision = c.Revision
 	payload, err := json.Marshal(map[string]any{"kind": "case_changed", "entityId": caseID, revisionField: revision, "reportId": report.ReportId})
 	if err != nil {
 		return err
