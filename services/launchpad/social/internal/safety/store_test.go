@@ -62,9 +62,6 @@ func fixture(t *testing.T) *Store {
 	if _, e = db.Exec(ctx, ddl); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = db.Exec(ctx, `CREATE TABLE chat_messages(id text PRIMARY KEY,conversation_id text NOT NULL,sender text NOT NULL,content text NOT NULL,deleted_at timestamptz)`); e != nil {
-		t.Fatal(e)
-	}
 	return &Store{DB: db, Clock: func() time.Time { return time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC) }, Targets: fixtureTargets{}}
 }
 func principal(s *Store, wallet, role string) context.Context {
@@ -107,18 +104,11 @@ func TestPostgresCasesRaceAndAppendOnly(t *testing.T) {
 	if ok != 1 || conflicts != 1 {
 		t.Fatalf("race ok=%d conflict=%d", ok, conflicts)
 	}
-	var actions, events, want int
-	if e = s.DB.QueryRow(ctx, `SELECT CASE WHEN state='actioned' THEN 2 WHEN state='dismissed' THEN 1 ELSE 0 END FROM safety_cases WHERE id=$1`, c.ID).Scan(&want); e != nil {
-		t.Fatal(e)
-	}
-	if e = s.DB.QueryRow(ctx, `SELECT count(*) FROM safety_actions WHERE case_id=$1`, c.ID).Scan(&actions); e != nil {
-		t.Fatal(e)
-	}
-	if e = s.DB.QueryRow(ctx, `SELECT count(*) FROM safety_outbox`).Scan(&events); e != nil {
-		t.Fatal(e)
-	}
-	if want == 0 || actions != want || events != want {
-		t.Fatalf("actions=%d events=%d want=%d", actions, events, want)
+	var actions, events int
+	s.DB.QueryRow(ctx, `SELECT count(*) FROM safety_actions WHERE case_id=$1`, c.ID).Scan(&actions)
+	s.DB.QueryRow(ctx, `SELECT count(*) FROM safety_outbox WHERE entity_id=$1`, c.ID).Scan(&events)
+	if actions != 1 || events != 1 {
+		t.Fatalf("actions=%d outbox=%d", actions, events)
 	}
 	if _, e = s.DB.Exec(ctx, `UPDATE safety_actions SET reason='rewrite'`); e == nil {
 		t.Fatal("audit update allowed")
@@ -209,7 +199,7 @@ func TestPostgresAppealIdentityAndReviewerConflict(t *testing.T) {
 		t.Fatal(e)
 	}
 	var action string
-	s.DB.QueryRow(moderator, `SELECT id FROM safety_actions WHERE case_id=$1 AND kind='actioned'`, c.ID).Scan(&action)
+	s.DB.QueryRow(moderator, `SELECT id FROM safety_actions WHERE case_id=$1`, c.ID).Scan(&action)
 	if _, e = s.Appeal(moderator, action, "wrong account"); !errors.Is(e, ErrForbidden) {
 		t.Fatal(e)
 	}

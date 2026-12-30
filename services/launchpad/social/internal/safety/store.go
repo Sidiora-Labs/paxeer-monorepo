@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -60,21 +59,12 @@ func validScope(scope, resource string) bool {
 
 type Report struct{ TargetType, TargetID, PoolID, AffectedWallet, Category, Description string }
 type Case struct {
-	ID                string
-	TargetType        string
-	TargetID          string
-	PoolID            string
-	State             string
-	Revision          int64
-	EffectiveCategory string `json:"category,omitempty"`
-	// The fields below are set in the moderators' list only. ReportCount is the
-	// different people other than the sender whose reports on the same target
-	// are still undecided. Sender and Text are those of a coin chat message.
-	Category    string     `json:",omitempty"`
-	CreatedAt   *time.Time `json:",omitempty"`
-	ReportCount int64      `json:",omitempty"`
-	Sender      string     `json:",omitempty"`
-	Text        string     `json:",omitempty"`
+	ID         string
+	TargetType string
+	TargetID   string
+	PoolID     string
+	State      string
+	Revision   int64
 }
 
 func (s *Store) Report(ctx context.Context, r Report) (Case, error) {
@@ -95,40 +85,14 @@ func (s *Store) Report(ctx context.Context, r Report) (Case, error) {
 	if err != nil {
 		return Case{}, ErrUnavailable
 	}
-	affected = strings.ToLower(affected)
 	if len(pool) > 256 || affected != "" && !walletRE.MatchString(affected) {
 		return Case{}, ErrInvalid
 	}
 	r.PoolID = pool
 	r.AffectedWallet = affected
-	tx, e := s.DB.Begin(ctx)
-	if e != nil {
-		return Case{}, e
-	}
-	defer rollbackTx(ctx, tx)
-	if e = limitReports(ctx, tx, p.Wallet, r.TargetType, r.TargetID); e != nil {
-		return Case{}, e
-	}
 	var c Case
-	e = tx.QueryRow(ctx, `INSERT INTO safety_cases(id,target_type,target_id,pool_id,affected_wallet,reporter,category,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(reporter,target_type,target_id) DO UPDATE SET target_id=EXCLUDED.target_id RETURNING id,target_type,target_id,pool_id,state,revision`, uuid.NewString(), r.TargetType, r.TargetID, r.PoolID, r.AffectedWallet, p.Wallet, r.Category, r.Description).Scan(&c.ID, &c.TargetType, &c.TargetID, &c.PoolID, &c.State, &c.Revision)
-	if e != nil {
-		return Case{}, e
-	}
-	raised, e := RaiseReport(ctx, tx, &c, r.Category)
-	if e != nil {
-		return Case{}, e
-	}
-	if raised {
-		if e = outbox(ctx, tx, "case_changed", c.ID, c.Revision); e != nil {
-			return Case{}, e
-		}
-	}
-	if c.TargetType == messageTarget && c.PoolID != "" {
-		if e = hideReported(ctx, tx, c); e != nil {
-			return Case{}, e
-		}
-	}
-	return c, tx.Commit(ctx)
+	e = s.DB.QueryRow(ctx, `INSERT INTO safety_cases(id,target_type,target_id,pool_id,affected_wallet,reporter,category,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(reporter,target_type,target_id) DO UPDATE SET target_id=EXCLUDED.target_id RETURNING id,target_type,target_id,pool_id,state,revision`, uuid.NewString(), r.TargetType, r.TargetID, r.PoolID, r.AffectedWallet, p.Wallet, r.Category, r.Description).Scan(&c.ID, &c.TargetType, &c.TargetID, &c.PoolID, &c.State, &c.Revision)
+	return c, e
 }
 func audit(ctx context.Context, tx pgx.Tx, p Principal, caseID *string, kind, reason, policy string, rev int64) (string, error) {
 	id := uuid.NewString()
@@ -195,15 +159,6 @@ func (s *Store) Transition(ctx context.Context, id string, expected int64, next,
 		return 0, e
 	}
 	if e = outbox(ctx, tx, "case_changed", id, rev); e != nil {
-		return 0, e
-	}
-	switch next {
-	case actionedState:
-		e = removeActioned(ctx, tx, p, id, reason, policy)
-	case "dismissed":
-		e = s.restoreDismissed(ctx, tx, p, id, reason, policy)
-	}
-	if e != nil {
 		return 0, e
 	}
 	return rev, tx.Commit(ctx)

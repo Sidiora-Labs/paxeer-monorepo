@@ -293,7 +293,6 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			return nil, err
 		}
 		dev.Chat.Projection = platformMessageProjection(pool)
-		dev.Chat.Reported = safety.ReportedMessages
 		hubDeps.Durable = dev.Chat
 		hubDeps.Authenticate = identity.ticket
 		hubDeps.ProtocolVersion = 2
@@ -889,7 +888,7 @@ func newSocialConnectedRuntimeWithBatch(ctx context.Context, cfg config.Config, 
 	writer := fanout.NotificationIntentWriter{Targets: targets, MaximumRecipients: 1000}
 	r.limiter = &safety.AbuseLimiter{Redis: redis, Namespace: "social:" + b.ConsumerGeneration}
 	r.sourceOrder = interactions.CanonicalSourceOrder{Positions: positions}
-	r.chat = &fanout.DurableStore{Pool: pool, Projection: r.projectMessage, Reported: safety.ReportedMessages, ReadPolicy: policy.ReadChatPolicy, Policy: func(ctx context.Context, tx pgx.Tx, in fanout.SendInput) error {
+	r.chat = &fanout.DurableStore{Pool: pool, Projection: r.projectMessage, ReadPolicy: policy.ReadChatPolicy, Policy: func(ctx context.Context, tx pgx.Tx, in fanout.SendInput) error {
 		if e := policy.SendPolicy(ctx, tx, in); e != nil {
 			return e
 		}
@@ -1188,10 +1187,7 @@ func (t socialTargetResolver) Resolve(ctx context.Context, kind, id string) (str
 	var pool, actor string
 	switch kind {
 	case messageAction:
-		// A private message resolves for its members only, so a report cannot
-		// tell anybody else that it exists.
-		viewer, _ := safety.Actor(ctx, time.Now())
-		e := t.pool.QueryRow(ctx, `SELECT CASE WHEN c.kind='pool' THEN substring(c.id from 6) ELSE '' END,m.sender FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id WHERE m.id=$1 AND (c.kind='pool' OR EXISTS(SELECT 1 FROM chat_members v WHERE v.conversation_id=c.id AND v.wallet=$2))`, id, viewer.Wallet).Scan(&pool, &actor)
+		e := t.pool.QueryRow(ctx, `SELECT CASE WHEN c.kind='pool' THEN substring(c.id from 6) ELSE '' END,m.sender FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id WHERE m.id=$1`, id).Scan(&pool, &actor)
 		return pool, actor, e
 	case tokenResource:
 		e := t.pool.QueryRow(ctx, `SELECT pool,creator FROM chat.social_canonical_pools() WHERE token=$1`, id).Scan(&pool, &actor)
