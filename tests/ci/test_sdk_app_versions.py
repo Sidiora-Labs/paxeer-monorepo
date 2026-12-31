@@ -51,6 +51,10 @@ VERSION_ALLOWLIST = {
         "0.1.3",
         "Launchpad SDK release line",
     ),
+    "sdk/names/package.json": (
+        "0.2.3",
+        "Paxeer names release line",
+    ),
     "sdk/wallet/package.json": (
         "0.2.1",
         "Wallet SDK release line",
@@ -74,6 +78,10 @@ VERSION_ALLOWLIST = {
     "services/platform/examples/samples/first-payment-csharp/FirstPayment.csproj": (
         None,
         "Executable quickstart referencing the SDK, with no package version",
+    ),
+    "tools/names/package.json": (
+        "0.2.3",
+        "Paxeer names release line",
     ),
     "programs/sdk/rust/package.json": (
         "0.0.0",
