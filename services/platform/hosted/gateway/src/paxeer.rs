@@ -1,7 +1,7 @@
 //! Native Paxeer JSON-RPC relay and hosted `px_*` chain reads.
 //!
 //! Account selectors resolve through the native address-binding precompile;
-//! balances and assets come from the bank and ledger on that same chain.
+//! balances and assets come from the bank, ledger and token contracts on that same chain.
 //! Public reads share one budget and return node evidence or an explicit
 //! refusal. Retired `lx_*` methods have no backend dispatch path.
 
@@ -207,13 +207,28 @@ fn node_before(
     }
     let document: Value =
         serde_json::from_slice(&upstream.body).map_err(|_| "invalid_paxeer_response")?;
-    if document.get("jsonrpc") != Some(&json!("2.0"))
-        || document.get("id") != request.get("id")
-        || document.get("result").is_some() == document.get("error").is_some()
-    {
-        return Err("invalid_paxeer_response");
-    }
+    validate_reply(request, &document)?;
     Ok(document)
+}
+
+// Internal token batches use unique field IDs. Nodes may reorder replies.
+fn validate_reply(request: &Value, document: &Value) -> Result<(), &'static str> {
+    let matches = |request: &Value, reply: &Value| {
+        reply["jsonrpc"] == "2.0"
+            && reply.get("id") == request.get("id")
+            && reply.get("result").is_some() != reply.get("error").is_some()
+    };
+    let valid = if let Some(calls) = request.as_array() {
+        document.as_array().is_some_and(|answers| {
+            answers.len() == calls.len()
+                && calls
+                    .iter()
+                    .all(|call| answers.iter().any(|answer| matches(call, answer)))
+        })
+    } else {
+        matches(request, document)
+    };
+    valid.then_some(()).ok_or("invalid_paxeer_response")
 }
 
 fn receipt_params(params: Option<&Value>) -> bool {
@@ -766,7 +781,165 @@ fn layerx_asset_metadata(asset: &evm::LedgerAsset) -> Value {
         "paused": asset.paused, "verification": "authenticated_committed_snapshot"})
 }
 
-fn custody_asset(node: &mut Node<'_>, record: &Value, height: u64) -> Result<Value, &'static str> {
+type Address = [u8; 20];
+
+#[derive(Clone, Default, PartialEq)]
+struct TokenMetadata {
+    name: Option<String>,
+    symbol: Option<String>,
+    decimals: Option<u8>,
+}
+
+#[derive(Default)]
+struct TokenCache {
+    values: std::collections::HashMap<Address, TokenMetadata>,
+    order: std::collections::VecDeque<(std::time::Instant, Address)>,
+}
+
+impl TokenCache {
+    fn expire(&mut self, now: std::time::Instant) {
+        while self
+            .order
+            .front()
+            .is_some_and(|(at, _)| now.duration_since(*at).as_secs() >= 3600)
+        {
+            self.evict();
+        }
+    }
+
+    fn evict(&mut self) {
+        if let Some((_, address)) = self.order.pop_front() {
+            self.values.remove(&address);
+        }
+    }
+
+    fn insert(&mut self, now: std::time::Instant, address: Address, metadata: TokenMetadata) {
+        if let Some(existing) = self.values.get_mut(&address) {
+            // Filling a missing field must not extend the other fields' lifetime.
+            existing.name = existing.name.take().or(metadata.name);
+            existing.symbol = existing.symbol.take().or(metadata.symbol);
+            existing.decimals = existing.decimals.or(metadata.decimals);
+        } else if metadata != TokenMetadata::default() {
+            if self.values.len() >= 4096 {
+                self.evict();
+            }
+            self.order.push_back((now, address));
+            self.values.insert(address, metadata);
+        }
+    }
+}
+
+// The gateway serves only chain 125. Never hold the lock across an RPC.
+static TOKEN_CACHE: std::sync::LazyLock<std::sync::Mutex<TokenCache>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn token_text(bytes: &[u8], limit: usize) -> Option<String> {
+    let text = if bytes.len() == 32 {
+        let end = bytes.iter().rposition(|b| *b != 0)? + 1;
+        std::str::from_utf8(&bytes[..end]).ok()?.to_owned()
+    } else {
+        let answer = evm::Answer::new(bytes);
+        if answer.u64(0).ok()? != 32 || usize::try_from(answer.u64(1).ok()?).ok()? > limit {
+            return None;
+        }
+        answer.string(0, 0).ok()?
+    };
+    if text.trim().is_empty()
+        || text.chars().any(|c| {
+            c.is_control()
+                || matches!(c,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' |
+        '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' |
+        '\u{e0000}'..='\u{e007f}')
+        })
+    {
+        return None;
+    }
+    Some(text)
+}
+
+fn token_bytes(reply: &Value) -> Option<Vec<u8>> {
+    let hex = reply.get("result")?.as_str()?.strip_prefix("0x")?;
+    if hex.len() > 2 * 8192 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    super::decode_hex(hex, 8192).ok()
+}
+
+fn token_asset(
+    node: &mut Node<'_>,
+    address: Address,
+    height: u64,
+    pending: &mut Vec<(Address, TokenMetadata)>,
+) -> Result<Value, &'static str> {
+    let cached = {
+        let mut cache = TOKEN_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        cache.expire(std::time::Instant::now());
+        cache.values.get(&address).cloned().unwrap_or_default()
+    };
+    let mut metadata = TokenMetadata::default();
+    let mut calls = Vec::new();
+    for (field, selector, needed) in [
+        ("name", "0x06fdde03", cached.name.is_none()),
+        ("symbol", "0x95d89b41", cached.symbol.is_none()),
+        ("decimals", "0x313ce567", cached.decimals.is_none()),
+        ("supply", "0x18160ddd", true),
+    ] {
+        if needed {
+            calls.push(json!({"jsonrpc":"2.0","id":field,"method":"eth_call",
+                "params":[{"to":evm::address_hex(&address),"data":selector},format!("0x{height:x}")]}));
+        }
+    }
+    let replies = node(&Value::Array(calls))?;
+    let mut supply = None;
+    for reply in replies.as_array().ok_or("invalid_paxeer_response")? {
+        let Some(bytes) = token_bytes(reply) else {
+            continue;
+        };
+        match reply["id"].as_str() {
+            Some("name") => metadata.name = token_text(&bytes, 128),
+            Some("symbol") => metadata.symbol = token_text(&bytes, 32),
+            Some("decimals") if bytes.len() == 32 => {
+                metadata.decimals = evm::decode_u8(&bytes).ok()
+            }
+            Some("supply") if bytes.len() == 32 => {
+                supply = evm::decode_word(&bytes)
+                    .ok()
+                    .map(|word| evm::uint256_decimal(&word))
+            }
+            _ => {}
+        }
+    }
+    let result = json!({"name":cached.name.as_ref().or(metadata.name.as_ref()),"symbol":cached.symbol.as_ref().or(metadata.symbol.as_ref()),"decimals":cached.decimals.as_ref().or(metadata.decimals.as_ref()),"supply":supply});
+    if metadata != TokenMetadata::default() {
+        pending.push((address, metadata));
+    }
+    Ok(result)
+}
+
+fn custody_asset(
+    node: &mut Node<'_>,
+    record: &Value,
+    height: u64,
+    pending: &mut Vec<(Address, TokenMetadata)>,
+) -> Result<Value, &'static str> {
+    if record["denom"].as_str().is_none_or(str::is_empty) {
+        if record["asset_id"] == "evm:native" && record["kind"] == "native" {
+            return Ok(json!({"name":"PAX","symbol":"PAX","decimals":18,"supply":null}));
+        }
+        if matches!(record["kind"].as_str(), Some("erc20" | "pointer")) {
+            if let Some(address) = record["asset_id"]
+                .as_str()
+                .and_then(|s| s.strip_prefix("evm:"))
+                .filter(|s| s.starts_with("0x"))
+                .and_then(evm::parse_address)
+            {
+                return token_asset(node, address, height, pending);
+            }
+        }
+    }
     let mut node = |request: &Value| node_at_height(node, height, request);
     let metadata = (|| -> Result<Value, &'static str> {
         if matches!(record["kind"].as_str(), Some("layerx" | "ledger")) {
@@ -814,8 +987,13 @@ fn custody_asset(node: &mut Node<'_>, record: &Value, height: u64) -> Result<Val
     })();
     match metadata {
         Ok(metadata) => Ok(metadata),
-        Err("public_read_rate_limit") => Err("public_read_rate_limit"),
-        Err("asset_list_deadline_exceeded") => Err("asset_list_deadline_exceeded"),
+        Err(
+            code @ ("public_read_rate_limit"
+            | "asset_list_deadline_exceeded"
+            | "paxeer_unreachable"
+            | "paxeer_node_unavailable"
+            | "paxeer_wrong_network_or_unavailable"),
+        ) => Err(code),
         Err(_) => Ok(json!({"name": null, "symbol": null, "decimals": null, "supply": null})),
     }
 }
@@ -851,9 +1029,10 @@ fn list_assets(config: &Config, id: &Value, params: Option<&Value>) -> Value {
         Err(code) => return unavailable(id, code),
     };
     // Page before joining: a small requested page bounds native metadata reads.
+    let mut pending = Vec::new();
     let mut records = records;
     for record in &mut records {
-        let metadata = match custody_asset(&mut node, record, height) {
+        let metadata = match custody_asset(&mut node, record, height, &mut pending) {
             Ok(value) => value,
             Err(code) => return unavailable(id, code),
         };
@@ -866,6 +1045,17 @@ fn list_assets(config: &Config, id: &Value, params: Option<&Value>) -> Value {
                     .unwrap_or_else(|| panic!("asset metadata is an object"))
                     .clone(),
             );
+    }
+    // Publish only after the entire page succeeded.
+    if !pending.is_empty() {
+        let mut cache = TOKEN_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = std::time::Instant::now();
+        cache.expire(now);
+        for (address, metadata) in pending {
+            cache.insert(now, address, metadata);
+        }
     }
     json!({"jsonrpc":"2.0","id":id,"result": {
         "height": height, "assets": records, "joined_limit": MAX_JOINED_ASSETS,
@@ -986,6 +1176,146 @@ pub(super) fn dispatch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn token_string(text: &[u8]) -> Vec<u8> {
+        let mut answer = vec![0; 64];
+        answer[31] = 32;
+        answer[63] = u8::try_from(text.len()).unwrap_or_default();
+        answer.extend(text);
+        answer.resize(answer.len().next_multiple_of(32), 0);
+        answer
+    }
+
+    #[test]
+    fn token_text_rejects_bad_layout_and_hostile_labels() {
+        let mut bad = token_string(b"bad");
+        bad[31] = 33;
+        assert_eq!(token_text(&bad, 128), None);
+        bad[31] = 32;
+        bad[32..64].fill(255);
+        assert_eq!(token_text(&bad, 128), None);
+        for text in [
+            " ",
+            "a\nb",
+            "\u{202e}x",
+            "a\u{2066}",
+            "\u{200b}",
+            "a\u{feff}",
+            "a\0b",
+        ] {
+            assert_eq!(token_text(&token_string(text.as_bytes()), 128), None);
+        }
+        assert_eq!(token_text(&token_string(&[255]), 128), None);
+        for limit in [32, 128] {
+            assert_eq!(
+                token_text(&token_string(&vec![b'x'; limit]), limit),
+                Some("x".repeat(limit))
+            );
+            assert_eq!(
+                token_text(&token_string(&vec![b'x'; limit + 1]), limit),
+                None
+            );
+        }
+        assert_eq!(
+            token_bytes(&json!({"result":format!("0x{}", "00".repeat(8193))})),
+            None
+        );
+    }
+
+    #[test]
+    fn token_revert_empty_and_invalid_words_are_independent() {
+        for name in [
+            json!({"error":{"code":3,"message":"execution reverted"}}),
+            json!({"result":"0x"}),
+        ] {
+            let mut node = |_: &Value| {
+                Ok(json!([
+                    {"id":"name","error":name.get("error"),"result":name.get("result")},
+                    {"id":"symbol","result":"0x"},
+                    {"id":"decimals","result":format!("0x{:064x}", 255)},
+                    {"id":"supply","result":format!("0x{:066x}", 42)}
+                ]))
+            };
+            let mut pending = Vec::new();
+            let asset = token_asset(&mut node, [1; 20], 7, &mut pending);
+            assert_eq!(
+                asset,
+                Ok(json!({"name":null,"symbol":null,"decimals":255,"supply":null}))
+            );
+        }
+        for word in [format!("{:064x}", 256), format!("{:066x}", 1), "01".into()] {
+            let mut node = |_: &Value| Ok(json!([{"id":"decimals","result":format!("0x{word}")}]));
+            let asset = token_asset(&mut node, [2; 20], 7, &mut Vec::new())
+                .unwrap_or_else(|e| panic!("{e}"));
+            assert!(asset["decimals"].is_null());
+        }
+    }
+
+    #[test]
+    fn token_node_failures_abort_without_publishing() {
+        for code in [
+            "paxeer_unreachable",
+            "public_read_rate_limit",
+            "asset_list_deadline_exceeded",
+        ] {
+            let mut pending = Vec::new();
+            let row = |byte| json!({"asset_id":format!("evm:{}",evm::address_hex(&[byte;20])),"kind":"erc20","denom":null});
+            let mut good = |calls: &Value| {
+                assert_eq!(calls[0]["id"], "name");
+                Ok(
+                    json!([{"id":"name","result":format!("0x{}",super::super::hex(&token_string(b"first")))}]),
+                )
+            };
+            assert!(custody_asset(&mut good, &row(3), 7, &mut pending).is_ok());
+            assert_eq!(
+                custody_asset(&mut |_| Err(code), &row(4), 7, &mut pending),
+                Err(code)
+            );
+            assert!(custody_asset(&mut good, &row(3), 7, &mut Vec::new()).is_ok());
+        }
+    }
+
+    #[test]
+    fn token_cache_is_fifo_and_expires_without_negative_entries() {
+        let now = std::time::Instant::now();
+        let mut cache = TokenCache::default();
+        cache.insert(now, [0; 20], TokenMetadata::default());
+        assert!(cache.values.is_empty());
+        for i in 0_u32..=4096 {
+            let mut address = [0; 20];
+            address[..4].copy_from_slice(&i.to_be_bytes());
+            cache.insert(
+                now,
+                address,
+                TokenMetadata {
+                    decimals: Some(0),
+                    ..Default::default()
+                },
+            );
+        }
+        cache.expire(now + std::time::Duration::from_secs(3599));
+        assert_eq!(cache.values.len(), 4096);
+        assert!(!cache.values.contains_key(&[0; 20]));
+        cache.expire(now + std::time::Duration::from_secs(3600));
+        assert!(cache.values.is_empty());
+        assert!(cache.order.is_empty());
+    }
+
+    #[test]
+    fn token_pointer_with_denom_uses_bank() {
+        let row = json!({"kind":"pointer","asset_id":format!("evm:{}",evm::address_hex(&[5;20])),"denom":"ubank"});
+        let mut node = |request: &Value| {
+            assert_eq!(
+                request["params"][0]["to"],
+                evm::address_hex(&evm::BANK_PRECOMPILE)
+            );
+            assert_eq!(request["params"][1], "0x7");
+            Ok(json!({"result":format!("0x{}",super::super::hex(&token_string(b"bank")))}))
+        };
+        let asset =
+            custody_asset(&mut node, &row, 7, &mut Vec::new()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(asset["name"], "bank");
+    }
 
     #[test]
     fn listed_layerx_asset_carries_verification_and_decoded_paused() {
