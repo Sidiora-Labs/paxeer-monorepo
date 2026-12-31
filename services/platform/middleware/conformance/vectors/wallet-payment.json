@@ -1,0 +1,45 @@
+{
+  "format": "paxeer/shop-payment/v1",
+  "hash": "keccak256",
+  "fields": [
+    "\"paxeer/shop-payment/v1\" and one zero byte (23 bytes)",
+    "chain number (8, big-endian)",
+    "payer (20)",
+    "shop (20)",
+    "amount in 10^-18 PAX (32, big-endian)",
+    "keccak256 of the resource address in UTF-8, as the offer writes it (32)",
+    "secret (32)"
+  ],
+  "cases": [
+    {
+      "note": "plain",
+      "chainId": 125,
+      "payer": "0x1a642f0e3c3af545e7acbd38b07251b3990914f1",
+      "shop": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "amount": "1250000000000000000",
+      "resource": "https://shop.example/report",
+      "secret": "0x0909090909090909090909090909090909090909090909090909090909090909",
+      "reference": "0x93c3cc3f8dbd5f7d3b7319ea0dc56a1e01171a9b6c69ae7e8c1020e324448dfd"
+    },
+    {
+      "note": "letters outside ASCII are hashed as UTF-8, exactly as the offer writes them",
+      "chainId": 125,
+      "payer": "0x1a642f0e3c3af545e7acbd38b07251b3990914f1",
+      "shop": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "amount": "1",
+      "resource": "https://shop.example/bücher?item=2&größe=7",
+      "secret": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "reference": "0xec3e00942b550f83f6bf26d65d984cf7147eb6a503a2cba12bfdf92498fe9b7c"
+    },
+    {
+      "note": "the largest amount an offer can name",
+      "chainId": 125,
+      "payer": "0xffffffffffffffffffffffffffffffffffffffff",
+      "shop": "0xc4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4",
+      "amount": "340282366920938463463374607431768211455",
+      "resource": "https://shop.example/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "secret": "0xfefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefe",
+      "reference": "0x4d36b5eb9abb15bba81656b9758fa63c58e075aa795da33e5dd512f56f25efb0"
+    }
+  ]
+}

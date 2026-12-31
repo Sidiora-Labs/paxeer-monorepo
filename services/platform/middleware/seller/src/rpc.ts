@@ -18,6 +18,9 @@ export function rpcObject(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+/** The largest signed transaction the kit sends or reads. */
+export const MAX_TRANSACTION_BYTES = 524_288;
+
 export function rpcHex(value: unknown, size?: number): Uint8Array {
   if (typeof value !== "string") throw new Error("invalid-rpc-hex");
   const prefixed = value.startsWith("0x");
@@ -32,7 +35,7 @@ export function rpcHex(value: unknown, size?: number): Uint8Array {
 function rawTransactionBytes(value: string): Uint8Array {
   if (!value.startsWith("0x") || value.length % 2 !== 0) throw new Error("invalid-rpc-submit");
   const raw = rpcHex(value);
-  if (raw.length > 524_288) throw new Error("invalid-rpc-submit");
+  if (raw.length > MAX_TRANSACTION_BYTES) throw new Error("invalid-rpc-submit");
   decodeRawEip1559(raw);
   return raw;
 }
@@ -153,8 +156,11 @@ export async function verifyRpcPayment(
   } catch {
     throw new MiddlewareError("verification-failure");
   }
+  // A node says "committed" soon after "receipted". An offer that asks for no more is met by the signed receipt alone;
+  // "committed" is only claimed with evidence for it.
+  const verificationLevel = commitment === "receipted" && commitments === undefined ? "receipted" : result["rung"];
   const evidence = importPortableNodeReceipt({
-    format: "layerx-receipt-proof-v2", verificationLevel: result["rung"], rawTransaction,
+    format: "layerx-receipt-proof-v2", verificationLevel, rawTransaction,
     signedReceipt: hexString(signedReceipt), receiptDigest: hexString(verified.receiptDigest),
     receiptKey: { keyId: hexString(key.keyId), publicKey: hexString(key.publicKey),
       firstHeight: `0x${key.first_height.toString(16)}`, lastHeight: `0x${key.last_height.toString(16)}` },

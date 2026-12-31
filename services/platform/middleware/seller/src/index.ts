@@ -2,6 +2,8 @@ import {
   paymentAccount,
   paymentCommitment,
   paymentCurrency,
+  paymentExpiry,
+  paymentMethod,
   paymentPayer,
   paymentPurpose as readPaymentPurpose,
   verifyPaymentCommitment,
@@ -12,7 +14,13 @@ import {
 export * from "./commitment.js";
 export * from "./ledger.js";
 export * from "./fulfillment.js";
+export * from "./wallet.js";
+export * from "./offers.js";
+export * from "./receipt-keys.js";
+export * from "./wallet-list.js";
 import { decodePaymentExactLog, LAYERX_LEDGER_ADDRESS, decodePaymentDrawnLog, LEDGER_DRAW_SELECTOR, type PaymentExactEvent, type PaymentDrawnEvent } from "./ledger.js";
+import type { KeptOffer } from "./offers.js";
+import { isWalletPayment, openWalletPayload, validateWalletRequirements, walletPayment, type ShopWallet } from "./wallet.js";
 import {
   PlatformSdkError,
   decodeRawEip1559,
@@ -32,6 +40,7 @@ const MAX_U128 = 340282366920938463463374607431768211455n;
 const MAX_HEADER_BYTES = 64 * 1024;
 const PAYMENT_KEY_DOMAIN = new TextEncoder().encode("LayerX/middleware/x402/idempotency\0");
 const RECEIPT_KEY_DOMAIN = new TextEncoder().encode("LayerX/middleware/x402/receipt\0");
+const WALLET_KEY_DOMAIN = new TextEncoder().encode("Paxeer/middleware/x402/wallet-payment\0");
 const TRANSACTION_KEY_DOMAIN = new TextEncoder().encode("LayerX/middleware/x402/transaction\0");
 const paymentPurpose = readPaymentPurpose;
 
@@ -116,6 +125,7 @@ export type MiddlewareErrorCode =
   | "invalid-payment-required"
   | "invalid-payment-payload"
   | "requirements-mismatch"
+  | "offer-expired"
   | "unsupported-payment"
   | "payment-pending"
   | "payment-refused"
@@ -172,6 +182,10 @@ export interface SellerMiddlewareConfig<T> {
   readonly authority: SellerPaymentAuthority;
   readonly fulfillments: FulfillmentRepository<T>;
   readonly commitments?: PaymentCommitmentResolver;
+  /** Every wallet that an offer is paid to straight from the buyer's wallet, from `ShopWallet.open`. */
+  readonly wallets?: readonly ShopWallet[];
+  /** The kept form of `paymentRequired`, from `KeptOffer.open`; needed when an offer is paid straight from a wallet. */
+  readonly offer?: KeptOffer;
 }
 
 export type SellerDecision<T> =
@@ -226,13 +240,21 @@ export class SellerMiddleware<T> {
   readonly #authority: SellerPaymentAuthority;
   readonly #fulfillments: FulfillmentRepository<T>;
   readonly #commitments: PaymentCommitmentResolver | undefined;
+  readonly #offer: KeptOffer | undefined;
 
   public constructor(config: SellerMiddlewareConfig<T>) {
     this.#required = validatePaymentRequired(config.paymentRequired);
+    for (const offer of this.#required.accepts) {
+      const method = paymentMethod(offer.extra);
+      if (isWalletPayment(offer) ? !config.wallets?.some((wallet) => wallet.receives(offer)) || !config.offer?.holds(this.#required)
+        || paymentCommitment(offer.extra) !== "receipted"
+        : method !== undefined) throw new MiddlewareError("unsupported-payment");
+    }
     this.#receiptKeys = copyReceiptKeys(config.receiptKeys);
     this.#authority = config.authority;
     this.#fulfillments = config.fulfillments;
     this.#commitments = config.commitments;
+    this.#offer = config.offer;
   }
 
   public paymentRequired(): Extract<SellerDecision<T>, { readonly kind: "payment-required" }> {
@@ -257,6 +279,17 @@ export class SellerMiddleware<T> {
     }
     const payload = decodePaymentPayloadHeader(paymentHeader);
     const requirements = matchRequirements(this.#required, payload);
+    // The paid mark names the resource by its URL only, so everything else is held against the one kept offer.
+    if (isWalletPayment(requirements) && (payload.resource === undefined
+      || canonicalJson(payload.resource) !== canonicalJson(this.#required.resource)
+      || await this.#offer?.stands() !== true)) throw new MiddlewareError("requirements-mismatch");
+    const wallet = isWalletPayment(requirements)
+      ? openWalletPayload(payload, requirements, this.#required.resource.url)
+      : undefined;
+    // An order paid from a wallet is claimed by its reference, so a second transfer for it is noticed.
+    const paymentKey = (transaction: string): Promise<string> => wallet === undefined
+      ? transactionFulfillmentKey(requirements, transaction)
+      : walletFulfillmentKey(requirements, wallet.reference);
     const canonical = canonicalJson({ principal, payload });
     const requestDigestBytes = await sha256(new TextEncoder().encode(canonical));
     const requestDigest = toHex(requestDigestBytes);
@@ -276,7 +309,7 @@ export class SellerMiddleware<T> {
     }
     const receiptHint = payload.payload["receiptDigest"];
     let fulfillmentKey = paymentTransaction === undefined
-      ? undefined : await transactionFulfillmentKey(requirements, paymentTransaction);
+      ? undefined : await paymentKey(paymentTransaction);
     let stored = fulfillmentKey === undefined ? undefined : await this.#fulfillments.get(fulfillmentKey);
     // Preserve replay of receipt-keyed records written before transaction-only recovery.
     const legacyKey = typeof receiptHint === "string" && /^0x[0-9a-f]{64}$/u.test(receiptHint)
@@ -289,7 +322,7 @@ export class SellerMiddleware<T> {
     if (stored === undefined || stored.requestDigest !== requestDigest) {
       const outcome = await this.#authority.settle({
         principal,
-        payload,
+        payload: wallet?.payload ?? payload,
         requirements,
         idempotencyKey: requestIdempotencyKey,
         requestDigest,
@@ -300,7 +333,7 @@ export class SellerMiddleware<T> {
       if (outcome.kind === "refused") {
         return refusalDecision(requirements, outcome.reason);
       }
-      if (stored !== undefined) {
+      if (stored !== undefined && stored.txHash === paymentTransaction) {
         return receiptReuseDecision(requirements);
       }
       const proof: PortableReceiptV2 = structuredClone({
@@ -316,7 +349,10 @@ export class SellerMiddleware<T> {
       if (paymentTransaction !== undefined && verification.txHash !== paymentTransaction) {
         throw new MiddlewareError("verification-failure");
       }
-      fulfillmentKey = await transactionFulfillmentKey(requirements, verification.txHash);
+      if (stored !== undefined) {
+        return reusedDecision(requirements, stored, verification.txHash);
+      }
+      fulfillmentKey = await paymentKey(verification.txHash);
       if (legacyKey === undefined) {
         const previousKey = await idempotencyKey(requirements, proof.receiptDigest);
         const previous = await this.#fulfillments.get(previousKey);
@@ -335,16 +371,21 @@ export class SellerMiddleware<T> {
       };
       stored = await this.#fulfillments.get(fulfillmentKey);
       if (stored !== undefined && stored.requestDigest !== requestDigest) {
-        return receiptReuseDecision(requirements);
+        return reusedDecision(requirements, stored, verification.txHash);
       }
       if (stored === undefined) {
+        // The network's signed time decides, so a payment made in time still opens the order when it is shown later.
+        const expiry = wallet === undefined ? undefined : paymentExpiry(requirements.extra);
+        if (expiry !== undefined && verification.receipt.timestamp >= expiry * 1000n) {
+          return { ...refusalDecision<T>(requirements, "offer_expired"), status: 409 };
+        }
         try {
           stored = await this.#fulfillments.fulfill(proposed, () => release(proposed.idempotencyKey));
         } catch (error) {
           if (error instanceof MiddlewareError && error.code === "fulfillment-conflict") {
             const settled = await this.#fulfillments.get(fulfillmentKey);
             if (settled === undefined || settled.requestDigest !== requestDigest) {
-              return receiptReuseDecision(requirements);
+              return reusedDecision(requirements, settled, verification.txHash);
             }
           }
           throw error;
@@ -535,8 +576,9 @@ export async function verifyPaymentReceipt(
   const topic = keccak256(new TextEncoder().encode(draw
     ? "PaymentDrawn(bytes32,bytes32,bytes32,bytes32,uint128,bytes32,bytes32)"
     : "PaymentExact(bytes32,bytes32,bytes32,bytes32,uint128)"));
-  const payments: (PaymentExactEvent | PaymentDrawnEvent)[] = [];
-  for (const [index, effect] of receipt.effects.slice(1).entries()) {
+  const wallet = isWalletPayment(requirements);
+  const payments: (PaymentExactEvent | PaymentDrawnEvent)[] = wallet ? [walletPayment(transaction, verified)] : [];
+  for (const [index, effect] of (wallet ? [] : receipt.effects.slice(1)).entries()) {
     const body = effect.body;
     const topicCount = body[20];
     if (effect.moduleId !== receipt.moduleId || effect.ordinal !== index + 1
@@ -833,6 +875,8 @@ function parseRequirements(value: unknown): PaymentRequirements {
     paymentPurpose(extra, scheme !== "exact");
     paymentAccount(extra);
     paymentCurrency(extra);
+    paymentMethod(extra);
+    paymentExpiry(extra);
   } catch (error) {
     if (error instanceof PlatformSdkError) throw new MiddlewareError("invalid-payment-required");
     throw error;
@@ -850,7 +894,7 @@ function parseRequirements(value: unknown): PaymentRequirements {
   const payTo = asBoundedString(object["payTo"], 256, "invalid-payment-required");
   parseHex32(asset);
   parseHex32(payTo);
-  return {
+  const requirements: PaymentRequirements = {
     scheme,
     network: parseNetwork(object["network"]),
     amount: parseAmount(object["amount"]),
@@ -859,6 +903,8 @@ function parseRequirements(value: unknown): PaymentRequirements {
     maxTimeoutSeconds: maxTimeoutSeconds as number,
     ...(object["extra"] === undefined ? {} : { extra: asJson(object["extra"], "invalid-payment-required") }),
   };
+  validateWalletRequirements(requirements);
+  return requirements;
 }
 
 function parseExtensions(value: unknown): Readonly<Record<string, X402Extension>> {
@@ -918,6 +964,22 @@ async function transactionFulfillmentKey(requirements: PaymentRequirements, tran
   return toHex(await sha256(TRANSACTION_KEY_DOMAIN,
     new TextEncoder().encode(canonicalJson({ network: requirements.network, payTo: requirements.payTo.toLowerCase() })),
     parseReceiptHex(transaction, 32)));
+}
+
+export async function walletFulfillmentKey(requirements: Pick<PaymentRequirements, "network" | "payTo">, reference: Uint8Array): Promise<string> {
+  return toHex(await sha256(WALLET_KEY_DOMAIN,
+    new TextEncoder().encode(canonicalJson({ network: requirements.network, payTo: requirements.payTo.toLowerCase() })), reference));
+}
+
+/** Says "paid twice" when the order was opened by another transfer than the one shown now. */
+function reusedDecision<T>(
+  requirements: PaymentRequirements,
+  stored: Pick<StoredFulfillment<T>, "txHash"> | undefined,
+  txHash: string,
+): Extract<SellerDecision<T>, { readonly kind: "refused" }> {
+  return stored !== undefined && isWalletPayment(requirements) && stored.txHash !== txHash
+    ? { ...refusalDecision<T>(requirements, "paid_twice"), status: 409 }
+    : receiptReuseDecision(requirements);
 }
 
 function receiptReuseDecision<T>(
@@ -1065,10 +1127,13 @@ function copyReceiptKeys(keys: readonly SequencerReceiptKey[]): readonly Sequenc
   }));
 }
 
+/**
+ * The pinned keys that a proof names. How long a key may sign is the reader's own knowledge: the signed height is held
+ * against the pinned heights, and a proof made before the reader ended or added a key stays good.
+ */
 function matchingReceiptKeys(key: PortableReceiptV2["receiptKey"], keys: readonly SequencerReceiptKey[]): readonly SequencerReceiptKey[] {
   const pinned = copyReceiptKeys(keys).filter((pin) => equalBytes(pin.keyId, parseReceiptHex(key.keyId, 32))
-    && equalBytes(pin.publicKey, parseReceiptHex(key.publicKey, 32))
-    && pin.first_height === receiptHeight(key.firstHeight) && pin.last_height === receiptHeight(key.lastHeight));
+    && equalBytes(pin.publicKey, parseReceiptHex(key.publicKey, 32)));
   if (pinned.length === 0) throw new MiddlewareError("verification-failure");
   return pinned;
 }
@@ -1131,7 +1196,7 @@ function parseWebhookSignature(value: string): Uint8Array {
   return signature;
 }
 
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (value === null || typeof value === "boolean" || typeof value === "string") {
     return JSON.stringify(value);
   }

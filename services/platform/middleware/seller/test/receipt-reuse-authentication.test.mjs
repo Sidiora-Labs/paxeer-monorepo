@@ -21,8 +21,9 @@ import {
 // Exercise the real route before the declared gate builds the Next package.
 const nextSource = new URL("../../../../../sdk/integrations/next/src/index.ts", import.meta.url).href;
 const buyerSource = new URL("../../buyer/src/index.ts", import.meta.url).href;
+const walletSource = new URL("../../buyer/src/wallet.ts", import.meta.url).href;
 const scanSource = new URL("../../../../../sdk/integrations/next/src/scan.ts", import.meta.url).href;
-const sources = new Set([nextSource, buyerSource, scanSource]);
+const sources = new Set([nextSource, buyerSource, walletSource, scanSource]);
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (context.parentURL === nextSource) {
@@ -31,6 +32,7 @@ const hooks = registerHooks({
       }
       if (specifier === "./scan.js") return { url: scanSource, shortCircuit: true };
     }
+    if (context.parentURL === buyerSource && specifier === "./wallet.js") return { url: walletSource, shortCircuit: true };
     return next(specifier, context);
   },
   load(url, context, next) {

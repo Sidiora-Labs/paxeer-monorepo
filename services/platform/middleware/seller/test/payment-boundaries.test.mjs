@@ -28,8 +28,11 @@ import { PaymentRpc, HostedGatewayRpc, verifyRpcPayment } from "../dist/rpc.js";
 // Load the actual neighboring consumers with Node's built-in TypeScript transform.
 // The declared gate needs no build of a neighboring package or subprocess toolchain.
 const consumers = [new URL("../../buyer/src/index.ts", import.meta.url).href,
-  new URL("../../merchant/src/index.ts", import.meta.url).href];
-const hooks = registerHooks({ load(url, context, next) {
+  new URL("../../merchant/src/index.ts", import.meta.url).href, new URL("../../buyer/src/wallet.ts", import.meta.url).href];
+const hooks = registerHooks({ resolve(specifier, context, next) {
+  return specifier === "./wallet.js" && context.parentURL === consumers[0]
+    ? { url: consumers[2], shortCircuit: true } : next(specifier, context);
+}, load(url, context, next) {
   if (!consumers.includes(url)) return next(url, context);
   return { format: "module", shortCircuit: true,
     source: stripTypeScriptTypes(readFileSync(new URL(url), "utf8"), { mode: "transform", sourceUrl: url }) };

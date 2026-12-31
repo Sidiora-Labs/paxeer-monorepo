@@ -25,6 +25,7 @@ import {
   paymentAccount,
   paymentCommitment,
   paymentCurrency,
+  paymentMethod,
   paymentPayer,
   paymentPurpose,
   decodePaymentDrawnLog,
@@ -223,7 +224,8 @@ export class BuyerMiddleware {
 
   public parseOffer(paymentRequiredHeader: string): ParsedOffer {
     const required = decodePaymentRequiredHeader(paymentRequiredHeader);
-    const accepted = required.accepts.find((candidate) => this.#supported.some(
+    // An offer that names a method is not paid through the ledger; WalletBuyer pays those it knows.
+    const accepted = required.accepts.find((candidate) => paymentMethod(candidate.extra) === undefined && this.#supported.some(
       (kind) => kind.scheme === candidate.scheme && kind.network === candidate.network,
     ));
     if (accepted === undefined) {
@@ -1071,3 +1073,4 @@ function grantDrawTransaction(accepted: PaymentRequirements, rawTransaction: str
     throw new MiddlewareError("requirements-mismatch");
   }
 }
+export * from "./wallet.js";

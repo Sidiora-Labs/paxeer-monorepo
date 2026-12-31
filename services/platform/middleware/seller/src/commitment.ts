@@ -44,35 +44,52 @@ function failure(): never {
 }
 
 export function paymentCommitment(extra: unknown): PaymentCommitment {
-  if (extra === undefined || extra === null || typeof extra !== "object" || Array.isArray(extra)) return "receipted";
-  const layerx = (extra as Record<string, unknown>)["layerx"];
-  if (layerx === undefined) return "receipted";
-  if (layerx === null || typeof layerx !== "object" || Array.isArray(layerx)) return failure();
-  const commitment = (layerx as Record<string, unknown>)["commitment"];
+  const terms = paymentTerms(extra);
+  if (terms === undefined) return "receipted";
+  const commitment = terms["commitment"];
   if (commitment !== "receipted" && commitment !== "committed") return failure();
   return commitment;
 }
 
-function layerXTerms(extra: unknown): Record<string, unknown> | undefined {
+// Offers name their terms "paxeer"; "layerx" is the earlier name and stays readable. Never both.
+function paymentTerms(extra: unknown): Record<string, unknown> | undefined {
   if (extra === undefined || extra === null || typeof extra !== "object" || Array.isArray(extra)) return undefined;
-  const layerx = (extra as Record<string, unknown>)["layerx"];
-  if (layerx === undefined) return undefined;
-  if (layerx === null || typeof layerx !== "object" || Array.isArray(layerx)) return failure();
-  return layerx as Record<string, unknown>;
+  const { paxeer, layerx } = extra as Record<string, unknown>;
+  if (paxeer !== undefined && layerx !== undefined) return failure();
+  const terms = paxeer === undefined ? layerx : paxeer;
+  if (terms === undefined) return undefined;
+  if (terms === null || typeof terms !== "object" || Array.isArray(terms)) return failure();
+  return terms as Record<string, unknown>;
 }
 
 export function paymentPayer(extra: unknown, required = false): string | undefined {
-  const payer = layerXTerms(extra)?.["payer"];
+  const payer = paymentTerms(extra)?.["payer"];
   if (payer === undefined && !required) return undefined;
   if (typeof payer !== "string" || !/^[0-9a-f]{64}$/u.test(payer) || /^0+$/u.test(payer)) return failure();
   return payer;
 }
 
 export function paymentPurpose(extra: unknown, required = false): string | undefined {
-  const purpose = layerXTerms(extra)?.["purposeHash"];
+  const purpose = paymentTerms(extra)?.["purposeHash"];
   if (purpose === undefined && !required) return undefined;
   if (typeof purpose !== "string" || !/^[0-9a-f]{64}$/u.test(purpose) || /^0+$/u.test(purpose)) return failure();
   return purpose;
+}
+
+/** How an offer wants to be paid, when it says so. */
+export function paymentMethod(extra: unknown): string | undefined {
+  const method = paymentTerms(extra)?.["method"];
+  if (method === undefined) return undefined;
+  if (typeof method !== "string" || !/^[a-z][a-z0-9-]{0,31}$/u.test(method)) return failure();
+  return method;
+}
+
+/** Until when an offer can be paid, in seconds since 1970, when it says so. */
+export function paymentExpiry(extra: unknown): bigint | undefined {
+  const expiresAt = paymentTerms(extra)?.["expiresAt"];
+  if (expiresAt === undefined) return undefined;
+  if (typeof expiresAt !== "string" || !/^[1-9][0-9]{0,11}$/u.test(expiresAt)) return failure();
+  return BigInt(expiresAt);
 }
 
 export const MAX_PAYMENT_ACCOUNT_BYTES = 512;
@@ -80,7 +97,7 @@ export const MAX_PAYMENT_DID_BYTES = 255;
 export const MAX_PAYMENT_CURRENCY_BYTES = 16;
 
 export function paymentAccount(extra: unknown, required = false): string | undefined {
-  const account = layerXTerms(extra)?.["account"];
+  const account = paymentTerms(extra)?.["account"];
   if (account === undefined && !required) return undefined;
   if (typeof account !== "string" || account.length > MAX_PAYMENT_ACCOUNT_BYTES) return failure();
   const did = /^agent:([a-z0-9._:-]+):main$/u.exec(account)?.[1];
@@ -90,7 +107,7 @@ export function paymentAccount(extra: unknown, required = false): string | undef
 }
 
 export function paymentCurrency(extra: unknown, required = false): string | undefined {
-  const currency = layerXTerms(extra)?.["currency"];
+  const currency = paymentTerms(extra)?.["currency"];
   if (currency === undefined && !required) return undefined;
   if (typeof currency !== "string" || currency.length > MAX_PAYMENT_CURRENCY_BYTES || !/^[A-Z0-9]+$/u.test(currency)) {
     return failure();
